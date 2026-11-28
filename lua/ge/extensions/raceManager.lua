@@ -154,10 +154,13 @@ local TUNE = {
   -- recovery can place the car over several frames.
   SKIP_RESET_QUIET = 0.5,
   -- THE LIFT-OFF: throttle INPUT at or under this is off; a car under this
-  -- speed (m/s) is not serving it (the countdown pauses); throttle on for
-  -- longer than the grace restarts the lift at its full length.
+  -- speed (m/s) is not serving it; nor is a car on the throttle. Both pause
+  -- the countdown, which picks up where it stopped.
   LIFT_MAX_THROTTLE = 0.05,
   LIFT_MIN_SPEED    = 5,
+  -- KEPT, OFF: throttle on for longer than the grace restarts the lift at its
+  -- full length. Off, the throttle only pauses it. true brings it back.
+  LIFT_RESTART      = false,
   LIFT_BLIP_GRACE   = 0.25,
   -- How often the vehicle VM is asked for the throttle while a lift is owed,
   -- how stale an answer may be before the countdown pauses, and how often the
@@ -2212,7 +2215,7 @@ function session.lift.update(dt)
       if M.lightsMoment then M.lightsMoment('liftServed') end
       log('I', 'raceManager', 'Lift-off penalty served')
     end
-  else
+  elseif TUNE.LIFT_RESTART then
     -- A blip is forgiven; held on, the lift starts again from the top.
     L.overFor = L.overFor + dt
     if L.overFor > TUNE.LIFT_BLIP_GRACE then

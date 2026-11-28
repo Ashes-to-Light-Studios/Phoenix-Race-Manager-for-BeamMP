@@ -836,24 +836,20 @@ clearLog()
 state(nil, {}, LIFT)                     -- the server took it off
 check(#notices == 0, 'the row catching up says nothing more')
 
--- A BLIP is forgiven; holding the throttle restarts the lift.
+-- THE THROTTLE PAUSES the lift; off it again, the count picks up where it
+-- stopped. Never from the top (LIFT_RESTART is off).
 state(nil, { liftOwed = 1, liftWindowLeft = 30 }, LIFT)
 clearLog()
 frames(1.5)
-vm.throttle = 1; frames(0.1)
+vm.throttle = 1; frames(1.0)
+local held = lastLiftLine()
+frames(1.0)
+check(#sentOf('RM_LiftServed') == 0, 'on the throttle: the countdown holds')
+check(held and held:find('LIFT OFF THE THROTTLE: ', 1, true) and lastLiftLine() == held,
+  'and the line keeps what is left')
+check(not (lastLiftLine() or ''):find('THROTTLE ON', 1, true), 'and says nothing of a restart')
 vm.throttle = 0; frames(1.6)
-check(#sentOf('RM_LiftServed') == 1, 'a blip shorter than the grace does not restart it')
-state(nil, {}, LIFT)
-state(nil, { liftOwed = 1, liftWindowLeft = 30 }, LIFT)
-clearLog()
-frames(1.5)
-vm.throttle = 1; frames(0.5)
-check((lastLiftLine() or ''):find('THROTTLE ON - lift restarted (3.0s)', 1, true) ~= nil,
-  'back on the throttle: the line says the lift restarted')
-vm.throttle = 0; frames(2.8)
-check(#sentOf('RM_LiftServed') == 0, 'held on past the grace: the lift starts over')
-frames(0.4)
-check(#sentOf('RM_LiftServed') == 1, 'and is served three seconds after the throttle came off')
+check(#sentOf('RM_LiftServed') == 1, 'off again: it carries on, not from the top')
 state(nil, {}, LIFT)
 
 -- PAUSED: under caution, under red, when stopped, and with no reading.

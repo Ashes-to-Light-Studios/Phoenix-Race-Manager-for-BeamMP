@@ -309,12 +309,14 @@ frames(0.2)
 check(lightPushes()[1] and lightPushes()[1].light == 'lift' and lightPushes()[1].moment == 'green',
   'and its end is a green, back to the meter')
 
--- Throttle on past the grace: the meter empties and says so.
+-- Throttle on: the meter holds what is served, waiting on the driver to lift.
+local before = lastLight() and lastLight().lift and lastLight().lift.left
 vm.throttle = 1
 reset()
 frames(0.5)
 L = lastLight()
-check(L and L.lift and L.lift.st == 'restart' and L.lift.left == 3, 'throttle on: the lift restarts')
+check(before and before < 3 and L and L.lift and L.lift.st == 'wait'
+  and math.abs(L.lift.left - before) < 0.15, 'throttle on: the meter holds, not restarted')
 
 -- Two owed: the meter says one more.
 liftRow({ liftOwed = 2, liftWindowLeft = 20 })

@@ -1446,11 +1446,10 @@ time. [Race Lights (PRM)](#race-lights-prm) shows the same as a meter.
 - The countdown runs while the throttle is off (5% or less), the car is doing
   at least 5 m/s, the race is green, and the car is not held (a pit stop, the
   grid hold).
-- Back on the throttle for more than a quarter of a second starts that lift
-  again from the top, and the line says `THROTTLE ON - lift restarted (3.0s)`.
-  A blip shorter than that is forgiven.
+- Back on the throttle, the countdown pauses and keeps what is left. Off it
+  again, it carries on from there.
 - Below 5 m/s, or under a caution, a caution called, a red flag, the pace lap
-  or a restart, the countdown pauses and keeps what is left.
+  or a restart, it pauses the same way.
 - Two lifts owed are served one after the other.
 
 The throttle read is the driver's **input**, before the car's own aids, so a
@@ -4418,9 +4417,8 @@ white rim. The caption says what is left and how long you have:
 
 | Caption | You are |
 |---|---|
-| `LIFT OFF 3.0s · 22s` | Still on the throttle, nothing served yet |
+| `LIFT OFF 3.0s · 22s` | On the throttle: held where it is (here, nothing served yet) |
 | `LIFT 1.8s · 22s` | Off the throttle: 1.8 s to go, 22 s to serve it in |
-| `THROTTLE ON · 3.0s · 19s` | Back on the throttle: it starts again |
 | `LIFT PAUSED · 1.8s · 22s` | Paused: too slow, held, or the race neutralised |
 
 ` · +1` is a second lift owed after this one. The window counts green-flag
