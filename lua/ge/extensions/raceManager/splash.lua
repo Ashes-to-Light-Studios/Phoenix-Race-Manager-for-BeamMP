@@ -8,7 +8,7 @@
 local D = {}
 
 local FILE = 'settings/raceManager/splash.json'
--- Pre-filled in the game's app picker: the prefix all three app names share.
+-- Pre-filled in the game's app picker: the suffix all four app names share.
 local SEARCH = 'PRM'
 -- Seconds after the state reply, so the car has landed first.
 local DELAY = 3
@@ -131,6 +131,7 @@ local function body(im)
   bullet(im, 'Phoenix Race Manager (PRM)', 'required: timing, race entry and results.')
   bullet(im, 'Race Lights (PRM)', 'optional: start lights, flags and the drag tree.')
   bullet(im, 'Radar (PRM)', 'optional: the cars around you and how close they are.')
+  bullet(im, 'Track Map (PRM)', 'optional: the track from above with every car on it.')
   im.Spacing()
   colored(im, MUTED, 'HUD Apps > Edit layout > Add app. The search is filled in for you.')
   -- The same for every server: every racer reads this, so it must not say
