@@ -174,6 +174,12 @@ local TUNE = {
   -- A lift reported served that the server has not taken off our row within
   -- this many seconds was refused: count it owed again.
   LIFT_ACK_WAIT     = 5.0,
+  -- THE CAUTION SPEED WARNING: speed sampled this often; on once a car is
+  -- SLOW_SLACK m/s (2 MPH) over for SLOW_CONFIRM seconds, off at the limit
+  -- itself, so a car riding the number does not flicker.
+  SLOW_EVERY        = 0.1,
+  SLOW_SLACK        = 0.9,
+  SLOW_CONFIRM      = 0.5,
   -- A black flag reported served: a row cleared within this is that serve,
   -- not race control withdrawing it.
   BLACK_ACK_WAIT    = 5.0,
@@ -299,6 +305,20 @@ local session = {
   -- Off our own row too: the cars we passed under caution and have not given
   -- back (names), or nil.
   ucPassed     = nil,
+  -- Our caution place has locked: the row carries cautionDown from the lock
+  -- to the green. Under Race back to the line, a car still racing back has
+  -- none yet.
+  cautionLocked = false,
+  -- THE CAUTION SPEED (RM_Update cautionSpeed): the number and the unit it was
+  -- set in, and whether a car over it is warned. `slow` is the warning (see
+  -- session.slow.update); `imperial` is the driver's own Units option, nil
+  -- until read.
+  cautionSpeed = { v = 50, unit = 'mph', warn = true },
+  slow = {
+    over = false, mps = 0, due = 0, overFor = 0, imperial = nil,
+    -- Built when the speed or the units change, never per frame.
+    text = '50 MPH (80 KM/H)', paceLine = nil,
+  },
   -- CHECKPOINT SKIPS. The rules, mirrored from RM_Update (cpSkip): detection
   -- runs only while `enabled`, and looks `maxGates` gates past the armed one.
   cpSkip = {
@@ -1553,16 +1573,21 @@ local function stickyMessage()
   if session.raceFlag == 'red' then
     return 'red', 'RED FLAG - stop where you are and wait.'
   end
+  -- Over the caution speed: before any instruction about position. Built when
+  -- redrawn.
+  if session.slow.over then return 'slow', nil end
   if session.greenReady then
     return 'ready', 'GET READY: hold position until the green flag falls.'
   end
   if session.pacing then
-    return 'pace', 'PACE LAP - hold position, 50 MPH or 80 KMH. GET READY comes before the green.'
+    return 'pace', session.slow.paceLine
+      or 'PACE LAP - hold position. GET READY comes before the green.'
   end
   if session.restartPending then
     return 'restart', 'RESTART THIS LAP - hold position. GET READY comes before the green.'
   end
-  if session.cautionPending then
+  -- Official is not locked: a car still on its way back is racing.
+  if session.slow.racingBack() then
     return 'caution', 'CAUTION - race back to the line. Positions lock as you complete this lap.'
   end
   -- A pass under yellow to undo: more urgent than holding station, and the
@@ -1572,7 +1597,8 @@ local function stickyMessage()
       .. ': you passed under caution, and it does not count.'
   end
   if session.caution then
-    return 'caution', 'CAUTION - hold position, no overtaking. Places are frozen.'
+    return 'caution', session.slow.holdLine
+      or 'CAUTION - hold position, no overtaking. Places are frozen.'
   end
   -- A LIFT-OFF owed for a skipped checkpoint, under everything above (it is
   -- only served under green anyway). It counts down, so stickyUpdate builds
@@ -1610,6 +1636,16 @@ local function stickyUpdate(dt)
     if sticky.due > 0 then return end
     sticky.due = sticky.REFRESH
     hudMessage('black', session.blackLine(), sticky.REFRESH + 2)
+    return
+  end
+  -- Nor does SLOW DOWN: it lasts while the car is over. In the flag's category,
+  -- so it replaces the caution line rather than stacking on it.
+  if key == 'slow' then
+    if sticky.due > 0 then return end
+    sticky.due = sticky.REFRESH
+    local sw = session.slow
+    hudMessage('flag', (session.pacing and sw.pacingLine or sw.cautionLine)
+      or 'SLOW DOWN', sticky.REFRESH + 2)
     return
   end
   if sticky.left <= 0 or lapsShown > sticky.LAPS then return end
@@ -2270,6 +2306,110 @@ function session.lift.hudText()
   end
   return string.format('LIFT OFF THE THROTTLE: %.1fs%s%s%s', math.max(L.left, 0),
     L.paused and ' (paused)' or '', within, tail)
+end
+
+-- ---------------------------------------------------------------------------
+-- THE CAUTION SPEED WARNING
+-- ---------------------------------------------------------------------------
+-- A car held to the caution speed and over it is told to slow down: on the HUD,
+-- the panel and the Lights app. Told, never slowed: nothing here touches the car.
+-- A do block: the file is near Lua's 200-local limit.
+do
+local slow = session.slow
+
+-- The driver's Units option (BeamNG's, the speedometer's): true imperial,
+-- false metric, nil when it cannot be read.
+function slow.readUnits()
+  -- The engine's table, by rawget: feed.lua has a settings() of its own.
+  local st = rawget(_G, 'settings')
+  if type(st) ~= 'table' or type(st.getValue) ~= 'function' then return nil end
+  local ok, v = pcall(st.getValue, 'uiUnitLength')
+  if not ok or type(v) ~= 'string' then return nil end
+  return v == 'imperial'
+end
+
+-- The speed in m/s, `per` the unit's m/s.
+local SLOW_PER = { mph = 0.44704, kmh = 1 / 3.6 }
+function slow.limitMps()
+  local cs = session.cautionSpeed
+  return cs.v * (SLOW_PER[cs.unit] or SLOW_PER.mph)
+end
+
+-- `mps` in the driver's unit: '68 MPH'. Units unknown, the unit it was set in.
+function slow.speedText(mps)
+  local imp = slow.imperial
+  if imp == nil then imp = session.cautionSpeed.unit ~= 'kmh' end
+  if imp then return string.format('%d MPH', math.floor(mps / SLOW_PER.mph + 0.5)) end
+  return string.format('%d KM/H', math.floor(mps / SLOW_PER.kmh + 0.5))
+end
+
+-- After every broadcast: the driver's units, and the lines built from them.
+-- Built here so nothing per frame allocates.
+function slow.refresh()
+  slow.imperial = slow.readUnits()
+  local mps = slow.limitMps()
+  local mine = slow.speedText(mps)
+  -- The other unit second.
+  local imp = slow.imperial
+  if imp == nil then imp = session.cautionSpeed.unit ~= 'kmh' end
+  local other = imp and string.format('%d KM/H', math.floor(mps / SLOW_PER.kmh + 0.5))
+    or string.format('%d MPH', math.floor(mps / SLOW_PER.mph + 0.5))
+  local text = mine .. ' (' .. other .. ')'
+  local warn = session.cautionSpeed.warn
+  if text == slow.text and warn == slow.builtWarn and slow.paceLine then return end
+  slow.text, slow.short, slow.builtWarn = text, mine, warn
+  slow.paceLine = 'PACE LAP - hold position, ' .. text .. '. GET READY comes before the green.'
+  slow.cautionLine = 'SLOW DOWN: the caution speed is ' .. text .. '.'
+  slow.pacingLine = 'SLOW DOWN: the pace lap speed is ' .. text .. '.'
+  -- Holding a locked place: the speed is said only while it is warned.
+  slow.holdSub = warn and ('Hold position at ' .. text .. ', no overtaking - places are frozen')
+    or 'Hold position, no overtaking - places are frozen'
+  slow.holdLine = warn and ('CAUTION - hold position at ' .. text .. ', no overtaking. Places are frozen.')
+    or 'CAUTION - hold position, no overtaking. Places are frozen.'
+end
+
+-- Still racing back to the line: the caution is called, or official with our
+-- own place not locked yet (Race back to the line, or a car that was off track
+-- when it was frozen at the call).
+function slow.racingBack()
+  if session.cautionPending then return true end
+  return session.caution and not session.cautionLocked and session.myStatus == 'racing'
+end
+
+-- Held to the caution speed now: the pace lap, or a caution once our place has
+-- locked. Racing back is racing. A red outranks it: the field is stopped.
+function slow.applies()
+  if not session.cautionSpeed.warn or session.phase ~= 'racing' then return false end
+  if session.spectatorLock or isBystander or session.myStatus ~= 'racing' then return false end
+  if session.raceFlag == 'red' then return false end
+  return session.pacing or (session.caution and session.cautionLocked)
+end
+
+function slow.update(dt)
+  if not slow.applies() then
+    slow.over, slow.overFor, slow.due = false, 0, 0
+    return
+  end
+  slow.due = slow.due - dt
+  if slow.due > 0 then return end
+  slow.due = TUNE.SLOW_EVERY
+  local veh = ownVehicle()
+  if not veh then return end
+  -- A vec3 may be a table or FFI data: read its fields, never its type.
+  local ok, v = pcall(veh.getVelocity, veh)
+  if not ok or not v then return end
+  local x, y, z = tonumber(v.x) or 0, tonumber(v.y) or 0, tonumber(v.z) or 0
+  slow.mps = math.sqrt(x * x + y * y + z * z)
+  local limit = slow.limitMps()
+  if slow.over then
+    if slow.mps <= limit then slow.over, slow.overFor = false, 0 end
+  elseif slow.mps > limit + TUNE.SLOW_SLACK then
+    slow.overFor = slow.overFor + TUNE.SLOW_EVERY
+    if slow.overFor >= TUNE.SLOW_CONFIRM then slow.over = true end
+  else
+    slow.overFor = 0
+  end
+end
 end
 
 -- What `n` penalised skips cost, as the server says it ('+5.0s', 'lift 3.0s').
@@ -6911,6 +7051,7 @@ function M.onUpdate(dt)
   joinRequestUpdate(dt)     -- deferred state request after joining a server
   checkGates()
   session.lift.update(dt)   -- a lift-off penalty being served (checkpoint skips)
+  session.slow.update(dt)   -- over the caution speed: one check unless held to it
   lapTimerUpdate(dt)        -- live lap clock for this driver's own HUD
   whiteFlagWatch()          -- the last-lap flag, waved on the approach
   reportProgress(dt)        -- live position telemetry (distance to next gate)
@@ -9132,6 +9273,21 @@ local function onServerUpdate(rawData)
   session.caution = data.caution == true
   session.cautionPending = data.cautionPending == true
   session.restartPending = data.restartPending == true
+  -- Our caution place has locked: cautionDown is set at the lock (0 on the lead
+  -- lap). Read before the notices below, which tell a car still racing back.
+  local wasLocked = session.cautionLocked
+  session.cautionLocked = false
+  do
+    local me = session.caution and localServerId()
+    if me and type(data.drivers) == 'table' then
+      for _, d in ipairs(data.drivers) do
+        if tonumber(d.id) == me then
+          session.cautionLocked = d.cautionDown ~= nil
+          break
+        end
+      end
+    end
+  end
   -- Checkpoint skips: the rules (detection reads them every frame). A server
   -- that sends none has no such rule: off.
   do
@@ -9160,6 +9316,18 @@ local function onServerUpdate(rawData)
     session.bf.stalls  = math.max(0, math.floor(tonumber(data.bf.stalls) or 0))
   end
   if type(data.cautionLaps) == 'number' then session.cautionLaps = data.cautionLaps end
+  -- The caution speed. An older server sends none: the old 50 MPH, no warning.
+  do
+    local cs, r = session.cautionSpeed, data.cautionSpeed
+    if type(r) == 'table' and tonumber(r.v) then
+      cs.v    = tonumber(r.v)
+      cs.unit = r.unit == 'kmh' and 'kmh' or 'mph'
+      cs.warn = r.warn == true
+    else
+      cs.v, cs.unit, cs.warn = 50, 'mph', false
+    end
+    session.slow.refresh()
+  end
   -- The heat program: only what the lap target needs.
   session.heatCount   = tonumber(data.heatCount) or 0
   session.heatCurrent = tonumber(data.heatCurrent) or 0
@@ -9178,7 +9346,7 @@ local function onServerUpdate(rawData)
       -- Three yellows, three instructions. A caution frozen at the call is
       -- official in the same update, so it must not be told to race back.
       pushNotice('flag', 'YELLOW FLAG', {
-        sub = session.cautionPending and 'Caution: race back to the line'
+        sub = session.slow.racingBack() and 'Caution: race back to the line'
           or session.caution and 'Caution: positions frozen, hold your place'
           or 'Hazard on track, take care',
         color = 'yellow' })
@@ -9186,11 +9354,11 @@ local function onServerUpdate(rawData)
       pushNotice('flag', 'GREEN FLAG', { sub = 'Racing', color = 'green' })
     end
   end
-  -- ...and the pace lap's, over the yellow. Both units: a league on both sides
-  -- of the Atlantic.
+  -- ...and the pace lap's, over the yellow: the caution speed, this driver's
+  -- units first.
   if session.pacing and not wasPacing then
     pushNotice('flag', 'PACE LAP',
-      { sub = 'Hold position - 50 MPH or 80 KMH', color = 'yellow' })
+      { sub = 'Hold position - ' .. session.slow.text, color = 'yellow' })
   end
   -- A STATEMENT, NOT A FLASH. Drivers took a flash here for the green and
   -- jumped the start: nothing may flash before the green flag does.
@@ -9206,10 +9374,19 @@ local function onServerUpdate(rawData)
       { sub = underRed and 'Stay stopped. Race back to the line when the red is lifted'
           or 'Positions lock as you complete this lap', color = 'yellow' })
   end
+  -- Our own crossing locked our place after the leader's: from here we are
+  -- held to the speed. First, so a restart called on the same push is the
+  -- notice left on screen.
+  if session.caution and wasCaution and session.cautionLocked and not wasLocked
+      and not underRed and session.myStatus == 'racing' then
+    pushNotice('flag', 'PLACE LOCKED', { sub = session.slow.holdSub, color = 'yellow' })
+  end
   if session.caution and not wasCaution then
+    -- Official on the leader's crossing: a car behind it is still racing back.
     pushNotice('flag', underRed and 'CAUTION CALLED UNDER THE RED' or 'CAUTION',
       { sub = underRed and 'Stay stopped. Positions are frozen where you stand'
-          or 'Hold position, no overtaking - places are frozen', color = 'yellow' })
+          or session.slow.racingBack() and 'The leader has taken the line. Race back: your place locks as you complete this lap'
+          or session.slow.holdSub, color = 'yellow' })
   elseif session.restartPending and not wasRestart then
     -- The green is coming, at the line.
     pushNotice('flag', 'RESTART THIS LAP',
@@ -9468,6 +9645,15 @@ local function onServerUpdate(rawData)
       pitMode = session.cpSkip.pitMode, serveBy = cr.serveBy, missed = cr.missed or nil,
     } or nil
     data.myBlack = session.black
+  end
+  -- The caution speed in this driver's units, for the badges and the setting,
+  -- and SLOW DOWN while over it (on this 3 Hz push, so its speed is live).
+  do
+    local sw = session.slow
+    data.mySpeedText  = sw.text
+    data.myUnits      = sw.imperial == false and 'kmh' or (sw.imperial and 'mph' or nil)
+    data.myRacingBack = sw.racingBack() or nil
+    data.mySlow = sw.over and { speed = sw.speedText(sw.mps), limit = sw.short } or nil
   end
   guihooks.trigger('RaceManagerUpdate', data)
   if M.lightsSync then M.lightsSync() end
@@ -10519,6 +10705,22 @@ function M.setCautionMode(mode)
   if mode ~= 'line' and mode ~= 'call' then return end
   if inMultiplayer() then
     TriggerServerEvent('RM_SetCautionMode', jsonEncode({ mode = mode }))
+  end
+end
+
+-- The caution speed, in the admin's own units ('mph' or 'kmh').
+function M.setCautionSpeed(speed, unit)
+  speed = tonumber(speed)
+  if not speed or (unit ~= 'mph' and unit ~= 'kmh') then return end
+  if inMultiplayer() then
+    TriggerServerEvent('RM_SetCautionSpeed', jsonEncode({ speed = speed, unit = unit }))
+  end
+end
+
+-- Warn a car over the caution speed, or not.
+function M.setCautionSpeedWarn(on)
+  if inMultiplayer() then
+    TriggerServerEvent('RM_SetCautionSpeed', jsonEncode({ warn = on == true }))
   end
 end
 

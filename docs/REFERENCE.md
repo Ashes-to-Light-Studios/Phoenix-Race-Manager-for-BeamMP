@@ -2067,6 +2067,41 @@ is told about every pass still owed as the green falls, and **the results file
 lists every pass under caution**, marked *given back* or *NOT given back*, so
 a steward can rule on it afterwards.
 
+#### Caution speed
+
+The speed the pace lap and a caution hold the field to. Set it under
+**Caution speed** in Race settings: 50 MPH as shipped, 10 to 200. **Warn** is on
+as shipped.
+
+- **Typed in your own units.** The box reads BeamNG's **Units** option
+  (Options, Gameplay, Units: the one the speedometer uses), so an admin on
+  metric types km/h and one on imperial types MPH. The server keeps the number
+  in the unit it was typed in.
+- **Shown in every driver's own units, with the other beside it**: `50 MPH (80
+  KM/H)` on imperial, `80 KM/H (50 MPH)` on metric. Chat goes to everybody, so
+  it carries both, in the unit it was set in first.
+- **Who it holds, and when.** The pace lap holds everyone from the release.
+  A caution holds a car **once its own place has locked**:
+  - **Race back to the line**: the leader first, as their crossing makes the
+    caution official, then each car as it completes that lap. A car still on its
+    way back is racing, and is told to race back, not to slow down. Its own
+    crossing brings a **PLACE LOCKED** notice with the speed to hold.
+  - **Freeze at the call**: every car on track at once.
+- **Over it, a car is told to SLOW DOWN** until it is back at the speed: a
+  `SLOW DOWN · 68 MPH · LIMIT 50 MPH` badge on the driver bar, a blinking
+  **SLOW DOWN** light on Race Lights (PRM), and the HUD line. It comes on 2 MPH
+  over, held for half a second, and goes off at the speed itself, so a car
+  riding the number does not flicker.
+- **It is a warning, and polices nothing.** The server cannot slow a car, and
+  nobody is penalised or reported for speed. A red flag outranks it (the field
+  is stopped), and so does the green that ends the caution.
+- **Warn off**, the pace lap still says the speed and nobody is warned. A
+  caution then says no speed at all.
+- **Never locked**, a caution included: it scores nothing. It is kept with the
+  other race rules. To make it the server's default, set `"cautionSpeed": 50`,
+  `"cautionSpeedUnit": "mph"` (or `"kmh"`) and `"cautionSpeedWarn": true` in
+  `Resources/Server/PhoenixRM Server/Data/config.json`.
+
 #### The free pass ("lucky dog")
 
 Off by default; switch **Free pass** on in Race settings. When the last car has
@@ -2641,8 +2676,10 @@ Press it and:
 
 1. The field is released **immediately**, with no countdown, under a **yellow
    flag**. Chat and the on-screen notice both say: *maintain position and limit
-   your speed to 50 MPH or 80 KMH*, and the driver bar carries a
-   `PACE LAP 50 MPH OR 80 KMH` badge for as long as it lasts.
+   your speed to 50 MPH (80 KM/H)*, and the driver bar carries a
+   `PACE LAP · HOLD · 50 MPH (80 KM/H)` badge for as long as it lasts. The
+   speed is the [caution speed](#caution-speed), 50 MPH unless an admin changes
+   it, and each driver reads it in their own units first.
 2. The field runs a **formation lap**.
 3. **GET READY** is called as the **car that started P1** comes within
    **50 m** of the line. It is a **statement, not a signal**: the notice and the

@@ -238,9 +238,14 @@
          the line, frozen, and being restarted are three different instructions
          to a driver, and the one badge that used to say POSITIONS FROZEN for all
          of them was telling two thirds of a caution the wrong thing. -->
-    <span class="rm-pace-badge" ng-if="cautionPending"
+    <!-- SLOW DOWN: this car is over the caution speed (pace lap, or its caution
+         place has locked). Speed off the 3 Hz push. -->
+    <span class="rm-slow-badge" ng-if="mySlow"
+          title="You are over the caution speed. Slow down: it is {{ mySpeedText }}.">SLOW DOWN &middot; {{ mySlow.speed }} &middot; LIMIT {{ mySlow.limit }}</span>
+    <!-- Official is not locked: a car behind the leader is still racing back. -->
+    <span class="rm-pace-badge" ng-if="cautionPending || myRacingBack"
           title="The yellow is out and the field is racing back to the line. Positions lock as you complete this lap, on the lap the leader is on.">CAUTION &middot; RACE BACK TO THE LINE</span>
-    <span class="rm-pace-badge" ng-if="caution &amp;&amp; !restartPending"
+    <span class="rm-pace-badge" ng-if="caution &amp;&amp; !restartPending &amp;&amp; !myRacingBack"
           title="{{ cautionFrozenTitle() }}">CAUTION &middot; POSITIONS FROZEN<b ng-if="cautionLaps"> &middot; LAP {{ cautionLaps }}</b></span>
     <span class="rm-restart-badge" ng-if="caution &amp;&amp; restartPending &amp;&amp; !greenReady"
           title="A restart is called: GET READY comes as the restart leader nears the line, then the green at a random point before it.">RESTART THIS LAP &middot; GREEN ON THE RUN IN</span>
@@ -248,7 +253,7 @@
          it does not count. Three badges used to carry those between them and a
          driver forming up has no time to read three. -->
     <span class="rm-pace-badge" ng-if="pacing &amp;&amp; !greenReady"
-          title="Pace lap: hold position, no overtaking, 50 MPH or 80 KMH. It is not timed and is not one of the race laps. GET READY comes as the P1 starter nears the line, then the green at a random point before it.">PACE LAP &middot; HOLD &middot; 50 MPH OR 80 KMH &middot; NOT SCORED</span>
+          title="Pace lap: hold position, no overtaking, {{ mySpeedText }}. It is not timed and is not one of the race laps. GET READY comes as the P1 starter nears the line, then the green at a random point before it.">PACE LAP &middot; HOLD &middot; {{ mySpeedText }} &middot; NOT SCORED</span>
     <span class="rm-ready-badge" ng-if="greenReady &amp;&amp; (pacing || restartPending)"
           title="The run to the line has begun: the green flag falls at a random point before it. Hold position until it does.">GET READY &middot; HOLD UNTIL THE GREEN FLAG</span>
     <span class="rm-p2p-badge" ng-if="pointToPoint &amp;&amp; !dragStrip"
@@ -1612,6 +1617,29 @@
       </span>
       <span class="rm-setting-warn" ng-if="caution || cautionPending">
         Fixed until the restart: this caution runs under the rule it was called under.
+      </span>
+    </span>
+    <!-- THE CAUTION SPEED. Typed in this admin's units (BeamNG's Units option);
+         every driver sees it in theirs. Not locked, a caution included: it
+         scores nothing. -->
+    <span class="rm-setting" title="The speed the pace lap and a caution hold the field to. Each driver sees it in their own units.">
+      <label>Caution speed</label>
+      <input type="number" class="rm-width-num" min="10" max="200" step="1" ng-model="settingsUi.cautionSpeed"
+             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+             ng-change="applyCautionSpeed()"
+             ng-disabled="!isAdmin">
+      <span>{{ cautionSpeedUnit() === 'kmh' ? 'KM/H' : 'MPH' }}</span>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': cautionSpeed.warn}"
+              ng-click="toggleCautionSpeedWarn()"
+              ng-disabled="!isAdmin"
+              title="Tell a driver over it to slow down: on the pace lap, and under a caution once their place has locked.">
+        {{ cautionSpeed.warn ? '&#10003; Warn' : 'No warning' }}
+      </button>
+      <span class="rm-setting-val" ng-if="cautionSpeed.warn">
+        {{ mySpeedText }} &middot; SLOW DOWN over it, on the pace lap and once a car's caution place locks
+      </span>
+      <span class="rm-setting-val" ng-if="!cautionSpeed.warn">
+        {{ mySpeedText }} on the pace lap &middot; no SLOW DOWN warning
       </span>
     </span>
     <!-- Module 2: rallycross joker lap -->
@@ -5148,9 +5176,14 @@
          the line, frozen, and being restarted are three different instructions
          to a driver, and the one badge that used to say POSITIONS FROZEN for all
          of them was telling two thirds of a caution the wrong thing. -->
-    <span class="rm-pace-badge" ng-if="cautionPending"
+    <!-- SLOW DOWN: this car is over the caution speed (pace lap, or its caution
+         place has locked). Speed off the 3 Hz push. -->
+    <span class="rm-slow-badge" ng-if="mySlow"
+          title="You are over the caution speed. Slow down: it is {{ mySpeedText }}.">SLOW DOWN &middot; {{ mySlow.speed }} &middot; LIMIT {{ mySlow.limit }}</span>
+    <!-- Official is not locked: a car behind the leader is still racing back. -->
+    <span class="rm-pace-badge" ng-if="cautionPending || myRacingBack"
           title="The yellow is out and the field is racing back to the line. Positions lock as you complete this lap, on the lap the leader is on.">CAUTION &middot; RACE BACK TO THE LINE</span>
-    <span class="rm-pace-badge" ng-if="caution &amp;&amp; !restartPending"
+    <span class="rm-pace-badge" ng-if="caution &amp;&amp; !restartPending &amp;&amp; !myRacingBack"
           title="{{ cautionFrozenTitle() }}">CAUTION &middot; POSITIONS FROZEN<b ng-if="cautionLaps"> &middot; LAP {{ cautionLaps }}</b></span>
     <span class="rm-restart-badge" ng-if="caution &amp;&amp; restartPending &amp;&amp; !greenReady"
           title="A restart is called: GET READY comes as the restart leader nears the line, then the green at a random point before it.">RESTART THIS LAP &middot; GREEN ON THE RUN IN</span>
@@ -5158,7 +5191,7 @@
          it does not count. Three badges used to carry those between them and a
          driver forming up has no time to read three. -->
     <span class="rm-pace-badge" ng-if="pacing &amp;&amp; !greenReady"
-          title="Pace lap: hold position, no overtaking, 50 MPH or 80 KMH. It is not timed and is not one of the race laps. GET READY comes as the P1 starter nears the line, then the green at a random point before it.">PACE LAP &middot; HOLD &middot; 50 MPH OR 80 KMH &middot; NOT SCORED</span>
+          title="Pace lap: hold position, no overtaking, {{ mySpeedText }}. It is not timed and is not one of the race laps. GET READY comes as the P1 starter nears the line, then the green at a random point before it.">PACE LAP &middot; HOLD &middot; {{ mySpeedText }} &middot; NOT SCORED</span>
     <span class="rm-ready-badge" ng-if="greenReady &amp;&amp; (pacing || restartPending)"
           title="The run to the line has begun: the green flag falls at a random point before it. Hold position until it does.">GET READY &middot; HOLD UNTIL THE GREEN FLAG</span>
     <span class="rm-driverbar-label" ng-if="jokerEnabled">
@@ -6646,6 +6679,16 @@
     background: rgba(251, 188, 5, 0.2);
     color: #fdd663;
     border: 1px solid rgba(251, 188, 5, 0.6);
+  }
+  /* SLOW DOWN: solid amber, the one badge that is an order about the pedal. */
+  .rm-slow-badge {
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    background: #fbbc05;
+    color: #1a1a1a;
   }
   /* The pit group: stalls, in and out are one feature, boxed so they do not
      read as three peers of Branch and Marker. */
@@ -8411,6 +8454,7 @@
   .rm-driverbar .rm-pace-badge,
   .rm-driverbar .rm-restart-badge,
   .rm-driverbar .rm-ready-badge,
+  .rm-driverbar .rm-slow-badge,
   .rm-driverbar .rm-waiting,
   .rm-driverbar .rm-driverbar-act,
   .rm-driverbar .rm-driverbar-btn,

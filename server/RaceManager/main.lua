@@ -79,6 +79,13 @@ local CFG = {
   -- the field is the moment Caution is pressed, for leagues that do not race
   -- back.
   cautionMode   = 'line',
+  -- THE CAUTION SPEED: what the pace lap and a caution hold the field to, in
+  -- the unit it was set in ('mph' or 'kmh'). Each client shows it in its own
+  -- driver's units. cautionSpeedWarn: tell a car over it to slow down. A
+  -- warning only: nothing here can slow a car.
+  cautionSpeed     = 50,
+  cautionSpeedUnit = 'mph',
+  cautionSpeedWarn = true,
   -- Laps a heat runs; 0 is the race's distance.
   heatLaps      = 0,
 
@@ -264,6 +271,11 @@ local race = {
   lapsBack     = CFG.lapsBack,
   -- 'line' or 'call' (CFG.cautionMode). Fixed for a caution once it is out.
   cautionMode  = CFG.cautionMode,
+  -- The caution speed and its warning (CFG.cautionSpeed). Never locked: it
+  -- scores nothing.
+  cautionSpeed     = CFG.cautionSpeed,
+  cautionSpeedUnit = CFG.cautionSpeedUnit,
+  cautionSpeedWarn = CFG.cautionSpeedWarn,
   -- Laps run under every caution this race, for the results file (cautionLaps
   -- is the current caution's alone, which the panel shows).
   cautionLapsTotal = 0,
@@ -1643,6 +1655,9 @@ local function broadcastState(targetPid)
     luckyDog     = race.luckyDog,
     lapsBack     = race.lapsBack,
     cautionMode  = race.cautionMode,
+    -- The caution speed as set; each client converts it to its driver's units.
+    cautionSpeed = { v = race.cautionSpeed, unit = race.cautionSpeedUnit,
+      warn = race.cautionSpeedWarn },
     -- Passes under caution this race, for race control. nil while there are
     -- none, so a clean race sends nothing.
     cautionPasses = #race.cautionPasses > 0 and race.cautionPasses or nil,
@@ -4555,6 +4570,40 @@ function RM_onSetCautionMode(pid, rawData)
     or 'race back to the line') .. ' (set by ' .. tostring(MP.GetPlayerName(pid) or pid) .. ')')
 end
 
+-- The caution speed, in the unit it was set in first: '50 MPH (80 KM/H)'.
+-- Server text goes to every driver, so it carries both units.
+function race.cautionSpeedText()
+  local v = race.cautionSpeed
+  if race.cautionSpeedUnit == 'kmh' then
+    return string.format('%d KM/H (%d MPH)', v, math.floor(v / 1.609344 + 0.5))
+  end
+  return string.format('%d MPH (%d KM/H)', v, math.floor(v * 1.609344 + 0.5))
+end
+
+-- The caution chat's speed sentence, or '' with the warning off.
+function race.cautionSpeedLine()
+  if not race.cautionSpeedWarn then return '' end
+  return ' Caution speed ' .. race.cautionSpeedText() .. '.'
+end
+
+-- The caution speed and its warning. { speed, unit } sets the number in the
+-- admin's own units; { warn } the warning. Never locked, a caution included:
+-- it scores nothing.
+function RM_onSetCautionSpeed(pid, rawData)
+  local data = adminPayload(pid, rawData)
+  if not data then return end
+  if type(data.warn) == 'boolean' then race.cautionSpeedWarn = data.warn end
+  local v = tonumber(data.speed)
+  if v and v == v and (data.unit == 'mph' or data.unit == 'kmh') then
+    race.cautionSpeed     = math.min(math.max(math.floor(v + 0.5), 10), 200)
+    race.cautionSpeedUnit = data.unit
+  end
+  broadcastState()
+  print('[RaceManager] Caution speed ' .. race.cautionSpeedText() .. ', warning '
+    .. (race.cautionSpeedWarn and 'on' or 'off') .. ' (set by '
+    .. tostring(MP.GetPlayerName(pid) or pid) .. ')')
+end
+
 -- A joker run past the ones owed. Time goes on at once, as a checkpoint
 -- penalty's does; a disqualification waits for the flag (applyJokerRuling).
 function race.jokerExtraRun(rec)
@@ -4750,7 +4799,7 @@ local function releaseField(pacing)
   -- drivers on both sides of the Atlantic).
   if race.pacing then
     notifyField('flag', 'PACE LAP', 'Maintain position and limit '
-      .. 'your speed to 50 MPH or 80 KMH. No overtaking. The GREEN FLAG can fall '
+      .. 'your speed to ' .. race.cautionSpeedText() .. '. No overtaking. The GREEN FLAG can fall '
       .. 'anywhere on the run to the start/finish line: be ready.', 'yellow')
   elseif outLapOwed() and isQualiSession() then
     notifyField('flag', 'GO! Your first lap is an OUT LAP', 'It is '
@@ -5247,7 +5296,7 @@ function race.freezeAtCall(who, underRed)
       .. 'place under caution. By %s.', tostring(who))
     or  string.format('[RaceManager] CAUTION - FULL COURSE YELLOW: POSITIONS ARE '
       .. 'FROZEN AS OF NOW. Slow down and hold your place: a pass under yellow does '
-      .. 'not count, and race control is told. By %s.', tostring(who)))
+      .. 'not count, and race control is told.%s By %s.', race.cautionSpeedLine(), tostring(who)))
   print(string.format('[RaceManager] CAUTION #%d called by %s at %.1fs: frozen at the call',
     race.cautionCount, tostring(who), race.time))
   -- The whole field is locked, so the free pass (or laps back) is decided now.
@@ -5467,7 +5516,8 @@ function RM_onCaution(pid)
   MP.SendChatMessage(-1, string.format(
     '[RaceManager] CAUTION - FULL COURSE YELLOW: RACE BACK TO THE LINE. Positions '
     .. 'lock as you complete this lap, and the leader decides which lap that is. '
-    .. 'Slow down and hold station once you are past. By %s.', tostring(who)))
+    .. 'Slow down and hold station once you are past.%s By %s.',
+    race.cautionSpeedLine(), tostring(who)))
   print(string.format('[RaceManager] CAUTION #%d called by %s at %.1fs: racing back to the line',
     race.cautionCount, tostring(who), race.time))
   broadcastState()
@@ -5837,8 +5887,8 @@ function RM_onLap(pid, rawData)
       race.cautionSeq     = 0
       MP.SendChatMessage(-1, string.format(
         '[RaceManager] CAUTION IS OUT on lap %d: %s leads it. Positions lock as '
-        .. 'you complete this lap. Hold station once you are past the line.',
-        completed, displayName(rec)))
+        .. 'you complete this lap. Hold station once you are past the line.%s',
+        completed, displayName(rec), race.cautionSpeedLine()))
       print(string.format('[RaceManager] Caution official on lap %d, led by %s',
         completed, rec.name))
     end
@@ -7357,6 +7407,9 @@ local function applyConfigTable(data)
   bool('luckyDog')
   bool('lapsBack')
   str('cautionMode', { line = true, call = true })
+  num('cautionSpeed', 10, 200)
+  str('cautionSpeedUnit', { mph = true, kmh = true })
+  bool('cautionSpeedWarn')
   -- 0 means a heat runs the race distance.
   num('heatLaps', 0, CFG.maxTotalLaps)
   bool('enableCheckpointSkipPenalty')
@@ -7488,6 +7541,9 @@ local function configFileText()
     luckyDog       = CFG.luckyDog,
     lapsBack       = CFG.lapsBack,
     cautionMode    = CFG.cautionMode,
+    cautionSpeed     = CFG.cautionSpeed,
+    cautionSpeedUnit = CFG.cautionSpeedUnit,
+    cautionSpeedWarn = CFG.cautionSpeedWarn,
     heatLaps       = CFG.heatLaps,
     enableCheckpointSkipPenalty   = CFG.enableCheckpointSkipPenalty,
     checkpointSkipWarningsAllowed = CFG.checkpointSkipWarningsAllowed,
@@ -7560,6 +7616,9 @@ local function applyConfigToRace()
   race.luckyDog       = CFG.luckyDog
   race.lapsBack       = CFG.lapsBack
   race.cautionMode    = CFG.cautionMode
+  race.cautionSpeed     = math.floor(CFG.cautionSpeed + 0.5)
+  race.cautionSpeedUnit = CFG.cautionSpeedUnit
+  race.cautionSpeedWarn = CFG.cautionSpeedWarn
   race.heatLaps       = CFG.heatLaps
   race.enableCheckpointSkipPenalty   = CFG.enableCheckpointSkipPenalty
   race.checkpointSkipWarningsAllowed = CFG.checkpointSkipWarningsAllowed
@@ -11939,6 +11998,7 @@ function onInit()
   MP.RegisterEvent('RM_SetLuckyDog',      'RM_onSetLuckyDog')    -- the free pass rule
   MP.RegisterEvent('RM_SetLapsBack',      'RM_onSetLapsBack')    -- every lapped car's laps back
   MP.RegisterEvent('RM_SetCautionMode',   'RM_onSetCautionMode') -- race back, or freeze at the call
+  MP.RegisterEvent('RM_SetCautionSpeed',  'RM_onSetCautionSpeed') -- the pace and caution speed
   MP.RegisterEvent('RM_SetHeats',         'RM_onSetHeats')       -- Module 6
   MP.RegisterEvent('RM_DrawHeats',        'RM_onDrawHeats')
   MP.RegisterEvent('RM_SetHeatCurrent',   'RM_onSetHeatCurrent')

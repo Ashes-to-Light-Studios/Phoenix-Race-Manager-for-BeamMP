@@ -89,7 +89,9 @@ angular.module('beamng.apps')
         // A second joker run: the seconds it costs under 'time'.
         jokerExtraSecs: 30,
         // A jump start: the seconds it costs under 'time'.
-        jumpSecs: 5
+        jumpSecs: 5,
+        // The caution speed, in this admin's units.
+        cautionSpeed: 50
       };
 
       // ----------------------------------------------------------------
@@ -156,6 +158,13 @@ angular.module('beamng.apps')
       // The free pass: the rule, and the driver who took it this caution.
       $scope.luckyDog = false;
       $scope.lapsBack = false;
+      // THE CAUTION SPEED as set, this driver's units ('mph'/'kmh', null
+      // unknown), the speed in them, and SLOW DOWN ({ speed, limit }) while over.
+      $scope.cautionSpeed = { v: 50, unit: 'mph', warn: true };
+      $scope.myUnits = null;
+      $scope.mySpeedText = '50 MPH (80 KM/H)';
+      $scope.mySlow = null;
+      $scope.myRacingBack = false;
       $scope.cautionLucky = null;
       // How a caution freezes the order: 'line' (race back to it) or 'call'
       // (where the field is when it is called).
@@ -2596,6 +2605,21 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           $scope.lapsBack = !!data.lapsBack;
           $scope.cautionLucky = data.cautionLucky || null;
           $scope.cautionMode = data.cautionMode === 'call' ? 'call' : 'line';
+          // The caution speed, the box in this admin's units, re-seeded only
+          // when the number it shows moved, so typing survives.
+          $scope.myUnits = (data.myUnits === 'mph' || data.myUnits === 'kmh') ? data.myUnits : null;
+          if (typeof data.mySpeedText === 'string') { $scope.mySpeedText = data.mySpeedText; }
+          $scope.mySlow = data.mySlow || null;
+          $scope.myRacingBack = data.myRacingBack === true;
+          if (data.cautionSpeed && typeof data.cautionSpeed.v === 'number') {
+            var csp = data.cautionSpeed;
+            $scope.cautionSpeed = { v: csp.v, unit: csp.unit === 'kmh' ? 'kmh' : 'mph', warn: csp.warn === true };
+            var shown = speedIn(csp.v, $scope.cautionSpeed.unit, $scope.cautionSpeedUnit());
+            if (shown !== cautionSpeedShown) {
+              cautionSpeedShown = shown;
+              $scope.settingsUi.cautionSpeed = shown;
+            }
+          }
           // THROUGH toArray: nil while there are none, {} if Lua sends it empty.
           $scope.cautionPasses = toArray(data.cautionPasses);
           // Re-seeded only when the server's value MOVED, so typing survives.
@@ -5468,6 +5492,29 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         return $scope.cautionMode === 'call'
           ? 'Full-course caution: hold position, no overtaking. Places are frozen where the field was when it was called.'
           : 'Full-course caution: hold position, no overtaking. Places are locked in the order the field came back to the line.';
+      };
+      // THE CAUTION SPEED. The box is in this admin's units; units unknown, the
+      // unit it was set in. Whole numbers, converted from the unit it was set in.
+      var cautionSpeedShown = null;
+      function speedIn(v, from, to) {
+        if (from === to) { return v; }
+        return Math.round(from === 'mph' ? v * 1.609344 : v / 1.609344);
+      }
+      $scope.cautionSpeedUnit = function () {
+        return $scope.myUnits || $scope.cautionSpeed.unit;
+      };
+      // Applied as typed. Blank or out of range is mid-edit.
+      $scope.applyCautionSpeed = function () {
+        var v = Number($scope.settingsUi.cautionSpeed);
+        if ($scope.settingsUi.cautionSpeed === null || $scope.settingsUi.cautionSpeed === undefined
+            || !isFinite(v)) { return; }
+        v = Math.round(v);
+        if (v < 10 || v > 200) { return; }
+        cautionSpeedShown = v;
+        bngApi.engineLua('raceManager.setCautionSpeed(' + v + ', ' + luaStr($scope.cautionSpeedUnit()) + ')');
+      };
+      $scope.toggleCautionSpeedWarn = function () {
+        bngApi.engineLua('raceManager.setCautionSpeedWarn(' + (!$scope.cautionSpeed.warn) + ')');
       };
       // The free pass rule, for the next caution called.
       $scope.toggleLuckyDog = function () {
