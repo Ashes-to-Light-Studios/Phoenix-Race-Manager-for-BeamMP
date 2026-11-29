@@ -87,7 +87,9 @@ angular.module('beamng.apps')
         // Assigned stalls: the seconds a stop in another driver's adds.
         pitWrongSecs: 5,
         // A second joker run: the seconds it costs under 'time'.
-        jokerExtraSecs: 30
+        jokerExtraSecs: 30,
+        // A jump start: the seconds it costs under 'time'.
+        jumpSecs: 5
       };
 
       // ----------------------------------------------------------------
@@ -172,6 +174,10 @@ angular.module('beamng.apps')
       $scope.jokerEnabled = false;
       $scope.jokerGates = 0;      // joker gates the LOADED TRACK has (server's count)
       $scope.jokerExtra = { mode: 'time', seconds: 30 };   // what a second run costs
+      $scope.jokerLap1 = false;   // the joker open on racing lap 1 too
+      // The start: free (no freeze through the countdown) and what a jump costs.
+      $scope.freeStart = false;
+      $scope.jumpStart = { mode: 'time', seconds: 5 };
       $scope.jokerRoute = [];     // joker gates placed/loaded on this client
       // The pit lane, as this client has it. Declared rather than left to the
       // first route state: the editor tabs read .length before a track has
@@ -1771,9 +1777,12 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // Joker cell for the race table.
       $scope.jokerLabel = function (row) {
         if (!$scope.jokerEnabled) { return '-'; }
-        if (!row.jokerTaken) { return '-'; }
-        if (row.jokerTaken > 1) { return '×' + row.jokerTaken + '!'; }
-        return 'L' + (row.jokerLap || '?');
+        // Owed twice after a jump start: 1/2 until both are in, and ! past them.
+        var due = row.jokerDue || 1;
+        if (!row.jokerTaken) { return due > 1 ? '0/' + due : '-'; }
+        if (row.jokerTaken > due) { return '×' + row.jokerTaken + '!'; }
+        if (row.jokerTaken < due) { return row.jokerTaken + '/' + due; }
+        return due > 1 ? '×' + due : 'L' + (row.jokerLap || '?');
       };
 
       // Reset cell: used/allowed, or a dash when resets are unlimited.
@@ -2568,6 +2577,13 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             // The box follows the server only when its value moved.
             if ($scope.jokerExtra.seconds !== jxs) { $scope.settingsUi.jokerExtraSecs = jxs; }
             $scope.jokerExtra = { mode: data.jokerExtra, seconds: jxs };
+          }
+          $scope.jokerLap1 = !!data.jokerLap1;
+          $scope.freeStart = !!data.freeStart;
+          if (data.jumpStartPenalty === 'time' || data.jumpStartPenalty === 'joker') {
+            var jss = typeof data.jumpStartSeconds === 'number' ? data.jumpStartSeconds : 5;
+            if ($scope.jumpStart.seconds !== jss) { $scope.settingsUi.jumpSecs = jss; }
+            $scope.jumpStart = { mode: data.jumpStartPenalty, seconds: jss };
           }
           $scope.paceLap = !!data.paceLap;
           $scope.pacing = !!data.pacing;
@@ -5535,6 +5551,24 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       $scope.applyJokerExtra = function () {
         if (isNaN(parseFloat($scope.settingsUi.jokerExtraSecs))) { return; }
         $scope.setJokerExtra();
+      };
+      $scope.toggleJokerLap1 = function () {
+        bngApi.engineLua('raceManager.setJokerLap1(' + (!$scope.jokerLap1) + ')');
+      };
+
+      // The free start, and what a jump start costs.
+      $scope.toggleFreeStart = function () {
+        bngApi.engineLua('raceManager.setFreeStart(' + (!$scope.freeStart) + ')');
+      };
+      $scope.setJumpStart = function (mode) {
+        var s = parseFloat($scope.settingsUi.jumpSecs);
+        if (isNaN(s)) { s = $scope.jumpStart.seconds; }
+        if (mode !== 'time' && mode !== 'joker') { mode = $scope.jumpStart.mode; }
+        bngApi.engineLua('raceManager.setJumpStart(' + luaStr(mode) + ', ' + s + ')');
+      };
+      $scope.applyJumpStart = function () {
+        if (isNaN(parseFloat($scope.settingsUi.jumpSecs))) { return; }
+        $scope.setJumpStart();
       };
 
       // The game's own vehicle selector, from either Garage view.

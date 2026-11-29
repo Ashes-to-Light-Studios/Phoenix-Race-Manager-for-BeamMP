@@ -1383,6 +1383,10 @@ crossed, so it is not left stuck, and the skip costs a **warning**, then the
 | Wrong stall | `pitWrongStallSeconds` | `5` | 0-60, in steps of 0.5: added to a stop in another driver's [assigned stall](#assigned-pit-stalls), 0 off |
 | Extra joker | `jokerExtra` | `"time"` | `"time"` or `"dsq"`: what a second [joker](#rallycross-joker-laps) run costs |
 | + s each | `jokerExtraSeconds` | `30` | 0-300, in steps of 0.5, per extra run under `"time"`, 0 none |
+| Joker on lap 1 | `jokerLap1` | `false` | `true` opens racing lap 1 to the joker |
+| Free start | `freeStart` | `false` | `true` lets the grid go at the first countdown number (see [Free starts and jump starts](#free-starts-and-jump-starts)) |
+| Jump start | `jumpStartPenalty` | `"time"` | `"time"` or `"joker"` (the joker owed twice) |
+| + s | `jumpStartSeconds` | `5` | 0-60, in steps of 0.5, 0 none; also what `"joker"` falls back to |
 
 The `config.json` values are what the server starts with; the panel changes
 them for the night. Like every regulation they are locked once a countdown or
@@ -1741,6 +1745,35 @@ If the server was never told where the grid slots are - an admin who built start
 positions live on an older client build, so only a count was reported - it stays
 out of it and the client-side guard alone enforces the hold. Loading a saved
 layout always gives the server the coordinates.
+
+#### Free starts and jump starts
+
+Switch **Free start** on under **Race ▾ → Rules** and the grid is held only
+until the countdown begins. At the first number every car is let go: hold it on
+the brakes, bring the revs up, and go on the green. Launches now differ, so
+there are good starts and bad ones.
+
+A car that rolls **more than 1 m forward** of where it was let go before GO has
+**jumped the start**. Settling on the suspension and rolling back do not count.
+The driver is told at once (`JUMP START: you moved before the green`), and the
+server rules on it at GO, under **Jump start**:
+
+| Jump start | What it costs |
+|------------|---------------|
+| **Time** (default) | The seconds you set (5 as shipped) on the race time, like a [checkpoint-skip](#checkpoint-skips-track-cuts) penalty: servable in the pits when [Serve in pits](#serving-penalty-seconds-in-the-pits) is on. `0` is no penalty |
+| **Double joker** | The [joker](#rallycross-joker-laps) owed **twice** (`JUMP START: take the joker twice`). One run of the two at the flag is `Disqualified - Missed Joker`. The seconds apply instead when no joker lap is armed, or the race is too short for two runs (two laps with lap 1 closed) |
+
+Pick **Time** where the joker is the shorter way round: taking it twice would
+be no penalty there.
+
+- Races only: qualifying is held as always, and a [pace lap](#pace-lap) start
+  has no countdown, so the switch does nothing with one.
+- A jump in a countdown that is called off is forgotten.
+- Race control is told, and the jump goes in the results file's race control
+  block. The header says `Start: free, a jump start +5.0s`.
+- `freeStart`, `jumpStartPenalty` (`"time"` or `"joker"`) and
+  `jumpStartSeconds` (0-60, in steps of 0.5) in `config.json`. Kept in
+  [rulesets](#rulesets), and locked while a session runs.
 
 ### Reset ghosting
 
@@ -2709,9 +2742,13 @@ loading a track without a joker route switches it back off.
 Switch **Joker lap** to **✓ Enabled** under **Race ▾ → Rules** and the rule is
 enforced:
 
-- The joker route must be completed **exactly once per race**.
-- **Lap 1 is closed**: any joker attempt on the opening lap is invalidated by
-  the client on the spot - the progress is thrown away and nothing is reported.
+- The joker route must be completed **exactly once per race**, or twice after
+  a [jump start](#free-starts-and-jump-starts) ruled as a double joker.
+- **Lap 1 is closed** as shipped: any joker attempt on the opening lap is
+  invalidated by the client on the spot - the progress is thrown away and
+  nothing is reported. **Joker on lap 1** under the Joker lap switch opens it
+  (`jokerLap1` in `config.json`, kept in rulesets). The pace lap is always
+  closed.
 - **A second run is penalised.** The driver is warned at its first gate
   (`JOKER ALREADY TAKEN: a second run is +30s penalty`), and **Extra joker**
   under the Joker lap switch decides what completing it costs:

@@ -6,6 +6,26 @@ tag, the packaged zip, and the build stamp the app shows - see the note in
 
 [← Back to the README](README.md)
 
+## Unreleased
+
+#### Added
+
+- **Free starts and jump starts.** **Free start** under Race Rules lets the
+  grid go at the first countdown number instead of at the green, so drivers
+  hold the car on the brakes and launches differ. Rolling more than a meter
+  forward before GO is a jump start: **Time** (5 s on the race time as shipped)
+  or **Double joker** (the joker owed twice, the seconds where there is no
+  joker lap or too few laps for two). See
+  [Free starts and jump starts](docs/REFERENCE.md#free-starts-and-jump-starts).
+- **Joker on lap 1.** Under the Joker lap switch, **Open** lets the joker be
+  taken on racing lap 1. The pace lap stays closed. See
+  [Rallycross joker laps](docs/REFERENCE.md#rallycross-joker-laps).
+
+#### Changed
+
+- **Back on the throttle pauses a lift** instead of restarting it from the top.
+  Off the throttle again, it carries on from where it stopped.
+
 ## 0.30.3 - Banner keys, saved looks, extra joker
 
 #### Added

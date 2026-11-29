@@ -1469,6 +1469,36 @@
         A sprint stage is driven once: there is no lap to form up on.
       </span>
     </span>
+    <!-- THE FREE START: no freeze through the countdown, so launches differ.
+         The lights' start only: a pace lap start has no countdown. -->
+    <span class="rm-setting" title="Cars are let go when the countdown starts instead of at the green. Hold the car on the brakes; rolling off before GO is a jump start.">
+      <label>Free start</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': freeStart}"
+              ng-click="toggleFreeStart()"
+              ng-disabled="!canSetRules()">
+        {{ freeStart ? '&#10003; Enabled' : 'Disabled' }}
+      </button>
+      <span class="rm-setting-val" ng-if="!freeStart">Cars are held until the green</span>
+      <span class="rm-setting-val" ng-if="freeStart &amp;&amp; paceLap">Not used with a pace lap</span>
+    </span>
+    <span class="rm-setting" ng-if="freeStart" title="What a driver who rolls off before GO gets.">
+      <label>Jump start</label>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': jumpStart.mode === 'time'}"
+              ng-click="setJumpStart('time')" ng-disabled="!canSetRules()"
+              title="The seconds below on the race time.">Time</button>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': jumpStart.mode === 'joker'}"
+              ng-click="setJumpStart('joker')" ng-disabled="!canSetRules()"
+              title="The joker owed twice. Time instead with no joker lap, or too few laps for two.">Double joker</button>
+      <label>+ s</label>
+      <input type="number" class="rm-width-num" min="0" max="60" step="0.5" ng-model="settingsUi.jumpSecs"
+             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+             ng-change="applyJumpStart()"
+             ng-disabled="!canSetRules()"
+             title="Under Double joker, what applies where two joker runs cannot be taken.">
+      <span class="rm-setting-val" ng-if="jumpStart.mode === 'joker' &amp;&amp; !jokerEnabled">No joker lap armed: the seconds apply</span>
+      <span class="rm-setting-val" ng-if="jumpStart.mode === 'joker' &amp;&amp; jokerEnabled">Pick Time where the joker is the shorter way round</span>
+      <span class="rm-setting-val" ng-if="jumpStart.mode === 'time' &amp;&amp; !(jumpStart.seconds > 0)">0: no penalty</span>
+    </span>
     <!-- Start from the pit stalls: the race's own switch (qualifying has one). -->
     <span class="rm-setting" title="Line the race up in the pit stalls instead of on the grid: stall 1 is pole, or each car in its assigned stall. The first lap is an untimed out lap that counts as lap 1. Uses the track grid if there are fewer stalls than drivers.">
       <label>Start in pits</label>
@@ -1619,6 +1649,16 @@
                ng-disabled="!canSetRules()">
       </span>
       <span class="rm-setting-val" ng-if="jokerExtra.mode === 'time' &amp;&amp; !(jokerExtra.seconds > 0)">0: a second run is not penalised</span>
+    </span>
+    <!-- LAP 1: closed to the joker as shipped. Never the pace lap. -->
+    <span class="rm-setting" ng-if="jokerEnabled" title="Whether the Joker Route may be taken on lap 1.">
+      <label>Joker on lap 1</label>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': !jokerLap1}"
+              ng-click="jokerLap1 &amp;&amp; toggleJokerLap1()" ng-disabled="!canSetRules()"
+              title="An attempt on lap 1 is thrown away.">Closed</button>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': jokerLap1}"
+              ng-click="!jokerLap1 &amp;&amp; toggleJokerLap1()" ng-disabled="!canSetRules()"
+              title="Lap 1 counts like any other.">Open</button>
     </span>
   </div>
 

@@ -112,6 +112,15 @@ local CFG = {
   -- race time for each one, 0 = no penalty) or 'dsq' (disqualified at the flag).
   jokerExtra            = 'time',
   jokerExtraSeconds     = 30,
+  -- The joker open on racing lap 1 as well. Off, lap 1 is closed to it.
+  jokerLap1             = false,
+  -- A FREE START: the grid is not frozen through the countdown, so a driver
+  -- holds the car on the brakes and launches on GO. Rolling off before GO is a
+  -- jump start: 'time' (jumpStartSeconds on the race time) or 'joker' (the
+  -- joker owed twice, time where the race cannot take both). Races only.
+  freeStart             = false,
+  jumpStartPenalty      = 'time',
+  jumpStartSeconds      = 5,
   -- ASSIGNED PIT STALLS (Teams panel): a driver with a stall of their own who
   -- stops in another driver's is held this many seconds longer, in a race or
   -- qualifying. 0 turns it off. A stall nobody has is free for anyone.
@@ -206,6 +215,10 @@ local race = {
   jokerEnabled = false,      -- rallycross joker lap required exactly once per race
   jokerExtra        = CFG.jokerExtra,         -- a second run: 'time' | 'dsq'
   jokerExtraSeconds = CFG.jokerExtraSeconds,  -- per extra run under 'time'
+  jokerLap1         = CFG.jokerLap1,          -- the joker open on racing lap 1
+  freeStart         = CFG.freeStart,          -- no freeze through the countdown
+  jumpStartPenalty  = CFG.jumpStartPenalty,   -- 'time' | 'joker'
+  jumpStartSeconds  = CFG.jumpStartSeconds,
   -- ---------------------------------------------------------------------
   -- THE PACE LAP
   -- ---------------------------------------------------------------------
@@ -620,6 +633,8 @@ local function newRecord(pid)
     holdCorrectedAt = nil,   -- race.time of the last correction (rate limiting)
     jokerTaken = 0,          -- completed runs of the joker route this race
     jokerLap   = nil,        -- lap the joker route was taken on
+    jokerDue   = nil,        -- runs owed when not 1: 2 after a jump start ruled so
+    jumped     = nil,        -- free start: true (seen, ruled at GO) | 'ruled'
     -- CHECKPOINT SKIPS this session (race.resetSkips). Zero goes out as nil.
     checkpointWarningsUsed = 0,  -- warnings spent of checkpointSkipWarningsAllowed
     penaltySeconds = 0,      -- added to finishTime in the classification
@@ -1321,6 +1336,8 @@ local DRIVER_WIRE_FIELDS = {
   'qualiBest', 'qualiLaps', 'outLap', 'raceBest', 'currentLap', 'lapsLed', 'cpCleared',
   'finishTime', 'resets', 'resetsBlocked',
   'jokerTaken', 'jokerLap', 'outReason', 'dnfPos', 'heldPos', 'bystander',
+  -- Joker runs owed, nil unless a jump start made it 2 (each client reads its own).
+  'jokerDue',
   -- Laps down at the caution, and the cars this one passed under it and has
   -- not given back (names, or nil).
   'cautionDown', 'ucPassed',
@@ -1588,6 +1605,11 @@ local function broadcastState(targetPid)
     jokerEnabled = race.jokerEnabled,
     jokerExtra        = race.jokerExtra,
     jokerExtraSeconds = race.jokerExtraSeconds,
+    jokerLap1         = race.jokerLap1,
+    -- The start: frozen through the countdown, or free with a jump start rule.
+    freeStart         = race.freeStart,
+    jumpStartPenalty  = race.jumpStartPenalty,
+    jumpStartSeconds  = race.jumpStartSeconds,
     -- Race entry and the grid. youSpectating: targeted sends only.
     youSpectating = selfSpectating,
     entrants     = entrantCount(),
@@ -1939,8 +1961,12 @@ local function notifyField(kind, msg, sub, color)
   }))
 end
 
+-- `free`: a free start, so each gridded client lets go of its car and watches
+-- it for a jump until GO.
 local function broadcastCountdown(count)
-  MP.TriggerClientEvent(-1, 'RM_Countdown', Util.JsonEncode({ count = count }))
+  MP.TriggerClientEvent(-1, 'RM_Countdown', Util.JsonEncode({
+    count = count, free = (count > 0 and race.freeStartNow()) or nil,
+  }))
 end
 
 -- ---------------------------------------------------------------------------
@@ -2414,8 +2440,10 @@ local function buildResultsText(cupRound)
   add(string.format(' Regulations: resets %s | joker lap %s',
     race.maxResets < 0 and 'unlimited'
       or (race.maxResets == 0 and 'not allowed' or tostring(race.maxResets) .. ' per driver'),
-    race.jokerEnabled and ('required exactly once, a second run ' .. race.jokerExtraText())
-      or 'disabled'))
+    race.jokerEnabled and ('required exactly once' .. (race.jokerLap1 and ', lap 1 open' or '')
+      .. ', a second run ' .. race.jokerExtraText()) or 'disabled'))
+  -- A free start, as the race ran it (race.freeStartRun, set at GO).
+  if race.freeStartRun then add(' Start: free, a jump start ' .. race.jumpStartText()) end
   -- Mandatory pit stops, as the race ran them (race.pitStopRun, set at GO).
   local pitRule = race.pitStopRun
   if (pitRule.required or 0) > 0 then
@@ -2697,9 +2725,10 @@ end
 -- ---------------------------------------------------------------------------
 -- Joker lap ruling (Module 2)
 -- ---------------------------------------------------------------------------
--- Clients police the joker live (never on lap 1) and report each completion. At
--- the flag a finisher who never took it is disqualified, and so is one who took
--- it twice under jokerExtra 'dsq'; under 'time' the extra runs were timed already.
+-- Clients police the joker live (lap 1 per jokerLap1) and report each
+-- completion. At the flag a finisher short of the runs owed (one, or two after a
+-- jump start) is disqualified, and so is one over them under jokerExtra 'dsq';
+-- under 'time' the extra runs were timed already.
 local function applyJokerRuling()
   if not race.jokerEnabled then return 0 end
   -- Never on a track with no joker gates (it would disqualify every finisher);
@@ -2710,10 +2739,10 @@ local function applyJokerRuling()
   end
   local excluded = 0
   for _, rec in pairs(players) do
-    local taken = rec.jokerTaken or 0
-    if rec.status == 'finished' and (taken == 0 or (taken > 1 and race.jokerExtra == 'dsq')) then
+    local taken, due = rec.jokerTaken or 0, rec.jokerDue or 1
+    if rec.status == 'finished' and (taken < due or (taken > due and race.jokerExtra == 'dsq')) then
       rec.status = 'dsq'
-      rec.outReason = (rec.jokerTaken or 0) == 0
+      rec.outReason = taken < due
         and 'Disqualified - Missed Joker'
         or  'Disqualified - Extra Joker'
       excluded = excluded + 1
@@ -3019,7 +3048,7 @@ local function finishSession(reason)
   if excluded > 0 then
     MP.SendChatMessage(-1, string.format(
       '[RaceManager] Joker lap ruling: %d driver%s disqualified for not taking the Joker Route '
-        .. (race.jokerExtra == 'dsq' and 'exactly once.' or 'at all.'),
+        .. (race.jokerExtra == 'dsq' and 'exactly as owed.' or 'as owed.'),
       excluded, excluded == 1 and '' or 's'))
   end
   if unserved > 0 then
@@ -3445,6 +3474,7 @@ race.freshSession = function (rec)
   rec.resetsBlocked = 0
   rec.jokerTaken = 0
   rec.jokerLap   = nil
+  rec.jokerDue, rec.jumped = nil, nil
   rec.outReason  = nil
   rec.dnfPos     = nil
   rec.heldPos    = nil
@@ -4353,6 +4383,114 @@ function race.jokerExtraText()
   return string.format('+%.1fs each', race.jokerExtraSeconds)
 end
 
+-- The joker open on racing lap 1 too. Locked mid-race.
+function RM_onSetJokerLap1(pid, rawData)
+  local data = adminPayload(pid, rawData, true)
+  if not data then return end
+  race.jokerLap1 = data.enabled == true or data.enabled == 1
+  broadcastState()
+  print('[RaceManager] Joker on lap 1 ' .. (race.jokerLap1 and 'allowed' or 'closed')
+    .. ' by ' .. tostring(MP.GetPlayerName(pid) or pid))
+end
+
+-- ---------------------------------------------------------------------------
+-- THE FREE START and the jump start
+-- ---------------------------------------------------------------------------
+-- A free start lets go of the grid at the first countdown number instead of at
+-- GO, so launches differ. Each client watches its own car and reports one that
+-- rolls off before GO (RM_JumpStart); the penalty is ruled at GO, where the new
+-- session's tallies are set. Races only, and never with a pace lap, which
+-- starts without the lights.
+
+-- Seconds after GO a report still counts: the GO broadcast can cross it.
+race.JUMP_LATE = 2.0
+
+function race.freeStartNow()
+  return race.freeStart == true and not isQualiSession()
+end
+
+-- Both joker runs need the laps: a lap race too short for two (lap 1 closed)
+-- takes the seconds instead.
+function race.jumpJokerPossible()
+  if not race.jokerEnabled or (race.jokerGates or 0) == 0 or race.pointToPoint then return false end
+  if not sessionLapTarget() then return true end
+  return raceDistance() - (race.jokerLap1 and 0 or 1) >= 2
+end
+
+-- "owes the joker twice", "+5.0s", "no penalty": the results header and the log.
+function race.jumpStartText()
+  if race.jumpStartPenalty == 'joker' and race.jumpJokerPossible() then return 'owes the joker twice' end
+  if (race.jumpStartSeconds or 0) <= 0 then return 'no penalty' end
+  return string.format('+%.1fs', race.jumpStartSeconds)
+end
+
+function race.tellDriver(rec, msg)
+  MP.TriggerClientEvent(rec.id, 'RM_Notice', Util.JsonEncode({ kind = 'penalty', msg = msg }))
+end
+
+function race.jumpPenalty(rec)
+  rec.jumped = 'ruled'
+  if race.jumpStartPenalty == 'joker' and race.jumpJokerPossible() then
+    rec.jokerDue = 2
+    race.tellDriver(rec, 'JUMP START: take the joker twice')
+    race.tellRaceControl(string.format('[RaceManager] Race control: %s jump start: owes the joker twice',
+      displayName(rec)))
+    race.stewardNote(rec, 'jump start: owes the joker twice')
+    return
+  end
+  local add = race.jumpStartSeconds or 0
+  if add <= 0 then
+    print(string.format('[RaceManager] %s: jump start, no penalty set', rec.name))
+    race.stewardNote(rec, 'jump start: no penalty')
+    return
+  end
+  rec.penaltySeconds = (rec.penaltySeconds or 0) + add
+  race.owePitTime(rec)
+  race.tellDriver(rec, string.format('JUMP START: +%.1fs penalty%s', add, race.pitServeHint()))
+  race.tellRaceControl(string.format('[RaceManager] Race control: %s jump start: +%.1fs',
+    displayName(rec), add))
+  race.stewardNote(rec, string.format('jump start: +%.1fs', add))
+end
+
+-- A client saw its car roll off before GO.
+function RM_onJumpStart(pid)
+  local rec = players[pidKey(pid) or -1]
+  if not rec or rec.jumped then return end
+  if race.phase == 'countdown' then
+    if rec.status ~= 'gridded' or not race.freeStartNow() then return end
+    rec.jumped = true
+    print(string.format('[RaceManager] %s jumped the start (ruled at GO)', rec.name))
+    return
+  end
+  -- Crossed the GO broadcast: ruled at once.
+  if race.phase == 'racing' and race.freeStartRun and race.time <= race.JUMP_LATE
+     and rec.status == 'racing' then
+    race.jumpPenalty(rec)
+    broadcastState()
+  end
+end
+
+function RM_onSetFreeStart(pid, rawData)
+  local data = adminPayload(pid, rawData, true)
+  if not data then return end
+  race.freeStart = data.enabled == true or data.enabled == 1
+  broadcastState()
+  print('[RaceManager] Free start ' .. (race.freeStart and 'ENABLED' or 'disabled')
+    .. ' by ' .. tostring(MP.GetPlayerName(pid) or pid))
+end
+
+-- What a jump start costs: { mode = 'time'|'joker', seconds }. Locked mid-race.
+function RM_onSetJumpStart(pid, rawData)
+  local data = adminPayload(pid, rawData, true)
+  if not data then return end
+  if data.mode == 'time' or data.mode == 'joker' then race.jumpStartPenalty = data.mode end
+  local n = tonumber(data.seconds)
+  if n and n == n then race.jumpStartSeconds = race.halfStep(n, 0, 60) end
+  broadcastState()
+  print('[RaceManager] Jump start set by ' .. tostring(MP.GetPlayerName(pid) or pid) .. ': '
+    .. race.jumpStartText())
+end
+
 -- The pace lap for the next race. Idle-locked (it changes sessionLapTarget).
 -- Refused out loud on a sprint stage, where there is no lap to form up on.
 function RM_onSetPaceLap(pid, rawData)
@@ -4417,8 +4555,8 @@ function RM_onSetCautionMode(pid, rawData)
     or 'race back to the line') .. ' (set by ' .. tostring(MP.GetPlayerName(pid) or pid) .. ')')
 end
 
--- A second joker run or later. Time goes on at once, as a checkpoint penalty's
--- does; a disqualification waits for the flag (applyJokerRuling).
+-- A joker run past the ones owed. Time goes on at once, as a checkpoint
+-- penalty's does; a disqualification waits for the flag (applyJokerRuling).
 function race.jokerExtraRun(rec)
   local what = rec.jokerTaken == 2 and 'joker taken twice'
     or string.format('joker taken %d times', rec.jokerTaken)
@@ -4451,7 +4589,7 @@ function RM_onJokerLap(pid, rawData)
   local rec = players[pidKey(pid) or -1]
   if not rec or rec.status ~= 'racing' then return end
   rec.jokerTaken = (rec.jokerTaken or 0) + 1
-  if rec.jokerTaken > 1 then race.jokerExtraRun(rec) end
+  if rec.jokerTaken > (rec.jokerDue or 1) then race.jokerExtraRun(rec) end
   local lap = decodeNumber(rawData, 'lap')
   -- The fallback must agree with the client, which reports the RACING lap
   -- (currentLap counts crossings, one more behind the pace car).
@@ -4491,6 +4629,8 @@ function RM_onStartCountdown(pid)
     return
   end
   reportGridAudit(pid)
+  -- A jump in a countdown that was called off does not carry into this one.
+  for _, rec in pairs(players) do rec.jumped = nil end
   race.phase = 'countdown'
   countdownValue = CFG.countdownFrom
   broadcastState()
@@ -4530,6 +4670,8 @@ local function releaseField(pacing)
   race.time = 0.0
   -- The green is now, or stamped when it falls after a pace lap.
   race.greenAt = 0.0
+  -- Whether this start was a free one: what jump reports are ruled against.
+  race.freeStartRun = race.freeStartNow() and not race.pacing
   race.endsAt, race.endReason = nil, nil
   race.qualiTime = 0.0
   race.finalLap     = false
@@ -4554,10 +4696,18 @@ local function releaseField(pacing)
       rec.resets     = 0
       rec.jokerTaken = 0
       rec.jokerLap   = nil
+      rec.jokerDue   = nil
       rec.outReason  = nil
       rec.dnfPos     = nil
       rec.heldPos    = nil
       race.resetSkips(rec, isQualiSession())
+      -- A jump seen in the countdown, ruled now the penalty can stand. Never
+      -- off a pace lap start, which has no countdown of its own.
+      if rec.jumped == true and race.freeStartRun then
+        race.jumpPenalty(rec)
+      else
+        rec.jumped = nil
+      end
       if isQualiSession() then
         rec.qualiBest = nil
         rec.qualiLaps = 0
@@ -7227,7 +7377,12 @@ local function applyConfigTable(data)
   num('pitWrongStallSeconds', 0, 60)
   str('jokerExtra', { dsq = true, time = true })
   num('jokerExtraSeconds', 0, 300)
+  bool('jokerLap1')
+  bool('freeStart')
+  str('jumpStartPenalty', { time = true, joker = true })
+  num('jumpStartSeconds', 0, 60)
   CFG.jokerExtraSeconds     = race.halfStep(CFG.jokerExtraSeconds, 0, 300)
+  CFG.jumpStartSeconds      = race.halfStep(CFG.jumpStartSeconds, 0, 60)
   CFG.pitStopsRequired      = math.floor(CFG.pitStopsRequired)
   CFG.pitStopPenaltySeconds = race.halfStep(CFG.pitStopPenaltySeconds, 1, 600)
   CFG.pitWrongStallSeconds  = race.halfStep(CFG.pitWrongStallSeconds, 0, 60)
@@ -7352,6 +7507,10 @@ local function configFileText()
     pitWrongStallSeconds  = CFG.pitWrongStallSeconds,
     jokerExtra            = CFG.jokerExtra,
     jokerExtraSeconds     = CFG.jokerExtraSeconds,
+    jokerLap1             = CFG.jokerLap1,
+    freeStart             = CFG.freeStart,
+    jumpStartPenalty      = CFG.jumpStartPenalty,
+    jumpStartSeconds      = CFG.jumpStartSeconds,
     blueFlagWithin = CFG.blueFlagWithin,
     blueFlagClear  = CFG.blueFlagClear,
     qualiLapLimit  = CFG.qualiLapLimit,
@@ -7419,6 +7578,10 @@ local function applyConfigToRace()
   race.pitWrongStallSeconds  = CFG.pitWrongStallSeconds
   race.jokerExtra            = CFG.jokerExtra
   race.jokerExtraSeconds     = CFG.jokerExtraSeconds
+  race.jokerLap1             = CFG.jokerLap1
+  race.freeStart             = CFG.freeStart
+  race.jumpStartPenalty      = CFG.jumpStartPenalty
+  race.jumpStartSeconds      = CFG.jumpStartSeconds
   race.qualiLapLimit  = CFG.qualiLapLimit
   race.qualiTimeLimit = CFG.qualiTimeLimit
   race.readyCheck     = CFG.readyCheck
@@ -11741,7 +11904,11 @@ function onInit()
   -- Module 2: rallycross joker lap
   MP.RegisterEvent('RM_SetJokerEnabled',  'RM_onSetJokerEnabled')
   MP.RegisterEvent('RM_SetJokerExtra',    'RM_onSetJokerExtra')
+  MP.RegisterEvent('RM_SetJokerLap1',     'RM_onSetJokerLap1')
   MP.RegisterEvent('RM_JokerLap',         'RM_onJokerLap')
+  MP.RegisterEvent('RM_SetFreeStart',     'RM_onSetFreeStart')
+  MP.RegisterEvent('RM_SetJumpStart',     'RM_onSetJumpStart')
+  MP.RegisterEvent('RM_JumpStart',        'RM_onJumpStart')
   -- Module 4: garage list (vehicle & setup locking)
   MP.RegisterEvent('RM_WhitelistVehicle', 'RM_onWhitelistVehicle')
   MP.RegisterEvent('RM_ClearGarage',      'RM_onClearGarage')

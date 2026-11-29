@@ -331,6 +331,50 @@ veh.x = SLOT_X + 300
 RM.onVehicleResetted(VEH_ID)
 check(veh.x == SLOT_X + 300, 'a reset while racing does not teleport to the grid')
 
+-- ===========================================================================
+-- A free start: let go at the first number, a roll forward before GO reported
+-- ===========================================================================
+local function freeCountdown()
+  gridUp()
+  serverState({ phase = 'countdown', maxResets = -1, totalLaps = 3, drivers = {} })
+  handlers['RM_Countdown']({ count = 3, free = true })
+end
+freeCountdown()
+check(frozen == false, 'a free start lets go of the car at the first number')
+veh.x, veh.y = SLOT_X + 0.5, SLOT_Y + 0.6   -- settling and a nudge: not a jump
+frames(0.5)
+check(countSent('RM_JumpStart') == 0, 'under a meter forward is not a jump')
+check(countSent('RM_HoldPos') == 0, 'and a free car reports no hold position')
+veh.y = SLOT_Y - 3                          -- rolled back down a slope
+frames(0.2)
+check(countSent('RM_JumpStart') == 0, 'rolling back is not a jump')
+check(math.abs(veh.y - (SLOT_Y - 3)) < 0.01, 'and the car is not put back on its slot')
+handlers['RM_Countdown']({ count = 2, free = true })
+veh.y = SLOT_Y + 2
+frames(0.5)
+check(countSent('RM_JumpStart') == 1, 'two meters forward before GO is a jump, reported once')
+handlers['RM_Countdown']({ count = 0 })
+serverState({ phase = 'racing', maxResets = -1, totalLaps = 3, drivers = {} })
+sent = {}
+veh.y = SLOT_Y + 50
+frames(0.5)
+check(countSent('RM_JumpStart') == 0, 'after GO nothing is watched')
+
+-- Moving off ON the green is no jump.
+freeCountdown()
+handlers['RM_Countdown']({ count = 0 })
+serverState({ phase = 'racing', maxResets = -1, totalLaps = 3, drivers = {} })
+veh.y = SLOT_Y + 30
+frames(0.5)
+check(countSent('RM_JumpStart') == 0, 'a launch on GO is not a jump')
+
+-- A held start is still held through the countdown.
+gridUp()
+serverState({ phase = 'countdown', maxResets = -1, totalLaps = 3, drivers = {} })
+handlers['RM_Countdown']({ count = 3 })
+check(frozen == true, 'a held start stays frozen through the countdown')
+handlers['RM_Countdown']({ count = 0 })
+
 print(string.format('hold_test (client): %d checks, %d failures', checks, fails))
 
 -- ===========================================================================
