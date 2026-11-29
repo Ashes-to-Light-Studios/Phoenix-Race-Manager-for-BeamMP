@@ -715,7 +715,7 @@
       <span class="rm-layouts-hint">Race control page:</span>
       <button class="rm-btn rm-btn-mini rm-btn-start" ng-if="!feed.control && !feedUi.controlConfirm"
               ng-click="feedControlAsk()"
-              title="Start, flags, caution and end on a page in your browser or phone">Turn on</button>
+              title="Race control on a page in your browser or phone: the session, flags, steward and rules">Turn on</button>
       <span class="rm-confirm rm-maps-rename" ng-if="feedUi.controlConfirm && !feed.control">
         Anyone with its link can run the race as you while this game is logged in. Turn it on?
         <button class="rm-btn rm-btn-mini rm-btn-start" ng-click="feedSetControl(true)">Yes, turn on</button>
@@ -749,7 +749,7 @@
                value="{{ feed.urls.lanControl }}" ng-click="feedSelect($event)" title="Click to select, then copy">
       </div>
       <div class="rm-maps-error">
-        These links can start, flag and end the race. Keep them off stream. New key makes them stop working.
+        These links can run the race and its rules. Keep them off stream. New key makes them stop working.
       </div>
     </div>
     <div class="rm-cup-hint" ng-if="feed.running && isAdmin && feed.control && !feed.lan">
@@ -4142,11 +4142,25 @@
              placeholder="New moderator password (blank turns it off)…"
              ng-keydown="$event.keyCode === 13 && changeModPassword()">
       <button class="rm-btn rm-btn-mini" ng-click="changeModPassword()">Set Moderator</button>
+      <!-- OFF ASKS FIRST: every moderator is logged out, and the names
+           config.json signs in by account can go with the password. -->
+      <span class="rm-confirm" ng-if="authUi.modOffConfirm && modAccounts.length">
+        Moderator login off: log out every moderator and delete {{ modAccounts.join(', ') }} from config?
+        <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="modOff(true)">Yes, log out and delete</button>
+        <button class="rm-btn rm-btn-mini" ng-click="modOff(false)"
+                title="Listed moderators are signed in again when they reconnect">Log out, keep names</button>
+        <button class="rm-btn rm-btn-mini" ng-click="authUi.modOffConfirm = false">Cancel</button>
+      </span>
+      <span class="rm-confirm" ng-if="authUi.modOffConfirm && !modAccounts.length">
+        Moderator login off: log out every moderator?
+        <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="modOff(false)">Yes, log out</button>
+        <button class="rm-btn rm-btn-mini" ng-click="authUi.modOffConfirm = false">Cancel</button>
+      </span>
       <span class="rm-layouts-hint">
         Hand this one to whoever runs your race nights. They get every control
         except changing these passwords, clearing the server's results and
         deleting layouts. Leave the box empty and press Set Moderator to turn
-        the moderator login off again.
+        the moderator login off again and log out every moderator.
       </span>
     </div>
 

@@ -38,6 +38,11 @@ local CFG = {
   -- as shipped, and an empty password never matches.
   moderatorPassword = '',
 
+  -- Signed in on join with no password: BeamMP account names or account ids
+  -- (auth.accountRole). Guests never match. Re-read from disk on every join.
+  admins     = {},
+  moderators = {},
+
   -- What a race starts as.
   totalLaps     = 5,
   raceTimeLimit = 0,         -- seconds, 0 = run to a lap count instead
@@ -567,6 +572,79 @@ function auth.roleOf(pass)
   if pass == auth.adminPw then return auth.ADMIN end
   if auth.modPw ~= '' and pass == auth.modPw then return auth.MOD end
   return nil
+end
+
+-- ACCOUNT SIGN-IN: config.json's `admins` and `moderators`, BeamMP account
+-- names or ids. Only a connection BeamMP auth vouched for can match: a guest
+-- has no account id, and a guest's name is never compared.
+-- Connections that pressed Log out: not signed in again until they reconnect.
+auth.declined = {}
+
+-- The BeamMP account id of a connection, or nil for a guest. Both calls are
+-- guarded: a server build without them behaves as if everyone were a guest.
+function auth.accountOf(pid)
+  if type(MP.IsPlayerGuest) == 'function' then
+    local ok, guest = pcall(MP.IsPlayerGuest, pid)
+    if ok and guest == true then return nil end
+  end
+  if type(MP.GetPlayerIdentifiers) ~= 'function' then return nil end
+  local ok, ids = pcall(MP.GetPlayerIdentifiers, pid)
+  if not ok or type(ids) ~= 'table' or ids.beammp == nil then return nil end
+  local id = tostring(ids.beammp)
+  return id ~= '' and id or nil
+end
+
+-- A config.json list as kept: trimmed strings, whole numbers as digits. Nil
+-- for anything that is not a list, which keeps the one in force.
+function auth.cleanList(v, key)
+  if type(v) ~= 'table' then
+    if v ~= nil then
+      print('[RaceManager] config.json: ' .. key .. ' must be a list of BeamMP names or ids, ignored')
+    end
+    return nil
+  end
+  local out = {}
+  for _, e in ipairs(v) do
+    if type(e) == 'number' and e == math.floor(e) then e = string.format('%.0f', e) end
+    if type(e) == 'string' then e = e:match('^%s*(.-)%s*$') end
+    if type(e) == 'string' and e ~= '' then
+      out[#out + 1] = e
+    else
+      print('[RaceManager] config.json: ' .. key .. ' has an entry that is not a name or id, skipped')
+    end
+  end
+  return out
+end
+
+function auth.listed(list, account, lname)
+  for _, e in ipairs(list) do
+    if e == account or e:lower() == lname then return true end
+  end
+  return false
+end
+
+-- The tier this connection's account is listed at, or nil. Admin wins.
+function auth.accountRole(pid)
+  local account = auth.accountOf(pid)
+  if not account then return nil end
+  local lname = tostring(MP.GetPlayerName(pid) or ''):lower()
+  if lname == '' then lname = nil end
+  if auth.listed(CFG.admins, account, lname) then return auth.ADMIN end
+  if auth.listed(CFG.moderators, account, lname) then return auth.MOD end
+  return nil
+end
+
+-- Sign a listed account in, or up from moderator to admin. Never after Log out
+-- on this connection. The role granted, or nil for no change.
+function auth.grantAccount(pid)
+  local have = authenticatedPlayers[pid]
+  if have == auth.ADMIN or auth.declined[pid] then return nil end
+  local role = auth.accountRole(pid)
+  if not role or role == have then return nil end
+  authenticatedPlayers[pid] = role
+  print('[RaceManager] ' .. role .. ' signed in by BeamMP account: '
+    .. tostring(MP.GetPlayerName(pid) or pid) .. ' (' .. tostring(auth.accountOf(pid)) .. ')')
+  return role
 end
 
 -- Guard on every admin handler. The refusal is ANSWERED (RM_LoginResult
@@ -1777,6 +1855,9 @@ local function broadcastState(targetPid)
     youRole      = selfRole,
     -- The results folder, for admin sends only; nil if unresolved.
     resultsPath  = selfAdmin and resultsFolderPath() or nil,
+    -- Full admins' sends only: config.json's moderator names, which turning
+    -- the moderator login off asks about.
+    modAccounts  = selfRole == auth.ADMIN and auth.moderatorNames() or nil,
     -- Admin sends only: where a closing session's results go (Save results).
     resultsSave  = selfAdmin and { server = CFG.saveResultsOnServer == true,
       admins = CFG.copyResultsToAdmins == true } or nil,
@@ -1990,6 +2071,40 @@ end
 -- ---------------------------------------------------------------------------
 -- Admin authentication events
 -- ---------------------------------------------------------------------------
+-- Signed in, by password or account: what a fresh login is told and sent.
+function auth.welcome(pid, role)
+  MP.TriggerClientEvent(pid, 'RM_LoginResult', Util.JsonEncode({
+    success = true, role = role,
+  }))
+  -- An older install found beside this one at boot: until a restart, two
+  -- copies are running, and the admin is the one who can restart.
+  if race.oldInstallNote then MP.SendChatMessage(pid, race.oldInstallNote) end
+  -- The layout list is privilege-dependent (drivers see only practice-approved
+  -- ones), so a login resends it: nothing else would.
+  -- Through the global handler: sendLayoutList is declared far below and would
+  -- be a nil global here (scope_test).
+  RM_onRequestLayouts(pid)
+  -- Every client's adminPresent...
+  broadcastState()
+  -- ...and this client personally: youAreAdmin, youSpectating and the results
+  -- path only ride a targeted send, and the app's own request came before the
+  -- login.
+  broadcastState(pid)
+  -- A server up for days looks for a newer release again.
+  if race.updateOnLogin then race.updateOnLogin() end
+end
+
+-- An account on config.json's lists: signed in, and told so if it changed.
+-- The file is read only for a connection that could gain something.
+function auth.signInAccount(pid)
+  if authenticatedPlayers[pid] == auth.ADMIN or auth.declined[pid] then return nil end
+  if not auth.accountOf(pid) then return nil end
+  auth.reloadLists()
+  local role = auth.grantAccount(pid)
+  if role then auth.welcome(pid, role) end
+  return role
+end
+
 -- A login: ONE FIELD, EITHER TIER (admin tried first). A miss clears any prior
 -- flag for the session.
 function RM_onLogin(pid, rawData)
@@ -1997,25 +2112,8 @@ function RM_onLogin(pid, rawData)
   local role = auth.roleOf(pass)
   if role then
     authenticatedPlayers[pid] = role
-    MP.TriggerClientEvent(pid, 'RM_LoginResult', Util.JsonEncode({
-      success = true, role = role,
-    }))
-    -- An older install found beside this one at boot: until a restart, two
-    -- copies are running, and the admin is the one who can restart.
-    if race.oldInstallNote then MP.SendChatMessage(pid, race.oldInstallNote) end
-    -- The layout list is privilege-dependent (drivers see only practice-approved
-    -- ones), so a login resends it: nothing else would.
-    -- Through the global handler: sendLayoutList is declared far below and would
-    -- be a nil global here (scope_test).
-    RM_onRequestLayouts(pid)
-    -- Every client's adminPresent...
-    broadcastState()
-    -- ...and this client personally: youAreAdmin, youSpectating and the results
-    -- path only ride a targeted send, and the app's own request came before the
-    -- login.
-    broadcastState(pid)
-    -- A server up for days looks for a newer release again.
-    if race.updateOnLogin then race.updateOnLogin() end
+    auth.declined[pid] = nil
+    auth.welcome(pid, role)
     print('[RaceManager] ' .. role .. ' login OK: ' .. (MP.GetPlayerName(pid) or pid))
   else
     authenticatedPlayers[pid] = nil
@@ -2028,6 +2126,8 @@ end
 function RM_onLogout(pid)
   if authenticatedPlayers[pid] == nil then return end
   authenticatedPlayers[pid] = nil
+  -- A listed account stays out until it reconnects.
+  auth.declined[pid] = true
   broadcastState()
   print('[RaceManager] Admin logged out: ' .. (MP.GetPlayerName(pid) or pid))
 end
@@ -2048,11 +2148,23 @@ function RM_onChangePassword(pid, rawData)
   else
     auth.adminPw, CFG.adminPassword = newPass, newPass
   end
+  local off = which == auth.MOD and newPass == ''
+  -- Turning the tier off can also delete config.json's moderators: the admin
+  -- was asked. Read from disk first, or a hand edit since the last join stays.
+  local deleted = nil
+  if off and decodeString(rawData, 'dropListed') == 'true' then
+    auth.reloadLists()
+    deleted = CFG.moderators
+    CFG.moderators = {}
+  end
   -- Persisted, so a restart does not revert it.
   local label = which == auth.MOD
     and (newPass == '' and 'Moderator login turned off' or 'Moderator password changed')
     or 'Admin password changed'
-  if saveConfigToDisk() then
+  if deleted and #deleted > 0 then
+    label = label .. ', ' .. table.concat(deleted, ', ') .. ' deleted from the moderators list'
+  end
+  if saveConfigToDisk(deleted ~= nil) then
     print('[RaceManager] ' .. label .. ' and saved to config.json')
   else
     print('[RaceManager] ' .. label .. ', but config.json could not be '
@@ -2064,13 +2176,15 @@ function RM_onChangePassword(pid, rawData)
     cleared   = newPass == '',
   }))
   print('[RaceManager] ' .. label .. ' by ' .. (MP.GetPlayerName(pid) or pid))
-  -- Turning the tier OFF signs out its sessions (a rotation never does): they
-  -- are told their login lapsed, which brings the login box back.
-  if which == auth.MOD and newPass == '' then
+  -- Turning the tier OFF signs out every moderator, listed ones too (a
+  -- rotation never does): they are told their login lapsed, which brings the
+  -- login box back. A name kept on the list is out until it reconnects.
+  if off then
     local dropped = 0
     for other, role in pairs(authenticatedPlayers) do
       if role == auth.MOD then
         authenticatedPlayers[other] = nil
+        if auth.accountRole(other) then auth.declined[other] = true end
         dropped = dropped + 1
         MP.TriggerClientEvent(other, 'RM_LoginResult', Util.JsonEncode({
           success = false, lapsed = true,
@@ -2083,6 +2197,8 @@ function RM_onChangePassword(pid, rawData)
       broadcastState()
     end
   end
+  -- The admin's panel gets the list as it now stands.
+  if deleted then broadcastState(pid) end
 end
 
 -- ---------------------------------------------------------------------------
@@ -6986,6 +7102,8 @@ end
 
 -- A client asks for state (the app opened, or it just joined).
 function RM_onRequestState(pid, rawData)
+  -- A listed account the join could not tell yet (the mod was still loading).
+  auth.signInAccount(pid)
   broadcastState(pid)
   -- ...and the track, so a late arrival gets the gates. Not to a client that
   -- has one: a UI reload asks again, and the public track would replace its
@@ -7392,6 +7510,10 @@ local function applyConfigTable(data)
   if type(data.moderatorPassword) == 'string' then
     CFG.moderatorPassword = data.moderatorPassword; applied = applied + 1
   end
+  for _, key in ipairs({ 'admins', 'moderators' }) do
+    local list = auth.cleanList(data[key], key)
+    if list then CFG[key] = list; applied = applied + 1 end
+  end
   num('totalLaps', 1, CFG.maxTotalLaps)
   num('maxResets', -1, CFG.maxResetLimit)
   str('resetMode', { inplace = true, checkpoint = true })
@@ -7527,6 +7649,9 @@ local function configFileText()
     adminPassword  = CFG.adminPassword,
     -- Written even when empty, so the tier can be found.
     moderatorPassword = CFG.moderatorPassword,
+    -- Written even when empty, so the lists can be found.
+    admins         = CFG.admins,
+    moderators     = CFG.moderators,
     totalLaps      = CFG.totalLaps,
     maxResets      = CFG.maxResets,
     resetMode      = CFG.resetMode,
@@ -7593,8 +7718,11 @@ local function configFileText()
   })
 end
 
-saveConfigToDisk = function ()
+saveConfigToDisk = function (listsSet)
   ensureLayoutsDir()
+  -- The lists are edited by hand while the server runs: a save keeps the edit,
+  -- unless the caller has just changed them itself.
+  if not listsSet then auth.reloadLists() end
   local f = io.open(CONFIG_FILE, 'w')
   if not f then
     print('[RaceManager] Could not write ' .. CONFIG_FILE)
@@ -7698,6 +7826,27 @@ local function loadConfigFromDisk()
   end
 end
 
+
+-- The account lists again, from disk: an edit counts from the next join
+-- without a restart. A file that will not read keeps the lists in force.
+function auth.reloadLists()
+  local f = io.open(CONFIG_FILE, 'r')
+  if not f then return end
+  local text = f:read('*a')
+  f:close()
+  local ok, data = pcall(jsonParse, text)
+  if not ok or type(data) ~= 'table' then return end
+  for _, key in ipairs({ 'admins', 'moderators' }) do
+    local list = auth.cleanList(data[key], key)
+    if list then CFG[key] = list end
+  end
+end
+
+-- The moderators list as on disk now.
+function auth.moderatorNames()
+  auth.reloadLists()
+  return CFG.moderators
+end
 
 -- The file a map's tracks live in, sanitised (a map name comes from a path).
 local function layoutFileFor(map)
@@ -10218,19 +10367,8 @@ local function isLive(rec)
   return rec ~= nil and rec.id ~= nil and MP.GetPlayerName(rec.id) == rec.name
 end
 
--- The BeamMP account id of a connection, or nil for a guest. Both calls are
--- guarded: a server build without them behaves as if everyone were a guest.
-local function accountOf(pid)
-  if type(MP.IsPlayerGuest) == 'function' then
-    local ok, guest = pcall(MP.IsPlayerGuest, pid)
-    if ok and guest == true then return nil end
-  end
-  if type(MP.GetPlayerIdentifiers) ~= 'function' then return nil end
-  local ok, ids = pcall(MP.GetPlayerIdentifiers, pid)
-  if not ok or type(ids) ~= 'table' or ids.beammp == nil then return nil end
-  local id = tostring(ids.beammp)
-  return id ~= '' and id or nil
-end
+-- The BeamMP account id of a connection, or nil for a guest (auth.accountOf).
+local accountOf = auth.accountOf
 
 -- A record's account: read at join, else from BeamMP while the record is live.
 local function accountFor(rec)
@@ -12001,6 +12139,9 @@ function RM_onPlayerJoin(pid)
     -- Arriving while the grid is called: a slot at the back and a Ready button.
     race.callLate(rec)
   end
+  -- Guarded: a bad config line must not cost the player their join.
+  local okAuth, authErr = pcall(auth.signInAccount, pid)
+  if not okAuth then print('[RaceManager] Account sign-in failed: ' .. tostring(authErr)) end
   broadcastState()
 end
 
@@ -12010,6 +12151,7 @@ function RM_onPlayerDisconnect(pid)
   -- Session ids are reused: the next holder must not inherit admin rights.
   local wasAdmin = authenticatedPlayers[pid] ~= nil
   authenticatedPlayers[pid] = nil
+  auth.declined[pid] = nil
   -- Ids are reused, so a ghost left here would be inherited by the next holder,
   -- with nobody left to clear it.
   clearGhost(pid, 'player disconnected')
@@ -12303,6 +12445,8 @@ function onInit()
   if race.updateWarm then race.updateWarm() end  -- an update too, then ask GitHub
   if race.discordWarm then race.discordWarm() end  -- and whether results go to Discord
   if race.teamsWarm then race.teamsWarm() end      -- and the league's teams and numbers
+  -- A hot reload forgets every login: listed accounts still connected keep theirs.
+  for pid in pairs(onlinePlayers()) do auth.grantAccount(pid) end
   print('[RaceManager] Server plugin loaded (build ' .. RM_BUILD
     .. ', circuit edition, map: ' .. getCurrentMap() .. ')')
 end

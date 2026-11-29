@@ -115,8 +115,13 @@ local calls = {}
 local ext = {}
 for _, name in ipairs({ 'startQualifying', 'generateGrid', 'startCountdown', 'startRace',
   'readyAll', 'setFlag', 'caution', 'restart', 'cancelRestart', 'endRace', 'restartFromGrid',
-  'resetLeaderboard', 'spectateDriver' }) do
-  ext[name] = function (arg) calls[#calls + 1] = { fn = name, arg = arg } end
+  'resetLeaderboard', 'spectateDriver', 'readyDriver', 'placeDriver', 'addDriver',
+  'setDriverGridSlot', 'steward', 'loadLayout', 'setRaceLimits', 'setQualiLimits', 'setGridMode',
+  'setReadyCheck', 'setPaceLap', 'setLuckyDog', 'setLapsBack', 'setCautionMode', 'setBlackFlag',
+  'setHeatDraw', 'drawHeats', 'setHeatCurrent' }) do
+  ext[name] = function (...)
+    calls[#calls + 1] = { fn = name, arg = (...), args = { n = select('#', ...), ... } }
+  end
 end
 local login = { admin = false, role = nil }
 
@@ -269,6 +274,79 @@ check(r.code == 403 and #calls == n0, 'a write from another site\'s page is refu
 r = act('{"action":"generateGrid"}', nil, { 'Origin: http://127.0.0.1:8128' })
 check(r.code == 200, 'and one from this feed\'s own page is taken')
 
+-- ===========================================================================
+-- 5b. One driver, and the rules: checked values, in the panel's call order
+-- ===========================================================================
+local function argsOf(fn)
+  local last = nil
+  for _, c in ipairs(calls) do if c.fn == fn then last = c.args end end
+  return last
+end
+-- want: the values, and n, the call's argument count.
+local function same(a, want)
+  if not a or a.n ~= want.n then return false end
+  for i = 1, a.n do if a[i] ~= want[i] then return false end end
+  return true
+end
+local function sends(body, fn, want, msg)
+  local r2 = act(body)
+  check(r2.code == 200 and same(argsOf(fn), want), msg)
+end
+local function refused(body, msg)
+  local before = #calls
+  local r2 = act(body)
+  check(r2.code == 400 and #calls == before, msg)
+end
+sends('{"action":"readyDriver","id":5}', 'readyDriver', { 5, n = 1 }, 'readyDriver places a called driver')
+sends('{"action":"placeDriver","id":6}', 'placeDriver', { 6, n = 1 }, 'placeDriver puts a left-off driver on the grid')
+sends('{"action":"addDriver","id":2,"on":true}', 'addDriver', { 2, true, n = 2 }, 'addDriver adds')
+sends('{"action":"addDriver","id":2,"on":false}', 'addDriver', { 2, false, n = 2 }, 'and takes an Add back')
+refused('{"action":"addDriver","id":2,"on":"yes"}', 'an Add that is not true or false is refused')
+sends('{"action":"gridSlot","id":1,"slot":3}', 'setDriverGridSlot', { 1, 3, n = 2 }, 'gridSlot pins a slot')
+refused('{"action":"gridSlot","id":1,"slot":0}', 'slot 0 is refused')
+sends('{"action":"steward","id":4,"what":"black","seconds":10,"reason":"Contact"}', 'steward',
+  { 4, 'black', 10, 'Contact', n = 4 }, 'steward raises a black flag with seconds and a reason')
+sends('{"action":"steward","id":4,"what":"dq"}', 'steward',
+  { 4, 'dq', nil, nil, n = 4 }, 'and disqualifies, the seconds and reason left as nil')
+refused('{"action":"steward","id":4,"what":"shoot"}', 'a steward action off the three is refused')
+refused('{"action":"steward","id":4,"what":"black","seconds":500}', 'and seconds over 120')
+refused('{"action":"steward","id":4,"what":"black","reason":"a\\nb"}', 'and a reason with a control character')
+refused('{"action":"steward","id":4,"what":"black","reason":"' .. string.rep('x', 41) .. '"}',
+  'and a reason over 40 characters')
+sends('{"action":"raceLimits","laps":10,"seconds":0,"mode":"laps"}', 'setRaceLimits',
+  { 10, 0, 'laps', n = 3 }, 'raceLimits sets the race length')
+refused('{"action":"raceLimits","laps":2.5,"seconds":0,"mode":"laps"}', 'a fractional lap count is refused')
+refused('{"action":"raceLimits","laps":10,"seconds":0,"mode":"forever"}', 'and a mode off the three')
+sends('{"action":"qualiLimits","laps":0,"seconds":600}', 'setQualiLimits', { 0, 600, n = 2 },
+  'qualiLimits sets qualifying')
+sends('{"action":"gridMode","mode":"reverse"}', 'setGridMode', { 'reverse', n = 1 }, 'gridMode sets the order')
+refused('{"action":"gridMode","mode":"bogus"}', 'a grid mode off the list is refused')
+sends('{"action":"readyCheck","on":false}', 'setReadyCheck', { false, n = 1 }, 'readyCheck')
+sends('{"action":"paceLap","on":true}', 'setPaceLap', { true, n = 1 }, 'paceLap')
+sends('{"action":"luckyDog","on":true}', 'setLuckyDog', { true, n = 1 }, 'luckyDog')
+sends('{"action":"lapsBack","on":false}', 'setLapsBack', { false, n = 1 }, 'lapsBack')
+sends('{"action":"cautionMode","mode":"call"}', 'setCautionMode', { 'call', n = 1 }, 'cautionMode')
+sends('{"action":"blackFlagRule","seconds":15,"laps":3}', 'setBlackFlag', { 15, 3, n = 2 },
+  'blackFlagRule sets the black flag rule')
+sends('{"action":"heatDraw","mode":"random"}', 'setHeatDraw', { 'random', n = 1 }, 'heatDraw')
+sends('{"action":"drawHeats"}', 'drawHeats', { n = 0 }, 'drawHeats')
+sends('{"action":"heatCurrent","heat":2}', 'setHeatCurrent', { 2, n = 1 }, 'heatCurrent')
+
+-- A layout by a name the game was sent, spelled as the list spells it.
+refused('{"action":"loadLayout","name":"Oval"}', 'no layout list yet: a load is refused')
+feed.feedLayouts({ map = 'gridmap_v2', layouts = { { name = 'Oval' }, { name = 'Figure 8' } } })
+sends('{"action":"loadLayout","name":"oval"}', 'loadLayout', { 'Oval', n = 1 },
+  'loadLayout loads a layout on the list')
+refused('{"action":"loadLayout","name":"Nope"}', 'and a name off the list is refused')
+
+login.admin = false
+local before = #calls
+r = act('{"action":"steward","id":4,"what":"dq"}')
+check(r.code == 403 and #calls == before, 'logged out: a driver action is refused')
+r = act('{"action":"raceLimits","laps":10,"seconds":0,"mode":"laps"}')
+check(r.code == 403 and #calls == before, 'and a rule')
+login.admin = true
+
 -- An upload in progress does not hold an action up.
 S.writing = { busy = true }
 r = act('{"action":"readyAll"}')
@@ -292,6 +370,40 @@ check(st.ready == 2 and st.readyTotal == 3, 'and who is ready on the grid')
 check(r.body:find('secret', 1, true) == nil and r.body:find('resultsPath', 1, true) == nil,
   'nothing else from the update is passed on')
 check(st.connected == true, 'and that the game is on a server')
+
+-- Logged in: the drivers' race control fields, the passes, the rules, the layouts.
+feed.feedState({ phase = 'racing', sessionKind = 'race', flag = 'green', youAreAdmin = true,
+  totalLaps = 12, raceMode = 'endurance', raceTimeLimit = 1800, gridMode = 'custom',
+  luckyDog = true, cautionMode = 'call', heatCount = 2, heatsDrawn = true, heatCurrent = 1,
+  bf = { seconds = 5, laps = 2, stalls = 4 }, layoutName = 'Oval', resultsPath = 'C:/secret',
+  cautionPasses = { { passer = 'Ann', passed = 'Bo', lap = 3, restored = false } },
+  drivers = { { id = 1, name = 'ann77', alias = 'Ann', status = 'racing', blackFlag = 5,
+    blackWhy = 'Contact', ip = '10.0.0.9' },
+    { id = 2, name = 'Bo', status = 'waiting', unlisted = true, noCar = true } } })
+r = state()
+st = r.json or {}
+local d1 = st.drivers and st.drivers[1] or {}
+check(d1.id == 1 and d1.name == 'Ann' and d1.status == 'racing' and d1.blackFlag == 5
+  and d1.blackWhy == 'Contact', 'a driver row carries the display name and the black flag')
+check(st.drivers and st.drivers[2] and st.drivers[2].unlisted == true and st.drivers[2].noCar == true,
+  'and who is not in the field and why')
+check(r.body:find('10.0.0.9', 1, true) == nil and r.body:find('ann77', 1, true) == nil,
+  'and nothing off the driver keys')
+check(st.passes and st.passes[1] and st.passes[1].passer == 'Ann' and st.passes[1].restored == false,
+  'the passes under caution')
+local ru = st.rules or {}
+check(ru.totalLaps == 12 and ru.raceMode == 'endurance' and ru.raceTimeLimit == 1800
+  and ru.gridMode == 'custom' and ru.luckyDog == true and ru.cautionMode == 'call'
+  and ru.bfSeconds == 5 and ru.bfStalls == 4 and ru.heatCount == 2 and ru.heatCurrent == 1,
+  'the rules between sessions')
+check(st.layout == 'Oval' and st.layouts and st.layouts[1] == 'Oval' and st.layouts[2] == 'Figure 8',
+  'the loaded layout and the list')
+check(r.body:find('secret', 1, true) == nil, 'still nothing else from the update')
+login.admin = false
+r = state()
+check(r.code == 200 and r.body:find('"drivers"', 1, true) == nil and r.body:find('"rules"', 1, true) == nil,
+  'logged out: no driver rows and no rules')
+login.admin = true
 
 -- ===========================================================================
 -- 7. A new key, off and on, the network link, the copy
@@ -358,6 +470,16 @@ for _, name in ipairs({ 'feedSetControl', 'feedNewControlKey', 'feedCopyControl'
   check(ext_src:find("'" .. name .. "'", 1, true) ~= nil, 'the extension exports ' .. name)
 end
 check(ext_src:find('ext = M,', 1, true) ~= nil, 'and hands the feed its functions')
+-- Every function the action list names is the extension's own.
+local feed_src = slurp('lua/ge/extensions/raceManager/feed.lua')
+local named = 0
+for fn in feed_src:match('Ctl%.ACTIONS = (%b{})'):gmatch("fn = '([%w_]+)'") do
+  named = named + 1
+  check(ext_src:find('function M%.' .. fn .. '%(') ~= nil, 'the extension has M.' .. fn .. ' for race control')
+end
+check(named >= 30, 'the action list was read (' .. named .. ' functions)')
+check(ext_src:find("'feedLayouts'", 1, true) ~= nil and ext_src:find('M.feedLayouts(data)', 1, true) ~= nil,
+  'the layout list reaches race control')
 
 local page = slurp('ui/modules/apps/RaceManager/control.html')
 check(page:find('innerHTML', 1, true) == nil, 'the page never writes HTML from data')
@@ -365,7 +487,9 @@ check(page:find("'X-PRM-Key': KEY", 1, true) ~= nil, 'the page sends its key in 
 check(page:find("fetch('/control'", 1, true) ~= nil, 'and posts to /control alone')
 for _, name in ipairs({ 'startQualifying', 'generateGrid', 'startCountdown', 'startRace',
   'readyAll', 'caution', 'restart', 'cancelRestart', 'endSession', 'restartFromGrid',
-  'resetSession', 'watch' }) do
+  'resetSession', 'watch', 'readyDriver', 'placeDriver', 'addDriver', 'steward', 'gridSlot',
+  'loadLayout', 'raceLimits', 'qualiLimits', 'gridMode', 'readyCheck', 'paceLap', 'luckyDog',
+  'lapsBack', 'cautionMode', 'blackFlagRule', 'heatDraw', 'drawHeats', 'heatCurrent' }) do
   check(page:find("'" .. name .. "'", 1, true) ~= nil, 'the page has a button for ' .. name)
 end
 check(page:find("action: 'flag'", 1, true) ~= nil, 'and the flags')

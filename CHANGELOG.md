@@ -36,6 +36,17 @@ tag, the packaged zip, and the build stamp the app shows - see the note in
   car at its own crossing; frozen at the call, the whole field at once. A
   warning only: nothing slows the car. **Warn** switches it off. See
   [Caution speed](docs/REFERENCE.md#caution-speed).
+- **Signed in by BeamMP account.** `admins` and `moderators` in `config.json`
+  list BeamMP account names or ids that are signed in on join with no password.
+  Guests never match. An edit counts from the next join. Turning the moderator
+  login off signs every moderator out and asks whether to delete the listed
+  names too. See
+  [Signed in by BeamMP account](docs/REFERENCE.md#signed-in-by-beammp-account).
+- **More on the race control page.** The steward strip (black flag, clear,
+  disqualify), Place, Add and Remove for each driver, passes under caution, the
+  caution rules, and between sessions the track, race length, qualifying, grid
+  order and pinned slots, heats, ready check, pace lap and black flag rule. See
+  [Race control page](docs/REFERENCE.md#race-control-page).
 
 #### Changed
 
