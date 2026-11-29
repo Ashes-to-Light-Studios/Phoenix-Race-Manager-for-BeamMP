@@ -3564,6 +3564,19 @@
             Practice: {{ practiceApproved(layoutUi.selected) ? 'OPEN' : 'closed' }}
           </button>
         </div>
+        <!-- THE TRACK MAP (trackmap.lua): while this is on, every route driven
+             (the lap, the pit lane, the joker, a branch) is kept for the layout
+             LOADED in this game, not the one selected above. -->
+        <div class="rm-layouts-row">
+          <button class="rm-btn rm-btn-grid" ng-click="trackMapRecord()"
+                  ng-class="{'rm-admin-tab-active': trackMapUi.state !== 'off'}"
+                  ng-disabled="!canEdit() && trackMapUi.state === 'off'"
+                  title="Record the loaded layout's track map, for the Track Map app and the broadcast overlay: drive the lap, the pit lane, the joker or a branch, and each is kept when you finish it. Drive one again to redo it. Press again to stop.">
+            {{ trackMapUi.state === 'off' ? 'Record Map' : 'Stop Map' }}
+          </button>
+          <span class="rm-layouts-target"
+                ng-class="{'rm-layouts-target-empty': trackMapUi.state === 'off'}">{{ trackMapLabel() }}</span>
+        </div>
         <!-- FROM OUTSIDE THE SERVER: shared .prm.json files in this PC's
              settings/raceManager/layouts, and BeamNG's own races on this map.
              Opens privately like Open in Editor; nothing reaches the server

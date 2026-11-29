@@ -229,6 +229,31 @@ do
 end
 
 -- ---------------------------------------------------------------------------
+-- 1c. The Track Map app: five pushes a second while open, none while closed
+-- ---------------------------------------------------------------------------
+-- Its own throttle (trackmap.lua CARS_EVERY) and its own lease: the scan runs
+-- only while the app pings, so a driver without the app pays nothing.
+do
+  serverState({ phase = 'racing', sessionKind = 'race', totalLaps = 5,
+    maxResets = -1, flag = 'green', drivers = {} })
+  resetCounters()
+  for _ = 1, 60 do
+    veh.y = veh.y + 0.6
+    RM.onUpdate(1 / 60)
+  end
+  check((pushes['RaceManagerTrackMap'] or 0) == 0, 'the track map closed: no pushes')
+  RM.trackMapOpen(true)
+  resetCounters()
+  for _ = 1, 60 do
+    veh.y = veh.y + 0.6
+    RM.onUpdate(1 / 60)
+  end
+  check((pushes['RaceManagerTrackMap'] or 0) >= 4 and (pushes['RaceManagerTrackMap'] or 0) <= 6, string.format(
+    'the track map open: %d pushes a second (budget 6)', pushes['RaceManagerTrackMap'] or 0))
+  RM.trackMapClose()
+end
+
+-- ---------------------------------------------------------------------------
 -- 2. The start lights cost nothing after the countdown
 -- ---------------------------------------------------------------------------
 -- The lamps are markup gated on `countdown !== null` and animate with a CSS

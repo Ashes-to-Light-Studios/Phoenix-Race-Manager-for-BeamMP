@@ -5,7 +5,7 @@
     python tools/release.py 0.28.5 "Short title" --dry-run     say what, write nothing
     python tools/release.py 0.28.5 "Short title" --no-commit   leave it for review
 
-Sets the seven build stamps, turns "## Unreleased" in CHANGELOG.md into
+Sets the eight build stamps, turns "## Unreleased" in CHANGELOG.md into
 "## 0.28.5 - Short title", rebuilds package/ (deploy.py --build-only), runs
 every tests/*_test.lua and commits. Nothing is committed if a test fails.
 
@@ -25,7 +25,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# The seven stamps package.yml checks before it builds. (path, pattern, format)
+# The eight stamps package.yml checks before it builds. (path, pattern, format)
 STAMPS = [
     ('server/RaceManager/main.lua', r"^local RM_BUILD = '([^']*)'", "local RM_BUILD = '{v}'"),
     ('lua/ge/extensions/raceManager.lua', r"^local RM_BUILD = '([^']*)'", "local RM_BUILD = '{v}'"),
@@ -33,6 +33,7 @@ STAMPS = [
     ('ui/modules/apps/RaceManager/app.json', r'"version": "([^"]*)",', '"version": "{v}",'),
     ('ui/modules/apps/RaceManagerLights/app.json', r'"version": "([^"]*)",', '"version": "{v}",'),
     ('ui/modules/apps/RaceManagerRadar/app.json', r'"version": "([^"]*)",', '"version": "{v}",'),
+    ('ui/modules/apps/RaceManagerMap/app.json', r'"version": "([^"]*)",', '"version": "{v}",'),
     ('tools/deploy.py', r"^RELEASE_NAME = 'RaceManager-v([^']*)\.zip'", "RELEASE_NAME = 'RaceManager-v{v}.zip'"),
 ]
 CHANGELOG = 'CHANGELOG.md'
@@ -177,7 +178,7 @@ def main():
         return
     git('add', '--', CHANGELOG, 'package', *[p for p, _, _ in STAMPS])
     git('commit', '-q', '-m', f'Release {v}: {title}', '-m',
-        f'All seven build stamps to {v}, the CHANGELOG section titled, package/ rebuilt.')
+        f'All eight build stamps to {v}, the CHANGELOG section titled, package/ rebuilt.')
     print(f'committed {git("rev-parse", "--short", "HEAD")}. Push and merge the PR: '
           f'the merge to main publishes v{v}.')
 

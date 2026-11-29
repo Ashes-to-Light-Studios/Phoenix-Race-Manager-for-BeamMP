@@ -6490,6 +6490,31 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         }, 0);
       }
 
+      // ------------------------------------------------------------------
+      // Record Map (trackmap.lua): where a recording stands, pushed on change.
+      // ------------------------------------------------------------------
+      $scope.trackMapUi = { state: 'off', gate: null, gates: 0, extra: null, saved: [] };
+      $scope.trackMapRecord = function () {
+        bngApi.engineLua('raceManager.trackMapRecord()');
+      };
+      $scope.trackMapLabel = function () {
+        var t = $scope.trackMapUi;
+        if (t.state === 'off') { return 'the lap and extra routes of the loaded layout'; }
+        var now = t.extra ? 'recording ' + t.extra
+          : (t.gate ? 'lap: gate ' + t.gate + ' of ' + t.gates : 'drive the lap or an extra route');
+        return now + (t.saved.length ? ' · kept: ' + t.saved.join(', ') : '');
+      };
+      $scope.$on('RaceManagerTrackMapRec', function (event, data) {
+        if (!data) { return; }
+        $scope.$evalAsync(function () {
+          $scope.trackMapUi.state = data.state || 'off';
+          $scope.trackMapUi.gate = data.gate || null;
+          $scope.trackMapUi.gates = data.gates || 0;
+          $scope.trackMapUi.extra = data.extra || null;
+          $scope.trackMapUi.saved = toArray(data.saved);
+        });
+      });
+
       function drawPreview() {
         var canvas = $element[0].querySelector('.rm-preview-canvas');
         if (!canvas) {
@@ -6516,6 +6541,22 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         });
         console.log('[RaceManager] Preview: layout "' + (layout ? layout.name : '(none selected)')
           + '", ' + cps.length + '/' + raw.length + ' drawable checkpoint(s)');
+        // The recorded map (Record Map), flat [x1, y1, x2, y2, ...]: the road
+        // itself, drawn in place of the straight lines between gates.
+        function toPoints(f) {
+          var out = [];
+          f = toArray(f);
+          for (var qi = 0; qi + 1 < f.length; qi += 2) {
+            var qx = Number(f[qi]), qy = Number(f[qi + 1]);
+            if (isFinite(qx) && isFinite(qy)) { out.push({ x: qx, y: qy }); }
+          }
+          return out;
+        }
+        var road = layout ? toPoints(layout.outline) : [];
+        // Recorded extras (the pit lane, the joker, branches), thin, under it.
+        var extraRoads = layout ? toArray(layout.paths).map(function (x) {
+          return toPoints(x && x.points);
+        }).filter(function (pts) { return pts.length > 1; }) : [];
 
         if (!cps.length) {
           ctx.fillStyle = 'rgba(154, 160, 166, 0.7)';
@@ -6529,7 +6570,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         // preserve aspect ratio, center it, and flip Y (world north = up).
         var pad = 16;
         var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-        cps.forEach(function (p) {
+        cps.concat(road, [].concat.apply([], extraRoads)).forEach(function (p) {
           if (p.x < minX) { minX = p.x; }
           if (p.x > maxX) { maxX = p.x; }
           if (p.y < minY) { minY = p.y; }
@@ -6548,9 +6589,27 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         function px(p) { return ox + (p.x - minX) * scale; }
         function py(p) { return H - (oy + (p.y - minY) * scale); }
 
-        // Track outline: connect the gates in driving order and close the lap
-        // (the route is a circuit - after the last gate you cross gate 1 again).
-        if (cps.length > 1) {
+        extraRoads.forEach(function (pts) {
+          ctx.beginPath();
+          ctx.moveTo(px(pts[0]), py(pts[0]));
+          for (var xi = 1; xi < pts.length; xi++) { ctx.lineTo(px(pts[xi]), py(pts[xi])); }
+          ctx.strokeStyle = 'rgba(232, 234, 237, 0.4)';
+          ctx.lineWidth = 2;
+          ctx.lineJoin = 'round';
+          ctx.stroke();
+        });
+        if (road.length > 1) {
+          ctx.beginPath();
+          ctx.moveTo(px(road[0]), py(road[0]));
+          for (var ri = 1; ri < road.length; ri++) { ctx.lineTo(px(road[ri]), py(road[ri])); }
+          if (!layout.pointToPoint) { ctx.closePath(); }
+          ctx.strokeStyle = 'rgba(232, 234, 237, 0.75)';
+          ctx.lineWidth = 3;
+          ctx.lineJoin = 'round';
+          ctx.stroke();
+        } else if (cps.length > 1) {
+          // No map: connect the gates in driving order and close the lap (the
+          // route is a circuit - after the last gate you cross gate 1 again).
           ctx.beginPath();
           ctx.moveTo(px(cps[0]), py(cps[0]));
           for (var i = 1; i < cps.length; i++) { ctx.lineTo(px(cps[i]), py(cps[i])); }
@@ -6615,6 +6674,8 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         ctx.textAlign = 'left';
         ctx.fillText(cps.length + ' gates'
           + (alts.length ? ' · ' + alts.length + ' branch' + (alts.length === 1 ? '' : 'es') : '')
+          + (road.length > 1 ? ' · map' : '')
+          + (extraRoads.length ? ' + ' + extraRoads.length + ' route' + (extraRoads.length === 1 ? '' : 's') : '')
           + ' · ' + (layout.map || ''), 6, H - 6);
       }
 
@@ -7002,6 +7063,8 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       bngApi.engineLua('raceManager.dragRequestState()');
       // The broadcast feed's status, for the menu's ON tag.
       bngApi.engineLua('raceManager.feedStatus()');
+      // A map lap being recorded, for Record Map after a UI reload.
+      bngApi.engineLua('raceManager.trackMapRecStatus()');
       // Re-assert the editor flags on mount (Lua was told "closed" on teardown).
       pushEditorOpen();
     }]

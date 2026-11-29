@@ -3013,6 +3013,29 @@ do
   if h then h:close() end
 end
 
+-- THE TRACK MAP APP READS EVERY LIST THROUGH toArray. guihooks hands Lua's
+-- empty table over as {}, and a `.forEach` or `.slice` on it throws, every
+-- push: an empty `paths` blanked the map in game. Every read of points, paths
+-- or cars sits inside a toArray(...) call.
+do
+  local mapJs = readFile('ui/modules/apps/RaceManagerMap/app.js')
+  expect(mapJs:find('function toArray(', 1, true) ~= nil, 'the Track Map app has toArray')
+  local reads = 0
+  for at, field in mapJs:gmatch('()[%w_]+%.(%a+)') do
+    if field == 'points' or field == 'paths' or field == 'cars' then
+      reads = reads + 1
+      local before = mapJs:sub(math.max(1, at - 20), at - 1)
+      local line = mapJs:sub(mapJs:sub(1, at):match('.*()\n') or 1, at)
+      -- Comments name the fields too.
+      if not line:find('//', 1, true) then
+        expect(before:find('toArray(', 1, true) ~= nil,
+          'the Track Map app reads .' .. field .. ' through toArray (near: ' .. before .. field .. ')')
+      end
+    end
+  end
+  expect(reads >= 4, 'found the Track Map app\'s list reads (got ' .. reads .. ')')
+end
+
 if fails == 0 then
   print('ui_bindings_test: ' .. checks .. ' checks, 0 failures ('
     .. #models .. ' ng-model bindings)')

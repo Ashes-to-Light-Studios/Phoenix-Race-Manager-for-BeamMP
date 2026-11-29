@@ -1,0 +1,759 @@
+-- Phoenix Race Manager: THE TRACK MAP, client side.
+--
+-- The loaded track's shape and where every car is on it, for the Track Map app
+-- (RaceManagerTrackMap) and the broadcast feed (feed.lua: /track.json,
+-- /cars.json, the stream's `track` and `cars` events).
+--
+-- THE SHAPE is the layout's recorded lap when it has one, else its gates joined
+-- in order, plus its extra routes: the pit lane, the joker and each branch,
+-- recorded or sketched from their gates. An admin records with Record Map on:
+-- every route driven while it is on is kept the moment it is finished, and
+-- driving one again replaces it, so one route can be recorded or redone alone.
+--   the lap     the start gate, every main gate in order, the start gate again
+--               (a stage: checkpoint 1 to the finish)
+--   pit lane    the main gate before the pit entry to the main gate after the exit
+--   joker       the main gate before joker gate 1, every joker gate, the next main gate
+--   branch      the main gate before a branch gate to the main gate after it
+-- So every extra starts and ends on the lap. Gates are tested with the same
+-- crossing timing uses (host.crossesGate). A reset, a jump or another car throws
+-- away whatever is half driven. Each route is thinned to TOL and sent on
+-- RM_SaveOutline; the server keeps them with the layout.
+--
+-- THE CARS come from this game's own world, where BeamMP spawns everybody, so
+-- nothing new crosses the network. Scanned CARS_EVERY, and only while somebody
+-- wants them: the app on screen (it renews a lease) or a feed reader. A car
+-- within SNAP of a line is drawn on it: the line is where one car drove, the
+-- road is wider.
+
+local D = {}
+local host
+
+local CARS_EVERY   = 0.2    -- seconds between scans while wanted
+local LEASE_FOR    = 5      -- seconds the app is served after its last ping
+local OWNERS_EVERY = 2      -- seconds between refreshes of the vehicle-to-player map
+local STEP         = 2      -- meters between kept samples of a recorded route
+local JUMP         = 60     -- meters in one frame: a teleport, not driving
+local TOL          = 1      -- meters a thinned route may stray from the drive
+local SNAP         = 20     -- meters: a car this near a line is drawn on it
+local RUN_MAX      = 12000  -- numbers in one run (12 km): one never closed is dropped
+D.MAX_POINTS       = 600    -- the server's cap (race.OUTLINE_MAX numbers / 2)
+D.MAX_PATHS        = 40     -- extra routes a layout keeps (race.PATHS_MAX)
+
+local shape = {
+  rev = 0,
+  name = nil,        -- the applied layout's name
+  applied = nil,     -- its decoded payload, for D.trackMapSame
+  outline = nil,     -- the recorded lap, flat { x1, y1, x2, y2, ... }
+  paths = nil,       -- recorded extras: { kind, slot, alt, points }
+  routeKey = nil,    -- the gates the sketches were built from
+  built = nil,       -- the shape as sent, rebuilt on a new rev
+  segs = nil,        -- every drawn segment, flat, for the snap
+}
+local rec = {
+  on = false,
+  px = nil, py = nil, pz = nil,   -- the last frame's position
+  lx = 0, ly = 0,                 -- the last kept sample
+  veh = nil,
+  lap = nil,         -- { next, pts } once through the start gate
+  since = nil,       -- samples since the last main gate: where an extra starts
+  extra = nil,       -- { kind, slot, alt, next, done, pts }
+  saved = {},        -- labels kept this session, in order
+}
+local cars = { wait = 0, lease = 0, sentRev = -1, list = nil, seq = 0 }
+local owners = { at = -math.huge, map = {} }
+local teamColor = {}
+local clock = 0
+
+function D.init(h)
+  host = h
+end
+
+local function call(fn)
+  local ok, a = pcall(fn)
+  if ok then return a end
+end
+
+local function round1(v)
+  return math.floor(v * 10 + 0.5) / 10
+end
+
+local function bump()
+  shape.rev = shape.rev + 1
+  shape.built = nil
+  shape.segs = nil
+end
+
+local function msg(text)
+  if host and host.editorMsg then host.editorMsg(text) end
+end
+
+local function pushRec()
+  if host and host.pushRec then host.pushRec() end
+end
+
+-- ---------------------------------------------------------------------------
+-- Thinning (Douglas-Peucker), iterative: a long lap would recurse deep.
+-- ---------------------------------------------------------------------------
+local function segDist2(px, py, x1, y1, x2, y2)
+  local dx, dy = x2 - x1, y2 - y1
+  local len2 = dx * dx + dy * dy
+  local t = len2 > 0 and ((px - x1) * dx + (py - y1) * dy) / len2 or 0
+  if t < 0 then t = 0 elseif t > 1 then t = 1 end
+  local qx, qy = x1 + dx * t, y1 + dy * t
+  local ex, ey = qx - px, qy - py
+  return ex * ex + ey * ey, qx, qy
+end
+
+function D.simplify(flat, tol)
+  local n = math.floor(#flat / 2)
+  if n <= 2 then
+    local out = {}
+    for i = 1, n * 2 do out[i] = flat[i] end
+    return out
+  end
+  local keep = { [1] = true, [n] = true }
+  local stack = { 1, n }
+  local tol2 = tol * tol
+  while #stack > 0 do
+    local b = table.remove(stack)
+    local a = table.remove(stack)
+    local x1, y1 = flat[a * 2 - 1], flat[a * 2]
+    local x2, y2 = flat[b * 2 - 1], flat[b * 2]
+    local far, at = -1, nil
+    for i = a + 1, b - 1 do
+      local d = segDist2(flat[i * 2 - 1], flat[i * 2], x1, y1, x2, y2)
+      if d > far then far, at = d, i end
+    end
+    if at and far > tol2 then
+      keep[at] = true
+      stack[#stack + 1] = a; stack[#stack + 1] = at
+      stack[#stack + 1] = at; stack[#stack + 1] = b
+    end
+  end
+  local out = {}
+  for i = 1, n do
+    if keep[i] then
+      out[#out + 1] = flat[i * 2 - 1]
+      out[#out + 1] = flat[i * 2]
+    end
+  end
+  return out
+end
+
+-- Thinned until the server takes it, a tenth of a meter.
+function D.thin(flat)
+  local tol, out = TOL, D.simplify(flat, TOL)
+  while #out > D.MAX_POINTS * 2 do
+    tol = tol * 1.5
+    out = D.simplify(flat, tol)
+  end
+  for i = 1, #out do out[i] = round1(out[i]) end
+  return out
+end
+
+-- ---------------------------------------------------------------------------
+-- The shape
+-- ---------------------------------------------------------------------------
+local KINDS = { pit = true, joker = true, branch = true }
+
+local function cleanOutline(v)
+  if type(v) ~= 'table' or #v < 4 or #v % 2 ~= 0 then return nil end
+  local out = {}
+  for i = 1, #v do
+    local x = tonumber(v[i])
+    if not x or x ~= x or math.abs(x) > 1e5 then return nil end
+    out[i] = x
+  end
+  return out
+end
+
+local function pathKey(p)
+  return p.kind .. ':' .. tostring(p.slot or '') .. ':' .. tostring(p.alt or '')
+end
+
+local function cleanPaths(v)
+  if type(v) ~= 'table' then return nil end
+  local out, seen = {}, {}
+  for _, p in ipairs(v) do
+    if type(p) == 'table' and KINDS[p.kind] and #out < D.MAX_PATHS then
+      local pts = cleanOutline(p.points)
+      local e = pts and { kind = p.kind, points = pts } or nil
+      if e and p.kind == 'branch' then
+        e.slot, e.alt = tonumber(p.slot), tonumber(p.alt)
+        if not (e.slot and e.alt) then e = nil end
+      end
+      if e and not seen[pathKey(e)] then
+        seen[pathKey(e)] = true
+        out[#out + 1] = e
+      end
+    end
+  end
+  return #out > 0 and out or nil
+end
+
+local function label(kind, slot, alt)
+  if kind == 'main' then return 'the lap' end
+  if kind == 'pit' then return 'the pit lane' end
+  if kind == 'joker' then return 'the joker' end
+  return 'the branch' .. ((alt or 1) > 1 and (' ' .. alt) or '') .. ' at checkpoint ' .. tostring(slot)
+end
+
+-- The gates, as the sketches are built from them. An edit in the editor moves
+-- the sketches with it.
+local function routeKey(route)
+  local n = #route
+  if n == 0 then return '' end
+  local a, b = route[1], route[n]
+  return n .. ':' .. round1(a.x) .. ',' .. round1(a.y) .. ':' .. round1(b.x) .. ',' .. round1(b.y)
+    .. ':' .. #host.pitEntry() .. ':' .. #host.pitExit() .. ':' .. #host.pitRoute() .. ':' .. #host.joker()
+    .. ':' .. #host.branches()
+end
+
+local function addPoint(t, wp)
+  t[#t + 1] = round1(wp.x)
+  t[#t + 1] = round1(wp.y)
+end
+
+-- An extra not recorded yet, sketched from its gates.
+local function sketches(route, have)
+  local out = {}
+  local n, closed = #route, not host.pointToPoint()
+  local pin, pout = host.pitEntry(), host.pitExit()
+  if not have['pit::'] and #pin > 0 and #pout > 0 then
+    local pts = {}
+    addPoint(pts, pin[1])
+    for _, s in ipairs(host.pitRoute()) do addPoint(pts, s) end
+    addPoint(pts, pout[1])
+    out[#out + 1] = { kind = 'pit', points = pts }
+  end
+  local joker = host.joker()
+  if not have['joker::'] and #joker >= 2 then
+    local pts = {}
+    for _, g in ipairs(joker) do addPoint(pts, g) end
+    out[#out + 1] = { kind = 'joker', points = pts }
+  end
+  for slot = 1, n do
+    local alts = host.branchesAt(slot)
+    for alt, g in ipairs(alts or {}) do
+      if not have['branch:' .. slot .. ':' .. alt] then
+        local pts = {}
+        local before = route[slot - 1] or (closed and route[n] or nil)
+        local after = route[slot + 1] or (closed and route[1] or nil)
+        if before then addPoint(pts, before) end
+        addPoint(pts, g)
+        if after then addPoint(pts, after) end
+        if #pts >= 4 then out[#out + 1] = { kind = 'branch', slot = slot, alt = alt, points = pts } end
+      end
+    end
+  end
+  return out
+end
+
+local function addSegs(segs, pts, closed)
+  local n = math.floor(#pts / 2)
+  for i = 1, n - 1 do
+    segs[#segs + 1] = pts[i * 2 - 1]; segs[#segs + 1] = pts[i * 2]
+    segs[#segs + 1] = pts[i * 2 + 1]; segs[#segs + 1] = pts[i * 2 + 2]
+  end
+  if closed and n > 2 then
+    segs[#segs + 1] = pts[n * 2 - 1]; segs[#segs + 1] = pts[n * 2]
+    segs[#segs + 1] = pts[1]; segs[#segs + 1] = pts[2]
+  end
+end
+
+-- { rev, layout, recorded, closed, points, line, paths } or nil with no track.
+function D.trackMapShape()
+  local route = host.route()
+  local key = routeKey(route)
+  if key ~= shape.routeKey then
+    shape.routeKey = key
+    bump()
+  end
+  if shape.built then return shape.built end
+  if #route == 0 then return nil end
+  local pts, recorded = shape.outline, true
+  if not pts then
+    recorded = false
+    pts = {}
+    for _, wp in ipairs(route) do addPoint(pts, wp) end
+  end
+  local closed = not host.pointToPoint()
+  local paths, have = {}, {}
+  for _, p in ipairs(shape.paths or {}) do
+    have[pathKey(p)] = true
+    paths[#paths + 1] = { kind = p.kind, slot = p.slot, alt = p.alt, recorded = true, points = p.points }
+  end
+  for _, p in ipairs(sketches(route, have)) do
+    p.recorded = false
+    paths[#paths + 1] = p
+  end
+  local segs = {}
+  addSegs(segs, pts, closed)
+  local lapSegs = #segs
+  for _, p in ipairs(paths) do addSegs(segs, p.points, false) end
+  shape.segs = segs
+  -- THE LINE GOES ON THE DRAWN LAP. A gate stands where the car was when it
+  -- was placed, metres off the line driven later, so its tick drew off the
+  -- road: it goes where the lap passes nearest, square to the lap there. The
+  -- sketched lap passes through the gate, and keeps the gate's own heading.
+  local s = route[#route]
+  local lx, ly = s.x, s.y
+  local hx, hy = tonumber(s.hx) or 0, tonumber(s.hy) or 1
+  local best, at = SNAP * SNAP, nil
+  for i = 1, lapSegs - 3, 4 do
+    local d, qx, qy = segDist2(s.x, s.y, segs[i], segs[i + 1], segs[i + 2], segs[i + 3])
+    if d <= best then best, at, lx, ly = d, i, qx, qy end
+  end
+  if at and recorded then
+    local dx, dy = segs[at + 2] - segs[at], segs[at + 3] - segs[at + 1]
+    local len = math.sqrt(dx * dx + dy * dy)
+    if len > 1e-6 then
+      dx, dy = dx / len, dy / len
+      -- The way the gate is crossed, not the way the lap was drawn.
+      if dx * hx + dy * hy < 0 then dx, dy = -dx, -dy end
+      hx, hy = math.floor(dx * 1000 + 0.5) / 1000, math.floor(dy * 1000 + 0.5) / 1000
+    end
+  end
+  shape.built = {
+    rev = shape.rev,
+    layout = shape.name,
+    recorded = recorded,
+    closed = closed,
+    points = pts,
+    line = { x = round1(lx), y = round1(ly), hx = hx, hy = hy, width = tonumber(s.width) or 20 },
+    paths = paths,
+  }
+  return shape.built
+end
+
+-- Where a car at (x, y) is drawn: on the nearest line within SNAP, else there.
+function D.snap(x, y)
+  local segs = shape.segs
+  if not segs then return x, y end
+  local best, bx, by = SNAP * SNAP, nil, nil
+  for i = 1, #segs - 3, 4 do
+    local d, qx, qy = segDist2(x, y, segs[i], segs[i + 1], segs[i + 2], segs[i + 3])
+    if d <= best then best, bx, by = d, qx, qy end
+  end
+  if bx then return bx, by end
+  return x, y
+end
+
+-- Deep equality of two decoded layouts, the map left out.
+local MAP_KEYS = { outline = true, paths = true }
+local function same(a, b, top)
+  if type(a) ~= type(b) then return false end
+  if type(a) ~= 'table' then return a == b end
+  for k, v in pairs(a) do
+    if not (top and MAP_KEYS[k]) and not same(v, b[k]) then return false end
+  end
+  for k in pairs(b) do
+    if not (top and MAP_KEYS[k]) and a[k] == nil then return false end
+  end
+  return true
+end
+
+-- The layout re-sent with only its map changed (recorded while the field had
+-- it): not a new track, so lap tracking must survive it. The same map too is no
+-- answer here: everything else re-applies as it always has.
+function D.trackMapSame(data)
+  if shape.applied == nil or type(data) ~= 'table' then return false end
+  if same(cleanOutline(data.outline), shape.outline) and same(cleanPaths(data.paths), shape.paths) then
+    return false
+  end
+  return same(data, shape.applied, true)
+end
+
+local function stopRecording(why)
+  if not rec.on then return end
+  rec.on, rec.lap, rec.since, rec.extra, rec.px = false, nil, nil, nil, nil
+  if why then msg(why) end
+  pushRec()
+end
+
+-- A layout applied (onApplyLayout).
+function D.trackMapLayout(data)
+  if type(data) ~= 'table' then return end
+  local name = type(data.name) == 'string' and data.name or nil
+  if name ~= shape.name then stopRecording('Map recording stopped: another layout was loaded') end
+  shape.applied = data
+  shape.name = name
+  shape.outline = cleanOutline(data.outline)
+  shape.paths = cleanPaths(data.paths)
+  bump()
+end
+
+-- The map of the loaded layout: { name, points, paths }, the whole of it.
+function D.trackMapOutline(t)
+  if type(t) ~= 'table' or t.name ~= shape.name then return end
+  shape.outline = cleanOutline(t.points)
+  shape.paths = cleanPaths(t.paths)
+  if shape.applied then
+    shape.applied.outline, shape.applied.paths = shape.outline, shape.paths
+  end
+  bump()
+end
+
+-- The recorded map of the loaded track, for a save under ITS name (a shared
+-- file's map reaches the server this way). A Save As under another name is
+-- another track: nil.
+local function heldFor(name)
+  return type(name) == 'string' and type(shape.name) == 'string' and name:lower() == shape.name:lower()
+end
+function D.trackMapHeld(name)
+  return heldFor(name) and shape.outline or nil
+end
+function D.trackMapHeldPaths(name)
+  return heldFor(name) and shape.paths or nil
+end
+
+-- The track was cleared.
+function D.trackMapClear()
+  stopRecording('Map recording stopped: the track was cleared')
+  shape.applied, shape.name, shape.outline, shape.paths = nil, nil, nil, nil
+  bump()
+end
+
+-- RM_Update: the team colors and a map recorded for the loaded track.
+function D.trackMapState(data)
+  if type(data) ~= 'table' then return end
+  if type(data.teams) == 'table' then
+    teamColor = {}
+    for _, t in pairs(data.teams) do
+      if type(t) == 'table' and tonumber(t.id) and type(t.color) == 'string' then
+        teamColor[tonumber(t.id)] = t.color
+      end
+    end
+  end
+  if type(data.trackOutline) == 'table' then D.trackMapOutline(data.trackOutline) end
+end
+
+-- ---------------------------------------------------------------------------
+-- Recording
+-- ---------------------------------------------------------------------------
+local function lapGates()
+  local n = #host.route()
+  local p2p = host.pointToPoint()
+  -- A circuit starts at the S/F line (the last gate); a stage at gate 1.
+  return n, p2p and 1 or n, p2p and 2 or 1
+end
+
+function D.trackMapRecState()
+  local n = lapGates()
+  local e = rec.extra
+  return {
+    state = rec.on and 'on' or 'off',
+    gate = rec.lap and rec.lap.next or nil,
+    gates = n,
+    extra = e and label(e.kind, e.slot, e.alt) or nil,
+    saved = rec.saved,
+  }
+end
+
+-- Record Map, and pressed again, Stop.
+function D.trackMapRecord()
+  if rec.on then
+    stopRecording('Map recording stopped')
+    return
+  end
+  if not host.isAdmin() then
+    msg('Recording a map takes an admin login')
+    return
+  end
+  local n = lapGates()
+  if n < 2 or not shape.name then
+    msg('Load a saved layout with at least two gates first')
+    return
+  end
+  if host.unsaved() then
+    msg('Save the layout first: the map is kept with the saved layout')
+    return
+  end
+  rec.on, rec.lap, rec.since, rec.extra, rec.px, rec.saved = true, nil, nil, nil, nil, {}
+  msg('Recording the map: drive the lap, the pit lane, the joker or a branch. '
+    .. 'Each is kept when you finish it; drive one again to redo it. Press Stop when done')
+  pushRec()
+end
+
+-- Kept: thinned, held here at once, and sent.
+local function keepRoute(kind, slot, alt, pts)
+  local out = D.thin(pts)
+  local what = label(kind, slot, alt)
+  -- The server's floor: a lap takes three points, an extra two.
+  if #out < (kind == 'main' and 6 or 4) then
+    msg('Map: ' .. what .. ' was too short to keep')
+    return
+  end
+  if kind == 'main' then
+    shape.outline = out
+  else
+    local e = { kind = kind, slot = slot, alt = alt, points = out }
+    local list, put = {}, false
+    for _, p in ipairs(shape.paths or {}) do
+      if pathKey(p) == pathKey(e) then list[#list + 1] = e; put = true else list[#list + 1] = p end
+    end
+    if not put then list[#list + 1] = e end
+    shape.paths = list
+  end
+  if shape.applied then shape.applied.outline, shape.applied.paths = shape.outline, shape.paths end
+  bump()
+  local seen = false
+  for _, s in ipairs(rec.saved) do if s == what then seen = true end end
+  if not seen then rec.saved[#rec.saved + 1] = what end
+  if host.inMultiplayer() then
+    TriggerServerEvent('RM_SaveOutline', jsonEncode({
+      name = shape.name, kind = kind ~= 'main' and kind or nil, slot = slot, alt = alt, outline = out,
+    }))
+    msg('Map: ' .. what .. ' kept (' .. (#out / 2) .. ' points) and sent to the server')
+  else
+    msg('Map: ' .. what .. ' kept (' .. (#out / 2) .. ' points). Offline, so it is not saved')
+  end
+end
+
+-- What was half driven goes; the session stays on.
+local function drop(why)
+  local had = rec.lap ~= nil or rec.extra ~= nil
+  rec.lap, rec.since, rec.extra = nil, nil, nil
+  if had then msg('Map: the run in progress was thrown away (' .. why .. '): drive it again') end
+  pushRec()
+end
+
+local function push(t, x, y)
+  t[#t + 1] = x
+  t[#t + 1] = y
+end
+
+local function copy(t)
+  local o = {}
+  for i = 1, #t do o[i] = t[i] end
+  return o
+end
+
+local function anyCrossed(list, p0, p1)
+  for _, g in ipairs(list) do
+    if host.crossesGate(g, p0, p1) then return true end
+  end
+  return false
+end
+
+local function recordUpdate()
+  local veh, pos = host.sample()
+  if not veh or not pos then return end
+  local id = call(function () return veh:getID() end)
+  local px, py, pz = rec.px, rec.py, rec.pz
+  rec.px, rec.py, rec.pz = pos.x, pos.y, pos.z
+  if not px then rec.veh = id; return end
+  if id ~= rec.veh then
+    rec.veh = id
+    drop('another car')
+    return
+  end
+  local dx, dy = pos.x - px, pos.y - py
+  if dx * dx + dy * dy > JUMP * JUMP then
+    drop('the car jumped')
+    return
+  end
+
+  -- Samples, into every run under way.
+  local ex, ey = pos.x - rec.lx, pos.y - rec.ly
+  if ex * ex + ey * ey >= STEP * STEP then
+    rec.lx, rec.ly = pos.x, pos.y
+    if rec.lap then push(rec.lap.pts, pos.x, pos.y) end
+    if rec.since then push(rec.since, pos.x, pos.y) end
+    if rec.extra then push(rec.extra.pts, pos.x, pos.y) end
+  end
+  if rec.extra and #rec.extra.pts > RUN_MAX then rec.extra = nil end
+  if rec.lap and #rec.lap.pts > RUN_MAX then rec.lap = nil end
+
+  local p0 = { x = px, y = py, z = pz }
+  local route = host.route()
+  local n, startAt, firstNext = lapGates()
+
+  -- Entering an extra: it starts back at the last main gate. A lap under way is
+  -- no lap of the main gates any more (a pit lane can bypass the line, and the
+  -- next pass would join two laps): it starts again at the start gate.
+  local function begin(kind, slot, alt, nextJoker)
+    local pts = rec.since and copy(rec.since) or {}
+    push(pts, pos.x, pos.y)
+    rec.extra = { kind = kind, slot = slot, alt = alt, next = nextJoker, done = false, pts = pts }
+    rec.lap = nil
+    pushRec()
+  end
+  local e = rec.extra
+  if anyCrossed(host.pitEntry(), p0, pos) then
+    begin('pit')
+  elseif e and e.kind == 'pit' and anyCrossed(host.pitExit(), p0, pos) then
+    e.done = true
+  end
+  local joker = host.joker()
+  if #joker > 0 then
+    if host.crossesGate(joker[1], p0, pos) then
+      begin('joker', nil, nil, 2)
+    elseif e and e.kind == 'joker' and joker[e.next] and host.crossesGate(joker[e.next], p0, pos) then
+      e.next = e.next + 1
+    end
+    if rec.extra and rec.extra.kind == 'joker' and rec.extra.next > #joker then rec.extra.done = true end
+  end
+  for slot = 1, n do
+    for alt, g in ipairs(host.branchesAt(slot) or {}) do
+      if host.crossesGate(g, p0, pos) then
+        begin('branch', slot, alt)
+        rec.extra.done = true
+      end
+    end
+  end
+
+  -- A main gate: closes a finished extra, moves the lap on, anchors the next.
+  local hit = nil
+  for i = 1, n do
+    if host.crossesGate(route[i], p0, pos) then hit = i; break end
+  end
+  if not hit then return end
+  e = rec.extra
+  if e and e.done then
+    push(e.pts, pos.x, pos.y)
+    rec.extra = nil
+    keepRoute(e.kind, e.slot, e.alt, e.pts)
+    pushRec()
+  end
+  local lap = rec.lap
+  if lap and hit == lap.next then
+    if lap.next >= n then
+      push(lap.pts, pos.x, pos.y)
+      rec.lap = nil
+      keepRoute('main', nil, nil, lap.pts)
+    else
+      lap.next = lap.next + 1
+    end
+    pushRec()
+  end
+  if hit == startAt and not rec.lap then
+    rec.lap = { next = firstNext, pts = {} }
+    push(rec.lap.pts, pos.x, pos.y)
+    pushRec()
+  elseif hit == startAt and rec.lap and rec.lap.next ~= firstNext then
+    -- At the start gate again with gates to go: start over from here.
+    rec.lap = { next = firstNext, pts = {} }
+    push(rec.lap.pts, pos.x, pos.y)
+    msg('Map: a gate of the lap was missed: recording the lap again from the start gate')
+    pushRec()
+  end
+  rec.since = {}
+  push(rec.since, pos.x, pos.y)
+end
+
+-- Our car was reset (onVehicleResetted).
+function D.trackMapReset(vehId)
+  if rec.on and vehId == rec.veh then drop('reset') end
+end
+
+-- ---------------------------------------------------------------------------
+-- The cars
+-- ---------------------------------------------------------------------------
+local function ownerOf(id)
+  if clock - owners.at >= OWNERS_EVERY or (owners.map[id] == nil and clock - owners.at >= 1) then
+    owners.at = clock
+    owners.map = {}
+    if MPVehicleGE and type(MPVehicleGE.getVehicles) == 'function' then
+      local list = call(MPVehicleGE.getVehicles)
+      if type(list) == 'table' then
+        for _, v in pairs(list) do
+          if type(v) == 'table' and v.gameVehicleID ~= nil and v.ownerID ~= nil then
+            owners.map[v.gameVehicleID] = tonumber(v.ownerID)
+          end
+        end
+      end
+    end
+  end
+  return owners.map[id]
+end
+
+local function rowsByPid()
+  local out = {}
+  local rows = host.rows()
+  if type(rows) ~= 'table' then return out end
+  for _, r in ipairs(rows) do
+    if type(r) == 'table' and tonumber(r.id) then out[tonumber(r.id)] = r end
+  end
+  return out
+end
+
+-- Every car on the map: { id = player id or nil, x, y } (on a line when near
+-- one) and, for the app, its vehicle (v), place (p), number (n), team color (c)
+-- and whether it is ours (me).
+function D.scan()
+  local list = {}
+  local mine = host.ownVehicle()
+  local myId = mine and call(function () return mine:getID() end)
+  local racing = host.inSession()
+  local byPid = rowsByPid()
+  host.forEachVehicle(nil, function (veh, id)
+    if call(function () return veh:isHidden() end) then return end
+    if call(function () return veh:getActive() end) == false then return end
+    if call(function () return tostring(veh:getJBeamFilename()) end) == 'unicycle' then return end
+    if host.isTowed(veh) then return end
+    local p = call(function () return veh:getPosition() end)
+    if not p then return end
+    local pid = ownerOf(id)
+    local x, y = D.snap(p.x, p.y)
+    local car = { id = pid, v = id, x = round1(x), y = round1(y) }
+    if id == myId then car.me = true end
+    local r = pid and byPid[pid]
+    if r then
+      if racing then car.p = tonumber(r.position) end
+      car.n = tonumber(r.number)
+      car.c = teamColor[tonumber(r.team)]
+    end
+    list[#list + 1] = car
+  end)
+  return list
+end
+
+-- The app's ping. `fresh`: a new copy of the app, which needs the shape.
+function D.trackMapOpen(fresh)
+  if fresh == true or cars.lease <= 0 then cars.sentRev = -1 end
+  cars.lease = LEASE_FOR
+  cars.wait = math.min(cars.wait, 0)
+end
+
+-- The app closed.
+function D.trackMapClose()
+  cars.lease = 0
+end
+
+function D.trackMapCars()
+  return cars.list, cars.seq
+end
+
+function D.trackMapUpdate(dt)
+  dt = tonumber(dt) or 0
+  clock = clock + dt
+  if rec.on then recordUpdate() end
+  if cars.lease > 0 then cars.lease = cars.lease - dt end
+  local app = cars.lease > 0
+  local feed = host.feedWants()
+  if not (app or feed) then
+    cars.list = nil
+    return
+  end
+  cars.wait = cars.wait - dt
+  if cars.wait > 1e-6 then return end
+  cars.wait = math.max(cars.wait + CARS_EVERY, 0)
+  local s = D.trackMapShape()
+  local list = s and D.scan() or {}
+  cars.list, cars.seq = list, cars.seq + 1
+  if feed then host.feedTrack(s); host.feedCars(list, cars.seq) end
+  if app then
+    local payload = { cars = list }
+    local rev = s and s.rev or -2
+    if rev ~= cars.sentRev then
+      cars.sentRev = rev
+      payload.shape = s or { points = {} }
+    elseif not s then
+      return
+    end
+    guihooks.trigger('RaceManagerTrackMap', payload)
+  end
+end
+
+return D

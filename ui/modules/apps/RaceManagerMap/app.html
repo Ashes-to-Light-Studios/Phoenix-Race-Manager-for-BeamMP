@@ -1,0 +1,55 @@
+<div class="rmtm-root">
+  <!-- NOTHING may sit outside this root div, not even a comment: the directive
+       is `replace: true` and Angular 1.5.8 counts a sibling comment as a second
+       root, so the app never renders. Same rule as the main app.
+
+       One SVG in meters, north up (y negated). app.js sets the viewBox to the
+       track, draws the road once per shape and moves a pool of car markers on
+       each push; there are no bindings here on purpose. -->
+  <svg preserveAspectRatio="xMidYMid meet">
+    <g class="rmtm-extras"></g>
+    <path class="rmtm-edge"></path>
+    <path class="rmtm-road"></path>
+    <path class="rmtm-line"></path>
+    <g class="rmtm-cars"></g>
+  </svg>
+  <div class="rmtm-caption">TRACK MAP</div>
+<style>
+  .rmtm-root {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    font-family: "Noto Sans", sans-serif;
+  }
+  .rmtm-root svg { display: block; width: 100%; height: 100%; overflow: visible; }
+  /* No background: the road carries a light edge so it reads over any scene. */
+  .rmtm-edge, .rmtm-road, .rmtm-extras path {
+    fill: none; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke;
+  }
+  .rmtm-edge { stroke: rgba(242, 244, 248, 0.9); stroke-width: 11px; }
+  .rmtm-road { stroke: #14161c; stroke-width: 8px; }
+  /* The pit lane, the joker and branches: under the lap, thinner. A route not
+     recorded yet is sketched from its gates, fainter still. */
+  .rmtm-extras .rmtm-x-edge { stroke: rgba(242, 244, 248, 0.6); stroke-width: 7px; }
+  .rmtm-extras .rmtm-x-road { stroke: #14161c; stroke-width: 4px; }
+  .rmtm-extras .rmtm-sketch { opacity: 0.45; }
+  .rmtm-line {
+    fill: none; stroke: #ff7a1a; stroke-width: 3px; stroke-linecap: round;
+    vector-effect: non-scaling-stroke;
+  }
+  /* Eased over one push (0.2 s), so a car glides rather than steps. */
+  .rmtm-car { transition: transform 0.2s linear; }
+  .rmtm-car circle { fill: #f2f4f8; stroke: #14161c; vector-effect: non-scaling-stroke; stroke-width: 1.5px; }
+  .rmtm-car text {
+    fill: #14161c; font-weight: 700; text-anchor: middle; dominant-baseline: central;
+  }
+  .rmtm-car.rmtm-me circle { fill: #ff7a1a; }
+  .rmtm-car.rmtm-me text { fill: #111111; }
+  .rmtm-caption {
+    position: absolute; left: 0; right: 0; bottom: 2px;
+    text-align: center; font-size: 10px; letter-spacing: 0.12em;
+    color: rgba(242, 244, 248, 0.8); text-shadow: 0 0 3px rgba(0, 0, 0, 0.9);
+  }
+</style>
+</div>
