@@ -64,6 +64,16 @@ angular.module('beamng.apps')
 
       function r1(v) { return Math.round(v * 10) / 10; }
 
+      // LUA SENDS AN EMPTY LIST AS {}, an object: every list from the game is
+      // read through this, or one empty one throws and nothing is drawn.
+      function toArray(v) {
+        if (Array.isArray(v)) { return v; }
+        if (v && typeof v === 'object') {
+          return Object.keys(v).map(function (k) { return v[k]; });
+        }
+        return [];
+      }
+
       function setCaption(text) {
         caption.textContent = text || '';
         caption.style.display = text ? '' : 'none';
@@ -87,9 +97,11 @@ angular.module('beamng.apps')
 
       // The road, once per shape: the extras under it, then the lap.
       function drawShape(s) {
-        var p = (s && s.points) || [];
+        var box = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
+        var d = pathData(toArray(s && s.points), box);
         while (extras.firstChild) { extras.removeChild(extras.firstChild); }
-        if (p.length < 4) {
+        // Fewer than two drawable points is no track: the box would be Infinity.
+        if (d.indexOf(' L ') < 0) {
           hasShape = false;
           edge.setAttribute('d', '');
           road.setAttribute('d', '');
@@ -97,11 +109,9 @@ angular.module('beamng.apps')
           setCaption('NO TRACK LOADED');
           return;
         }
-        var box = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
-        var d = pathData(p, box);
         if (s.closed) { d += ' Z'; }
-        (s.paths || []).forEach(function (x) {
-          var xd = x && x.points ? pathData(x.points, box) : '';
+        toArray(s.paths).forEach(function (x) {
+          var xd = x ? pathData(toArray(x.points), box) : '';
           if (!xd) { return; }
           var g = make('g', x.recorded ? null : 'rmtm-sketch', extras);
           make('path', 'rmtm-x-edge', g).setAttribute('d', xd);
@@ -152,7 +162,7 @@ angular.module('beamng.apps')
       }
 
       function drawCars(list) {
-        list = hasShape && list ? list.slice(0, POOL) : [];
+        list = hasShape ? toArray(list).slice(0, POOL) : [];
         // The leader on top, ours over everybody.
         list.sort(function (a, b) {
           if (!!a.me !== !!b.me) { return a.me ? 1 : -1; }
@@ -203,7 +213,7 @@ angular.module('beamng.apps')
       $scope.$on('RaceManagerTrackMap', function (event, data) {
         if (!data) { return; }
         if (data.shape) { drawShape(data.shape); }
-        drawCars(data.cars);
+        drawCars(toArray(data.cars));
         if (staleTimer) { clearTimeout(staleTimer); }
         staleTimer = setTimeout(function () {
           staleTimer = null;
