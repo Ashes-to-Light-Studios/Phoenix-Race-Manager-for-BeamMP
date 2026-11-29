@@ -16,6 +16,8 @@
                    &cycle=8 (seconds a page)  &per=5 (drivers a page of the order)
     ?view=results  the classification
     ?view=ticker   what just happened (laps, the joker, pit stops, flags)
+    ?view=map      the track from above with every car on it (Record Map in
+                   the editor gives a layout its real shape; else its gates)
   And for any view: &class=GT3 (one class), &scale=1.5, &theme=light,
   &poll=1 (no stream), &src=http://192.168.1.20:8128 (another PC's feed),
   &demo=1 (a sample race, to style with no session running).
@@ -268,6 +270,23 @@
   .toast.finish, .toast.leader { border-left-color: var(--flag-green); }
   .toast.fading { opacity: 0; }
   @keyframes in { from { transform: translateX(-1em); opacity: 0; } }
+
+  /* ?view=map: fills the source. Strokes keep their width at any size. */
+  .wrap[data-view="map"] { display: block; }
+  .map { display: block; width: calc(100vw - 1.5em); height: calc(100vh - 1.5em); overflow: visible; }
+  .map .edge, .map .road, .map .sf {
+    fill: none; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke;
+  }
+  .map .edge { stroke: var(--fg); stroke-width: calc(11px * var(--scale)); }
+  .map .road { stroke: var(--bg); stroke-width: calc(7px * var(--scale)); }
+  .map .sf { stroke: var(--accent); stroke-width: calc(4px * var(--scale)); }
+  /* Eased over one cars frame, so a car glides rather than steps. */
+  .map .car { transition: transform 0.25s linear; }
+  .map.demo .car { transition-duration: 1s; }
+  .map .car circle { stroke: var(--bg); stroke-width: calc(2px * var(--scale)); vector-effect: non-scaling-stroke; }
+  .map .car text { font-weight: var(--w-strong); text-anchor: middle; dominant-baseline: central; }
+  .map .car.cam circle { stroke: var(--accent); stroke-width: calc(3px * var(--scale)); }
+  .map .car.free { opacity: 0.55; }
 </style>
 </head>
 <body>
@@ -1214,7 +1233,142 @@
     });
   }, 250);
 
-  var VIEWS = { tower: tower, grid: grid, banner: banner, results: results, ticker: ticker };
+  // ------------------------------------------------------------ the map
+  // ?view=map: the track from above and every car on it. The shape and the
+  // positions come on their own events (`track`, `cars`, asked for with
+  // /stream?map=1, or /track.json and /cars.json when polling); the state
+  // frame only names the cars. One SVG kept for good, so a car glides.
+  var SVGNS = 'http://www.w3.org/2000/svg';
+  var mapBox = null;
+  var MAP = { edge: null, road: null, sf: null, layer: null, dot: 10, shaped: false,
+    cars: [], drivers: {}, camera: null, markers: {}, order: '' };
+  function svgEl(tag, cls, parent) {
+    var e = document.createElementNS(SVGNS, tag);
+    if (cls) { e.setAttribute('class', cls); }
+    if (parent) { parent.appendChild(e); }
+    return e;
+  }
+  function mapBuild() {
+    if (mapBox) { return mapBox; }
+    mapBox = svgEl('svg', 'map' + (DEMO ? ' demo' : ''));
+    mapBox.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    MAP.edge = svgEl('path', 'edge', mapBox);
+    MAP.road = svgEl('path', 'road', mapBox);
+    MAP.sf = svgEl('path', 'sf', mapBox);
+    MAP.layer = svgEl('g', 'cars', mapBox);
+    return mapBox;
+  }
+  function r1(v) { return Math.round(v * 10) / 10; }
+  // The shape: flat points [x1, y1, ...] in meters, north up (y negated).
+  function mapTrack(t) {
+    mapBuild();
+    var p = isObj(t) && Array.isArray(t.points) ? t.points : [];
+    var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, d = '';
+    for (var i = 0; i + 1 < p.length; i += 2) {
+      var x = Number(p[i]), y = -Number(p[i + 1]);
+      if (!isFinite(x) || !isFinite(y)) { continue; }
+      minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+      d += (d ? ' L ' : 'M ') + r1(x) + ' ' + r1(y);
+    }
+    MAP.shaped = d !== '';
+    if (!MAP.shaped) {
+      MAP.edge.setAttribute('d', ''); MAP.road.setAttribute('d', ''); MAP.sf.setAttribute('d', '');
+      mapPaint();
+      return;
+    }
+    if (t.closed) { d += ' Z'; }
+    var size = Math.max(maxX - minX, maxY - minY, 50), pad = size * 0.06;
+    mapBox.setAttribute('viewBox', r1(minX - pad) + ' ' + r1(minY - pad) + ' '
+      + r1(maxX - minX + 2 * pad) + ' ' + r1(maxY - minY + 2 * pad));
+    MAP.edge.setAttribute('d', d);
+    MAP.road.setAttribute('d', d);
+    var l = isObj(t.line) ? t.line : null;
+    if (l && isFinite(l.x) && isFinite(l.y)) {
+      // Not `|| 1`: a heading due east has hy 0.
+      var hx = Number(l.hx), hy = -Number(l.hy);
+      if (!isFinite(hx) || !isFinite(hy) || (hx === 0 && hy === 0)) { hx = 0; hy = -1; }
+      var n = Math.sqrt(hx * hx + hy * hy);
+      var half = size * 0.025, rx = -hy / n * half, ry = hx / n * half, cx = Number(l.x), cy = -Number(l.y);
+      MAP.sf.setAttribute('d', 'M ' + r1(cx - rx) + ' ' + r1(cy - ry) + ' L ' + r1(cx + rx) + ' ' + r1(cy + ry));
+    } else {
+      MAP.sf.setAttribute('d', '');
+    }
+    MAP.dot = size * 0.03;
+    // A new track: every car is placed again, not glided from the old one.
+    Object.keys(MAP.markers).forEach(function (k) { mapDrop(k); });
+    mapPaint();
+  }
+  function mapCars(c) {
+    MAP.cars = isObj(c) && Array.isArray(c.cars) ? c.cars : [];
+    mapPaint();
+  }
+  function mapDrop(k) {
+    var m = MAP.markers[k];
+    if (m && m.g.parentNode) { m.g.parentNode.removeChild(m.g); }
+    delete MAP.markers[k];
+  }
+  // One marker per car, kept by id, so an overtake never swaps two markers.
+  function mapPaint() {
+    if (!mapBox) { return; }
+    var list = [];
+    if (MAP.shaped) {
+      MAP.cars.forEach(function (car, i) {
+        if (!isObj(car) || !isFinite(car.x) || !isFinite(car.y)) { return; }
+        var d = car.id !== null && car.id !== undefined ? MAP.drivers[String(car.id)] : null;
+        if (CLASS && (!d || !inClass(d))) { return; }
+        list.push({ key: car.id !== null && car.id !== undefined ? 'p' + car.id : 'n' + i, car: car, d: d });
+      });
+    }
+    // The leader on top: drawn last.
+    list.sort(function (a, b) {
+      return ((b.d && b.d.position) || 999) - ((a.d && a.d.position) || 999);
+    });
+    var seen = {}, keys = [];
+    list.forEach(function (e) {
+      var m = MAP.markers[e.key], fresh = !m;
+      if (fresh) {
+        m = { g: svgEl('g', 'car', MAP.layer) };
+        m.c = svgEl('circle', null, m.g);
+        m.t = svgEl('text', null, m.g);
+        m.g.style.transition = 'none';
+        MAP.markers[e.key] = m;
+      } else if (m.fresh) {
+        m.g.style.transition = '';
+      }
+      m.fresh = fresh;
+      seen[e.key] = true;
+      keys.push(e.key);
+      var d = e.d;
+      m.g.style.transform = 'translate(' + e.car.x + 'px,' + (-e.car.y) + 'px)';
+      m.c.setAttribute('r', r1(MAP.dot));
+      m.t.setAttribute('font-size', r1(MAP.dot * 1.15));
+      var fill = d ? (barColor(d) || ST.colors.accent) : ST.colors.fg;
+      if (fill === false) { fill = ST.colors.fg; }
+      m.c.style.fill = fill;
+      m.t.style.fill = onColor(fill);
+      m.t.textContent = d && d.position ? String(d.position) : '';
+      var cls = 'car' + (d ? '' : ' free') + (d && MAP.camera === String(d.id) ? ' cam' : '');
+      if (m.g.getAttribute('class') !== cls) { m.g.setAttribute('class', cls); }
+    });
+    Object.keys(MAP.markers).forEach(function (k) { if (!seen[k]) { mapDrop(k); } });
+    var now = keys.join('|');
+    if (now !== MAP.order) {
+      MAP.order = now;
+      keys.forEach(function (k) { MAP.layer.appendChild(MAP.markers[k].g); });
+    }
+  }
+  function map(doc) {
+    mapBuild();
+    var byId = {};
+    (doc.drivers || []).forEach(function (d) { if (isObj(d) && d.id !== null && d.id !== undefined) { byId[String(d.id)] = d; } });
+    MAP.drivers = byId;
+    MAP.camera = isObj(doc.camera) && doc.camera.id !== null && doc.camera.id !== undefined ? String(doc.camera.id) : null;
+    mapPaint();
+    return mapBox;
+  }
+
+  var VIEWS = { tower: tower, grid: grid, banner: banner, results: results, ticker: ticker, map: map };
   var render = VIEWS[VIEW] || tower;
 
   // ------------------------------------------------------------ the data
@@ -1226,7 +1380,8 @@
     viewEl.classList.toggle('hidden', !live);
     if (!live) { return; }
     var out = render(doc);
-    if (out !== tickerBox || viewEl.firstChild !== tickerBox) {
+    // The ticker and the map are kept, not rebuilt: replaced only if missing.
+    if ((out !== tickerBox && out !== mapBox) || viewEl.firstChild !== out) {
       clear(viewEl);
       viewEl.appendChild(out);
     }
@@ -1257,18 +1412,31 @@
       .then(function (doc) { failures = 0; show(doc); })
       .catch(function () { failures += 1; if (failures > 2) { offline(); } });
   }
+  var mapTimer = null, mapTicks = 0;
+  function pollMap() {
+    // The shape every 5 s (it rarely changes), the cars four times a second.
+    if (mapTicks % 20 === 0) {
+      fetch(SRC + '/track.json', { cache: 'no-store' })
+        .then(function (r) { return r.json(); }).then(mapTrack).catch(function () {});
+    }
+    mapTicks += 1;
+    fetch(SRC + '/cars.json', { cache: 'no-store' })
+      .then(function (r) { return r.json(); }).then(mapCars).catch(function () {});
+  }
   function startPolling() {
     if (pollTimer) { return; }
     poll();
     pollTimer = setInterval(poll, 1000);
+    if (VIEW === 'map') { mapTicks = 0; pollMap(); mapTimer = setInterval(pollMap, 250); }
   }
   function stopPolling() {
     if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+    if (mapTimer) { clearInterval(mapTimer); mapTimer = null; }
   }
 
   function connect() {
     if (POLL_ONLY || typeof EventSource === 'undefined') { startPolling(); return; }
-    var es = new EventSource(SRC + '/stream');
+    var es = new EventSource(SRC + '/stream' + (VIEW === 'map' ? '?map=1' : ''));
     var opened = false, errors = 0;
     // No stream in 5 s (a browser source out of connections, a proxy): poll,
     // and try the stream again later.
@@ -1283,6 +1451,16 @@
       opened = true;
       try { show(JSON.parse(ev.data)); } catch (e) { /* a torn frame: the next one is whole */ }
     });
+    if (VIEW === 'map' && !DEMO) {
+      es.addEventListener('track', function (ev) {
+        opened = true;
+        try { mapTrack(JSON.parse(ev.data)); } catch (e) { /* a torn frame: the next one is whole */ }
+      });
+      es.addEventListener('cars', function (ev) {
+        opened = true;
+        try { mapCars(JSON.parse(ev.data)); } catch (e) { /* a torn frame: the next one is whole */ }
+      });
+    }
     es.addEventListener('error', function () {
       errors += 1;
       if (errors >= 3) {
@@ -1420,11 +1598,53 @@
         drivers: drivers, grid: grid, events: events.slice(), camera: drivers[2] || null
       };
     }
+    // The map's made-up circuit: corners smoothed (Catmull-Rom), and each car
+    // placed by its share of the lap along it.
+    var DEMO_CORNERS = [[0, 0], [420, 0], [520, 60], [520, 170], [430, 230], [330, 190],
+      [260, 260], [300, 360], [220, 420], [90, 400], [40, 300], [110, 220], [20, 150], [-60, 80]];
+    var demoPath = [], demoLen = [0];
+    (function () {
+      var c = DEMO_CORNERS, n = c.length;
+      for (var k = 0; k < n; k += 1) {
+        var p0 = c[(k - 1 + n) % n], p1 = c[k], p2 = c[(k + 1) % n], p3 = c[(k + 2) % n];
+        for (var t = 0; t < 1; t += 0.125) {
+          var t2 = t * t, t3 = t2 * t;
+          demoPath.push([0, 1].map(function (a) {
+            return 0.5 * (2 * p1[a] + (p2[a] - p0[a]) * t + (2 * p0[a] - 5 * p1[a] + 4 * p2[a] - p3[a]) * t2
+              + (3 * p1[a] - p0[a] - 3 * p2[a] + p3[a]) * t3);
+          }));
+        }
+      }
+      for (var j = 1; j <= demoPath.length; j += 1) {
+        var a = demoPath[j - 1], b = demoPath[j % demoPath.length];
+        demoLen.push(demoLen[j - 1] + Math.sqrt((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1])));
+      }
+    })();
+    function demoAt(f) {
+      var total = demoLen[demoLen.length - 1], want = (f - Math.floor(f)) * total, k = 1;
+      while (k < demoLen.length - 1 && demoLen[k] < want) { k += 1; }
+      var a = demoPath[k - 1], b = demoPath[k % demoPath.length];
+      var u = (want - demoLen[k - 1]) / ((demoLen[k] - demoLen[k - 1]) || 1);
+      return { x: r1(a[0] + (b[0] - a[0]) * u), y: r1(a[1] + (b[1] - a[1]) * u) };
+    }
+    function demoMap() {
+      if (VIEW !== 'map') { return; }
+      mapCars({ cars: cars.map(function (c) {
+        var at = demoAt(c.dist);
+        return { id: c.id, x: at.x, y: at.y };
+      }) });
+    }
+    if (VIEW === 'map') {
+      var flat = [];
+      demoPath.forEach(function (pt) { flat.push(r1(pt[0]), r1(pt[1])); });
+      mapTrack({ points: flat, closed: true, line: { x: 0, y: 0, hx: 1, hy: 0, width: 20 } });
+    }
     reset();
     // Warm up: a few laps in, so every view has something to show.
     for (var i = 0; i < 80; i += 1) { step(); }
     draw(build());
-    setInterval(function () { step(); draw(build()); }, 1000);
+    demoMap();
+    setInterval(function () { step(); draw(build()); demoMap(); }, 1000);
     // The league's own teams, and the classes the style colors.
     fetch(SRC + '/teams.json', { cache: 'no-store' })
       .then(function (r) { return r.json(); })

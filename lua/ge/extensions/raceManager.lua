@@ -1708,6 +1708,8 @@ local function clearTrackState(reason)
   track.pitFirstCheckpoint = 1
   -- Sectors name checkpoints by number: they go with the route.
   track.sectors = {}
+  -- The map and a lap being recorded for it. Defined below (the module block).
+  if M.trackMapClear then M.trackMapClear() end
   pushRouteState()
   log('I', 'raceManager', 'Track state cleared (' .. tostring(reason or 'local') .. ')')
 end
@@ -4945,6 +4947,8 @@ function M.onVehicleResetted(vehId)
   if not isOwnVehicle(vehId) then return end
   local veh = ownVehicle()
   if not veh or vehicleId(veh) ~= vehId then return end
+  -- A map lap being recorded is thrown away: the path jumps.
+  M.trackMapReset(vehId)
   -- EVERY reset of ours moves the car in a frame or few (a repair, a recovery,
   -- the last checkpoint, our own restore), and that segment can cut through
   -- gates: no checkpoint skip is read from it.
@@ -6829,6 +6833,42 @@ do
   M.radarForget = radar.forget
 end
 
+-- The Track Map app's shape and cars, and the feed's, the same way. See
+-- trackmap.lua.
+do
+  local trackmap = require('raceManager/trackmap')
+  local function pushRec()
+    guihooks.trigger('RaceManagerTrackMapRec', trackmap.trackMapRecState())
+  end
+  trackmap.init({
+    ownVehicle = ownVehicle, forEachVehicle = forEachVehicle, sample = sampledVehicle,
+    isTowed = function (veh) return towed.is(veh) end,
+    -- Getters: these tables are all reassigned.
+    route = function () return track.route end,
+    pointToPoint = function () return track.pointToPoint == true end,
+    crossedAt = function (i, p0, p1) return branch.crossedAt(i, p0, p1) end,
+    rows = function () return session.drivers end,
+    inSession = sessionRunning,
+    isAdmin = function () return session.isAdmin == true end,
+    unsaved = function () return edit.fingerprint() ~= edit.stamp end,
+    inMultiplayer = inMultiplayer,
+    editorMsg = function (text) guihooks.trigger('RaceManagerEditorMsg', { msg = text }) end,
+    pushRec = pushRec,
+    feedWants = function () return M.feedWantsCars() end,
+    feedTrack = function (s) M.feedTrack(s) end,
+    feedCars = function (list, seq) M.feedCars(list, seq) end,
+  })
+  for _, name in ipairs({
+    'trackMapLayout', 'trackMapOutline', 'trackMapClear', 'trackMapState', 'trackMapSame',
+    'trackMapRecord', 'trackMapReset', 'trackMapOpen', 'trackMapClose', 'trackMapUpdate',
+    'trackMapShape', 'trackMapCars', 'trackMapHeld',
+  }) do
+    M[name] = trackmap[name]
+  end
+  -- The editor panel asks where a recording stands when it opens.
+  M.trackMapRecStatus = pushRec
+end
+
 -- The welcome splash, the same way. See splash.lua.
 do
   local splash = require('raceManager/splash')
@@ -6849,7 +6889,7 @@ do
     role = function () return session.role end })
   for _, name in ipairs({
     'feedBoot', 'feedSet', 'feedStatus', 'feedState', 'feedCountdown',
-    'feedOffline', 'feedStop', 'feedUpdate',
+    'feedOffline', 'feedStop', 'feedUpdate', 'feedWantsCars', 'feedTrack', 'feedCars',
     'feedNewKey', 'feedOpenStyle', 'feedOpenFolder',
     'feedSetControl', 'feedNewControlKey', 'feedCopyControl', 'feedBanner', 'feedLooks',
   }) do
@@ -6943,6 +6983,9 @@ function M.onUpdate(dt)
   if M.radarUpdate then M.radarUpdate(dt) end
   -- The Lights app's lift meter: one comparison unless a lift is being served.
   if M.lightsUpdate then M.lightsUpdate(dt) end
+  -- The Track Map app and the feed's map: a scan five times a second while
+  -- either wants one, else two comparisons.
+  M.trackMapUpdate(dt)
   M.splashUpdate(dt)        -- the welcome splash, only while it is up
   M.feedUpdate(dt)          -- the broadcast feed: one comparison while it is off
   M.uploadUpdate(dt)        -- Install from this PC: one comparison unless sending
@@ -8856,6 +8899,9 @@ function M.saveLayout(name, confirmDrop)
     props          = props.bundle(),
     pointToPoint   = track.pointToPoint,
     drag           = track.pointToPoint and track.dragStrip,
+    -- The map this track came with (a shared file's too), saved under its
+    -- own name only; nil keeps the server's.
+    outline        = M.trackMapHeld(name),
     confirmDrop    = confirmDrop == true,
   })
   print('[raceManager] saveLayout: sending RM_SaveLayout (' .. #payload .. ' bytes) to server')
@@ -9123,6 +9169,8 @@ local function onServerUpdate(rawData)
   if data.sessionKind then session.sessionKind = data.sessionKind end
   -- For the radar: positions and laps of the cars around this one.
   if type(data.drivers) == 'table' then session.drivers = data.drivers end
+  -- For the track map: team colors, and a map recorded for this track.
+  M.trackMapState(data)
   -- GET READY: the leader is on the run to the line and the green is coming.
   session.greenReady = data.greenReady == true
   -- The caution has its own notices too (see below).
@@ -9789,6 +9837,14 @@ local function onApplyLayout(rawData)
     log('I', 'raceManager', 'Layout "' .. tostring(data.name) .. '" re-sent unchanged: kept as is')
     return
   end
+  -- NOR IS THE SAME TRACK WITH A NEW MAP (trackmap.lua): only the outline is
+  -- taken, or recording a map mid-race would reset everyone's lap.
+  if #track.route > 0 and edit.fingerprint() == edit.stamp and M.trackMapSame(data) then
+    M.trackMapOutline({ name = data.name, points = data.outline })
+    track.appliedRaw = rawData
+    log('I', 'raceManager', 'Layout "' .. tostring(data.name) .. '" re-sent with a new map: map taken')
+    return
+  end
   local function unbundle(src, what)
     local out = {}
     for i, cp in ipairs(src) do
@@ -9927,6 +9983,7 @@ local function onApplyLayout(rawData)
   track.dragStrip        = track.pointToPoint and data.drag == true
   resetLapTracking()
   track.appliedRaw = rawData
+  M.trackMapLayout(data)
   -- The baseline for drift, stamped AFTER the whole apply.
   edit.stamp   = edit.fingerprint()
   edit.refused = nil

@@ -54,6 +54,7 @@ CLIENT_TREES = [
     'ui/modules/apps/RaceManager',
     'ui/modules/apps/RaceManagerLights',
     'ui/modules/apps/RaceManagerRadar',
+    'ui/modules/apps/RaceManagerMap',
 ]
 
 

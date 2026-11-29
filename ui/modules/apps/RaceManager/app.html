@@ -3564,6 +3564,18 @@
             Practice: {{ practiceApproved(layoutUi.selected) ? 'OPEN' : 'closed' }}
           </button>
         </div>
+        <!-- THE TRACK MAP (trackmap.lua): one lap driven with this armed is the
+             map of the layout LOADED in this game, not the one selected above. -->
+        <div class="rm-layouts-row">
+          <button class="rm-btn rm-btn-grid" ng-click="trackMapRecord()"
+                  ng-class="{'rm-admin-tab-active': trackMapUi.state !== 'off'}"
+                  ng-disabled="!canEdit() && trackMapUi.state === 'off'"
+                  title="Drive one clean lap of the loaded layout to give it a track map, for the Track Map app and the broadcast overlay. Press again to cancel.">
+            {{ trackMapUi.state === 'off' ? 'Record Map' : 'Cancel Map' }}
+          </button>
+          <span class="rm-layouts-target"
+                ng-class="{'rm-layouts-target-empty': trackMapUi.state === 'off'}">{{ trackMapLabel() }}</span>
+        </div>
         <!-- FROM OUTSIDE THE SERVER: shared .prm.json files in this PC's
              settings/raceManager/layouts, and BeamNG's own races on this map.
              Opens privately like Open in Editor; nothing reaches the server

@@ -3573,13 +3573,15 @@ above exist; anything else is refused.
 |---|---|
 | `/overlay` | The ready-made overlay page (below). For an OBS Browser Source. |
 | `/live.json` | Everything, one JSON document. Poll it as often as you like. |
-| `/stream` | The same document pushed as it changes ([Server-Sent Events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events)): event `state`, about three a second while a session runs. Also `event: style`, the overlay's look, first thing on connecting and again whenever it changes. |
+| `/stream` | The same document pushed as it changes ([Server-Sent Events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events)): event `state`, about three a second while a session runs. Also `event: style`, the overlay's look, first thing on connecting and again whenever it changes. `/stream?map=1` adds `event: track` and `event: cars` for a [track map](#the-track-map). |
 | `/drivers.json` | Just the running order, a list at the top level (vMix, Companion). |
 | `/grid.json` | Just the starting grid, a list. |
 | `/session.json` | Just the session: lap, clock, flag. |
 | `/events.json` | Just the last 30 events, a list. |
 | `/teams.json` | Just the league's teams, a list (see [Teams and car numbers](#teams-and-car-numbers)). |
 | `/camera.json` | Just the driver this PC's camera is on, or `null`. |
+| `/track.json` | The loaded track's shape, for a [track map](#the-track-map). |
+| `/cars.json` | Where every car is, for the same map. |
 | `/style` | The style editor for the overlay's look. Open it from the Feed panel: saving takes the key. |
 | `/style.json` | The overlay's look, as last saved. |
 | `/assets.json` | The files in the overlay folder (logos, fonts, a stylesheet), with the limits. |
@@ -3633,6 +3635,7 @@ falls back to polling `/live.json`. Pick what it shows with the address:
 | `?view=banner` | One line: flag, session, lap, clock or time left, fastest lap. Or what you choose, a page at a time: see [the banner](#the-banner). |
 | `?view=results` | The classification: gap, best lap and places gained. |
 | `?view=ticker` | What just happened, a few lines at a time: laps, the joker, pit stops, flags, the lead. |
+| `?view=map` | The track from above with every car on it, each in its bar color with its place. The car this PC's camera is on is ringed in the accent color. Size the source to the shape you want: the map fills it. See [the track map](#the-track-map). |
 
 Add any of: `&rows=10` (how many drivers), `&gap=interval` (to the car ahead
 rather than the leader), `&class=GT4` (one class), `&scale=1.5`, `&theme=light`,
@@ -4010,6 +4013,38 @@ turned on mid-race does not replay the race as news.
 | `finish` | `position`, `time`, `timeText` | A driver takes the flag. |
 | `out` | `status`, `reason` | A driver retires or is disqualified. |
 | `penalty` | `seconds`, `total` | A time penalty: what was added, and the total. |
+
+#### The track map
+
+The map has two documents of its own, so the race document is never rebuilt
+because a car moved. Neither is in `/live.json`.
+
+**`/track.json`**, and `event: track` on `/stream?map=1` when it connects and
+whenever the shape changes:
+
+| Field | Meaning |
+|---|---|
+| `feed` | The schema version, `1`. |
+| `rev` | Goes up whenever the shape changes (a layout loaded, a map recorded). |
+| `layout` | The loaded layout's name, or `null`. |
+| `recorded` | `true` for a map recorded with [Record Map](#track-map-prm); `false` when the shape is the layout's gates joined in order. |
+| `closed` | `true` for a circuit (join the last point to the first); `false` for a point-to-point stage. |
+| `points` | The shape, flat: `[x1, y1, x2, y2, ...]`, world meters to a tenth. North is `+y`, so a screen draws `-y` downwards. `[]` with no track loaded. |
+| `line` | The start/finish gate (a stage's finish): `x`, `y`, its heading `hx`, `hy` (a unit vector, the way cars cross it) and its `width` in meters. `null` with no track. |
+
+**`/cars.json`**, and `event: cars` on `/stream?map=1` five times a second:
+
+| Field | Meaning |
+|---|---|
+| `feed` | `1`. |
+| `seq` | Goes up with every scan. |
+| `ts` | When it was taken. |
+| `cars` | Every car on the map: `id` (the player, the same `id` as in `drivers`; `null` for a car nobody owns), `x` and `y` in world meters. Join on `id` for the name, place and colors. |
+
+The positions are read from the streamer's own game, five times a second, and
+only while somebody wants them: a reader on `/stream?map=1`, or a poll of
+`/cars.json` in the last five seconds. Draw between two scans if you want the
+cars to glide; the overlay eases each one over a quarter of a second.
 
 **What is never in it.** The feed is built from the lists above and nothing
 else. Anything that only an admin's game receives (passwords, the results folder
@@ -4524,6 +4559,43 @@ drawing cars, it clears them rather than leaving the last picture up.
 four times a second. With a car in range it sends a short list of the nearby
 cars twenty times a second, and the app moves a fixed set of shapes with no
 Angular bindings, so it adds nothing to the work the main panel does.
+
+## Track Map (PRM)
+
+An optional fourth app in the same mod: the loaded track from above, north up,
+with every car on it. Add **Track Map (PRM)** from the game's HUD Apps list
+(under **Racing**) and place and size it like any other app. Your car is
+orange; the others carry their team color, and their place while a session
+runs (their car number otherwise). The orange tick is the start/finish line.
+The same map is on the broadcast feed as [`?view=map`](#the-overlay).
+
+**The shape.** A layout's gates joined in order is a rough outline: a hairpin
+between two gates is a straight line. **Record Map** gives a layout its real
+shape, once:
+
+1. Load the saved layout in your game (Load Layout, or Open in Editor). Save it
+   first if you have changed it: the map is kept with the saved layout.
+2. On the **Track** tab, press **Record Map**. It says what it is waiting for.
+3. Drive through the start line, then one lap through every gate in order, and
+   through the line again. On a point-to-point stage, from checkpoint 1 to the
+   finish.
+
+That lap is the map: thinned to the corners, sent to the server, and kept in
+the layout for good. Everyone on the server gets it at once, without their lap
+being touched, even mid-race. A reset, a teleport or a change of car throws the
+lap away and waits for the start line again; so does reaching the line with a
+gate missed. Press the button again to cancel. Drive the racing line, not the
+pit lane: the map is where you drove.
+
+Moved the route? Record it again: re-saving keeps the old map, and the track
+preview on the Track tab draws the map under the gates so you can see it no
+longer fits. A shared layout file carries its map with it.
+
+**Cost.** The app pings the game every two seconds while it is on screen; the
+game reads every car's position five times a second while it hears the pings,
+and stops a few seconds after they stop. Each push is a short list of
+positions, and the app moves a fixed set of markers with no Angular bindings.
+With the app closed and no map overlay open, nothing is read or sent at all.
 
 ## Switching maps
 

@@ -1501,7 +1501,8 @@ do
   end
   for _, route in ipairs({ '/live.json', '/drivers.json', '/grid.json', '/session.json',
       '/events.json', '/stream', '/overlay', '/teams.json', '/camera.json', '/style', '/style.json',
-      '/assets.json', '/assets/', 'styleSeq', 'event: style', '/looks.json', '/looks', 'banner' }) do
+      '/assets.json', '/assets/', 'styleSeq', 'event: style', '/looks.json', '/looks', 'banner',
+      '/track.json', '/cars.json', 'event: track', 'event: cars', '/stream?map=1', '?view=map' }) do
     check(documented(route), 'the docs name ' .. route)
   end
   -- Every style key, by its path (colors.accent, labels.leader, opacity...).
@@ -1547,6 +1548,72 @@ do
       same(editor, 'the style editor', e[1], e[3])
     end
   end
+end
+
+-- ===========================================================================
+-- 12. The track map: its own documents, and events only for a map stream
+-- ===========================================================================
+do
+  local shape = { rev = 3, layout = 'Club', recorded = true, closed = true,
+    points = { 0, 0, 100, 0, 100, 100 }, line = { x = 0, y = 0, hx = 1, hy = 0, width = 20 } }
+  feed.init({ build = '9.9.9', ext = { trackMapShape = function () return shape end } })
+  if not feed.feedDebug().running then feed.feedSet(true); pump(2) end
+  check(feed.feedWantsCars() == false, 'nobody asking: no car scan')
+
+  local r = get('/track.json')
+  local t = parseJson(r.body)
+  check(r.code == 200 and t.feed == 1 and t.rev == 3 and t.layout == 'Club'
+    and t.recorded == true and t.closed == true, 'track.json: the shape')
+  check(#t.points == 6 and t.line.x == 0 and t.line.width == 20, 'with its points and its line')
+  for _, k in ipairs(feed.SCHEMA_KEYS.track) do
+    check(t[k] ~= nil, 'track.' .. k .. ' is always present')
+  end
+
+  local plainS = newClient({ 'GET /stream HTTP/1.1\r\nHost: localhost:8128\r\n\r\n' })
+  local mapS = newClient({ 'GET /stream?map=1 HTTP/1.1\r\nHost: localhost:8128\r\n\r\n' })
+  fake.pending[#fake.pending + 1] = plainS
+  fake.pending[#fake.pending + 1] = mapS
+  pump(3)
+  check(mapS:output():find('event: track\ndata: ', 1, true) ~= nil, 'a map stream is sent the shape at once')
+  check(plainS:output():find('event: track', 1, true) == nil, 'a plain stream is not')
+  check(feed.feedWantsCars() == true, 'a map stream wants the cars')
+
+  feed.feedCars({ { id = 1, v = 7, x = 10.5, y = -3, me = true, p = 2 } }, 41)
+  pump(2)
+  local data = mapS:output():match('event: cars\ndata: ([^\n]*)\n\n')
+  local c = data and parseJson(data)
+  check(c and c.feed == 1 and c.seq == 41 and #c.cars == 1, 'the cars go out as their own event')
+  check(c and c.cars[1].id == 1 and c.cars[1].x == 10.5 and c.cars[1].y == -3,
+    'each with its player id and where it is')
+  check(c and c.cars[1].me == nil and c.cars[1].v == nil and c.cars[1].p == nil,
+    'and nothing the app keeps to itself')
+  for _, k in ipairs(feed.SCHEMA_KEYS.cars) do
+    check(c and c[k] ~= nil, 'cars.' .. k .. ' is always present')
+  end
+  check(plainS:output():find('event: cars', 1, true) == nil, 'a plain stream is not sent the cars')
+
+  local function trackFrames()
+    local _, n = mapS:output():gsub('event: track', '')
+    return n
+  end
+  feed.feedTrack(shape)
+  pump(2)
+  check(trackFrames() == 1, 'the same shape is not sent twice')
+  shape = { rev = 4, layout = 'Club', recorded = false, closed = true, points = { 0, 0, 1, 1, 2, 2 } }
+  feed.feedTrack(shape)
+  pump(2)
+  check(trackFrames() == 2, 'a new one is')
+
+  mapS.peerClosed, plainS.peerClosed = true, true
+  feed.feedCars({}, 42)
+  pump(3)
+  check(feed.feedWantsCars() == false, 'the readers gone: no scan')
+  r = get('/cars.json')
+  c = parseJson(r.body)
+  check(r.code == 200 and c.seq == 42, 'cars.json: the last positions')
+  check(feed.feedWantsCars() == true, 'a poll keeps the scan going')
+  pump(120)
+  check(feed.feedWantsCars() == false, 'for a few seconds')
 end
 
 print(string.format('feed_test: %d checks, %d failures', checks, fails))

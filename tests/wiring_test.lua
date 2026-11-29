@@ -47,6 +47,7 @@ end
 local client = readFile('lua/ge/extensions/raceManager.lua')
 local ui     = readFile('ui/modules/apps/RaceManager/app.js')
   .. readFile('ui/modules/apps/RaceManagerLights/app.js')
+  .. readFile('ui/modules/apps/RaceManagerMap/app.js')
 
 -- The client modules, for the export check further down. Read separately from
 -- `client` because what they prove is different: a name reaches the UI either
@@ -54,7 +55,7 @@ local ui     = readFile('ui/modules/apps/RaceManager/app.js')
 -- of these -- and the merge is a quoted string in a list, which on its own
 -- proves nothing about whether the module actually has the function.
 local clientModules = {}
-for _, m in ipairs({ 'derby', 'drag', 'maps', 'records', 'render', 'lights', 'radar', 'feed', 'upload' }) do
+for _, m in ipairs({ 'derby', 'drag', 'maps', 'records', 'render', 'lights', 'radar', 'trackmap', 'feed', 'upload' }) do
   clientModules[#clientModules + 1] = readFile('lua/ge/extensions/raceManager/' .. m .. '.lua')
 end
 
@@ -151,7 +152,7 @@ for event, handler in plugin:gmatch("MP%.RegisterEvent%s*%(%s*'([%w_]+)'%s*,%s*'
 end
 
 -- ---------------------------------------------------------------------------
--- 5. The five build stamps must agree.
+-- 5. The eight build stamps must agree.
 --
 -- This mod ships as three separately-deployed pieces -- the server plugin is
 -- copied to Resources/Server, the client zip is pushed by BeamMP, and BeamNG
@@ -185,6 +186,8 @@ local stamps = {
     readFile('ui/modules/apps/RaceManagerLights/app.json'):match('"version"%s*:%s*"([^"]+)"'),
   ['ui/modules/apps/RaceManagerRadar/app.json'] =
     readFile('ui/modules/apps/RaceManagerRadar/app.json'):match('"version"%s*:%s*"([^"]+)"'),
+  ['ui/modules/apps/RaceManagerMap/app.json'] =
+    readFile('ui/modules/apps/RaceManagerMap/app.json'):match('"version"%s*:%s*"([^"]+)"'),
 }
 
 local reference, referenceFrom = nil, nil

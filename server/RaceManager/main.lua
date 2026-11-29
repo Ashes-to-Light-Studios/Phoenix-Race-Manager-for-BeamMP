@@ -1472,7 +1472,7 @@ local RM_PROTOCOL = 2
 
 -- Build stamp, so the separately deployed halves can be compared at a glance (a
 -- stale app.js silently ignores a missing scope function). It IS the released
--- package version. Bump it in ALL SEVEN places on every change that needs
+-- package version. Bump it in ALL EIGHT places on every change that needs
 -- redeploying:
 --
 --   server/RaceManager/main.lua          RM_BUILD   (here)
@@ -1481,6 +1481,7 @@ local RM_PROTOCOL = 2
 --   ui/modules/apps/RaceManager/app.json version
 --   ui/modules/apps/RaceManagerLights/app.json version
 --   ui/modules/apps/RaceManagerRadar/app.json version
+--   ui/modules/apps/RaceManagerMap/app.json version
 --   tools/deploy.py                      RELEASE_NAME
 --
 -- tests/wiring_test.lua fails if they disagree.
@@ -1777,6 +1778,8 @@ local function broadcastState(targetPid)
     -- Saved rulesets and the one in force: admins' targeted sends and the
     -- broadcast after a change (rules.lua).
     rulesets     = race.rulesWire and race.rulesWire(targetPid, selfAdmin) or nil,
+    -- A map recorded for the loaded track: the one broadcast after.
+    trackOutline = race.outlineWire and race.outlineWire(targetPid) or nil,
     drivers      = buildDrivers(),
   })
   MP.TriggerClientEvent(targetPid or -1, 'RM_Update', payload)
@@ -8166,7 +8169,84 @@ function race.layoutEntry(data, name, map, checkpoints, existing)
     pitFirstCheckpoint = pitFirst,
     -- Optional sectors; false (malformed) is turned away just below.
     sectors      = race.sanitizeSectors(data.sectors, #checkpoints),
+    -- The recorded track map (RM_SaveOutline). The editor never sends one, so a
+    -- re-save keeps the stored map; recording again replaces it.
+    outline      = race.sanitizeOutline(data.outline) or (existing ~= nil and existing.outline) or nil,
   }
+end
+
+-- THE TRACK MAP's outline (client trackmap.lua): x, y pairs flattened, a tenth
+-- of a meter. nil unless every value checks out.
+race.OUTLINE_MAX = 1200   -- numbers, so 600 points
+function race.sanitizeOutline(v)
+  if type(v) ~= 'table' then return nil end
+  local n = #v
+  if n < 6 or n > race.OUTLINE_MAX or n % 2 ~= 0 then return nil end
+  local out = {}
+  for i = 1, n do
+    local x = tonumber(v[i])
+    if not x or x ~= x or math.abs(x) > 100000 then return nil end
+    out[i] = math.floor(x * 10 + 0.5) / 10
+  end
+  return out
+end
+
+-- The map a broadcast carries once after it was recorded for the loaded track
+-- (RM_Update `trackOutline`). Targeted sends need none: a client without the
+-- track is sent RM_ApplyLayout, which carries it.
+function race.outlineWire(targetPid)
+  if targetPid ~= nil or not race.outlineDirty then return nil end
+  race.outlineDirty = false
+  local l = race.layout
+  if type(l) ~= 'table' or type(l.outline) ~= 'table' then return nil end
+  return { name = l.name, points = l.outline }
+end
+
+-- A recorded map for a saved layout on this map. Allowed mid-session: it moves
+-- no gate, and the client takes it without re-applying the track.
+function RM_onSaveOutline(pid, rawData)
+  if not requireAuth(pid) then return end
+  local ok, data = pcall(Util.JsonDecode, rawData or '')
+  if not ok or type(data) ~= 'table' or type(data.name) ~= 'string' then
+    print('[RaceManager] RM_SaveOutline rejected: undecodable payload')
+    return
+  end
+  local outline = race.sanitizeOutline(data.outline)
+  if not outline then
+    print('[RaceManager] RM_SaveOutline rejected: the outline is malformed or over '
+      .. race.OUTLINE_MAX .. ' numbers')
+    MP.SendChatMessage(pid, '[RaceManager] Map not saved: the recorded lap did not check out.')
+    return
+  end
+  local list, map = layoutsForCurrentMap()
+  for _, l in ipairs(list) do
+    if l.name:lower() == data.name:lower() then
+      l.outline = outline
+      local wrote, werr = saveLayoutsToDisk()
+      if not wrote then
+        print('[RaceManager] Failed to write ' .. LAYOUTS_FILE .. ': ' .. tostring(werr))
+        return
+      end
+      sendLayoutList(-1)
+      -- The loaded track is a table of its own once the cache reloads: matched
+      -- by name.
+      local live = race.layout
+      if type(live) == 'table' and live.map == map and type(live.name) == 'string'
+          and live.name:lower() == l.name:lower() then
+        live.outline = outline
+        race.outlineDirty = true
+        broadcastState()
+      end
+      MP.SendChatMessage(pid, string.format('[RaceManager] Map saved for "%s" (%d points).',
+        l.name, #outline / 2))
+      print(string.format('[RaceManager] Map for "%s" on %s recorded by %s: %d points',
+        l.name, map, MP.GetPlayerName(pid) or pid, #outline / 2))
+      return
+    end
+  end
+  MP.SendChatMessage(pid, string.format(
+    '[RaceManager] Map not saved: there is no layout "%s" on this map. Save the layout first.',
+    data.name))
 end
 
 -- Save the client's bundle as a named layout for this map; the same name
@@ -11955,6 +12035,7 @@ function onInit()
   MP.RegisterEvent('RM_PracticeEnd',      'RM_onPracticeEnd')
   MP.RegisterEvent('RM_PracticeGhost',    'RM_onPracticeGhost')
   MP.RegisterEvent('RM_SaveLayout',       'RM_onSaveLayout')
+  MP.RegisterEvent('RM_SaveOutline',      'RM_onSaveOutline')
   MP.RegisterEvent('RM_ExportLayouts',    'RM_onExportLayouts')
   MP.RegisterEvent('RM_ImportLayout',     'RM_onImportLayout')
   MP.RegisterEvent('RM_LoadLayout',       'RM_onLoadLayout')
