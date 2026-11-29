@@ -30,6 +30,7 @@ angular.module('beamng.apps')
       var edge = root.querySelector('.rmtm-edge');
       var road = root.querySelector('.rmtm-road');
       var line = root.querySelector('.rmtm-line');
+      var extras = root.querySelector('.rmtm-extras');
       var layer = root.querySelector('.rmtm-cars');
       var caption = root.querySelector('.rmtm-caption');
       var pool = [];
@@ -68,9 +69,26 @@ angular.module('beamng.apps')
         caption.style.display = text ? '' : 'none';
       }
 
-      // The road, once per shape. Points are flat [x1, y1, x2, y2, ...], meters.
+      // Points are flat [x1, y1, x2, y2, ...], meters; y is negated (north up).
+      // `box` grows to hold them.
+      function pathData(p, box) {
+        var d = '';
+        for (var i = 0; i + 1 < p.length; i += 2) {
+          var x = Number(p[i]), y = -Number(p[i + 1]);
+          if (!isFinite(x) || !isFinite(y)) { continue; }
+          if (x < box.minX) { box.minX = x; }
+          if (x > box.maxX) { box.maxX = x; }
+          if (y < box.minY) { box.minY = y; }
+          if (y > box.maxY) { box.maxY = y; }
+          d += (d ? ' L ' : 'M ') + r1(x) + ' ' + r1(y);
+        }
+        return d;
+      }
+
+      // The road, once per shape: the extras under it, then the lap.
       function drawShape(s) {
         var p = (s && s.points) || [];
+        while (extras.firstChild) { extras.removeChild(extras.firstChild); }
         if (p.length < 4) {
           hasShape = false;
           edge.setAttribute('d', '');
@@ -79,18 +97,17 @@ angular.module('beamng.apps')
           setCaption('NO TRACK LOADED');
           return;
         }
-        var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
-        var d = '';
-        for (var i = 0; i + 1 < p.length; i += 2) {
-          var x = Number(p[i]), y = -Number(p[i + 1]);
-          if (!isFinite(x) || !isFinite(y)) { continue; }
-          if (x < minX) { minX = x; }
-          if (x > maxX) { maxX = x; }
-          if (y < minY) { minY = y; }
-          if (y > maxY) { maxY = y; }
-          d += (d ? ' L ' : 'M ') + r1(x) + ' ' + r1(y);
-        }
+        var box = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
+        var d = pathData(p, box);
         if (s.closed) { d += ' Z'; }
+        (s.paths || []).forEach(function (x) {
+          var xd = x && x.points ? pathData(x.points, box) : '';
+          if (!xd) { return; }
+          var g = make('g', x.recorded ? null : 'rmtm-sketch', extras);
+          make('path', 'rmtm-x-edge', g).setAttribute('d', xd);
+          make('path', 'rmtm-x-road', g).setAttribute('d', xd);
+        });
+        var minX = box.minX, maxX = box.maxX, minY = box.minY, maxY = box.maxY;
         var size = Math.max(maxX - minX, maxY - minY, 50);
         var pad = size * PAD;
         svg.setAttribute('viewBox', r1(minX - pad) + ' ' + r1(minY - pad) + ' '

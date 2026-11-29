@@ -15,7 +15,7 @@ The BeamMP server has no physics access, so the mod is split in three:
 | UI app | `ui/modules/apps/RaceManager/` | In-game UI (Angular) | Race controls, live driver table, waypoint editor panel |
 | Lights app | `ui/modules/apps/RaceManagerLights/` | In-game UI (Angular, no bindings) | Start lights, flags and the drag tree in a box of their own. Draws the one light `raceManager/lights.lua` pushes on change, which also plays the start sounds. The lift meter is the one thing pushed faster, up to ten times a second while a lift is served |
 | Radar app | `ui/modules/apps/RaceManagerRadar/` | In-game UI (Angular, no bindings) | The cars around this driver's car, in its frame, with outline-to-outline gaps. `raceManager/radar.lua` scans four times a second alone and pushes twenty times a second only while a car is in range |
-| Track Map app | `ui/modules/apps/RaceManagerMap/` | In-game UI (Angular, no bindings) | The loaded track from above with every car on it. `raceManager/trackmap.lua` scans five times a second only while the app renews a lease (a ping every two seconds) or a feed reader asks, and records a layout's map from one admin lap |
+| Track Map app | `ui/modules/apps/RaceManagerMap/` | In-game UI (Angular, no bindings) | The loaded track from above with every car on it. `raceManager/trackmap.lua` scans five times a second only while the app renews a lease (a ping every two seconds) or a feed reader asks, and records a layout's map (the lap and each extra route) from an admin's driving |
 
 Event flow: local car crosses the start/finish gate → `RM_QualiLap`/`RM_Lap`
 to server → server scores it on its own clock → `RM_Update` broadcast to all
@@ -190,9 +190,9 @@ frame while it is off. Five rules hold it together:
   unloads the mod on leaving a server. `reuseaddr` is never set on Windows,
   where it lets two programs share a port.
 
-**A recorded track map never re-applies a track.** The outline is stored on the
-layout (`outline`, flat x, y pairs) and rides `RM_ApplyLayout` and the layout
-list. Recording one for the loaded track sends it once on `RM_Update`
+**A recorded track map never re-applies a track.** The map is stored on the
+layout (`outline`, the lap as flat x, y pairs, and `paths`, the pit lane, joker
+and branches) and rides `RM_ApplyLayout` and the layout list. Recording one for the loaded track sends it once on `RM_Update`
 (`trackOutline`, the teams' dirty-flag pattern), and the client's apply guard
 treats a layout that differs only by its outline as the same track, or a map
 recorded mid-race would reset every lap in progress.

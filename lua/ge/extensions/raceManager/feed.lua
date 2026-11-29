@@ -1732,8 +1732,9 @@ end
 -- moved. One table for the locals ceiling.
 -- ---------------------------------------------------------------------------
 local Map = {
-  TRACK_KEYS = { 'feed', 'rev', 'layout', 'recorded', 'closed', 'points', 'line' },
+  TRACK_KEYS = { 'feed', 'rev', 'layout', 'recorded', 'closed', 'points', 'line', 'paths' },
   LINE_KEYS = { 'x', 'y', 'hx', 'hy', 'width' },
+  PATH_KEYS = { 'kind', 'slot', 'alt', 'recorded', 'points' },
   CARS_KEYS = { 'feed', 'seq', 'ts', 'cars' },
   CAR_KEYS = { 'id', 'x', 'y' },
   POLL_FOR = 5,            -- seconds a /cars.json poll keeps the scan going
@@ -1743,6 +1744,7 @@ local Map = {
 }
 D.SCHEMA_KEYS.track = Map.TRACK_KEYS
 D.SCHEMA_KEYS.line = Map.LINE_KEYS
+D.SCHEMA_KEYS.paths = Map.PATH_KEYS
 D.SCHEMA_KEYS.cars = Map.CARS_KEYS
 D.SCHEMA_KEYS.car = Map.CAR_KEYS
 
@@ -1760,6 +1762,15 @@ function Map.trackDoc(s)
     for _, k in ipairs(Map.LINE_KEYS) do l[k] = tonumber(s.line[k]) or 0 end
     t.line = l
   end
+  -- The extra routes: the pit lane, the joker, each branch.
+  local paths = {}
+  for _, x in ipairs(s and type(s.paths) == 'table' and s.paths or {}) do
+    local e = keyedObject(Map.PATH_KEYS)
+    e.kind, e.slot, e.alt = x.kind, tonumber(x.slot), tonumber(x.alt)
+    e.recorded, e.points = x.recorded == true, type(x.points) == 'table' and x.points or {}
+    paths[#paths + 1] = e
+  end
+  t.paths = paths
   return t
 end
 

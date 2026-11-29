@@ -1,10 +1,12 @@
 -- Headless test for THE TRACK MAP in lua/ge/extensions/raceManager/trackmap.lua.
 --
 -- What is pinned here: the shape is the gates until a map is recorded; Record
--- Map takes one clean lap from the start gate round to it and sends it thinned;
--- a reset, a jump or a missed gate never gets a broken lap saved; a re-sent
--- layout that differs only by its map keeps lap tracking; and the cars are
--- scanned and pushed only while the app renews its lease or the feed asks.
+-- Map keeps each route (the lap, a branch, the pit lane, the joker) the moment
+-- it is finished, a route driven again replaces it, and one can be driven
+-- alone; a reset, a jump or a missed gate never gets a broken lap saved; cars
+-- near a line are drawn on it; a re-sent layout that differs only by its map
+-- keeps lap tracking; and the cars are scanned and pushed only while the app
+-- renews its lease or the feed asks.
 --
 -- Run from the repo root: lua5.3 tests/trackmap_test.lua
 
@@ -164,73 +166,175 @@ local s = RM.trackMapShape()
 check(s ~= nil and s.recorded == false and #s.points == 8, 'no map: the shape is the four gates')
 check(s and s.closed == true and s.layout == 'Square', 'a circuit is closed, and named')
 check(s and s.line and s.line.x == 0 and s.line.y == 100, 'the line is the S/F gate')
+check(s and #s.paths == 0, 'and no extra routes')
+
+local function state() return trackmap.trackMapRecState() end
 
 -- ---------------------------------------------------------------------------
--- Record Map
+-- Record Map: the lap
 -- ---------------------------------------------------------------------------
 RM.trackMapRecord()
-check(trackmap.trackMapRecState().state == 'armed', 'Record Map arms the recorder')
+check(state().state == 'on', 'Record Map turns recording on')
 me.x, me.y = 0, 150
 frames(2)
 lap()
 local got = saves()
 check(#got == 1, 'one clean lap sends one map (got ' .. #got .. ')')
 local outline = got[1] and got[1].outline
-check(got[1] and got[1].name == 'Square', 'for the loaded layout')
+check(got[1] and got[1].name == 'Square' and got[1].kind == nil, 'the lap, for the loaded layout')
 check(outline and #outline >= 8 and #outline <= 14, 'the square thins to its corners (got '
   .. tostring(outline and #outline / 2) .. ' points)')
-check(trackmap.trackMapRecState().state == 'off', 'and the recorder is off again')
+check(state().state == 'on' and state().saved[1] == 'the lap', 'recording stays on, and says what it kept')
 s = RM.trackMapShape()
 check(s and s.recorded == true and s.points == outline, 'the map is the shape at once')
 check(RM.trackMapHeld('square') == outline, 'a save under its name sends it')
 check(RM.trackMapHeld('Square II') == nil, 'a Save As under another name does not')
+lap()
+check(#saves() == 2, 'a second lap redoes it: the newest replaces the old')
 
--- A reset throws the lap away and waits for the start gate again.
+-- A reset throws the lap away; the next pass of the line starts it again.
 sent = {}
-RM.trackMapRecord()
-me.x, me.y = 0, 150
-frames(2)
 driveTo(0, 50)
-check(trackmap.trackMapRecState().state == 'driving', 'through the S/F: recording')
+check(state().gate == 1, 'a lap under way, heading for gate 1')
 RM.trackMapReset(7)
-check(trackmap.trackMapRecState().state == 'armed', 'a reset of our car re-arms the recorder')
+check(state().state == 'on' and state().gate == nil, 'a reset of our car throws the lap away, recording stays on')
 driveTo(0, 0); driveTo(200, 0); driveTo(200, 200); driveTo(0, 200); driveTo(0, 90)
 check(#saves() == 0, 'the lap after a reset is not saved: it began after the line')
-check(trackmap.trackMapRecState().state == 'driving', 'the next pass of the line starts it')
+check(state().gate == 1, 'the next pass of the line starts it')
 lap()
 check(#saves() == 1, 'and the next whole lap is saved')
 
 -- A jump (a teleport) throws it away too.
 sent = {}
-RM.trackMapRecord()
-me.x, me.y = 0, 150
-frames(2)
 driveTo(0, 50)
 me.x, me.y = 200, 150
 frames(1)
-check(trackmap.trackMapRecState().state == 'armed', 'a jump of more than a few dozen meters re-arms')
-check(#saves() == 0, 'and saves nothing')
+check(state().gate == nil and #saves() == 0, 'a jump of more than a few dozen meters throws the lap away')
 
 -- A missed gate: the S/F again with gates to go starts over.
-RM.trackMapRecord()   -- cancel
-check(trackmap.trackMapRecState().state == 'off', 'pressed again, Record Map cancels')
-RM.trackMapRecord()
 me.x, me.y = 0, 150
 frames(2)
 driveTo(0, 50)
 driveTo(0, 0); driveTo(150, 0); driveTo(150, 200); driveTo(0, 200); driveTo(0, 90)
 check(#saves() == 0, 'a lap that cut gate 2 is not saved')
 check(lastMsg():find('missed', 1, true) ~= nil, 'and the driver is told a gate was missed')
-check(trackmap.trackMapRecState().state == 'driving' and trackmap.trackMapRecState().gate == 1,
-  'recording starts over from the line')
-lap()
-check(#saves() == 1, 'the clean lap after it is saved')
+check(state().gate == 1, 'the lap starts over from the line')
+
+RM.trackMapRecord()
+check(state().state == 'off', 'pressed again, Record Map stops')
 
 -- Not an admin: refused.
 serverState({ phase = 'waiting', drivers = {}, youAreAdmin = false })
 RM.trackMapRecord()
-check(trackmap.trackMapRecState().state == 'off', 'a driver cannot record a map')
+check(state().state == 'off', 'a driver cannot record a map')
 serverState({ phase = 'waiting', drivers = {}, youAreAdmin = true })
+
+-- ---------------------------------------------------------------------------
+-- The extras: a branch, the pit lane, the joker
+-- ---------------------------------------------------------------------------
+-- The branch is another way through gate 2, out wide at x = 260. The pit lane
+-- runs down the left at x = -40, outside the S/F gate. The joker runs across
+-- the top at y = 260, outside gate 3.
+local extrasLayout = square('Extras', {
+  branches = { { slot = 2, x = 260, y = 100, z = 0, hx = 0, hy = 1 } },
+  pitEntry = { gate(-40, 170, 0, -1) },
+  pitExit = { gate(-40, 40, 0, -1) },
+  pits = { { x = -40, y = 120, z = 0, hx = 0, hy = -1, length = 8 }, { x = -40, y = 90, z = 0, hx = 0, hy = -1, length = 8 } },
+  joker = { gate(140, 260, -1, 0), gate(60, 260, -1, 0) },
+})
+handlers['RM_ApplyLayout'](extrasLayout)
+s = RM.trackMapShape()
+local kinds = {}
+for _, p in ipairs(s and s.paths or {}) do kinds[p.kind] = p end
+check(kinds.pit and kinds.pit.recorded == false and #kinds.pit.points == 8,
+  'no pit lane recorded: sketched through its entry, stalls and exit')
+check(kinds.joker and kinds.joker.recorded == false and #kinds.joker.points == 4, 'the joker through its gates')
+check(kinds.branch and kinds.branch.slot == 2 and kinds.branch.alt == 1 and #kinds.branch.points == 6,
+  'a branch from the gate before it to the gate after')
+
+local function savedOf(kind)
+  local out = {}
+  for _, p in ipairs(saves()) do if p.kind == kind then out[#out + 1] = p end end
+  return out
+end
+
+sent = {}
+RM.trackMapRecord()
+me.x, me.y = 0, 150
+frames(2)
+driveTo(0, 90)        -- the line: a lap starts
+-- The branch: gate 1, out round the branch gate, gate 3.
+driveTo(0, 0); driveTo(200, 0); driveTo(260, 40); driveTo(260, 160); driveTo(200, 200)
+check(state().extra == 'the branch at checkpoint 2', 'through the branch gate: recording the branch')
+check(state().gate == nil, 'and the lap under way is dropped: it is no lap of the checkpoints')
+driveTo(0, 200)
+local b = savedOf('branch')[1]
+check(b and b.slot == 2 and b.alt == 1, 'at gate 3 the branch is kept, for checkpoint 2, branch gate 1')
+check(b and b.outline[1] == 100 and b.outline[2] == 0, 'it starts at gate 1, the gate before it')
+check(b and b.outline[#b.outline - 1] == 100 and b.outline[#b.outline] == 200, 'and ends at gate 3')
+
+-- The pit lane: in at the entry, out at the exit, kept at the next gate.
+driveTo(0, 200); driveTo(-40, 180); driveTo(-40, 30)
+check(state().extra == 'the pit lane', 'in at the pit entry: recording the pit lane')
+driveTo(0, 0)
+check(#savedOf('pit') == 0, 'out at the exit, not kept yet')
+driveTo(200, 0)
+local pl = savedOf('pit')[1]
+check(pl and pl.outline[#pl.outline - 1] == 100 and pl.outline[#pl.outline] == 0, 'kept at gate 1, the next gate')
+check(pl and pl.outline[1] == 100 and pl.outline[2] == 200, 'from gate 3, the gate before the entry')
+
+-- The joker: both joker gates in order, kept at the next main gate.
+driveTo(200, 200); driveTo(150, 260); driveTo(50, 260); driveTo(0, 200)
+check(state().extra == 'the joker' and #savedOf('joker') == 0, 'through the joker: not kept until the next gate')
+driveTo(0, 90)
+local jk = savedOf('joker')[1]
+check(jk and jk.outline[1] == 200 and jk.outline[2] == 100, 'kept at the S/F, from gate 2')
+
+s = RM.trackMapShape()
+kinds = {}
+for _, p in ipairs(s.paths) do kinds[p.kind] = p end
+check(kinds.pit.recorded and kinds.joker.recorded and kinds.branch.recorded, 'the shape has all three, recorded')
+check(#s.paths == 3, 'and no sketch beside them')
+local labels = table.concat(state().saved, ', ')
+check(labels == 'the branch at checkpoint 2, the pit lane, the joker', 'the session lists what it kept (got '
+  .. labels .. ')')
+check(#savedOf(nil) == 0 and s.recorded == false, 'no lap was driven clean, so no lap was kept')
+
+-- Redo the pit lane: the newest replaces it.
+driveTo(0, 0); driveTo(200, 0); driveTo(200, 200); driveTo(0, 200)
+driveTo(-40, 180); driveTo(-38, 30); driveTo(0, 0); driveTo(200, 0)
+check(#savedOf('pit') == 2, 'driven again, the pit lane is sent again')
+local pits = 0
+for _, p in ipairs(RM.trackMapShape().paths) do if p.kind == 'pit' then pits = pits + 1 end end
+check(pits == 1, 'and replaces the first: one pit lane')
+check(RM.trackMapHeldPaths('extras') ~= nil and #RM.trackMapHeldPaths('extras') == 3,
+  'a save under its name sends the extras too')
+RM.trackMapRecord()
+
+-- One route alone: Record Map, the joker, Stop.
+sent = {}
+RM.trackMapRecord()
+me.x, me.y = 200, 50
+frames(2)
+driveTo(200, 200); driveTo(150, 260); driveTo(50, 260); driveTo(0, 200); driveTo(0, 90)
+RM.trackMapRecord()
+check(#saves() == 1 and saves()[1].kind == 'joker', 'one route alone: only that route is sent')
+
+-- ---------------------------------------------------------------------------
+-- Cars sit on the lines
+-- ---------------------------------------------------------------------------
+do
+  -- No lap recorded here: the lap is the gates joined, a diamond. (53.5, 53.5)
+  -- is 5 m off its side from the S/F (0, 100) to gate 1 (100, 0).
+  RM.trackMapShape()
+  local x, y = trackmap.snap(53.5, 53.5)
+  check(math.abs(x - 50) < 0.1 and math.abs(y - 50) < 0.1, 'a car 5 m off a line is drawn on it (got '
+    .. x .. ', ' .. y .. ')')
+  x, y = trackmap.snap(-37, 100)
+  check(math.abs(x + 40) < 2, 'one in the pit lane is drawn on the pit lane, not the lap (got x ' .. x .. ')')
+  x, y = trackmap.snap(100, 100)
+  check(x == 100 and y == 100, 'one in the middle of nowhere is drawn where it is')
+end
 
 -- ---------------------------------------------------------------------------
 -- The same track again, with a new map: lap tracking is kept

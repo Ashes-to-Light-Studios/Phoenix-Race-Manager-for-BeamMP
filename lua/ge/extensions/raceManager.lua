@@ -6846,7 +6846,14 @@ do
     -- Getters: these tables are all reassigned.
     route = function () return track.route end,
     pointToPoint = function () return track.pointToPoint == true end,
-    crossedAt = function (i, p0, p1) return branch.crossedAt(i, p0, p1) end,
+    -- The gate test timing uses, on one gate.
+    crossesGate = function (wp, p0, p1) return segmentCrossesGate(wp, p0, p1) end,
+    pitEntry = function () return track.pitEntry end,
+    pitExit = function () return track.pitExit end,
+    pitRoute = function () return track.pitRoute end,
+    joker = function () return track.jokerRoute end,
+    branchesAt = function (i) return branch.bySlot[i] end,
+    branches = function () return branch.list end,
     rows = function () return session.drivers end,
     inSession = sessionRunning,
     isAdmin = function () return session.isAdmin == true end,
@@ -6861,7 +6868,7 @@ do
   for _, name in ipairs({
     'trackMapLayout', 'trackMapOutline', 'trackMapClear', 'trackMapState', 'trackMapSame',
     'trackMapRecord', 'trackMapReset', 'trackMapOpen', 'trackMapClose', 'trackMapUpdate',
-    'trackMapShape', 'trackMapCars', 'trackMapHeld',
+    'trackMapShape', 'trackMapCars', 'trackMapHeld', 'trackMapHeldPaths',
   }) do
     M[name] = trackmap[name]
   end
@@ -8902,6 +8909,7 @@ function M.saveLayout(name, confirmDrop)
     -- The map this track came with (a shared file's too), saved under its
     -- own name only; nil keeps the server's.
     outline        = M.trackMapHeld(name),
+    paths          = M.trackMapHeldPaths(name),
     confirmDrop    = confirmDrop == true,
   })
   print('[raceManager] saveLayout: sending RM_SaveLayout (' .. #payload .. ' bytes) to server')
@@ -9837,10 +9845,10 @@ local function onApplyLayout(rawData)
     log('I', 'raceManager', 'Layout "' .. tostring(data.name) .. '" re-sent unchanged: kept as is')
     return
   end
-  -- NOR IS THE SAME TRACK WITH A NEW MAP (trackmap.lua): only the outline is
+  -- NOR IS THE SAME TRACK WITH A NEW MAP (trackmap.lua): only the map is
   -- taken, or recording a map mid-race would reset everyone's lap.
   if #track.route > 0 and edit.fingerprint() == edit.stamp and M.trackMapSame(data) then
-    M.trackMapOutline({ name = data.name, points = data.outline })
+    M.trackMapOutline({ name = data.name, points = data.outline, paths = data.paths })
     track.appliedRaw = rawData
     log('I', 'raceManager', 'Layout "' .. tostring(data.name) .. '" re-sent with a new map: map taken')
     return

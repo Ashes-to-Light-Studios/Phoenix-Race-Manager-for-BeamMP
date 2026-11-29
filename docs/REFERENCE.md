@@ -4025,12 +4025,13 @@ whenever the shape changes:
 | Field | Meaning |
 |---|---|
 | `feed` | The schema version, `1`. |
-| `rev` | Goes up whenever the shape changes (a layout loaded, a map recorded). |
+| `rev` | Goes up whenever the shape changes (a layout loaded, a route recorded). |
 | `layout` | The loaded layout's name, or `null`. |
-| `recorded` | `true` for a map recorded with [Record Map](#track-map-prm); `false` when the shape is the layout's gates joined in order. |
+| `recorded` | `true` for a lap recorded with [Record Map](#track-map-prm); `false` when the shape is the layout's gates joined in order. |
 | `closed` | `true` for a circuit (join the last point to the first); `false` for a point-to-point stage. |
 | `points` | The shape, flat: `[x1, y1, x2, y2, ...]`, world meters to a tenth. North is `+y`, so a screen draws `-y` downwards. `[]` with no track loaded. |
 | `line` | The start/finish gate (a stage's finish): `x`, `y`, its heading `hx`, `hy` (a unit vector, the way cars cross it) and its `width` in meters. `null` with no track. |
+| `paths` | The extra routes, a list, `[]` with none. Each has `kind` (`pit`, `joker` or `branch`), `points` (flat, as above, never closed), `recorded` (`false`: sketched from its gates until someone drives it) and, for a branch, `slot` (the checkpoint it is another way through) and `alt` (which of that checkpoint's branch gates, from 1); `null` otherwise. Draw them under the lap. |
 
 **`/cars.json`**, and `event: cars` on `/stream?map=1` five times a second:
 
@@ -4039,7 +4040,7 @@ whenever the shape changes:
 | `feed` | `1`. |
 | `seq` | Goes up with every scan. |
 | `ts` | When it was taken. |
-| `cars` | Every car on the map: `id` (the player, the same `id` as in `drivers`; `null` for a car nobody owns), `x` and `y` in world meters. Join on `id` for the name, place and colors. |
+| `cars` | Every car on the map: `id` (the player, the same `id` as in `drivers`; `null` for a car nobody owns), `x` and `y` in world meters. A car within 20 m of the lap or an extra route is placed on it, so it sits on the line you draw; further out it is where it really is. Join on `id` for the name, place and colors. |
 
 The positions are read from the streamer's own game, five times a second, and
 only while somebody wants them: a reader on `/stream?map=1`, or a poll of
@@ -4571,25 +4572,45 @@ The same map is on the broadcast feed as [`?view=map`](#the-overlay).
 
 **The shape.** A layout's gates joined in order is a rough outline: a hairpin
 between two gates is a straight line. **Record Map** gives a layout its real
-shape, once:
+shape, and its pit lane, joker and branches their own lines:
 
 1. Load the saved layout in your game (Load Layout, or Open in Editor). Save it
    first if you have changed it: the map is kept with the saved layout.
-2. On the **Track** tab, press **Record Map**. It says what it is waiting for.
-3. Drive through the start line, then one lap through every gate in order, and
-   through the line again. On a point-to-point stage, from checkpoint 1 to the
-   finish.
+2. On the **Track** tab, press **Record Map**. It stays on until you press
+   **Stop Map**, and shows what it is recording and what it has kept.
+3. Drive any of these, in any order, as many as you like:
 
-That lap is the map: thinned to the corners, sent to the server, and kept in
-the layout for good. Everyone on the server gets it at once, without their lap
-being touched, even mid-race. A reset, a teleport or a change of car throws the
-lap away and waits for the start line again; so does reaching the line with a
-gate missed. Press the button again to cancel. Drive the racing line, not the
-pit lane: the map is where you drove.
+| Route | Drive | Kept when |
+|---|---|---|
+| The lap | Through the start line, every checkpoint in order, and the line again. On a point-to-point stage, checkpoint 1 to the finish. | You cross the line (the finish) |
+| The pit lane | In at the pit entry and out at the pit exit. | You cross the next checkpoint after the exit |
+| The joker | Through every joker gate in order. | You cross the next checkpoint after the last joker gate |
+| A branch | Through the branch gate instead of its checkpoint. | You cross the next checkpoint |
 
-Moved the route? Record it again: re-saving keeps the old map, and the track
-preview on the Track tab draws the map under the gates so you can see it no
-longer fits. A shared layout file carries its map with it.
+Each route is thinned to its corners, sent to the server and kept in the
+layout the moment it is finished, and everyone on the server gets it at once,
+without their lap being touched, even mid-race. An extra route starts at the
+checkpoint before it and ends at the one after it, so it joins the lap on the
+map. **Drive a route again to redo it**: the newest replaces the old one. So to
+fix only the pit lane, press Record Map, drive the pit lane, and press Stop.
+
+A reset, a teleport or a change of car throws away whatever is half driven;
+drive it again. Taking an extra route mid-lap starts the lap over at the next
+pass of the line, because that lap was not the checkpoints alone, and so does
+missing a checkpoint. Drive the racing line: each route is where you drove.
+
+Until a route is recorded it is sketched from its gates, fainter: the pit lane
+through its entry, stalls and exit, the joker through its gates, a branch from
+the checkpoint before it to the one after.
+
+**Cars sit on the lines.** One driver's line is narrower than the road, so a car
+within 20 m of the lap or an extra route is drawn on the nearest point of it. A
+car further out than that is drawn where it really is, off the map's roads.
+
+Moved the route? Record it again: re-saving keeps the old map (a branch route
+goes with its checkpoint), and the track preview on the Track tab draws the
+map and the recorded routes under the gates so you can see what no longer fits.
+A shared layout file carries its map with it.
 
 **Cost.** The app pings the game every two seconds while it is on screen; the
 game reads every car's position five times a second while it hears the pings,

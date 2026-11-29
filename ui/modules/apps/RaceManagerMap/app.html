@@ -7,6 +7,7 @@
        track, draws the road once per shape and moves a pool of car markers on
        each push; there are no bindings here on purpose. -->
   <svg preserveAspectRatio="xMidYMid meet">
+    <g class="rmtm-extras"></g>
     <path class="rmtm-edge"></path>
     <path class="rmtm-road"></path>
     <path class="rmtm-line"></path>
@@ -23,14 +24,16 @@
   }
   .rmtm-root svg { display: block; width: 100%; height: 100%; overflow: visible; }
   /* No background: the road carries a light edge so it reads over any scene. */
-  .rmtm-edge {
-    fill: none; stroke: rgba(242, 244, 248, 0.9); stroke-width: 9px;
-    stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke;
+  .rmtm-edge, .rmtm-road, .rmtm-extras path {
+    fill: none; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke;
   }
-  .rmtm-road {
-    fill: none; stroke: #14161c; stroke-width: 6px;
-    stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke;
-  }
+  .rmtm-edge { stroke: rgba(242, 244, 248, 0.9); stroke-width: 11px; }
+  .rmtm-road { stroke: #14161c; stroke-width: 8px; }
+  /* The pit lane, the joker and branches: under the lap, thinner. A route not
+     recorded yet is sketched from its gates, fainter still. */
+  .rmtm-extras .rmtm-x-edge { stroke: rgba(242, 244, 248, 0.6); stroke-width: 7px; }
+  .rmtm-extras .rmtm-x-road { stroke: #14161c; stroke-width: 4px; }
+  .rmtm-extras .rmtm-sketch { opacity: 0.45; }
   .rmtm-line {
     fill: none; stroke: #ff7a1a; stroke-width: 3px; stroke-linecap: round;
     vector-effect: non-scaling-stroke;

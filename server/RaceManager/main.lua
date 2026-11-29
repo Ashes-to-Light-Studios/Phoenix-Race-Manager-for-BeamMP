@@ -8169,19 +8169,23 @@ function race.layoutEntry(data, name, map, checkpoints, existing)
     pitFirstCheckpoint = pitFirst,
     -- Optional sectors; false (malformed) is turned away just below.
     sectors      = race.sanitizeSectors(data.sectors, #checkpoints),
-    -- The recorded track map (RM_SaveOutline). The editor never sends one, so a
-    -- re-save keeps the stored map; recording again replaces it.
+    -- The recorded track map (RM_SaveOutline): the lap, and the extra routes
+    -- (pit lane, joker, branches). A save that brings none keeps the stored
+    -- ones; a branch route whose checkpoint is gone is dropped.
     outline      = race.sanitizeOutline(data.outline) or (existing ~= nil and existing.outline) or nil,
+    paths        = race.sanitizePaths(data.paths, #checkpoints)
+      or (existing ~= nil and race.sanitizePaths(existing.paths, #checkpoints)) or nil,
   }
 end
 
--- THE TRACK MAP's outline (client trackmap.lua): x, y pairs flattened, a tenth
--- of a meter. nil unless every value checks out.
+-- THE TRACK MAP (client trackmap.lua): x, y pairs flattened, a tenth of a
+-- meter. nil unless every value checks out. A lap takes three points, an extra
+-- route two.
 race.OUTLINE_MAX = 1200   -- numbers, so 600 points
-function race.sanitizeOutline(v)
+function race.sanitizeOutline(v, least)
   if type(v) ~= 'table' then return nil end
   local n = #v
-  if n < 6 or n > race.OUTLINE_MAX or n % 2 ~= 0 then return nil end
+  if n < (least or 6) or n > race.OUTLINE_MAX or n % 2 ~= 0 then return nil end
   local out = {}
   for i = 1, n do
     local x = tonumber(v[i])
@@ -8191,19 +8195,65 @@ function race.sanitizeOutline(v)
   return out
 end
 
--- The map a broadcast carries once after it was recorded for the loaded track
--- (RM_Update `trackOutline`). Targeted sends need none: a client without the
--- track is sent RM_ApplyLayout, which carries it.
+-- An extra route: { kind = 'pit' | 'joker' | 'branch', points } and, for a
+-- branch, the checkpoint it is another way through (slot) and which of that
+-- checkpoint's branch gates (alt). One of each per layout.
+race.PATH_KINDS = { pit = true, joker = true, branch = true }
+race.PATHS_MAX = 40
+function race.sanitizePath(p, slots)
+  if type(p) ~= 'table' or not race.PATH_KINDS[p.kind] then return nil end
+  local pts = race.sanitizeOutline(p.points, 4)
+  if not pts then return nil end
+  local e = { kind = p.kind, points = pts }
+  if p.kind == 'branch' then
+    local slot, alt = tonumber(p.slot), tonumber(p.alt)
+    if not (slot and alt) then return nil end
+    slot, alt = math.floor(slot), math.floor(alt)
+    if slot < 1 or slot > slots or alt < 1 or alt > 32 then return nil end
+    e.slot, e.alt = slot, alt
+  end
+  return e
+end
+
+function race.pathKey(e)
+  return e.kind .. ':' .. tostring(e.slot or '') .. ':' .. tostring(e.alt or '')
+end
+
+function race.pathLabel(e)
+  if e.kind == 'pit' then return 'pit lane' end
+  if e.kind == 'joker' then return 'joker' end
+  return 'branch ' .. e.alt .. ' at checkpoint ' .. e.slot
+end
+
+function race.sanitizePaths(v, slots)
+  if type(v) ~= 'table' then return nil end
+  local out, seen = {}, {}
+  for _, p in ipairs(v) do
+    if #out >= race.PATHS_MAX then break end
+    local e = race.sanitizePath(p, slots)
+    if e and not seen[race.pathKey(e)] then
+      seen[race.pathKey(e)] = true
+      out[#out + 1] = e
+    end
+  end
+  if #out == 0 then return nil end
+  return out
+end
+
+-- The map a broadcast carries once after any of it was recorded for the loaded
+-- track (RM_Update `trackOutline`), whole: the lap and every extra. Targeted
+-- sends need none: a client without the track is sent RM_ApplyLayout.
 function race.outlineWire(targetPid)
   if targetPid ~= nil or not race.outlineDirty then return nil end
   race.outlineDirty = false
   local l = race.layout
-  if type(l) ~= 'table' or type(l.outline) ~= 'table' then return nil end
-  return { name = l.name, points = l.outline }
+  if type(l) ~= 'table' or (type(l.outline) ~= 'table' and type(l.paths) ~= 'table') then return nil end
+  return { name = l.name, points = l.outline, paths = l.paths }
 end
 
--- A recorded map for a saved layout on this map. Allowed mid-session: it moves
--- no gate, and the client takes it without re-applying the track.
+-- A recorded route for a saved layout on this map: the lap (no kind) or an
+-- extra, which replaces the same one. Allowed mid-session: it moves no gate,
+-- and the client takes it without re-applying the track.
 function RM_onSaveOutline(pid, rawData)
   if not requireAuth(pid) then return end
   local ok, data = pcall(Util.JsonDecode, rawData or '')
@@ -8211,42 +8261,70 @@ function RM_onSaveOutline(pid, rawData)
     print('[RaceManager] RM_SaveOutline rejected: undecodable payload')
     return
   end
-  local outline = race.sanitizeOutline(data.outline)
-  if not outline then
-    print('[RaceManager] RM_SaveOutline rejected: the outline is malformed or over '
-      .. race.OUTLINE_MAX .. ' numbers')
-    MP.SendChatMessage(pid, '[RaceManager] Map not saved: the recorded lap did not check out.')
-    return
-  end
   local list, map = layoutsForCurrentMap()
-  for _, l in ipairs(list) do
-    if l.name:lower() == data.name:lower() then
-      l.outline = outline
-      local wrote, werr = saveLayoutsToDisk()
-      if not wrote then
-        print('[RaceManager] Failed to write ' .. LAYOUTS_FILE .. ': ' .. tostring(werr))
-        return
-      end
-      sendLayoutList(-1)
-      -- The loaded track is a table of its own once the cache reloads: matched
-      -- by name.
-      local live = race.layout
-      if type(live) == 'table' and live.map == map and type(live.name) == 'string'
-          and live.name:lower() == l.name:lower() then
-        live.outline = outline
-        race.outlineDirty = true
-        broadcastState()
-      end
-      MP.SendChatMessage(pid, string.format('[RaceManager] Map saved for "%s" (%d points).',
-        l.name, #outline / 2))
-      print(string.format('[RaceManager] Map for "%s" on %s recorded by %s: %d points',
-        l.name, map, MP.GetPlayerName(pid) or pid, #outline / 2))
+  local l = nil
+  for _, e in ipairs(list) do
+    if e.name:lower() == data.name:lower() then l = e; break end
+  end
+  local function badRoute(why)
+    print('[RaceManager] RM_SaveOutline rejected: ' .. why)
+    MP.SendChatMessage(pid, '[RaceManager] Map not saved: the recorded route did not check out.')
+  end
+  local what, count
+  if data.kind == nil then
+    local outline = race.sanitizeOutline(data.outline)
+    if not outline then return badRoute('the lap is malformed or over ' .. race.OUTLINE_MAX .. ' numbers') end
+    if not l then
+      MP.SendChatMessage(pid, string.format(
+        '[RaceManager] Map not saved: there is no layout "%s" on this map. Save the layout first.', data.name))
       return
     end
+    l.outline = outline
+    what, count = 'the lap', #outline / 2
+  else
+    if not l then
+      MP.SendChatMessage(pid, string.format(
+        '[RaceManager] Map not saved: there is no layout "%s" on this map. Save the layout first.', data.name))
+      return
+    end
+    local path = race.sanitizePath({ kind = data.kind, slot = data.slot, alt = data.alt, points = data.outline },
+      #l.checkpoints)
+    if not path then return badRoute('a ' .. tostring(data.kind) .. ' route that is malformed or out of range') end
+    local paths, key, put = {}, race.pathKey(path), false
+    for _, e in ipairs(type(l.paths) == 'table' and l.paths or {}) do
+      if race.pathKey(e) == key then
+        paths[#paths + 1] = path
+        put = true
+      else
+        paths[#paths + 1] = e
+      end
+    end
+    if not put then
+      if #paths >= race.PATHS_MAX then return badRoute('over ' .. race.PATHS_MAX .. ' extra routes') end
+      paths[#paths + 1] = path
+    end
+    l.paths = paths
+    what, count = 'the ' .. race.pathLabel(path), #path.points / 2
   end
-  MP.SendChatMessage(pid, string.format(
-    '[RaceManager] Map not saved: there is no layout "%s" on this map. Save the layout first.',
-    data.name))
+  local wrote, werr = saveLayoutsToDisk()
+  if not wrote then
+    print('[RaceManager] Failed to write ' .. LAYOUTS_FILE .. ': ' .. tostring(werr))
+    return
+  end
+  sendLayoutList(-1)
+  -- The loaded track is a table of its own once the cache reloads: matched by
+  -- name.
+  local live = race.layout
+  if type(live) == 'table' and live.map == map and type(live.name) == 'string'
+      and live.name:lower() == l.name:lower() then
+    live.outline, live.paths = l.outline, l.paths
+    race.outlineDirty = true
+    broadcastState()
+  end
+  MP.SendChatMessage(pid, string.format('[RaceManager] Map: %s saved for "%s" (%d points).',
+    what, l.name, count))
+  print(string.format('[RaceManager] Map for "%s" on %s: %s recorded by %s, %d points',
+    l.name, map, what, MP.GetPlayerName(pid) or pid, count))
 end
 
 -- Save the client's bundle as a named layout for this map; the same name

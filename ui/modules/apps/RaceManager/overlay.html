@@ -274,11 +274,16 @@
   /* ?view=map: fills the source. Strokes keep their width at any size. */
   .wrap[data-view="map"] { display: block; }
   .map { display: block; width: calc(100vw - 1.5em); height: calc(100vh - 1.5em); overflow: visible; }
-  .map .edge, .map .road, .map .sf {
+  .map .edge, .map .road, .map .sf, .map .extras path {
     fill: none; stroke-linejoin: round; stroke-linecap: round; vector-effect: non-scaling-stroke;
   }
-  .map .edge { stroke: var(--fg); stroke-width: calc(11px * var(--scale)); }
-  .map .road { stroke: var(--bg); stroke-width: calc(7px * var(--scale)); }
+  .map .edge { stroke: var(--fg); stroke-width: calc(13px * var(--scale)); }
+  .map .road { stroke: var(--bg); stroke-width: calc(9px * var(--scale)); }
+  /* The pit lane, the joker and branches: under the lap, thinner; one not
+     recorded yet is sketched from its gates, fainter still. */
+  .map .extras .xedge { stroke: var(--fg); stroke-width: calc(8px * var(--scale)); opacity: 0.65; }
+  .map .extras .xroad { stroke: var(--bg); stroke-width: calc(5px * var(--scale)); }
+  .map .extras .sketch { opacity: 0.45; }
   .map .sf { stroke: var(--accent); stroke-width: calc(4px * var(--scale)); }
   /* Eased over one cars frame, so a car glides rather than steps. */
   .map .car { transition: transform 0.25s linear; }
@@ -1240,7 +1245,7 @@
   // frame only names the cars. One SVG kept for good, so a car glides.
   var SVGNS = 'http://www.w3.org/2000/svg';
   var mapBox = null;
-  var MAP = { edge: null, road: null, sf: null, layer: null, dot: 10, shaped: false,
+  var MAP = { extras: null, edge: null, road: null, sf: null, layer: null, dot: 10, shaped: false,
     cars: [], drivers: {}, camera: null, markers: {}, order: '' };
   function svgEl(tag, cls, parent) {
     var e = document.createElementNS(SVGNS, tag);
@@ -1252,6 +1257,7 @@
     if (mapBox) { return mapBox; }
     mapBox = svgEl('svg', 'map' + (DEMO ? ' demo' : ''));
     mapBox.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    MAP.extras = svgEl('g', 'extras', mapBox);
     MAP.edge = svgEl('path', 'edge', mapBox);
     MAP.road = svgEl('path', 'road', mapBox);
     MAP.sf = svgEl('path', 'sf', mapBox);
@@ -1260,17 +1266,33 @@
   }
   function r1(v) { return Math.round(v * 10) / 10; }
   // The shape: flat points [x1, y1, ...] in meters, north up (y negated).
-  function mapTrack(t) {
-    mapBuild();
-    var p = isObj(t) && Array.isArray(t.points) ? t.points : [];
-    var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity, d = '';
+  function mapPathData(p, box) {
+    var d = '';
     for (var i = 0; i + 1 < p.length; i += 2) {
       var x = Number(p[i]), y = -Number(p[i + 1]);
       if (!isFinite(x) || !isFinite(y)) { continue; }
-      minX = Math.min(minX, x); maxX = Math.max(maxX, x);
-      minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+      box.minX = Math.min(box.minX, x); box.maxX = Math.max(box.maxX, x);
+      box.minY = Math.min(box.minY, y); box.maxY = Math.max(box.maxY, y);
       d += (d ? ' L ' : 'M ') + r1(x) + ' ' + r1(y);
     }
+    return d;
+  }
+  function mapTrack(t) {
+    mapBuild();
+    var p = isObj(t) && Array.isArray(t.points) ? t.points : [];
+    var box = { minX: Infinity, maxX: -Infinity, minY: Infinity, maxY: -Infinity };
+    var d = mapPathData(p, box);
+    clear(MAP.extras);
+    if (d && isObj(t) && Array.isArray(t.paths)) {
+      t.paths.forEach(function (x) {
+        var xd = isObj(x) && Array.isArray(x.points) ? mapPathData(x.points, box) : '';
+        if (!xd) { return; }
+        var g = svgEl('g', x.recorded ? null : 'sketch', MAP.extras);
+        svgEl('path', 'xedge', g).setAttribute('d', xd);
+        svgEl('path', 'xroad', g).setAttribute('d', xd);
+      });
+    }
+    var minX = box.minX, maxX = box.maxX, minY = box.minY, maxY = box.maxY;
     MAP.shaped = d !== '';
     if (!MAP.shaped) {
       MAP.edge.setAttribute('d', ''); MAP.road.setAttribute('d', ''); MAP.sf.setAttribute('d', '');

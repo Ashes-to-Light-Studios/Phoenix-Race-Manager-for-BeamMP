@@ -168,6 +168,55 @@ RM_onSaveLayout(0, CLUB:sub(1, -2) .. ',"outline":[5,5,6,6,7,7]}')
 club = layoutIn(lastOf('RM_Layouts', 0), 'Club')
 check(club and club.outline and #club.outline == 6, 'a save that brings a map (a shared file\'s) replaces it')
 
+-- ---------------------------------------------------------------------------
+-- Extra routes: the pit lane, the joker, branches
+-- ---------------------------------------------------------------------------
+out = {}
+RM_onLoadLayout(0, '{"name":"Club"}')
+out = {}
+RM_onSaveOutline(0, '{"name":"Club","kind":"pit","outline":[0,0,-40,50,-40,150,0,200]}')
+club = layoutIn(lastOf('RM_Layouts', 0), 'Club')
+check(club and club.paths and #club.paths == 1 and club.paths[1].kind == 'pit' and #club.paths[1].points == 8,
+  'a pit lane is kept beside the lap')
+check(club and club.outline and #club.outline == 6, 'and the lap is left as it was')
+ups = sentOf('RM_Update', -1)
+check(#ups == 1 and ups[1].trackOutline and ups[1].trackOutline.paths
+  and #ups[1].trackOutline.paths == 1 and #ups[1].trackOutline.points == 6,
+  'the one broadcast carries the whole map: the lap and every extra')
+check(lastChat():find('pit lane', 1, true) ~= nil, 'and the admin is told which route was saved')
+
+RM_onSaveOutline(0, '{"name":"Club","kind":"pit","outline":[0,0,-50,100]}')
+club = layoutIn(lastOf('RM_Layouts', 0), 'Club')
+check(#club.paths == 1 and #club.paths[1].points == 4, 'a pit lane driven again replaces the first')
+
+RM_onSaveOutline(0, '{"name":"Club","kind":"branch","slot":2,"alt":1,"outline":[100,0,260,100,100,200]}')
+RM_onSaveOutline(0, '{"name":"Club","kind":"branch","slot":2,"alt":2,"outline":[100,0,280,100,100,200]}')
+RM_onSaveOutline(0, '{"name":"Club","kind":"joker","outline":[200,100,100,260,0,100]}')
+club = layoutIn(lastOf('RM_Layouts', 0), 'Club')
+check(#club.paths == 4, 'two branches of one checkpoint and a joker: four extras (got ' .. #club.paths .. ')')
+
+out = {}
+RM_onSaveOutline(0, '{"name":"Club","kind":"branch","slot":9,"alt":1,"outline":[0,0,1,1]}')
+RM_onSaveOutline(0, '{"name":"Club","kind":"branch","outline":[0,0,1,1]}')
+RM_onSaveOutline(0, '{"name":"Club","kind":"tunnel","outline":[0,0,1,1]}')
+RM_onSaveOutline(0, '{"name":"Club","kind":"pit","outline":[0,0]}')
+check(#sentOf('RM_Layouts') == 0, 'a branch of a checkpoint that is not there, one with no checkpoint, '
+  .. 'an unknown kind and a one-point route are all refused')
+RM_onSaveOutline(1, '{"name":"Club","kind":"pit","outline":[0,0,5,5]}')
+check(#sentOf('RM_Layouts') == 0, 'and a driver saves no extra either')
+
+-- A re-save keeps them; one with fewer checkpoints drops a branch route whose
+-- checkpoint went with them.
+RM_onSaveLayout(0, CLUB)
+RM_onRequestLayouts(0)
+club = layoutIn(lastOf('RM_Layouts', 0), 'Club')
+check(club and club.paths and #club.paths == 4, 'a re-save without a map keeps every extra')
+RM_onSaveLayout(0, '{"name":"Club","width":20,"confirmDrop":true,"checkpoints":['
+  .. '{"x":100,"y":0,"z":0,"hx":1,"hy":0}]}')
+club = layoutIn(lastOf('RM_Layouts', 0), 'Club')
+check(club and club.paths and #club.paths == 2, 'a route of one checkpoint: both branches of checkpoint 2 go (got '
+  .. tostring(club and club.paths and #club.paths) .. ')')
+
 removeTree(DIR)
 print(string.format('trackmap_server_test: %d checks, %d failures', checks, fails))
 if fails > 0 then os.exit(1) end

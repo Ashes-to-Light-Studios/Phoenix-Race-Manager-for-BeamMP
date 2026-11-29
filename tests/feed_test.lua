@@ -1555,7 +1555,9 @@ end
 -- ===========================================================================
 do
   local shape = { rev = 3, layout = 'Club', recorded = true, closed = true,
-    points = { 0, 0, 100, 0, 100, 100 }, line = { x = 0, y = 0, hx = 1, hy = 0, width = 20 } }
+    points = { 0, 0, 100, 0, 100, 100 }, line = { x = 0, y = 0, hx = 1, hy = 0, width = 20 },
+    paths = { { kind = 'pit', recorded = true, points = { 0, 0, -40, 50 } },
+              { kind = 'branch', slot = 2, alt = 1, recorded = false, points = { 100, 0, 150, 50, 100, 100 } } } }
   feed.init({ build = '9.9.9', ext = { trackMapShape = function () return shape end } })
   if not feed.feedDebug().running then feed.feedSet(true); pump(2) end
   check(feed.feedWantsCars() == false, 'nobody asking: no car scan')
@@ -1567,6 +1569,15 @@ do
   check(#t.points == 6 and t.line.x == 0 and t.line.width == 20, 'with its points and its line')
   for _, k in ipairs(feed.SCHEMA_KEYS.track) do
     check(t[k] ~= nil, 'track.' .. k .. ' is always present')
+  end
+  check(#t.paths == 2 and t.paths[1].kind == 'pit' and t.paths[1].recorded == true and #t.paths[1].points == 4,
+    'the extra routes, each with its kind and points')
+  check(t.paths[2].slot == 2 and t.paths[2].alt == 1 and t.paths[2].recorded == false,
+    'a branch says which checkpoint and gate, and whether it was recorded')
+  for _, p in ipairs(t.paths) do
+    for _, k in ipairs(feed.SCHEMA_KEYS.paths) do
+      check(p[k] ~= nil, 'paths[].' .. k .. ' is always present')
+    end
   end
 
   local plainS = newClient({ 'GET /stream HTTP/1.1\r\nHost: localhost:8128\r\n\r\n' })
