@@ -367,6 +367,26 @@ do
 end
 
 -- ---------------------------------------------------------------------------
+-- The S/F tick: on the drawn lap, square to it, wherever the gate was placed
+-- ---------------------------------------------------------------------------
+do
+  local l = square('Offset', { outline = { 0, 0, 200, 0, 200, 200, 0, 200 } })
+  l.checkpoints[4] = gate(6, 100, 0.3, -0.954)
+  handlers['RM_ApplyLayout'](l)
+  local ln = RM.trackMapShape().line
+  check(ln.x == 0 and ln.y == 100, 'the S/F tick is on the drawn lap, not 6 m off it at the gate (got '
+    .. ln.x .. ', ' .. ln.y .. ')')
+  check(ln.hx == 0 and ln.hy == -1, 'and square to the lap, the way the gate is crossed (got '
+    .. ln.hx .. ', ' .. ln.hy .. ')')
+  l = square('Sketched')
+  l.checkpoints[4] = gate(6, 100, 0.3, -0.954)
+  handlers['RM_ApplyLayout'](l)
+  ln = RM.trackMapShape().line
+  check(ln.x == 6 and ln.hx == 0.3, 'no lap recorded: the tick is the gate, as placed')
+  handlers['RM_ApplyLayout'](square('Offset', { outline = { 0, 0, 200, 0, 200, 200, 0, 200 } }))
+end
+
+-- ---------------------------------------------------------------------------
 -- The cars: only while somebody wants them
 -- ---------------------------------------------------------------------------
 local other = car(8, 50, 0)

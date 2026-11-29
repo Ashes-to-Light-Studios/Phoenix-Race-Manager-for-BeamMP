@@ -4030,7 +4030,7 @@ whenever the shape changes:
 | `recorded` | `true` for a lap recorded with [Record Map](#track-map-prm); `false` when the shape is the layout's gates joined in order. |
 | `closed` | `true` for a circuit (join the last point to the first); `false` for a point-to-point stage. |
 | `points` | The shape, flat: `[x1, y1, x2, y2, ...]`, world meters to a tenth. North is `+y`, so a screen draws `-y` downwards. `[]` with no track loaded. |
-| `line` | The start/finish gate (a stage's finish): `x`, `y`, its heading `hx`, `hy` (a unit vector, the way cars cross it) and its `width` in meters. `null` with no track. |
+| `line` | The start/finish line (a stage's finish): `x`, `y`, where a recorded lap passes the gate, and `hx`, `hy`, the lap's direction there (a unit vector, the way cars cross it), so a tick drawn across the road at that point sits square on it; without a recorded lap, the gate as placed. `width` is the gate's, in meters. `null` with no track. |
 | `paths` | The extra routes, a list, `[]` with none. Each has `kind` (`pit`, `joker` or `branch`), `points` (flat, as above, never closed), `recorded` (`false`: sketched from its gates until someone drives it) and, for a branch, `slot` (the checkpoint it is another way through) and `alt` (which of that checkpoint's branch gates, from 1); `null` otherwise. Draw them under the lap. |
 
 **`/cars.json`**, and `event: cars` on `/stream?map=1` five times a second:

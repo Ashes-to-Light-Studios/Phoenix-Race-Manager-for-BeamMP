@@ -289,17 +289,38 @@ function D.trackMapShape()
   end
   local segs = {}
   addSegs(segs, pts, closed)
+  local lapSegs = #segs
   for _, p in ipairs(paths) do addSegs(segs, p.points, false) end
   shape.segs = segs
+  -- THE LINE GOES ON THE DRAWN LAP. A gate stands where the car was when it
+  -- was placed, metres off the line driven later, so its tick drew off the
+  -- road: it goes where the lap passes nearest, square to the lap there. The
+  -- sketched lap passes through the gate, and keeps the gate's own heading.
   local s = route[#route]
+  local lx, ly = s.x, s.y
+  local hx, hy = tonumber(s.hx) or 0, tonumber(s.hy) or 1
+  local best, at = SNAP * SNAP, nil
+  for i = 1, lapSegs - 3, 4 do
+    local d, qx, qy = segDist2(s.x, s.y, segs[i], segs[i + 1], segs[i + 2], segs[i + 3])
+    if d <= best then best, at, lx, ly = d, i, qx, qy end
+  end
+  if at and recorded then
+    local dx, dy = segs[at + 2] - segs[at], segs[at + 3] - segs[at + 1]
+    local len = math.sqrt(dx * dx + dy * dy)
+    if len > 1e-6 then
+      dx, dy = dx / len, dy / len
+      -- The way the gate is crossed, not the way the lap was drawn.
+      if dx * hx + dy * hy < 0 then dx, dy = -dx, -dy end
+      hx, hy = math.floor(dx * 1000 + 0.5) / 1000, math.floor(dy * 1000 + 0.5) / 1000
+    end
+  end
   shape.built = {
     rev = shape.rev,
     layout = shape.name,
     recorded = recorded,
     closed = closed,
     points = pts,
-    line = { x = round1(s.x), y = round1(s.y), hx = tonumber(s.hx) or 0, hy = tonumber(s.hy) or 1,
-             width = tonumber(s.width) or 20 },
+    line = { x = round1(lx), y = round1(ly), hx = hx, hy = hy, width = tonumber(s.width) or 20 },
     paths = paths,
   }
   return shape.built
