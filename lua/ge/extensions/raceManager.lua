@@ -7039,6 +7039,7 @@ do
     'feedOffline', 'feedStop', 'feedUpdate', 'feedWantsCars', 'feedTrack', 'feedCars',
     'feedNewKey', 'feedOpenStyle', 'feedOpenFolder',
     'feedSetControl', 'feedNewControlKey', 'feedCopyControl', 'feedBanner', 'feedLooks',
+    'feedLayouts',
   }) do
     M[name] = feed[name]
   end
@@ -9999,6 +10000,8 @@ local function onLayoutList(rawData)
   if type(data.layouts) ~= 'table' or #data.layouts == 0 then data.layouts = {} end
   log('I', 'raceManager', 'RM_Layouts: ' .. #data.layouts .. ' layout(s) for map ' .. tostring(data.map))
   guihooks.trigger('RaceManagerLayouts', data)
+  -- Race control's track picker (feed.lua).
+  if M.feedLayouts then M.feedLayouts(data) end
 end
 
 -- Cup standings and rules: a pure relay, the server decides everything.
@@ -10443,7 +10446,7 @@ end
 -- Rotate a master password: `role` 'moderator', else the admin's. An EMPTY
 -- moderator password switches the tier off and is sent; an empty admin
 -- password has no way back and is refused.
-function M.changePassword(newPassword, role)
+function M.changePassword(newPassword, role, dropListed)
   newPassword = tostring(newPassword or '')
   local moderator = role == 'moderator'
   if newPassword == '' and not moderator then
@@ -10453,6 +10456,8 @@ function M.changePassword(newPassword, role)
   if inMultiplayer() then
     TriggerServerEvent('RM_ChangePassword', jsonEncode({
       password = newPassword, role = moderator and 'moderator' or 'admin',
+      -- Moderator login off: config.json's moderator names go too.
+      dropListed = (moderator and newPassword == '' and dropListed == true) or nil,
     }))
   end
 end

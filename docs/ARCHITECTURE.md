@@ -224,9 +224,13 @@ code.** `/control` (off as shipped, admins' panel only) takes its own key, not
 the style key, through the same Origin check and lockout. A POST names an
 action on `Ctl.ACTIONS`, and the feed calls the extension function the panel's
 own button calls (`feed.init` hands it `M`), so the server sees this game's
-login through the existing `RM_*` events and nothing new. `/control.json` gives
-the page the few facts that decide its buttons; the board comes from the
-public feed. `tests/race_control_test.lua` pins what it refuses.
+login through the existing `RM_*` events and nothing new. Each action lists its
+arguments by kind (a player id, a whole number in a range, a mode on a list, a
+short reason, a layout on the list `RM_Layouts` last gave this game), checked
+before the call. `/control.json` gives the page what decides its buttons, and
+while the game is logged in the drivers' race control fields and the rules
+between sessions; the board comes from the public feed.
+`tests/race_control_test.lua` pins what it refuses.
 
 **Lap records are a consumer of results, like the cup.** `finishSession` calls
 them once per session through `race.recordsSession`, after the joker ruling.

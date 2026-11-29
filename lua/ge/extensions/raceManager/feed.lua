@@ -98,6 +98,7 @@ local S = {
   badKeys = {},          -- clock times of wrong keys, for the lockout
   lockUntil = 0,
   teams = nil,           -- { list, byId }: the league's teams, from RM_Update
+  layouts = nil,         -- this map's layout names, from RM_Layouts (race control)
   banner = nil,          -- { seq, go }: the last banner key pressed (feedBanner)
   -- The race.
   last = nil,            -- the last RM_Update payload, kept while off too
@@ -1559,22 +1560,64 @@ end
 local CONTROL_OFF = 'Race control is off. Turn it on in the Feed panel.'
 local CONTROL_BADKEY = 'The race control key is missing or wrong: copy the link from the Feed panel again'
 
--- name = { fn = the extension function, admin = needs the login, arg = what it takes }
+-- name = { fn = the extension function, admin = needs the login, args = what
+-- it takes, in call order }. An arg is { key, kind, ... }:
+--   pid             a player id, a whole number from 0
+--   int lo hi opt   a whole number lo..hi; opt: may be absent (passed as nil)
+--   bool            true or false
+--   enum set        one of the set's keys
+--   text max        printable text up to max bytes; absent or empty is nil
+--   layout          a name on this map's layout list
+Ctl.FLAGS = { green = true, yellow = true, red = true }
+Ctl.ON = { 'on', 'bool' }
+Ctl.PID = { 'id', 'pid' }
 Ctl.ACTIONS = {
   startQualifying = { fn = 'startQualifying', admin = true },
   generateGrid    = { fn = 'generateGrid', admin = true },
   startCountdown  = { fn = 'startCountdown', admin = true },
   startRace       = { fn = 'startRace', admin = true },
   readyAll        = { fn = 'readyAll', admin = true },
-  flag            = { fn = 'setFlag', admin = true, arg = 'flag' },
+  flag            = { fn = 'setFlag', admin = true, args = { { 'flag', 'enum', Ctl.FLAGS } } },
   caution         = { fn = 'caution', admin = true },
   restart         = { fn = 'restart', admin = true },
   cancelRestart   = { fn = 'cancelRestart', admin = true },
   endSession      = { fn = 'endRace', admin = true },
   restartFromGrid = { fn = 'restartFromGrid', admin = true },
   resetSession    = { fn = 'resetLeaderboard', admin = true },
+  -- One driver: the race table's and Not in the field's buttons, and the
+  -- steward strip (black flag, clear, disqualify).
+  readyDriver     = { fn = 'readyDriver', admin = true, args = { Ctl.PID } },
+  placeDriver     = { fn = 'placeDriver', admin = true, args = { Ctl.PID } },
+  addDriver       = { fn = 'addDriver', admin = true, args = { Ctl.PID, Ctl.ON } },
+  gridSlot        = { fn = 'setDriverGridSlot', admin = true,
+    args = { Ctl.PID, { 'slot', 'int', 1, 200 } } },
+  steward         = { fn = 'steward', admin = true, args = { Ctl.PID,
+    { 'what', 'enum', { black = true, clear = true, dq = true } },
+    { 'seconds', 'int', 0, 120, true }, { 'reason', 'text', 40 } } },
+  -- Between sessions: the track, the distance, the grid and the rules a
+  -- marshal reaches for. The server refuses each while a session runs.
+  loadLayout      = { fn = 'loadLayout', admin = true, args = { { 'name', 'layout' } } },
+  raceLimits      = { fn = 'setRaceLimits', admin = true, args = { { 'laps', 'int', 1, 500 },
+    { 'seconds', 'int', 0, 86400 },
+    { 'mode', 'enum', { laps = true, timed = true, endurance = true } } } },
+  qualiLimits     = { fn = 'setQualiLimits', admin = true,
+    args = { { 'laps', 'int', 0, 500 }, { 'seconds', 'int', 0, 86400 } } },
+  gridMode        = { fn = 'setGridMode', admin = true, args = { { 'mode', 'enum', { quali = true,
+    reverse = true, random = true, custom = true, points = true, pointsrev = true, heats = true } } } },
+  readyCheck      = { fn = 'setReadyCheck', admin = true, args = { Ctl.ON } },
+  paceLap         = { fn = 'setPaceLap', admin = true, args = { Ctl.ON } },
+  luckyDog        = { fn = 'setLuckyDog', admin = true, args = { Ctl.ON } },
+  lapsBack        = { fn = 'setLapsBack', admin = true, args = { Ctl.ON } },
+  cautionMode     = { fn = 'setCautionMode', admin = true,
+    args = { { 'mode', 'enum', { line = true, call = true } } } },
+  blackFlagRule   = { fn = 'setBlackFlag', admin = true,
+    args = { { 'seconds', 'int', 0, 120 }, { 'laps', 'int', 1, 20 } } },
+  heatDraw        = { fn = 'setHeatDraw', admin = true,
+    args = { { 'mode', 'enum', { quali = true, random = true, points = true } } } },
+  drawHeats       = { fn = 'drawHeats', admin = true },
+  heatCurrent     = { fn = 'setHeatCurrent', admin = true, args = { { 'heat', 'int', 0, 64 } } },
   -- This PC's camera, as the broadcast board's names do: no login needed.
-  watch           = { fn = 'spectateDriver', arg = 'id' },
+  watch           = { fn = 'spectateDriver', args = { Ctl.PID } },
 }
 
 -- The key a request carries: the header, or ?key= for a client that cannot set one.
@@ -1588,6 +1631,50 @@ function Ctl.isAdmin()
   return ok and v == true
 end
 
+-- One argument, checked by its kind. The value, or nil and why not.
+function Ctl.arg(spec, v)
+  local key, kind = spec[1], spec[2]
+  if kind == 'pid' then
+    v = tonumber(v)
+    if not v or v ~= v or v < 0 or v ~= math.floor(v) then return nil, 'No driver id' end
+    return v
+  elseif kind == 'int' then
+    if v == nil and spec[5] then return nil end
+    v = tonumber(v)
+    if not v or v ~= v or v ~= math.floor(v) or v < spec[3] or v > spec[4] then
+      return nil, key .. ' is a whole number from ' .. spec[3] .. ' to ' .. spec[4]
+    end
+    return v
+  elseif kind == 'bool' then
+    if type(v) ~= 'boolean' then return nil, key .. ' is true or false' end
+    return v
+  elseif kind == 'enum' then
+    if type(v) ~= 'string' or not spec[3][v] then
+      local names = {}
+      for k in pairs(spec[3]) do names[#names + 1] = k end
+      table.sort(names)
+      return nil, key .. ' is one of ' .. table.concat(names, ', ')
+    end
+    return v
+  elseif kind == 'text' then
+    if v == nil then return nil end
+    if type(v) ~= 'string' or #v > spec[3] or v:find('%c') then
+      return nil, key .. ' is up to ' .. spec[3] .. ' characters of text'
+    end
+    return v ~= '' and v or nil
+  elseif kind == 'layout' then
+    if type(v) ~= 'string' or v == '' then return nil, 'No layout name' end
+    local lower = v:lower()
+    for _, name in ipairs(S.layouts or {}) do
+      if name:lower() == lower then return name end
+    end
+    return nil, 'No layout called that on this map'
+  end
+  return nil, 'Unknown argument ' .. tostring(key)
+end
+
+Ctl.unpack = table.unpack or unpack
+
 -- One action. Returns nothing, or the HTTP code and why not.
 function Ctl.run(input)
   local name = type(input.action) == 'string' and input.action or ''
@@ -1596,27 +1683,77 @@ function Ctl.run(input)
   if a.admin and not Ctl.isAdmin() then return 403, 'This game is not logged in as an admin' end
   local fn = type(host.ext) == 'table' and host.ext[a.fn] or nil
   if type(fn) ~= 'function' then return 500, 'Not available in this build' end
-  local arg = nil
-  if a.arg == 'flag' then
-    arg = input.flag
-    if arg ~= 'green' and arg ~= 'yellow' and arg ~= 'red' then
-      return 400, 'The flag is green, yellow or red'
-    end
-  elseif a.arg == 'id' then
-    arg = tonumber(input.id)
-    if not arg or arg ~= arg or arg < 0 or arg ~= math.floor(arg) then return 400, 'No driver id' end
+  -- Positional with holes kept: an optional argument left out is nil in its place.
+  local args, n, said = {}, #(a.args or {}), {}
+  for i = 1, n do
+    local spec = a.args[i]
+    local v, why = Ctl.arg(spec, input[spec[1]])
+    if why then return 400, why end
+    args[i] = v
+    if v ~= nil then said[#said + 1] = spec[1] .. '=' .. tostring(v) end
   end
-  local ok, err = pcall(fn, arg)
+  local ok, err = pcall(fn, Ctl.unpack(args, 1, n))
   if not ok then return 500, 'The action failed: ' .. tostring(err) end
-  say('I', 'race control: ' .. name .. (arg ~= nil and (' ' .. tostring(arg)) or ''))
+  say('I', 'race control: ' .. name .. (#said > 0 and (' ' .. table.concat(said, ' ')) or ''))
+end
+
+-- Driver fields the page acts on beyond the public board's: who is out of the
+-- field and why, an Add, a black flag, a pinned slot.
+Ctl.DRIVER_KEYS = { 'id', 'name', 'status', 'gridPos', 'customGrid', 'spectating',
+  'unlisted', 'noCar', 'adminEntry', 'joinable', 'blackFlag', 'blackWhy' }
+Ctl.PASS_KEYS = { 'passer', 'passed', 'lap', 'underRed', 'restored' }
+Ctl.RULE_KEYS = { 'totalLaps', 'raceMode', 'raceTimeLimit', 'qualiLapLimit', 'qualiTimeLimit',
+  'gridMode', 'startSlots', 'entrants', 'luckyDog', 'lapsBack', 'cautionMode',
+  'bfSeconds', 'bfLaps', 'bfStalls', 'heatCount', 'heatCurrent', 'heatsDrawn', 'heatDraw' }
+
+function Ctl.num(v, default)
+  v = tonumber(v)
+  if v == nil or v ~= v then return default end
+  return v
+end
+
+function Ctl.driver(r)
+  local name = (type(r.alias) == 'string' and r.alias ~= '') and r.alias or r.name
+  return {
+    _k = Ctl.DRIVER_KEYS, id = tonumber(r.id), name = type(name) == 'string' and name or '',
+    status = type(r.status) == 'string' and r.status or 'waiting',
+    gridPos = tonumber(r.gridPos), customGrid = tonumber(r.customGrid),
+    spectating = r.spectating == true, unlisted = r.unlisted == true, noCar = r.noCar == true,
+    adminEntry = r.adminEntry == true, joinable = r.joinable == true,
+    blackFlag = tonumber(r.blackFlag),
+    blackWhy = type(r.blackWhy) == 'string' and r.blackWhy or nil,
+  }
+end
+
+-- The rules between sessions, as the update carries them.
+function Ctl.rules(d)
+  local num, bf = Ctl.num, type(d.bf) == 'table' and d.bf or {}
+  return {
+    _k = Ctl.RULE_KEYS,
+    totalLaps = num(d.totalLaps, 1),
+    raceMode = (d.raceMode == 'timed' or d.raceMode == 'endurance') and d.raceMode or 'laps',
+    raceTimeLimit = num(d.raceTimeLimit, 0),
+    qualiLapLimit = num(d.qualiLapLimit, 0), qualiTimeLimit = num(d.qualiTimeLimit, 0),
+    gridMode = type(d.gridMode) == 'string' and d.gridMode or 'quali',
+    startSlots = num(d.startSlots, 0), entrants = num(d.entrants, 0),
+    luckyDog = d.luckyDog == true, lapsBack = d.lapsBack == true,
+    cautionMode = d.cautionMode == 'call' and 'call' or 'line',
+    bfSeconds = num(bf.seconds, 0), bfLaps = num(bf.laps, 1), bfStalls = num(bf.stalls, 0),
+    heatCount = num(d.heatCount, 0), heatCurrent = num(d.heatCurrent, 0),
+    heatsDrawn = d.heatsDrawn == true,
+    heatDraw = type(d.heatDraw) == 'string' and d.heatDraw or 'quali',
+  }
 end
 
 -- What the page needs beyond the public feed: whether this game can run the
--- race, and what decides which buttons a phase gets (as the panel's).
+-- race and what decides which buttons a phase gets (as the panel's). Logged
+-- in, also the drivers' race control fields, the passes under caution, the
+-- rules between sessions and this map's layouts.
 function Ctl.state()
   local d = S.last or {}
   local ready, total = 0, 0
-  for _, r in ipairs(type(d.drivers) == 'table' and d.drivers or {}) do
+  local rows = type(d.drivers) == 'table' and d.drivers or {}
+  for _, r in ipairs(rows) do
     if type(r) == 'table' then
       if r.status == 'gridded' then ready, total = ready + 1, total + 1
       elseif r.status == 'called' then total = total + 1 end
@@ -1628,7 +1765,7 @@ function Ctl.state()
     if ok and type(r) == 'string' then role = r end
   end
   local admin = Ctl.isAdmin()
-  return encode({
+  local out = {
     _k = { 'admin', 'role', 'build', 'connected', 'phase', 'kind', 'flag', 'pacing',
       'caution', 'cautionPending', 'restartPending', 'paceLap', 'pointToPoint',
       'readyCheck', 'ready', 'readyTotal' },
@@ -1641,7 +1778,29 @@ function Ctl.state()
     cautionPending = d.cautionPending == true, restartPending = d.restartPending == true,
     paceLap = d.paceLap == true, pointToPoint = d.pointToPoint == true,
     readyCheck = d.readyCheck ~= false, ready = ready, readyTotal = total,
-  })
+  }
+  if not admin then return encode(out) end
+  local keys = out._k
+  for _, k in ipairs({ 'drivers', 'passes', 'rules', 'layout', 'layouts' }) do keys[#keys + 1] = k end
+  local list = {}
+  for _, r in ipairs(rows) do
+    if type(r) == 'table' and tonumber(r.id) then list[#list + 1] = Ctl.driver(r) end
+  end
+  out.drivers = list
+  local passes = {}
+  for _, p in ipairs(type(d.cautionPasses) == 'table' and d.cautionPasses or {}) do
+    if type(p) == 'table' then
+      passes[#passes + 1] = { _k = Ctl.PASS_KEYS,
+        passer = tostring(p.passer or ''), passed = tostring(p.passed or ''),
+        lap = tonumber(p.lap), underRed = p.underRed == true, restored = p.restored == true }
+    end
+  end
+  out.passes = passes
+  out.rules = Ctl.rules(d)
+  out.layout = type(d.layoutName) == 'string' and d.layoutName or ''
+  -- nil until the game has been sent a list: the page hides the track picker.
+  out.layouts = S.layouts
+  return encode(out)
 end
 
 -- GET /control (the page) and /control.json (its state, with the key).
@@ -2080,6 +2239,18 @@ function D.feedState(data)
   if S.running then refreshSafely() end
 end
 
+-- Every RM_Layouts: the names alone, for race control's track picker.
+function D.feedLayouts(data)
+  if type(data) ~= 'table' or type(data.layouts) ~= 'table' then return end
+  local names = {}
+  for _, l in ipairs(data.layouts) do
+    if type(l) == 'table' and type(l.name) == 'string' and l.name ~= '' then
+      names[#names + 1] = l.name
+    end
+  end
+  S.layouts = names
+end
+
 -- The track map (trackmap.lua). Asked every frame: a reader on /stream?map=1,
 -- or a /cars.json poll in the last few seconds.
 function D.feedWantsCars()
@@ -2116,7 +2287,7 @@ end
 
 -- Left the server: readers see "not connected" rather than a frozen race.
 function D.feedOffline()
-  S.last, S.connected, S.countdown, S.teams = nil, false, nil, nil
+  S.last, S.connected, S.countdown, S.teams, S.layouts = nil, false, nil, nil, nil
   Looks.state.list, Looks.state.broken = nil, nil
   if S.running then refreshSafely() end
 end

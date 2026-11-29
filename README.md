@@ -97,7 +97,9 @@ the old one instead of leaving two copies side by side.
    `phoenix`. Log in, then set a new one from the **Admin password** bar on the
    **Admin** panel. There is a second, narrower **moderator** password for whoever
    runs your race nights; it ships empty, which means off. See
-   [Two tiers](docs/REFERENCE.md#two-tiers-admin-and-moderator).
+   [Two tiers](docs/REFERENCE.md#two-tiers-admin-and-moderator). Regulars with a
+   BeamMP account can be signed in on join instead: see
+   [Signed in by BeamMP account](docs/REFERENCE.md#signed-in-by-beammp-account).
 3. **Upgrading from 0.6.0 or earlier on Linux?** Those packages spelled the
    folders in lower case. `PRM-Install.sh` moves the old install out; by hand,
    delete any leftover `Resources/client` or `Resources/server`. Windows is
@@ -283,7 +285,7 @@ expect without touching any of it.
 | **[Track Map (PRM)](docs/REFERENCE.md#track-map-prm)** | An optional fourth app: the loaded track from above with every car on it and its place. **Record Map** gives a layout its real shape, and its pit lane, joker and branches their own lines, from an admin driving them; until then the map joins the gates. The same map is an overlay view on the broadcast feed. |
 | **[Menu bar](docs/REFERENCE.md#the-menu-bar)** | Practice, records, the garage, the cup and every admin panel open from one row under the title and step out of the way when closed, so the board keeps the room. |
 | **[Driver UI](docs/REFERENCE.md#driver-ui-non-admins)** | Non-admins see just the leaderboard. Resizable, fades so it doesn't block the view, and collapses to a single status line. Alerts still get through. |
-| **[Admin and moderator](docs/REFERENCE.md#two-tiers-admin-and-moderator)** | Two passwords into one login box. A moderator runs the whole night; changing passwords, clearing the server's results or lap records and deleting a layout, arena, garage set or ruleset stay with the admin, because none of those can be undone. The moderator tier ships off, so nothing changes on a server that never asks for it. |
+| **[Admin and moderator](docs/REFERENCE.md#two-tiers-admin-and-moderator)** | Two passwords into one login box. A moderator runs the whole night; changing passwords, clearing the server's results or lap records and deleting a layout, arena, garage set or ruleset stay with the admin, because none of those can be undone. The moderator tier ships off, so nothing changes on a server that never asks for it. BeamMP accounts listed in `config.json` are signed in on join with no password. |
 | **[Garage sets](docs/REFERENCE.md#garage-sets)** | Save the approved car list under a name and load it back in a click. **+ Add Set** merges instead of replacing, so a multi-class field is built from the per-class sets you already keep rather than whitelisted again car by car. |
 | **[Rulesets](docs/REFERENCE.md#rulesets)** | The race rules stay as you set them through a map switch and a server restart. Save every rule in Race, Quali and Grid under a name (a sprint, a heat night, an endurance) and load it back in a click between sessions. **Server defaults** puts config.json's rules back. |
 

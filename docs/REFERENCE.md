@@ -111,9 +111,9 @@ when you join names them and opens the list for you.
 Everyone can watch the live timing, but the **editor and all race/derby
 controls are hidden until you log in**. Type a master password into the
 **Admin Login** bar and press **Login**; on success the controls appear and a
-badge shows in the header. Because BeamMP guest IDs rotate constantly, rights
-are gated by a shared password rather than a name/ID whitelist, and they are
-dropped as soon as you disconnect (or when you press **Log out**).
+badge shows in the header. Rights are dropped as soon as you disconnect (or
+when you press **Log out**). A league's regulars can skip the password: see
+[Signed in by BeamMP account](#signed-in-by-beammp-account).
 
 ### Two tiers: admin and moderator
 
@@ -146,12 +146,16 @@ The header badge says which you are: green **ADMIN**, amber **MODERATOR**.
 server that never sets one: the password already in `config.json` is the admin
 password and keeps every right it had. To hand out the narrower one, log in as
 admin, open the **Admin** panel and fill in **Moderator password**. Leaving that box
-empty and pressing **Set Moderator** turns the tier off again.
+empty and pressing **Set Moderator** turns the tier off again. It asks first,
+because it logs out every moderator; with moderators listed in `config.json`
+(see [Signed in by BeamMP account](#signed-in-by-beammp-account)) it names them
+and asks whether to delete them too: **Yes, log out and delete**, **Log out, keep
+names** (they are signed in again when they reconnect) or **Cancel**.
 
 **Changing a password does not sign anybody out** - an admin rotating one mid
 evening must not boot the race director out of the race they are running.
 *Turning the moderator tier off* is the exception: anyone signed in at that
-tier is signed out on the spot, because a session at a tier that no longer
+tier is signed out on the spot, listed accounts included, because a session at a tier that no longer
 exists is the one reading of an empty box nobody meant. Rights are also dropped
 on disconnect, and by **Log out**.
 
@@ -162,6 +166,39 @@ on disconnect, and by **Log out**.
 
 Both passwords live in `Resources/Server/PhoenixRM Server/Data/config.json` and
 survive a restart.
+
+### Signed in by BeamMP account
+
+Players logged in to a BeamMP account can be signed in on join, with no
+password, at either tier. List them in `config.json`:
+
+```json
+"admins": ["Phoenix"],
+"moderators": ["Ryder", "1002"],
+```
+
+- **An entry is a BeamMP account name or an account id.** A name matches in any
+  case. The id is the number BeamMP auth gives the account; the server console
+  prints it when a listed player signs in.
+- **Guests never match.** A guest has no account behind it, so a guest named
+  like a listed player is not signed in. Only a connection BeamMP auth vouched
+  for is compared at all.
+- **On both lists, admin wins.**
+- **An edit counts from the next join, no restart needed.** The server reads
+  the two lists again each time somebody joins, and a save it makes itself (a
+  password change, say) keeps what you added.
+- **Log out holds until you reconnect.** Press **Log out** and you stay out for
+  the rest of that connection; rejoining signs you in again. A password login
+  still works for anyone, listed or not.
+- **Turning the moderator login off** (an empty **Set Moderator**) signs out
+  every moderator, listed ones too, and asks whether to delete the listed names
+  from `config.json`. Kept names are out until they reconnect.
+- **A hot reload keeps them signed in.** Password logins are forgotten when the
+  plugin's files change under a running server; listed accounts are signed in
+  again at once.
+
+Both lists ship empty. An entry that is not a name or an id is skipped and
+named in the console, and a value that is not a list is ignored.
 
 You never have to log in just to watch: close the login bar with **✕** and the
 live timing is already there.
@@ -3587,19 +3624,27 @@ game is logged in. Then:
 
 Paste the link into the browser's address bar. Keep the links off stream.
 
-**What it has.** The same buttons as the race controls in the panel, shown in the
-same phases:
+**What it has.** The panel's race control, shown in the same phases and locked
+the same way:
 
-| Group | Buttons |
-|-------|---------|
+| Group | What |
+|-------|------|
 | Session | **Start Quali**, **Generate Grid**, then **Start Countdown** (or **Start Race** with a pace lap) and **Ready All** with the ready count |
 | Flags | **Red flag** / **Lift red**; in qualifying **Yellow** and **Green**; on the pace lap **Green flag** to end it |
 | Caution | **Caution**, then **Restart** or **Cancel restart** |
 | End | **End Session**, **Restart from grid** and **Reset**, each a second tap to confirm |
+| Steward | During a race: pick a driver, then **Black flag** (with the stop's seconds and a reason), **Clear**, or **Disqualify** (a second tap) |
+| Passed under caution | Every pass this race, and whether it was given back |
+| Field | Place, name, lap and gap. **Watch** puts your game's camera on that driver, as clicking a name on the broadcast board does. On the grid, **Place** puts a called driver on their slot; **Remove** takes back an Add |
+| Not in the field | Drivers left off a grid or with no car: **Place** (has a car, on the grid), **Add** or **Remove** |
+| Caution rules | **Race back to the line** or **Freeze at the call**, **Free pass**, **Laps back** |
+| Between sessions | **Track** (load a saved layout), **Race length**, **Qualifying**, **Grid order** (and **Pin** a driver to a slot under Custom), **Heats** (seed, draw, next up), **Ready check**, **Pace lap**, **Black flags** |
 
-Under them is the field: place, name, lap and gap, and **Watch** on each driver
-puts your game's camera on them, as clicking a name on the broadcast board does.
 The header shows the phase, lap, clock and flag, and **Admin** or **Moderator**.
+**Between sessions** is locked from the countdown or qualifying until the
+session ends, as in the panel. A box you are typing in keeps your value until
+you press **Apply**. Switching **Laps**, **Timed** or **Endurance** applies at
+once, with the minutes in the box.
 
 **It runs as your game.** Every button sends the name of an action to your game,
 which runs the same function as the panel's button, so the server sees your login
@@ -3610,7 +3655,9 @@ connected to the server, with the feed on.
 **What it refuses.** Its key is its own: the style editor's key does not work
 here, and this key does not work there. Requests from another web page are
 refused, and ten wrong keys in a minute shut it for a minute. Only the actions
-above exist; anything else is refused.
+above exist, each value is checked (a whole number in its range, a mode on its
+list, a layout on this map's list, a reason of 40 characters), and anything else
+is refused. The server checks it all again, as it does the panel's.
 
 ### What it serves
 

@@ -475,7 +475,9 @@ angular.module('beamng.apps')
       // Admin authentication. Every editor/admin control stays hidden until the
       // server confirms a login (RaceManagerAuth). authUi holds the two inputs.
       $scope.isAdmin = false;
-      $scope.authUi = { password: '', newPassword: '', newModPassword: '' };
+      $scope.authUi = { password: '', newPassword: '', newModPassword: '', modOffConfirm: false };
+      // config.json's moderator names, on a full admin's own updates only.
+      $scope.modAccounts = [];
       $scope.authError = false;   // true after a rejected login attempt
       // WHICH TIER this login is worth: 'admin' or 'moderator'. isAdmin still
       // means "may run the night" and still gates every control it gated
@@ -2746,6 +2748,9 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           // Targeted admin sends only, so a non-admin never even sees the row.
           if (typeof data.resultsPath === 'string') { $scope.resultsPath = data.resultsPath; }
           // And where results go (Save results).
+          if (data.modAccounts && typeof data.modAccounts === 'object') {
+            $scope.modAccounts = toArray(data.modAccounts);
+          }
           if (data.resultsSave && typeof data.resultsSave === 'object') {
             $scope.resultsSave = data.resultsSave;
           }
@@ -4448,10 +4453,17 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       };
 
       // The race director's password: empty is a REAL setting (it turns the tier
-      // off), unlike the admin password, which would lock the owner out.
+      // off), unlike the admin password, which would lock the owner out. Off
+      // asks first: it logs out every moderator, and can delete the listed names.
       $scope.changeModPassword = function () {
         var p = ($scope.authUi.newModPassword || '').trim();
+        if (!p) { $scope.authUi.modOffConfirm = true; return; }
         bngApi.engineLua('raceManager.changePassword(' + luaStr(p) + ", 'moderator')");
+        $scope.authUi.newModPassword = '';
+      };
+      $scope.modOff = function (dropListed) {
+        $scope.authUi.modOffConfirm = false;
+        bngApi.engineLua("raceManager.changePassword('', 'moderator', " + (dropListed === true) + ')');
         $scope.authUi.newModPassword = '';
       };
 

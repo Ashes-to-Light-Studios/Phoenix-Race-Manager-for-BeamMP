@@ -2,15 +2,20 @@
 <!--
   Phoenix Race Manager: RACE CONTROL, served by the game at /control (feed.lua).
 
-  The admin's race-night buttons on a second screen or a phone, so the game can
-  spectate with nothing on screen. Off until it is turned on in the Feed panel,
-  which gives the link: the key rides the fragment (#key=...), which no request
-  carries, and goes up only in the X-PRM-Key header.
+  The admin's race-night controls on a second screen or a phone, so the game can
+  spectate with nothing on screen: the panel's session buttons, its per-driver
+  buttons, the steward strip and the rules a marshal sets between sessions. Off
+  until it is turned on in the Feed panel, which gives the link: the key rides
+  the fragment (#key=...), which no request carries, and goes up only in the
+  X-PRM-Key header.
 
   Reads /stream (or /live.json) for the board, and /control.json once a second
-  for what decides the buttons. Sends a NAME (POST /control), never code; the
-  game calls the same function its own button calls. Text is drawn with
-  textContent only.
+  for what decides the buttons. Sends a NAME and checked values (POST /control),
+  never code; the game calls the same function its own button calls. Text is
+  drawn with textContent only.
+
+  The forms are fixed markup, filled in place: a redraw every second would take
+  a half-typed value and the keyboard away.
 -->
 <html lang="en">
 <head>
@@ -57,6 +62,7 @@
   button.go { background: rgba(61, 220, 132, .16); border-color: rgba(61, 220, 132, .5); }
   button.yellow { background: rgba(255, 210, 63, .14); border-color: rgba(255, 210, 63, .5); }
   button.red { background: rgba(255, 77, 79, .16); border-color: rgba(255, 77, 79, .55); }
+  button.black { background: #050608; border-color: #5a6070; }
   button.on { box-shadow: inset 0 0 0 2px currentColor; }
   button.armed { background: var(--accent); border-color: var(--accent); color: #111; }
   .label { grid-column: 1 / -1; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; margin-top: 4px; }
@@ -68,10 +74,31 @@
   td.name { font-weight: 600; overflow-wrap: anywhere; }
   td.name small { display: block; font-weight: 400; color: var(--muted); }
   td.gap { text-align: right; color: var(--muted); white-space: nowrap; }
-  td.act { width: 1%; }
-  td.act button { min-height: 36px; padding: 6px 10px; font-size: 13px; }
+  td.act { width: 1%; white-space: nowrap; text-align: right; }
+  td.act button, .mini { min-height: 36px; padding: 6px 10px; font-size: 13px; margin-left: 4px; }
   tr.cam td.name { color: var(--blue); }
   tr.out td { opacity: .5; }
+  .tag { display: inline-block; white-space: nowrap; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 1px 6px; border-radius: 4px; border: 1px solid var(--edge); color: var(--muted); margin-left: 6px; vertical-align: 1px; }
+  .tag.added { color: var(--blue); border-color: rgba(78, 168, 255, .5); }
+  .tag.black { color: #fff; background: #000; border-color: #5a6070; }
+  .list { margin: 0; padding: 0; list-style: none; }
+  .list li { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid var(--edge); }
+  .list li:first-child { border-top: 0; }
+  .list li .who { flex: 1; font-weight: 600; overflow-wrap: anywhere; }
+  .list li.done { color: var(--muted); }
+  .group { padding: 10px 0; border-top: 1px solid var(--edge); }
+  .group:first-of-type { border-top: 0; padding-top: 0; }
+  .line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+  .line > span.what { min-width: 6.5em; color: var(--muted); }
+  .line label { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+  .seg { display: flex; flex-wrap: wrap; gap: 6px; }
+  .seg button { min-height: 40px; padding: 8px 12px; }
+  .seg button.on { background: rgba(255, 138, 61, .2); border-color: var(--accent); box-shadow: none; }
+  input, select { font: inherit; color: var(--text); background: #0f1219; border: 1px solid var(--edge); border-radius: 8px; padding: 9px 10px; min-height: 42px; }
+  input[type=number] { width: 5.5em; }
+  input[type=text] { flex: 1; min-width: 10em; }
+  select { min-width: 12em; max-width: 100%; }
+  input:focus, select:focus { outline: 2px solid var(--accent); outline-offset: 0; }
   .toast { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); background: #2a3142; border: 1px solid var(--edge); padding: 10px 14px; border-radius: 8px; max-width: calc(100% - 32px); }
   .toast.bad { border-color: var(--red); color: #ffd6d6; }
   [hidden] { display: none !important; }
@@ -97,10 +124,149 @@
   <p id="adminNote" class="note warn" hidden>This game is not logged in as an admin. Log in from the Race Manager panel in the game; the buttons appear here once it is.</p>
 </section>
 
+<!-- The steward strip: one driver at a time, as under the panel's session controls. -->
+<section id="stewardCard" class="card" hidden>
+  <h2>Steward</h2>
+  <div class="line">
+    <select id="stewardPick" aria-label="Driver"></select>
+  </div>
+  <div class="line">
+    <label>Stop (s) <input id="stewardSecs" type="number" min="0" max="120" step="1" inputmode="numeric"></label>
+    <input id="stewardWhy" type="text" maxlength="40" placeholder="Reason (optional)" aria-label="Reason">
+  </div>
+  <div class="line">
+    <button id="stewardBlack" class="black mini">Black flag</button>
+    <button id="stewardClear" class="mini">Clear</button>
+    <button id="stewardDq" class="red mini">Disqualify</button>
+  </div>
+  <p id="stewardNote" class="note"></p>
+</section>
+
+<section id="passCard" class="card" hidden>
+  <h2>Passed under caution</h2>
+  <ul id="passes" class="list"></ul>
+</section>
+
 <section class="card">
   <h2>Field</h2>
   <table><tbody id="board"></tbody></table>
   <p class="note">Watch puts the game's camera on that driver.</p>
+</section>
+
+<section id="outCard" class="card" hidden>
+  <h2>Not in the field</h2>
+  <ul id="outList" class="list"></ul>
+  <p class="note">Place puts a driver with a car on the back of the grid. Add puts one in, car or not, until they leave the server.</p>
+</section>
+
+<section id="cautionCard" class="card" hidden>
+  <h2>Caution rules</h2>
+  <div class="line"><span class="what">Caution</span>
+    <div class="seg" id="cautionModeSeg">
+      <button data-v="line">Race back to the line</button>
+      <button data-v="call">Freeze at the call</button>
+    </div>
+  </div>
+  <div class="line"><span class="what">Free pass</span>
+    <div class="seg" id="luckySeg"><button data-v="on">On</button><button data-v="off">Off</button></div>
+  </div>
+  <div class="line"><span class="what">Laps back</span>
+    <div class="seg" id="lapsBackSeg"><button data-v="on">On</button><button data-v="off">Off</button></div>
+  </div>
+  <p id="cautionNote" class="note"></p>
+</section>
+
+<section id="rulesCard" class="card" hidden>
+  <h2>Between sessions</h2>
+  <p id="rulesLocked" class="note warn" hidden>Locked while a session runs.</p>
+
+  <div class="group" id="trackGroup" hidden>
+    <div class="label">Track</div>
+    <div class="line">
+      <select id="layoutPick" aria-label="Layout"></select>
+      <button id="layoutLoad" class="mini">Load</button>
+    </div>
+    <p id="layoutNow" class="note"></p>
+  </div>
+
+  <div class="group">
+    <div class="label">Race length</div>
+    <div class="line">
+      <div class="seg" id="raceModeSeg">
+        <button data-v="laps">Laps</button><button data-v="timed">Timed</button><button data-v="endurance">Endurance</button>
+      </div>
+    </div>
+    <div class="line">
+      <label>Laps <input id="raceLaps" type="number" min="1" max="500" step="1" inputmode="numeric"></label>
+      <label>Minutes <input id="raceMins" type="number" min="0" max="1440" step="1" inputmode="numeric"></label>
+      <button id="raceApply" class="mini">Apply</button>
+    </div>
+    <p id="raceNow" class="note"></p>
+  </div>
+
+  <div class="group">
+    <div class="label">Qualifying</div>
+    <div class="line">
+      <div class="seg" id="qualiModeSeg"><button data-v="laps">Laps</button><button data-v="timed">Timed</button></div>
+    </div>
+    <div class="line">
+      <label>Laps <input id="qualiLaps" type="number" min="0" max="500" step="1" inputmode="numeric"></label>
+      <label>Minutes <input id="qualiMins" type="number" min="0" max="1440" step="1" inputmode="numeric"></label>
+      <button id="qualiApply" class="mini">Apply</button>
+    </div>
+    <p id="qualiNow" class="note"></p>
+  </div>
+
+  <div class="group">
+    <div class="label">Grid order</div>
+    <div class="line">
+      <div class="seg" id="gridModeSeg">
+        <button data-v="quali">Quali</button><button data-v="reverse">Reverse</button>
+        <button data-v="random">Random</button><button data-v="custom">Custom</button>
+        <button data-v="points">Points</button><button data-v="pointsrev">Points rev</button>
+        <button data-v="heats">Heats</button>
+      </div>
+    </div>
+    <div class="line" id="pinBox" hidden>
+      <select id="pinPick" aria-label="Driver"></select>
+      <label>Slot <input id="pinSlot" type="number" min="1" max="200" step="1" inputmode="numeric"></label>
+      <button id="pinApply" class="mini">Pin</button>
+    </div>
+    <p id="gridNow" class="note"></p>
+  </div>
+
+  <div class="group" id="heatGroup" hidden>
+    <div class="label">Heats</div>
+    <div class="line" id="heatDrawLine">
+      <span class="what">Seed</span>
+      <div class="seg" id="heatDrawSeg">
+        <button data-v="quali">Quali</button><button data-v="random">Random</button><button data-v="points">Points</button>
+      </div>
+      <button id="heatDrawBtn" class="mini">Draw heats</button>
+    </div>
+    <div class="line" id="heatNextLine"><span class="what">Next up</span><div class="seg" id="heatNext"></div></div>
+    <p id="heatNow" class="note"></p>
+  </div>
+
+  <div class="group">
+    <div class="label">Start</div>
+    <div class="line"><span class="what">Ready check</span>
+      <div class="seg" id="readySeg"><button data-v="on">On</button><button data-v="off">Off</button></div>
+    </div>
+    <div class="line"><span class="what">Pace lap</span>
+      <div class="seg" id="paceSeg"><button data-v="on">On</button><button data-v="off">Off</button></div>
+    </div>
+  </div>
+
+  <div class="group">
+    <div class="label">Black flags</div>
+    <div class="line">
+      <label>Stop (s) <input id="bfSecs" type="number" min="0" max="120" step="1" inputmode="numeric"></label>
+      <label>within (laps) <input id="bfLaps" type="number" min="1" max="20" step="1" inputmode="numeric"></label>
+      <button id="bfApply" class="mini">Apply</button>
+    </div>
+    <p id="bfNow" class="note"></p>
+  </div>
 </section>
 
 <div id="toast" class="toast" hidden></div>
@@ -113,6 +279,8 @@
   var doc = null;           // the feed document
   var armed = null;         // the action waiting for its second tap
   var armTimer = null, toastTimer = null, lastSig = '';
+  // The rules are locked in these phases (the panel's canSetRules).
+  var LOCKED = { countdown: true, racing: true, qualifying: true };
 
   function $(id) { return document.getElementById(id); }
   function el(tag, cls, text) {
@@ -153,18 +321,22 @@
     }).catch(function () { toast('Could not reach the game', true); });
   }
 
+  function arm(id) {
+    armed = id;
+    if (armTimer) { clearTimeout(armTimer); }
+    armTimer = setTimeout(function () { armed = null; render(true); }, 4000);
+    render(true);
+  }
+  function disarm() {
+    armed = null;
+    if (armTimer) { clearTimeout(armTimer); armTimer = null; }
+  }
+
   // Destructive actions take two taps, four seconds apart at most. `id` names
   // the button (three flag buttons send one action).
   function press(id, opts, label) {
-    if (opts.confirm && armed !== id) {
-      armed = id;
-      if (armTimer) { clearTimeout(armTimer); }
-      armTimer = setTimeout(function () { armed = null; render(true); }, 4000);
-      render(true);
-      return;
-    }
-    armed = null;
-    if (armTimer) { clearTimeout(armTimer); armTimer = null; }
+    if (opts.confirm && armed !== id) { arm(id); return; }
+    disarm();
     send(opts.action || id, opts.extra, label);
     render(true);
   }
@@ -248,6 +420,17 @@
       title: 'Clear the session for the next one, qualifying included' });
   }
 
+  // ---- The drivers, as race control sees them ----------------------------
+  function admin() { return !!(ctl && ctl.admin); }
+  function drivers() { return (admin() && ctl.drivers) || []; }
+  function driverById(id) {
+    var list = drivers();
+    for (var i = 0; i < list.length; i++) { if (list[i].id === id) { return list[i]; } }
+    return null;
+  }
+  function rules() { return (admin() && ctl.rules) || null; }
+  function locked() { return !ctl || LOCKED[ctl.phase] === true; }
+
   // ---- The status line and the board -------------------------------------
   function renderStatus() {
     var s = doc && doc.session;
@@ -271,6 +454,13 @@
     f.textContent = word;
   }
 
+  function mini(box, label, cls, fn) {
+    var b = el('button', cls || '', label);
+    b.addEventListener('click', fn);
+    box.appendChild(b);
+    return b;
+  }
+
   function renderBoard() {
     var body = $('board');
     body.textContent = '';
@@ -282,10 +472,14 @@
       body.appendChild(tr);
       return;
     }
+    var phase = ctl && ctl.phase;
     list.forEach(function (d) {
+      var c = driverById(d.id);
       var tr = el('tr', (d.onCamera ? 'cam' : '') + (d.out ? ' out' : ''));
       tr.appendChild(el('td', 'pos', d.posText || d.position || ''));
       var name = el('td', 'name', d.name || '');
+      if (c && c.adminEntry) { name.appendChild(el('span', 'tag added', 'Added')); }
+      if (c && c.blackFlag !== null && c.blackFlag !== undefined) { name.appendChild(el('span', 'tag black', 'Black flag')); }
       var extra = [];
       if (d.lapText) { extra.push(d.lapText); }
       if (d.statusText && d.out) { extra.push(d.statusText); }
@@ -294,20 +488,393 @@
       tr.appendChild(name);
       tr.appendChild(el('td', 'gap', d.gapText || d.intervalText || ''));
       var act = el('td', 'act');
+      if (c && phase === 'grid' && c.status === 'called') {
+        mini(act, 'Place', '', function () { send('readyDriver', { id: d.id }, 'place ' + (d.name || 'driver')); });
+      }
+      if (c && c.adminEntry) {
+        mini(act, 'Remove', '', function () { send('addDriver', { id: d.id, on: false }, 'remove ' + (d.name || 'driver')); });
+      }
       if (d.id !== null && d.id !== undefined) {
-        var b = el('button', d.onCamera ? 'on' : '', d.onCamera ? 'Watching' : 'Watch');
-        b.addEventListener('click', function () { send('watch', { id: d.id }, 'camera on ' + (d.name || 'driver')); });
-        act.appendChild(b);
+        mini(act, d.onCamera ? 'Watching' : 'Watch', d.onCamera ? 'on' : '', function () {
+          send('watch', { id: d.id }, 'camera on ' + (d.name || 'driver'));
+        });
       }
       tr.appendChild(act);
       body.appendChild(tr);
     });
   }
 
+  // NOT IN THE FIELD: left off a grid, or with no car. On no board, so here.
+  function renderOut() {
+    var box = $('outList');
+    box.textContent = '';
+    var phase = ctl && ctl.phase;
+    var out = drivers().filter(function (d) { return d.unlisted; });
+    $('outCard').hidden = out.length === 0;
+    out.forEach(function (d) {
+      var li = el('li');
+      li.appendChild(el('span', 'who', d.name));
+      if (d.adminEntry) { li.appendChild(el('span', 'tag added', 'Added')); }
+      else { li.appendChild(el('span', 'tag', d.noCar ? 'No car' : 'Left off')); }
+      if (!d.noCar && phase === 'grid') {
+        mini(li, 'Place', '', function () { send('placeDriver', { id: d.id }, 'place ' + d.name); });
+      }
+      if (d.noCar && !d.adminEntry) {
+        mini(li, 'Add', '', function () { send('addDriver', { id: d.id, on: true }, 'add ' + d.name); });
+      }
+      if (d.adminEntry) {
+        mini(li, 'Remove', '', function () { send('addDriver', { id: d.id, on: false }, 'remove ' + d.name); });
+      }
+      box.appendChild(li);
+    });
+  }
+
+  function renderPasses() {
+    var box = $('passes');
+    box.textContent = '';
+    var list = (admin() && ctl.passes) || [];
+    $('passCard').hidden = list.length === 0;
+    list.forEach(function (p) {
+      var bits = [p.passer + ' on ' + p.passed];
+      if (p.lap !== null && p.lap !== undefined) { bits.push('lap ' + p.lap); }
+      if (p.underRed) { bits.push('under red'); }
+      bits.push(p.restored ? 'given back' : 'not given back');
+      box.appendChild(el('li', p.restored ? 'done' : '', bits.join('  ·  ')));
+    });
+  }
+
+  // ---- Fixed forms, filled in place ---------------------------------------
+  // A box being typed in, or typed in and not yet applied, keeps its value.
+  function fill(id, v) {
+    var e = $(id);
+    if (document.activeElement === e || e.getAttribute('data-dirty')) { return; }
+    e.value = (v === null || v === undefined) ? '' : String(v);
+  }
+  function clean() {
+    for (var i = 0; i < arguments.length; i++) { $(arguments[i]).removeAttribute('data-dirty'); }
+  }
+  // A whole number from a box, or null: empty, or outside lo..hi (then said).
+  function whole(id, lo, hi, what) {
+    var raw = $(id).value;
+    if (raw === '') { return null; }
+    var n = Number(raw);
+    if (!isFinite(n) || n !== Math.floor(n) || n < lo || n > hi) {
+      toast(what + ' is a whole number from ' + lo + ' to ' + hi, true);
+      return undefined;
+    }
+    return n;
+  }
+  // A select's options, rebuilt only when the list changes (the pick is kept).
+  function options(id, items, empty) {
+    var sel = $(id);
+    var sig = JSON.stringify(items);
+    if (sel.getAttribute('data-sig') === sig) { return; }
+    var keep = sel.value;
+    sel.textContent = '';
+    if (empty) { var o0 = el('option', null, empty); o0.value = ''; sel.appendChild(o0); }
+    items.forEach(function (it) {
+      var o = el('option', null, it.label);
+      o.value = String(it.value);
+      sel.appendChild(o);
+    });
+    sel.setAttribute('data-sig', sig);
+    sel.value = keep;
+    if (sel.value !== keep) { sel.value = ''; }
+  }
+  function seg(id, fn) {
+    var bs = $(id).getElementsByTagName('button');
+    for (var i = 0; i < bs.length; i++) {
+      (function (b) { b.addEventListener('click', function () { fn(b.getAttribute('data-v'), b); }); })(bs[i]);
+    }
+  }
+  function setSeg(id, value, disabled) {
+    var bs = $(id).getElementsByTagName('button');
+    for (var i = 0; i < bs.length; i++) {
+      var on = bs[i].getAttribute('data-v') === value;
+      bs[i].className = on ? 'on' : '';
+      bs[i].disabled = !!disabled;
+    }
+  }
+  function mins(secs) { return Math.round((secs || 0) / 60); }
+  function plural(n, one) { return n + ' ' + one + (n === 1 ? '' : 's'); }
+
+  // ---- The steward strip --------------------------------------------------
+  function stewardShown() {
+    return admin() && ctl.kind === 'race' && ctl.phase === 'racing';
+  }
+  function stewardRow() {
+    var v = $('stewardPick').value;
+    return v === '' ? null : driverById(Number(v));
+  }
+  function stewardCan(what) {
+    var r = stewardRow();
+    var bf = rules();
+    if (!r) { return false; }
+    if (what === 'black') { return r.status === 'racing' && !!bf && bf.bfStalls > 0; }
+    if (what === 'clear') { return r.blackFlag !== null && r.blackFlag !== undefined; }
+    return r.status === 'racing' || r.status === 'finished';
+  }
+  function syncSteward() {
+    var shown = stewardShown();
+    $('stewardCard').hidden = !shown;
+    if (!shown) { return; }
+    var items = drivers().filter(function (d) {
+      return d.status === 'racing' || d.status === 'finished';
+    }).map(function (d) {
+      return { value: d.id, label: d.name + (d.status === 'finished' ? ' (home)' : '')
+        + (d.blackFlag !== null && d.blackFlag !== undefined ? ' · black flag' : '') };
+    });
+    options('stewardPick', items, 'Pick a driver…');
+    var r = stewardRow();
+    var bf = rules();
+    $('stewardSecs').placeholder = bf ? String(bf.bfSeconds) : '';
+    $('stewardBlack').disabled = !stewardCan('black');
+    $('stewardClear').disabled = !stewardCan('clear');
+    $('stewardDq').disabled = !stewardCan('dq');
+    var dqArmed = armed === 'steward-dq' && r;
+    $('stewardDq').textContent = dqArmed ? 'Tap again: disqualify ' + r.name : 'Disqualify';
+    $('stewardDq').className = 'red mini' + (dqArmed ? ' armed' : '');
+    var note = '';
+    if (bf && !bf.bfStalls) { note = 'Black flags need pit stalls: the loaded layout has none.'; }
+    else if (r && r.blackFlag !== null && r.blackFlag !== undefined) {
+      note = r.name + ' has a black flag out' + (r.blackWhy ? ': ' + r.blackWhy : '') + '.';
+    } else if (bf) {
+      note = 'Black flag: a stop of the usual + ' + bf.bfSeconds + 's (empty box) within '
+        + plural(bf.bfLaps, 'lap') + ', or disqualified.';
+    }
+    $('stewardNote').textContent = note;
+  }
+  function steward(what) {
+    var r = stewardRow();
+    if (!r || !stewardCan(what)) { return; }
+    if (what === 'dq' && armed !== 'steward-dq') { arm('steward-dq'); return; }
+    disarm();
+    var secs = whole('stewardSecs', 0, 120, 'Stop');
+    if (secs === undefined) { return; }
+    var extra = { id: r.id, what: what };
+    if (secs !== null && what === 'black') { extra.seconds = secs; }
+    var why = $('stewardWhy').value.replace(/[\u0000-\u001f]/g, '').slice(0, 40);
+    if (why) { extra.reason = why; }
+    var said = { black: 'black flag for ', clear: 'black flag cleared for ', dq: 'disqualify ' }[what];
+    send('steward', extra, said + r.name);
+    $('stewardWhy').value = '';
+    $('stewardSecs').value = '';
+    render(true);
+  }
+
+  // ---- The caution rules (any time, as in the panel) ----------------------
+  function syncCaution() {
+    var R = rules();
+    $('cautionCard').hidden = !R;
+    if (!R) { return; }
+    var out = ctl.caution || ctl.cautionPending;
+    setSeg('cautionModeSeg', R.cautionMode, out);
+    setSeg('luckySeg', R.luckyDog ? 'on' : 'off');
+    setSeg('lapsBackSeg', R.lapsBack ? 'on' : 'off');
+    var note = out ? 'The caution rule is fixed until the restart.'
+      : 'Passes under yellow never count, and the driver and race control are told.';
+    if (R.lapsBack) { note += ' Laps back covers the free pass while it is on.'; }
+    $('cautionNote').textContent = note;
+  }
+
+  // ---- Between sessions ---------------------------------------------------
+  var GRID_WORDS = { quali: 'Qualifying order', reverse: 'Reversed quali order', random: 'Random draw',
+    custom: 'Custom order', points: 'Championship order', pointsrev: 'Championship order reversed',
+    heats: 'From the heat results' };
+  function raceWords(R) {
+    if (ctl.pointToPoint) { return 'Point to point: driven once'; }
+    var m = mins(R.raceTimeLimit);
+    if (R.raceMode === 'timed') { return 'In force: ' + m + ' min + 1 lap'; }
+    if (R.raceMode === 'endurance') { return 'In force: ' + plural(R.totalLaps, 'lap') + ' or ' + m + ' min, first of the two'; }
+    return 'In force: ' + plural(R.totalLaps, 'lap');
+  }
+  function qualiMode(R) { return R.qualiTimeLimit > 0 ? 'timed' : 'laps'; }
+  function qualiWords(R) {
+    if (R.qualiTimeLimit > 0) { return 'In force: ' + mins(R.qualiTimeLimit) + ' min'; }
+    if (R.qualiLapLimit > 0) { return 'In force: ' + plural(R.qualiLapLimit, 'timed lap'); }
+    return 'In force: unlimited (0 means no limit)';
+  }
+
+  function syncRules() {
+    var R = rules();
+    $('rulesCard').hidden = !R;
+    if (!R) { return; }
+    var lock = locked();
+    $('rulesLocked').hidden = !lock;
+
+    // The track.
+    var names = ctl.layouts;
+    $('trackGroup').hidden = !names;
+    if (names) {
+      options('layoutPick', names.map(function (n) {
+        return { value: n, label: n + (n === ctl.layout ? ' (loaded)' : '') };
+      }), names.length ? 'Pick a layout…' : 'No saved layouts on this map');
+      $('layoutLoad').disabled = lock || !$('layoutPick').value;
+      $('layoutNow').textContent = ctl.layout ? 'Loaded: ' + ctl.layout : 'No saved layout loaded.';
+    }
+
+    // Race length.
+    setSeg('raceModeSeg', R.raceMode, lock || ctl.pointToPoint);
+    fill('raceLaps', R.totalLaps);
+    fill('raceMins', R.raceTimeLimit > 0 ? mins(R.raceTimeLimit) : '');
+    $('raceLaps').disabled = $('raceMins').disabled = $('raceApply').disabled = lock || ctl.pointToPoint;
+    $('raceNow').textContent = raceWords(R);
+
+    // Qualifying.
+    setSeg('qualiModeSeg', qualiMode(R), lock);
+    fill('qualiLaps', R.qualiLapLimit);
+    fill('qualiMins', R.qualiTimeLimit > 0 ? mins(R.qualiTimeLimit) : '');
+    $('qualiLaps').disabled = $('qualiMins').disabled = $('qualiApply').disabled = lock;
+    $('qualiNow').textContent = qualiWords(R);
+
+    // Grid order, and a pinned slot under Custom.
+    setSeg('gridModeSeg', R.gridMode, lock);
+    var heatsBtn = $('gridModeSeg').querySelector('[data-v="heats"]');
+    heatsBtn.hidden = !(R.heatCount > 0);
+    var pinOk = R.gridMode === 'custom' && ctl.phase !== 'countdown' && ctl.phase !== 'racing';
+    $('pinBox').hidden = !pinOk;
+    if (pinOk) {
+      options('pinPick', drivers().filter(function (d) { return !d.unlisted && !d.spectating; })
+        .map(function (d) { return { value: d.id, label: d.name + (d.customGrid ? ' (slot ' + d.customGrid + ')' : '') }; }),
+        'Pick a driver…');
+    }
+    var gridNote = GRID_WORDS[R.gridMode] || R.gridMode;
+    gridNote += '  ·  ' + plural(R.startSlots, 'start position');
+    if (!R.startSlots) { gridNote += '  ·  none placed: open the Race Editor\'s Start Grid tab'; }
+    else if (R.entrants > R.startSlots) { gridNote += '  ·  ' + R.entrants + ' entered'; }
+    $('gridNow').textContent = gridNote;
+
+    // Heats.
+    $('heatGroup').hidden = !(R.heatCount > 0);
+    if (R.heatCount > 0) {
+      $('heatDrawLine').hidden = !(R.heatCount > 1);
+      setSeg('heatDrawSeg', R.heatDraw, lock);
+      $('heatDrawBtn').textContent = R.heatsDrawn ? 'Redraw' : 'Draw heats';
+      $('heatDrawBtn').disabled = lock;
+      $('heatNextLine').hidden = !R.heatsDrawn;
+      var next = $('heatNext');
+      var sig = R.heatCount + '|' + R.heatCurrent + '|' + lock;
+      if (next.getAttribute('data-sig') !== sig) {
+        next.setAttribute('data-sig', sig);
+        next.textContent = '';
+        var add = function (label, h) {
+          var b = el('button', R.heatCurrent === h ? 'on' : '', label);
+          b.disabled = lock;
+          b.addEventListener('click', function () { send('heatCurrent', { heat: h }, 'next up: ' + label); });
+          next.appendChild(b);
+        };
+        for (var h = 1; h <= R.heatCount; h++) { add('Heat ' + h, h); }
+        add('Feature', 0);
+      }
+      $('heatNow').textContent = plural(R.heatCount, 'heat') + (R.heatsDrawn
+        ? '  ·  next up: ' + (R.heatCurrent > 0 ? 'Heat ' + R.heatCurrent : 'the feature')
+        : '  ·  not drawn: Generate Grid forms the whole field');
+    }
+
+    // Start.
+    setSeg('readySeg', ctl.readyCheck ? 'on' : 'off', lock);
+    setSeg('paceSeg', ctl.paceLap ? 'on' : 'off', lock || ctl.pointToPoint);
+
+    // Black flags.
+    fill('bfSecs', R.bfSeconds);
+    fill('bfLaps', R.bfLaps);
+    $('bfSecs').disabled = $('bfLaps').disabled = $('bfApply').disabled = lock;
+    $('bfNow').textContent = R.bfStalls > 0
+      ? 'Stop in a pit stall: the usual stop + ' + R.bfSeconds + 's, within ' + plural(R.bfLaps, 'lap') + ', or disqualified'
+      : 'No layout with pit stalls is loaded, so no black flag can be raised.';
+  }
+
+  // What each form sends. Values the server checks again.
+  function sendRace(mode) {
+    var R = rules();
+    if (!R) { return; }
+    var laps = whole('raceLaps', 1, 500, 'Laps');
+    var m = whole('raceMins', 0, 1440, 'Minutes');
+    if (laps === undefined || m === undefined) { return; }
+    if (laps === null) { laps = R.totalLaps; }
+    if (m === null) { m = mins(R.raceTimeLimit); }
+    if (mode !== 'laps' && !(m > 0)) { toast('Fill in Minutes for a ' + mode + ' race', true); return; }
+    clean('raceLaps', 'raceMins');
+    send('raceLimits', { laps: laps, seconds: mode === 'laps' ? 0 : m * 60, mode: mode },
+      'race length ' + mode);
+  }
+  function sendQuali(mode) {
+    var R = rules();
+    if (!R) { return; }
+    var laps = whole('qualiLaps', 0, 500, 'Laps');
+    var m = whole('qualiMins', 0, 1440, 'Minutes');
+    if (laps === undefined || m === undefined) { return; }
+    if (laps === null) { laps = R.qualiLapLimit; }
+    if (m === null) { m = mins(R.qualiTimeLimit); }
+    if (mode === 'timed' && !(m > 0)) { toast('Fill in Minutes for timed qualifying', true); return; }
+    clean('qualiLaps', 'qualiMins');
+    send('qualiLimits', { laps: mode === 'laps' ? laps : 0, seconds: mode === 'timed' ? m * 60 : 0 },
+      'qualifying ' + mode);
+  }
+
+  function wire() {
+    ['raceLaps', 'raceMins', 'qualiLaps', 'qualiMins', 'bfSecs', 'bfLaps'].forEach(function (id) {
+      $(id).addEventListener('input', function () { this.setAttribute('data-dirty', '1'); });
+    });
+    $('stewardPick').addEventListener('change', function () { disarm(); render(true); });
+    $('stewardBlack').addEventListener('click', function () { steward('black'); });
+    $('stewardClear').addEventListener('click', function () { steward('clear'); });
+    $('stewardDq').addEventListener('click', function () { steward('dq'); });
+
+    seg('cautionModeSeg', function (v) { send('cautionMode', { mode: v }, 'caution rule'); });
+    seg('luckySeg', function (v) { send('luckyDog', { on: v === 'on' }, 'free pass ' + v); });
+    seg('lapsBackSeg', function (v) { send('lapsBack', { on: v === 'on' }, 'laps back ' + v); });
+
+    $('layoutPick').addEventListener('change', function () { render(true); });
+    $('layoutLoad').addEventListener('click', function () {
+      var n = $('layoutPick').value;
+      if (n) { send('loadLayout', { name: n }, 'load ' + n); }
+    });
+    seg('raceModeSeg', function (v) { sendRace(v); });
+    $('raceApply').addEventListener('click', function () { var R = rules(); if (R) { sendRace(R.raceMode); } });
+    seg('qualiModeSeg', function (v) { sendQuali(v); });
+    $('qualiApply').addEventListener('click', function () { var R = rules(); if (R) { sendQuali(qualiMode(R)); } });
+    seg('gridModeSeg', function (v) { send('gridMode', { mode: v }, 'grid order'); });
+    $('pinApply').addEventListener('click', function () {
+      var id = $('pinPick').value;
+      var slot = whole('pinSlot', 1, 200, 'Slot');
+      if (id === '' || slot === undefined) { return; }
+      if (slot === null) { toast('Fill in the slot', true); return; }
+      send('gridSlot', { id: Number(id), slot: slot }, 'slot ' + slot);
+      $('pinSlot').value = '';
+    });
+    seg('heatDrawSeg', function (v) { send('heatDraw', { mode: v }, 'heat seed'); });
+    $('heatDrawBtn').addEventListener('click', function () { send('drawHeats', null, 'draw heats'); });
+    seg('readySeg', function (v) { send('readyCheck', { on: v === 'on' }, 'ready check ' + v); });
+    seg('paceSeg', function (v) { send('paceLap', { on: v === 'on' }, 'pace lap ' + v); });
+    $('bfApply').addEventListener('click', function () {
+      var R = rules();
+      var s = whole('bfSecs', 0, 120, 'Stop');
+      var l = whole('bfLaps', 1, 20, 'Laps');
+      if (!R || s === undefined || l === undefined) { return; }
+      clean('bfSecs', 'bfLaps');
+      send('blackFlagRule', { seconds: s === null ? R.bfSeconds : s, laps: l === null ? R.bfLaps : l },
+        'black flag rule');
+    });
+  }
+
+  function controlSig() {
+    if (!ctl) { return 'none|' + armed; }
+    return [ctl.admin, ctl.role, ctl.phase, ctl.kind, ctl.flag, ctl.pacing, ctl.caution,
+      ctl.cautionPending, ctl.restartPending, ctl.paceLap, ctl.pointToPoint, ctl.readyCheck,
+      ctl.ready, ctl.readyTotal, armed].join('|');
+  }
+
   function render(force) {
-    var sig = JSON.stringify(ctl) + '|' + armed;
+    var sig = controlSig();
     if (force || sig !== lastSig) { lastSig = sig; renderControls(); }
     renderStatus();
+    renderBoard();
+    renderOut();
+    renderPasses();
+    syncSteward();
+    syncCaution();
+    syncRules();
   }
 
   // ---- Reading ------------------------------------------------------------
@@ -370,6 +937,7 @@
   if (!KEY) {
     problem('This link has no key. Copy the race control link from the Feed panel in the game.');
   }
+  wire();
   render(true);
   pollCtl();
   setInterval(pollCtl, 1000);
