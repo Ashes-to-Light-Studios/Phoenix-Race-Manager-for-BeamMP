@@ -25,6 +25,25 @@ tag, the packaged zip, and the build stamp the app shows - see the note in
   own graphics `/track.json`, `/cars.json` and `/stream?map=1` (events `track`
   and `cars`, five times a second while a map is open). See
   [the track map](docs/REFERENCE.md#the-track-map).
+- **Caution speed.** A **Caution speed** setting in Race settings (50 MPH as
+  shipped) replaces the pace lap's fixed 50 MPH. Type it in your own units:
+  the box follows BeamNG's Units option, and every driver sees it in theirs
+  with the other beside it, `50 MPH (80 KM/H)` or `80 KM/H (50 MPH)`.
+- **SLOW DOWN warning.** On the pace lap, and under a caution once a car's own
+  place has locked, a car over the caution speed is told to slow down: a badge
+  on the driver bar with its speed, a blinking light on Race Lights (PRM) and
+  the HUD line. Under Race back to the line that is the leader first and each
+  car at its own crossing; frozen at the call, the whole field at once. A
+  warning only: nothing slows the car. **Warn** switches it off. See
+  [Caution speed](docs/REFERENCE.md#caution-speed).
+
+#### Changed
+
+- **A car still racing back is told to race back.** Once the leader made a
+  caution official, every car was told places were frozen, including the ones
+  still on their way to the line. Until its own crossing a car now keeps the
+  race back badge, light and HUD line, and gets a **PLACE LOCKED** notice when
+  it crosses.
 
 ## 0.30.4 - Free starts, joker on lap 1
 

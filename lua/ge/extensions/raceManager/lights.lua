@@ -52,8 +52,10 @@ local blackShown = { sec = nil, by = nil }
 -- green flag, whichever way it happened: pace lap, restart, red lifted.
 local HELD = {
   pace = true, ready = true, readyRestart = true, restart = true, caution = true,
-  cautionBack = true, yellow = true, red = true,
+  cautionBack = true, yellow = true, red = true, slow = true,
 }
+-- SLOW DOWN as last pushed, so the frame check is one comparison.
+local slowWas = false
 
 function D.init(h)
   host = h
@@ -82,10 +84,13 @@ local function standing()
   if not running() then
     return (s.phase == 'grid' or s.phase == 'countdown') and 'grid' or 'off'
   end
+  -- Over the caution speed, before any instruction about position.
+  if s.slow.over then return 'slow' end
   if s.greenReady and s.pacing then return 'ready' end
   if s.greenReady and s.restartPending then return 'readyRestart' end
   if s.restartPending then return 'restart' end
-  if s.cautionPending then return 'cautionBack' end
+  -- Official is not locked: a car still on its way back is racing.
+  if s.slow.racingBack() then return 'cautionBack' end
   if s.caution then return 'caution' end
   if s.pacing then return 'pace' end
   -- A hazard yellow too: every light about the whole field outranks this
@@ -129,6 +134,8 @@ local function push(moment)
     hold = moment and HOLD[moment] or nil,
     lift = lightShown == 'lift' and liftData() or nil,
     black = lightShown == 'black' and blackData() or nil,
+    -- The limit in the driver's units, for the SLOW DOWN caption.
+    slow = lightShown == 'slow' and host.session.slow.short or nil,
   })
 end
 
@@ -165,12 +172,16 @@ function D.lightsSync()
   settle()
 end
 
--- Every frame: one comparison unless a lift is being served.
+-- Every frame: two comparisons unless a lift is being served.
 function D.lightsUpdate(dt)
   local s = host.session
   local active = s.lift.active
   if active ~= meter.was then
     meter.was = active
+    settle()
+  end
+  if s.slow.over ~= slowWas then
+    slowWas = s.slow.over
     settle()
   end
   if lightShown ~= 'lift' then return end

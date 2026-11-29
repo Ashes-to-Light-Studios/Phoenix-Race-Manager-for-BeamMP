@@ -287,7 +287,7 @@ check(L and L.lift and L.lift.st == 'lifting', 'the meter says the driver is lif
 check(L and L.lift and L.lift.left > 1.8 and L.lift.left < 2.2, 'and how much is left (about 2s)')
 
 -- The window pauses with the field, as the server's does.
-liftRow({ liftOwed = 1, liftWindowLeft = 20 }, { caution = true, flag = 'yellow' })
+liftRow({ liftOwed = 1, liftWindowLeft = 20, cautionDown = 0 }, { caution = true, flag = 'yellow' })
 check(lastLight() and lastLight().light == 'caution', 'a caution outranks the meter')
 frames(2.0)
 reset()
@@ -355,7 +355,7 @@ check(#lightPushes() == 0, 'the same flag again pushes nothing')
 liftRow({ blackFlag = 15, blackBy = 6 })
 check(lastLight() and lastLight().black and lastLight().black.by == 6,
   'one added to it moves the lap without a new light')
-liftRow({ blackFlag = 10, blackBy = 4 }, { caution = true, flag = 'yellow' })
+liftRow({ blackFlag = 10, blackBy = 4, cautionDown = 0 }, { caution = true, flag = 'yellow' })
 check(lastLight() and lastLight().light == 'caution', 'a caution outranks it')
 reset()
 liftRow({ blackFlag = 10, blackBy = 4 })

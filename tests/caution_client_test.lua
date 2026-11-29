@@ -91,19 +91,44 @@ n = noticed('YELLOW FLAG')
 check(n and n.sub == 'Caution: race back to the line', 'a caution being raced back to says so')
 update({ flag = 'green' })
 
+-- Frozen at the call, every car on track is locked in the same update: the
+-- server puts cautionDown on its row.
 notices = {}
-update({ flag = 'yellow', caution = true })
+update({ flag = 'yellow', caution = true,
+         drivers = { { id = 1, name = 'Me', status = 'racing', cautionDown = 0 } } })
 n = noticed('YELLOW FLAG')
 check(n and n.sub == 'Caution: positions frozen, hold your place',
   'a caution frozen at the call says hold your place, not race back (got '
     .. tostring(n and n.sub) .. ')')
+update({ flag = 'green' })
+
+-- Official on the leader's crossing, with our own place not locked yet: we are
+-- still racing back, whatever the leader is doing.
+notices = {}
+update({ flag = 'yellow', cautionPending = true })
+update({ flag = 'yellow', caution = true })
+n = noticed('CAUTION')
+check(n and n.sub:find('Race back', 1, true) ~= nil,
+  'official before our own crossing, we are told to keep racing back (got '
+    .. tostring(n and n.sub) .. ')')
+notices = {}
+update({ flag = 'yellow', caution = true,
+         drivers = { { id = 1, name = 'Me', status = 'racing', cautionDown = 0 } } })
+n = noticed('PLACE LOCKED')
+check(n and n.sub:find('Hold position', 1, true) ~= nil,
+  'our own crossing locks the place, and we are told to hold it')
+notices = {}
+update({ flag = 'yellow', caution = true,
+         drivers = { { id = 1, name = 'Me', status = 'racing', cautionDown = 0 } } })
+check(noticed('PLACE LOCKED') == nil, 'once, not on every update')
+update({ flag = 'green' })
 
 -- ---------------------------------------------------------------------------
 -- A pass under caution, off our own row
 -- ---------------------------------------------------------------------------
 local function owe(names)
   update({ flag = 'yellow', caution = true,
-           drivers = { { id = 1, name = 'Me', status = 'racing', ucPassed = names },
+           drivers = { { id = 1, name = 'Me', status = 'racing', cautionDown = 0, ucPassed = names },
                        { id = 2, name = 'Bob', status = 'racing' } } })
 end
 notices = {}
@@ -144,11 +169,11 @@ update({ flag = 'red', cautionPending = true })
 check(hud() == 'RED FLAG - stop where you are and wait.',
   'under a red the HUD says stop, not race back (got ' .. tostring(hudLine) .. ')')
 update({ flag = 'red', caution = true, restartPending = true,
-         drivers = { { id = 1, name = 'Me', status = 'racing', ucPassed = 'Bob' } } })
+         drivers = { { id = 1, name = 'Me', status = 'racing', cautionDown = 0, ucPassed = 'Bob' } } })
 check(hud() == 'RED FLAG - stop where you are and wait.',
   'nor restart, nor give a place back')
 update({ flag = 'yellow', caution = true,
-         drivers = { { id = 1, name = 'Me', status = 'racing', ucPassed = 'Bob' } } })
+         drivers = { { id = 1, name = 'Me', status = 'racing', cautionDown = 0, ucPassed = 'Bob' } } })
 check(hud() and hud():find('GIVE THE PLACE BACK to Bob', 1, true) ~= nil,
   'the red lifted, the place to give back is the line again')
 
@@ -163,7 +188,7 @@ update({ flag = 'green' })
 update({ flag = 'red' })
 notices = {}
 update({ flag = 'red', caution = true,
-         drivers = { { id = 1, name = 'Me', status = 'racing', ucPassed = 'Bob' } } })
+         drivers = { { id = 1, name = 'Me', status = 'racing', cautionDown = 0, ucPassed = 'Bob' } } })
 n = noticed('GIVE THE PLACE BACK')
 check(n and n.sub:find('when the red is lifted', 1, true) ~= nil,
   'a pass under the red is given back after it, not now')

@@ -35,6 +35,8 @@ angular.module('beamng.apps')
         green:       { lamps: 'ggggg', cap: 'GREEN FLAG' },
         cautionBack: { lamps: 'yyyyy', cap: 'CAUTION · RACE BACK', blink: true },
         caution:     { lamps: 'yyyyy', cap: 'CAUTION' },
+        // Over the caution speed. The caption adds the limit.
+        slow:        { lamps: 'yyyyy', cap: 'SLOW DOWN', blink: true },
         restart:     { lamps: 'yy-yy', cap: 'RESTART THIS LAP' },
         yellow:      { lamps: '-yyy-', cap: 'YELLOW FLAG', blink: true },
         red:         { lamps: 'rrrrr', cap: 'RED FLAG' },
@@ -70,6 +72,7 @@ angular.module('beamng.apps')
       var tree = null;
       var lift = null;
       var black = null;
+      var slowLimit = null;
       var moment = null;
       var momentUntil = 0;
       var momentTimer = null;
@@ -169,6 +172,7 @@ angular.module('beamng.apps')
         drawLamps(p.lamps, !!p.blink, false);
         var cap = p.cap;
         if (name === 'black' && black && black.by) { cap = 'BLACK FLAG · PIT BY LAP ' + black.by; }
+        if (name === 'slow' && slowLimit) { cap = 'SLOW DOWN · ' + slowLimit; }
         setCaption(cap);
       }
 
@@ -262,6 +266,7 @@ angular.module('beamng.apps')
         tree = data.tree || null;
         lift = data.lift || null;
         black = data.black || null;
+        slowLimit = typeof data.slow === 'string' ? data.slow : null;
         if (data.moment) {
           moment = data.moment;
           momentUntil = Date.now() + (Number(data.hold) || 3) * 1000;
