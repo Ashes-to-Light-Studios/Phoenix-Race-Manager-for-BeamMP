@@ -18,16 +18,12 @@ concurrency:
   group: release
   cancel-in-progress: false
 
-# AN EXPLICIT BLOCK SETS EVERY SCOPE IT DOES NOT NAME TO none, which is the
-# trap here rather than the two lines themselves. `contents: write` alone is
-# enough to push the tag and create the release, so the release worked -- and
-# the Upload artifact step at the bottom then failed on its FINALIZE call with a
-# bare 403, after the bytes had already gone up and a digest had been logged.
-# Nothing in that error says "permissions", and the release it follows has
-# already succeeded, so the run goes red for a step that is optional.
+# AN EXPLICIT BLOCK SETS EVERY SCOPE IT DOES NOT NAME TO none. Without
+# `actions: write` an artifact upload fails on its FINALIZE call with a bare
+# 403 that never says "permissions".
 #
 #   contents  push the tag, create the release
-#   actions   finalize an artifact attached to the run
+#   actions   finalize the artifacts handed between jobs
 permissions:
   contents: write
   actions: write
@@ -47,8 +43,12 @@ jobs:
     outputs:
       publish: ${{ steps.check.outputs.publish }}
     steps:
+      # Every merge runs this: one file is all it reads.
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          sparse-checkout: server/RaceManager/main.lua
+          sparse-checkout-cone-mode: false
 
       - name: New version?
         id: check
@@ -89,7 +89,9 @@ jobs:
         # past. A self-hosted runner would need checking first.
         uses: actions/checkout@v7
         with:
+          # History for git describe; blob:none skips every old package/ zip.
           fetch-depth: 0
+          filter: blob:none
 
       # --- The version comes FROM THE SOURCE, and is checked, not invented ---
       #
@@ -278,14 +280,6 @@ jobs:
             PRM-Install.sh
             notes.md
 
-      # --- Also attach to the run as an artifact (optional) ---
-      - name: Upload artifact
-        uses: actions/upload-artifact@v7
-        with:
-          name: RaceManager-${{ steps.version.outputs.new_tag }}
-          retention-days: 14
-          path: package/
-
   # --- The Windows installer: the release zip inside a small exe ---
   #
   # Built with the C# compiler that is part of Windows (installer/windows/
@@ -297,6 +291,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          sparse-checkout: installer/windows
 
       - name: Download release files
         uses: actions/download-artifact@v8
@@ -324,10 +320,11 @@ jobs:
     needs: [package, windows-installer]
     runs-on: ubuntu-latest
     steps:
+      # The Discord script and a remote to push the tag to; no history.
       - name: Checkout
         uses: actions/checkout@v7
         with:
-          fetch-depth: 0
+          sparse-checkout: .github/scripts
 
       - name: Download the zip, the Linux installer and the notes
         uses: actions/download-artifact@v8
@@ -344,7 +341,7 @@ jobs:
       - name: Create tag
         run: |
           tag="${{ needs.package.outputs.tag }}"
-          if ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+          if ! git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null; then
             git tag "$tag" "$GITHUB_SHA"
             git push origin "$tag"
           fi

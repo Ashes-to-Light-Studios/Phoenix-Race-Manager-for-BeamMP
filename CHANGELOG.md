@@ -6,6 +6,8 @@ tag, the packaged zip, and the build stamp the app shows - see the note in
 
 [← Back to the README](README.md)
 
+<!-- New entries go in changes/<topic>.md, not here (changes/README.md). -->
+
 ## Unreleased
 
 #### Added
