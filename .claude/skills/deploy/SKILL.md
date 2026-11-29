@@ -3,68 +3,25 @@ name: deploy
 description: Build the Race Manager package and install it on the local BeamMP server. Use when asked to deploy, install to the server, push the mod to the server, or update the running server with the current build.
 ---
 
-# Deploy Race Manager to the BeamMP server
+# Deploy PRM to the local BeamMP server
 
-One script does all of it. Run from the repo root:
+From the repo root: `python tools/deploy.py`
 
-```bash
-python3 tools/deploy.py
-```
+It runs the suite first, skipped when this tree already passed
+(`tools/tests.py`), so do not run the tests yourself beforehand. Flags:
+`--dry-run`, `--build-only` (only `dist/` and `package/`), `--server PATH`,
+`--tidy`, `--force` (plugin files even while the server is up), `--no-tests`.
 
-Useful flags: `--dry-run` (say what it would do, write nothing), `--build-only`
-(just write `dist/` and `package/`), `--server PATH` (skip discovery),
-`--tidy` (also move loose Race Manager files in the server root into `_attic`).
+It writes only `Resources/Client/PhoenixRM Client.zip` and the plugin `.lua`
+files in `Resources/Server/PhoenixRM Server/`, backs up what it replaces to
+`_attic/`, checks hashes, and never touches `Data/` (tracks, cup, roster,
+results). It refuses plugin files while the server runs (BeamMP hot-reloads
+them and ends the session) and fails if another Race Manager plugin folder is
+under `Resources/Server` (BeamMP runs every folder there).
 
-## Before deploying
-
-Run the suites. A deploy that installs a broken build costs a server restart and
-a round of confusing live behavior:
-
-```bash
-for f in tests/*.lua; do lua "$f" || echo "FAILED: $f"; done
-```
-
-## What the script guarantees
-
-- **It writes exactly two paths**: `Resources/Client/PhoenixRM Client.zip` and
-  `Resources/Server/PhoenixRM Server/main.lua`.
-- **Everything else under `Resources/Server/PhoenixRM Server/` is live data the
-  server owns** and is never touched: `layouts.json` is every track the admin
-  has built, plus `cup.json`, `roster.json`, `garage.json`, `derbyArenas.json`
-  and `results/`.
-- **The tracked `package/` folder is left alone.** Only `--build-only` writes
-  it, which is how a release refreshes it.
-- **Replaced files are backed up** to `_attic/deploy-<timestamp>/` on the server
-  first, and every write is verified by hash afterwards.
-- **A file that is already identical is skipped**, so a deploy after a
-  client-only change correctly reports the server plugin as unchanged.
-
-## After deploying
-
-**Tell the user to restart the server, and do not restart it yourself.** It may
-have players connected, and stopping it is their call.
-
-The restart matters for a reason worth repeating to them: BeamMP loads the
-server plugin and hashes the client zip at startup, and `mods.json` still
-advertises the *old* zip until then. Clients connecting in between can fail the
-hash check.
-
-## Things that have gone wrong here before
-
-- **Two Race Manager plugins ran side by side for weeks.** BeamMP loads EVERY
-  folder under `Resources/Server` as a plugin, so a folder called
-  `deactivated_plugins` is not deactivated: its `main.lua` registered the same
-  events, kept its own auth state, and took the admin login. End Session and
-  Reset went to a plugin that was not running the race while the real one logged
-  "unauthenticated". From the game it looked like dead buttons. `deploy.py`
-  checks for this now and fails the deploy; if it reports one, move it out of
-  `Resources/Server` and restart.
-
-- **A stale file fails silently in this mod.** A button just stops doing
-  anything, with no error anywhere. If the user reports a dead control right
-  after a deploy, check that both halves actually landed before debugging code.
-- **The client zip must have `ui/`, `lua/` and `scripts/` at its root.** An extra
-  top-level folder means BeamNG mounts nothing.
-- **Never deploy from a dirty tree without saying so.** Note the branch: shipping
-  an unmerged feature branch to a live server is fine when deliberate, and worth
-  stating plainly so the user knows what they are testing.
+- Say the branch, and whether the tree is dirty.
+- After: tell the user to restart the server; never restart it yourself.
+  Until then `mods.json` advertises the old zip and joining clients can fail
+  the hash check.
+- A dead control right after a deploy: check both halves landed before
+  debugging code.

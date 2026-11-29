@@ -7,6 +7,7 @@
     python3 tools/deploy.py --server PATH   skip discovery, use this server
     python3 tools/deploy.py --tidy          also attic loose Race Manager files
     python3 tools/deploy.py --force         write the plugin even with the server up
+    python3 tools/deploy.py --no-tests      skip the suite (it already skips a tree that passed)
 
 Run from the repo root. Exit code is non-zero if anything failed.
 
@@ -351,6 +352,8 @@ def main():
                     help='write the server plugin even while the server is up')
     ap.add_argument('--tidy', action='store_true',
                     help='also move loose Race Manager files into _attic')
+    ap.add_argument('--no-tests', action='store_true',
+                    help='deploy without the test suite')
     args = ap.parse_args()
 
     if not os.path.exists(SERVER_PLUGIN):
@@ -359,6 +362,13 @@ def main():
     client = build(write=not args.dry_run, package=args.build_only)
     if args.build_only:
         return 0
+
+    # A broken build on a live server costs a restart. Skipped when this tree
+    # already passed (tests.py keeps the record).
+    if not args.dry_run and not args.no_tests:
+        import tests
+        if not tests.ensure():
+            raise SystemExit('tests failed: nothing deployed (--no-tests to deploy anyway)')
 
     server = find_server(args.server)
     print('\nserver: %s' % server)
