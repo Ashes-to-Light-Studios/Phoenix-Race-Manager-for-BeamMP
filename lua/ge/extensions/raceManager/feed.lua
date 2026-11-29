@@ -1265,6 +1265,9 @@ local function indexPage()
     { '/stream', 'stream: live updates (Server-Sent Events)' },
     { '/teams.json', 'teams.json: the league\'s teams' },
     { '/camera.json', 'camera.json: the driver this PC\'s camera is on' },
+    { '/overlay?view=map', 'Overlay: track map' },
+    { '/track.json', 'track.json: the track\'s shape' },
+    { '/cars.json', 'cars.json: where every car is' },
     { '/style', 'Style editor (open it from the Feed panel: it needs the key)' },
     { '/style.json', 'style.json: the overlay\'s look' },
     { '/assets.json', 'assets.json: the overlay folder' },
@@ -1722,6 +1725,93 @@ local function readBody(cl)
   if S.clock - cl.bodyAt > BODY_IDLE then return 'drop' end
 end
 
+-- ---------------------------------------------------------------------------
+-- THE TRACK MAP (trackmap.lua): the track's shape, rebuilt when it changes, and
+-- where the cars are, five times a second while a reader wants them. Each has
+-- its own frame and slot, so the state frame is never rebuilt for a car that
+-- moved. One table for the locals ceiling.
+-- ---------------------------------------------------------------------------
+local Map = {
+  TRACK_KEYS = { 'feed', 'rev', 'layout', 'recorded', 'closed', 'points', 'line', 'paths' },
+  LINE_KEYS = { 'x', 'y', 'hx', 'hy', 'width' },
+  PATH_KEYS = { 'kind', 'slot', 'alt', 'recorded', 'points' },
+  CARS_KEYS = { 'feed', 'seq', 'ts', 'cars' },
+  CAR_KEYS = { 'id', 'x', 'y' },
+  POLL_FOR = 5,            -- seconds a /cars.json poll keeps the scan going
+  polledAt = -math.huge,
+  trackKey = nil, trackBody = nil, trackFrame = nil,
+  carsBody = nil, carsFrame = nil,
+}
+D.SCHEMA_KEYS.track = Map.TRACK_KEYS
+D.SCHEMA_KEYS.line = Map.LINE_KEYS
+D.SCHEMA_KEYS.paths = Map.PATH_KEYS
+D.SCHEMA_KEYS.cars = Map.CARS_KEYS
+D.SCHEMA_KEYS.car = Map.CAR_KEYS
+
+-- The shape as the feed writes it; `s` is trackmap's (nil: no track loaded).
+function Map.trackDoc(s)
+  local t = keyedObject(Map.TRACK_KEYS)
+  t.feed = SCHEMA
+  t.rev = s and s.rev or 0
+  t.layout = s and s.layout or nil
+  t.recorded = s ~= nil and s.recorded == true
+  t.closed = s ~= nil and s.closed == true
+  t.points = s and s.points or {}
+  if s and type(s.line) == 'table' then
+    local l = keyedObject(Map.LINE_KEYS)
+    for _, k in ipairs(Map.LINE_KEYS) do l[k] = tonumber(s.line[k]) or 0 end
+    t.line = l
+  end
+  -- The extra routes: the pit lane, the joker, each branch.
+  local paths = {}
+  for _, x in ipairs(s and type(s.paths) == 'table' and s.paths or {}) do
+    local e = keyedObject(Map.PATH_KEYS)
+    e.kind, e.slot, e.alt = x.kind, tonumber(x.slot), tonumber(x.alt)
+    e.recorded, e.points = x.recorded == true, type(x.points) == 'table' and x.points or {}
+    paths[#paths + 1] = e
+  end
+  t.paths = paths
+  return t
+end
+
+-- Rebuilt only on a new revision; queued for every stream reader.
+function Map.setTrack(s)
+  local key = s and s.rev or 'none'
+  if key == Map.trackKey and Map.trackBody then return end
+  Map.trackKey = key
+  Map.trackBody = encode(Map.trackDoc(s))
+  Map.trackFrame = 'event: track\ndata: ' .. Map.trackBody .. '\n\n'
+  for _, cl in ipairs(S.clients) do
+    if cl.state == 'stream' and cl.map then cl.trackNext = Map.trackFrame end
+  end
+end
+
+-- Whatever the extension holds now, for a reader that has not had it.
+function Map.freshTrack()
+  local ext = host.ext
+  local s = ext and type(ext.trackMapShape) == 'function' and ext.trackMapShape() or nil
+  Map.setTrack(s)
+  return Map.trackBody
+end
+
+function Map.setCars(list, seq)
+  local c = keyedObject(Map.CARS_KEYS)
+  c.feed, c.seq, c.ts = SCHEMA, tonumber(seq) or 0, os.time()
+  local out = {}
+  for i, car in ipairs(type(list) == 'table' and list or {}) do
+    local o = keyedObject(Map.CAR_KEYS)
+    o.id, o.x, o.y = car.id, tonumber(car.x) or 0, tonumber(car.y) or 0
+    out[i] = o
+  end
+  c.cars = out
+  Map.carsBody = encode(c)
+  Map.carsFrame = 'event: cars\ndata: ' .. Map.carsBody .. '\n\n'
+  -- The latest wins: a slow reader skips positions rather than queueing them.
+  for _, cl in ipairs(S.clients) do
+    if cl.state == 'stream' and cl.map then cl.carsNext = Map.carsFrame end
+  end
+end
+
 local function handle(cl, head, rest)
   local method, target = head:match('^(%u+)%s+(%S+)%s+HTTP/1%.[01]')
   if not method then return sendOnce(cl, response(400, nil, 'Bad request\n')) end
@@ -1762,6 +1852,13 @@ local function handle(cl, head, rest)
     cl.replaceable = false
     cl.styleNext = S.styleFrame
     cl.next = S.frame
+    -- /stream?map=1 adds the track map's events: nobody else pays for them.
+    cl.map = query:find('map=1', 1, true) ~= nil
+    if cl.map then
+      Map.freshTrack()
+      cl.trackNext = Map.trackFrame
+      cl.carsNext = Map.carsFrame
+    end
     return
   end
   -- A file from the overlay folder: exact type, sandboxed, cached for good when
@@ -1785,6 +1882,11 @@ local function handle(cl, head, rest)
   elseif path == '/events.json' then body, ctype = parts.events, JSON
   elseif path == '/teams.json' then body, ctype = parts.teams or '[]', JSON
   elseif path == '/camera.json' then body, ctype = parts.camera or 'null', JSON
+  elseif path == '/track.json' then body, ctype = Map.freshTrack(), JSON
+  elseif path == '/cars.json' then
+    Map.polledAt = S.clock
+    if not Map.carsBody then Map.setCars({}, 0) end
+    body, ctype = Map.carsBody, JSON
   elseif path == '/style.json' then body, ctype = S.styleBody or '{}', JSON
   elseif path == '/assets.json' then body, ctype = assetsBody(), JSON
   elseif path == '/looks.json' then body, ctype = Looks.get(query), JSON
@@ -1842,9 +1944,13 @@ local function flush(cl)
       -- A new look goes before the next state frame, and is never replaced by one.
       if cl.styleNext then
         cl.cur, cl.styleNext, cl.off, cl.replaceable = cl.styleNext, nil, 1, false
+      elseif cl.trackNext then
+        cl.cur, cl.trackNext, cl.off, cl.replaceable = cl.trackNext, nil, 1, false
       elseif cl.next then
         cl.cur, cl.next, cl.off = cl.next, nil, 1
         cl.replaceable = cl.state == 'stream'
+      elseif cl.carsNext then
+        cl.cur, cl.carsNext, cl.off, cl.replaceable = cl.carsNext, nil, 1, false
       elseif cl.state == 'send' then
         return 'drop'
       elseif S.clock - cl.lastSend >= KEEPALIVE then
@@ -1972,6 +2078,25 @@ function D.feedState(data)
   if data.teams ~= nil then S.teams = indexTeams(data.teams) end
   if data.phase ~= 'countdown' then S.countdown = nil end
   if S.running then refreshSafely() end
+end
+
+-- The track map (trackmap.lua). Asked every frame: a reader on /stream?map=1,
+-- or a /cars.json poll in the last few seconds.
+function D.feedWantsCars()
+  if not S.running then return false end
+  if S.clock - Map.polledAt < Map.POLL_FOR then return true end
+  for _, cl in ipairs(S.clients) do
+    if cl.state == 'stream' and cl.map then return true end
+  end
+  return false
+end
+
+function D.feedTrack(s)
+  if S.running then Map.setTrack(s) end
+end
+
+function D.feedCars(list, seq)
+  if S.running then Map.setCars(list, seq) end
 end
 
 -- RM_Countdown: 3, 2, 1, then 0 for GO or -1 for an abort.

@@ -29,7 +29,7 @@ D.INTERVAL = 0.2     -- seconds between imported layouts
 D.KEYS = {
   'width', 'height', 'depth', 'checkpoints', 'joker', 'startPositions', 'branches',
   'gridOffLine', 'firstCheckpoint', 'pitFirstCheckpoint', 'sectors', 'pits', 'pitEntry', 'pitExit',
-  'markers', 'props', 'pointToPoint', 'drag',
+  'markers', 'props', 'pointToPoint', 'drag', 'outline', 'paths',
 }
 
 -- Game calls, swapped out by the tests.

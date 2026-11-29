@@ -3610,13 +3610,15 @@ above exist; anything else is refused.
 |---|---|
 | `/overlay` | The ready-made overlay page (below). For an OBS Browser Source. |
 | `/live.json` | Everything, one JSON document. Poll it as often as you like. |
-| `/stream` | The same document pushed as it changes ([Server-Sent Events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events)): event `state`, about three a second while a session runs. Also `event: style`, the overlay's look, first thing on connecting and again whenever it changes. |
+| `/stream` | The same document pushed as it changes ([Server-Sent Events](https://developer.mozilla.org/en-US/docs/Web/API/Server-sent_events)): event `state`, about three a second while a session runs. Also `event: style`, the overlay's look, first thing on connecting and again whenever it changes. `/stream?map=1` adds `event: track` and `event: cars` for a [track map](#the-track-map). |
 | `/drivers.json` | Just the running order, a list at the top level (vMix, Companion). |
 | `/grid.json` | Just the starting grid, a list. |
 | `/session.json` | Just the session: lap, clock, flag. |
 | `/events.json` | Just the last 30 events, a list. |
 | `/teams.json` | Just the league's teams, a list (see [Teams and car numbers](#teams-and-car-numbers)). |
 | `/camera.json` | Just the driver this PC's camera is on, or `null`. |
+| `/track.json` | The loaded track's shape, for a [track map](#the-track-map). |
+| `/cars.json` | Where every car is, for the same map. |
 | `/style` | The style editor for the overlay's look. Open it from the Feed panel: saving takes the key. |
 | `/style.json` | The overlay's look, as last saved. |
 | `/assets.json` | The files in the overlay folder (logos, fonts, a stylesheet), with the limits. |
@@ -3670,6 +3672,7 @@ falls back to polling `/live.json`. Pick what it shows with the address:
 | `?view=banner` | One line: flag, session, lap, clock or time left, fastest lap. Or what you choose, a page at a time: see [the banner](#the-banner). |
 | `?view=results` | The classification: gap, best lap and places gained. |
 | `?view=ticker` | What just happened, a few lines at a time: laps, the joker, pit stops, flags, the lead. |
+| `?view=map` | The track from above with every car on it, each in its bar color with its place. The car this PC's camera is on is ringed in the accent color. Size the source to the shape you want: the map fills it. See [the track map](#the-track-map). |
 
 Add any of: `&rows=10` (how many drivers), `&gap=interval` (to the car ahead
 rather than the leader), `&class=GT4` (one class), `&scale=1.5`, `&theme=light`,
@@ -4047,6 +4050,39 @@ turned on mid-race does not replay the race as news.
 | `finish` | `position`, `time`, `timeText` | A driver takes the flag. |
 | `out` | `status`, `reason` | A driver retires or is disqualified. |
 | `penalty` | `seconds`, `total` | A time penalty: what was added, and the total. |
+
+#### The track map
+
+The map has two documents of its own, so the race document is never rebuilt
+because a car moved. Neither is in `/live.json`.
+
+**`/track.json`**, and `event: track` on `/stream?map=1` when it connects and
+whenever the shape changes:
+
+| Field | Meaning |
+|---|---|
+| `feed` | The schema version, `1`. |
+| `rev` | Goes up whenever the shape changes (a layout loaded, a route recorded). |
+| `layout` | The loaded layout's name, or `null`. |
+| `recorded` | `true` for a lap recorded with [Record Map](#track-map-prm); `false` when the shape is the layout's gates joined in order. |
+| `closed` | `true` for a circuit (join the last point to the first); `false` for a point-to-point stage. |
+| `points` | The shape, flat: `[x1, y1, x2, y2, ...]`, world meters to a tenth. North is `+y`, so a screen draws `-y` downwards. `[]` with no track loaded. |
+| `line` | The start/finish line (a stage's finish): `x`, `y`, where a recorded lap passes the gate, and `hx`, `hy`, the lap's direction there (a unit vector, the way cars cross it), so a tick drawn across the road at that point sits square on it; without a recorded lap, the gate as placed. `width` is the gate's, in meters. `null` with no track. |
+| `paths` | The extra routes, a list, `[]` with none. Each has `kind` (`pit`, `joker` or `branch`), `points` (flat, as above, never closed), `recorded` (`false`: sketched from its gates until someone drives it) and, for a branch, `slot` (the checkpoint it is another way through) and `alt` (which of that checkpoint's branch gates, from 1); `null` otherwise. Draw them under the lap. |
+
+**`/cars.json`**, and `event: cars` on `/stream?map=1` five times a second:
+
+| Field | Meaning |
+|---|---|
+| `feed` | `1`. |
+| `seq` | Goes up with every scan. |
+| `ts` | When it was taken. |
+| `cars` | Every car on the map: `id` (the player, the same `id` as in `drivers`; `null` for a car nobody owns), `x` and `y` in world meters. A car within 20 m of the lap or an extra route is placed on it, so it sits on the line you draw; further out it is where it really is. Join on `id` for the name, place and colors. |
+
+The positions are read from the streamer's own game, five times a second, and
+only while somebody wants them: a reader on `/stream?map=1`, or a poll of
+`/cars.json` in the last five seconds. Draw between two scans if you want the
+cars to glide; the overlay eases each one over a quarter of a second.
 
 **What is never in it.** The feed is built from the lists above and nothing
 else. Anything that only an admin's game receives (passwords, the results folder
@@ -4561,6 +4597,63 @@ drawing cars, it clears them rather than leaving the last picture up.
 four times a second. With a car in range it sends a short list of the nearby
 cars twenty times a second, and the app moves a fixed set of shapes with no
 Angular bindings, so it adds nothing to the work the main panel does.
+
+## Track Map (PRM)
+
+An optional fourth app in the same mod: the loaded track from above, north up,
+with every car on it. Add **Track Map (PRM)** from the game's HUD Apps list
+(under **Racing**) and place and size it like any other app. Your car is
+orange; the others carry their team color, and their place while a session
+runs (their car number otherwise). The orange tick is the start/finish line.
+The same map is on the broadcast feed as [`?view=map`](#the-overlay).
+
+**The shape.** A layout's gates joined in order is a rough outline: a hairpin
+between two gates is a straight line. **Record Map** gives a layout its real
+shape, and its pit lane, joker and branches their own lines:
+
+1. Load the saved layout in your game (Load Layout, or Open in Editor). Save it
+   first if you have changed it: the map is kept with the saved layout.
+2. On the **Track** tab, press **Record Map**. It stays on until you press
+   **Stop Map**, and shows what it is recording and what it has kept.
+3. Drive any of these, in any order, as many as you like:
+
+| Route | Drive | Kept when |
+|---|---|---|
+| The lap | Through the start line, every checkpoint in order, and the line again. On a point-to-point stage, checkpoint 1 to the finish. | You cross the line (the finish) |
+| The pit lane | In at the pit entry and out at the pit exit. | You cross the next checkpoint after the exit |
+| The joker | Through every joker gate in order. | You cross the next checkpoint after the last joker gate |
+| A branch | Through the branch gate instead of its checkpoint. | You cross the next checkpoint |
+
+Each route is thinned to its corners, sent to the server and kept in the
+layout the moment it is finished, and everyone on the server gets it at once,
+without their lap being touched, even mid-race. An extra route starts at the
+checkpoint before it and ends at the one after it, so it joins the lap on the
+map. **Drive a route again to redo it**: the newest replaces the old one. So to
+fix only the pit lane, press Record Map, drive the pit lane, and press Stop.
+
+A reset, a teleport or a change of car throws away whatever is half driven;
+drive it again. Taking an extra route mid-lap starts the lap over at the next
+pass of the line, because that lap was not the checkpoints alone, and so does
+missing a checkpoint. Drive the racing line: each route is where you drove.
+
+Until a route is recorded it is sketched from its gates, fainter: the pit lane
+through its entry, stalls and exit, the joker through its gates, a branch from
+the checkpoint before it to the one after.
+
+**Cars sit on the lines.** One driver's line is narrower than the road, so a car
+within 20 m of the lap or an extra route is drawn on the nearest point of it. A
+car further out than that is drawn where it really is, off the map's roads.
+
+Moved the route? Record it again: re-saving keeps the old map (a branch route
+goes with its checkpoint), and the track preview on the Track tab draws the
+map and the recorded routes under the gates so you can see what no longer fits.
+A shared layout file carries its map with it.
+
+**Cost.** The app pings the game every two seconds while it is on screen; the
+game reads every car's position five times a second while it hears the pings,
+and stops a few seconds after they stop. Each push is a short list of
+positions, and the app moves a fixed set of markers with no Angular bindings.
+With the app closed and no map overlay open, nothing is read or sent at all.
 
 ## Switching maps
 

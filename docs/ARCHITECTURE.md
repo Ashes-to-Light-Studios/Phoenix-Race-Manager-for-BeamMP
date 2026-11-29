@@ -15,6 +15,7 @@ The BeamMP server has no physics access, so the mod is split in three:
 | UI app | `ui/modules/apps/RaceManager/` | In-game UI (Angular) | Race controls, live driver table, waypoint editor panel |
 | Lights app | `ui/modules/apps/RaceManagerLights/` | In-game UI (Angular, no bindings) | Start lights, flags and the drag tree in a box of their own. Draws the one light `raceManager/lights.lua` pushes on change, which also plays the start sounds. The lift meter is the one thing pushed faster, up to ten times a second while a lift is served |
 | Radar app | `ui/modules/apps/RaceManagerRadar/` | In-game UI (Angular, no bindings) | The cars around this driver's car, in its frame, with outline-to-outline gaps. `raceManager/radar.lua` scans four times a second alone and pushes twenty times a second only while a car is in range |
+| Track Map app | `ui/modules/apps/RaceManagerMap/` | In-game UI (Angular, no bindings) | The loaded track from above with every car on it. `raceManager/trackmap.lua` scans five times a second only while the app renews a lease (a ping every two seconds) or a feed reader asks, and records a layout's map (the lap and each extra route) from an admin's driving |
 
 Event flow: local car crosses the start/finish gate → `RM_QualiLap`/`RM_Lap`
 to server → server scores it on its own clock → `RM_Update` broadcast to all
@@ -166,7 +167,7 @@ already holds the race: `RM_Update` arrives about three times a second while a
 session runs. So `lua/ge/extensions/raceManager/feed.lua` serves it on the
 streamer's own PC with LuaSocket (the library BeamMP's own client mod talks to
 its launcher with), non-blocking and polled from `onUpdate`: one comparison a
-frame while it is off. Four rules hold it together:
+frame while it is off. Five rules hold it together:
 
 - **A schema, not the wire format.** The document is rebuilt from `RM_Update`
   through fixed key lists (`SESSION_KEYS`, `DRIVER_KEYS`...) by the module's own
@@ -180,10 +181,21 @@ frame while it is off. Four rules hold it together:
 - **Events are differences.** A lap, the joker, a pit stop, a flag: found by
   comparing consecutive snapshots, each on its own field, so one that lands
   between two broadcasts is still caught. None from the first snapshot.
+- **The track map has its own frames.** Positions change every frame, so they
+  never touch the state document: `event: track` and `event: cars` go only to a
+  reader that opened `/stream?map=1`, and `/track.json` and `/cars.json` are
+  separate documents. The scan runs only while one of those asks for it.
 - **Its port outlives nothing.** The listener sits in a `_G` slot a reloaded
   copy closes before binding, `onExtensionUnloaded` closes it, and BeamMP
   unloads the mod on leaving a server. `reuseaddr` is never set on Windows,
   where it lets two programs share a port.
+
+**A recorded track map never re-applies a track.** The map is stored on the
+layout (`outline`, the lap as flat x, y pairs, and `paths`, the pit lane, joker
+and branches) and rides `RM_ApplyLayout` and the layout list. Recording one for the loaded track sends it once on `RM_Update`
+(`trackOutline`, the teams' dirty-flag pattern), and the client's apply guard
+treats a layout that differs only by its outline as the same track, or a map
+recorded mid-race would reset every lap in progress.
 
 **Teams ride the race, they do not have a channel.** A driver row carries
 `team` and `number` (both nil when unset, so a league with no teams sends no

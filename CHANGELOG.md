@@ -10,6 +10,21 @@ tag, the packaged zip, and the build stamp the app shows - see the note in
 
 #### Added
 
+- **Track Map (PRM).** An optional fourth app: the loaded track from above, north
+  up, with every car on it, your own in orange and the others in their team
+  colors with their place. It costs nothing while it is closed. See
+  [Track Map (PRM)](docs/REFERENCE.md#track-map-prm).
+- **Record Map.** On the Track tab, an admin drives the loaded layout's lap,
+  pit lane, joker and branches, in any order, and each becomes part of its map
+  the moment it is finished: kept with the layout and sent to everyone at once
+  without touching anyone's lap. Drive a route again to redo it, alone if you
+  like. Until a route is recorded, the map sketches it from its gates. Cars
+  within 20 m of a line are drawn on it. Shared layout files carry the map with
+  them.
+- **A track map on the broadcast feed.** `?view=map` on the overlay, and for your
+  own graphics `/track.json`, `/cars.json` and `/stream?map=1` (events `track`
+  and `cars`, five times a second while a map is open). See
+  [the track map](docs/REFERENCE.md#the-track-map).
 - **Caution speed.** A **Caution speed** setting in Race settings (50 MPH as
   shipped) replaces the pace lap's fixed 50 MPH. Type it in your own units:
   the box follows BeamNG's Units option, and every driver sees it in theirs

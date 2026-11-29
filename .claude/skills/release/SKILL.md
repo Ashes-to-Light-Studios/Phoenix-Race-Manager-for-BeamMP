@@ -15,7 +15,7 @@ normal (0.23.4 went to 0.28.0). Never pick or suggest one unasked.
    python tools/release.py X.Y.Z "Short title"
    ```
 
-   It sets the seven build stamps, titles the changelog section, rebuilds
+   It sets the eight build stamps, titles the changelog section, rebuilds
    `package/`, runs every test and commits `Release X.Y.Z: Short title`.
    Nothing is committed if a test fails. `--dry-run` previews.
 
