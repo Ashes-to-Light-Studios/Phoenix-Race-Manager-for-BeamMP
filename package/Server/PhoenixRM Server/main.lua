@@ -38,6 +38,11 @@ local CFG = {
   -- as shipped, and an empty password never matches.
   moderatorPassword = '',
 
+  -- Signed in on join with no password: BeamMP account names or account ids
+  -- (auth.accountRole). Guests never match. Re-read from disk on every join.
+  admins     = {},
+  moderators = {},
+
   -- What a race starts as.
   totalLaps     = 5,
   raceTimeLimit = 0,         -- seconds, 0 = run to a lap count instead
@@ -79,6 +84,13 @@ local CFG = {
   -- the field is the moment Caution is pressed, for leagues that do not race
   -- back.
   cautionMode   = 'line',
+  -- THE CAUTION SPEED: what the pace lap and a caution hold the field to, in
+  -- the unit it was set in ('mph' or 'kmh'). Each client shows it in its own
+  -- driver's units. cautionSpeedWarn: tell a car over it to slow down. A
+  -- warning only: nothing here can slow a car.
+  cautionSpeed     = 50,
+  cautionSpeedUnit = 'mph',
+  cautionSpeedWarn = true,
   -- Laps a heat runs; 0 is the race's distance.
   heatLaps      = 0,
 
@@ -264,6 +276,11 @@ local race = {
   lapsBack     = CFG.lapsBack,
   -- 'line' or 'call' (CFG.cautionMode). Fixed for a caution once it is out.
   cautionMode  = CFG.cautionMode,
+  -- The caution speed and its warning (CFG.cautionSpeed). Never locked: it
+  -- scores nothing.
+  cautionSpeed     = CFG.cautionSpeed,
+  cautionSpeedUnit = CFG.cautionSpeedUnit,
+  cautionSpeedWarn = CFG.cautionSpeedWarn,
   -- Laps run under every caution this race, for the results file (cautionLaps
   -- is the current caution's alone, which the panel shows).
   cautionLapsTotal = 0,
@@ -555,6 +572,79 @@ function auth.roleOf(pass)
   if pass == auth.adminPw then return auth.ADMIN end
   if auth.modPw ~= '' and pass == auth.modPw then return auth.MOD end
   return nil
+end
+
+-- ACCOUNT SIGN-IN: config.json's `admins` and `moderators`, BeamMP account
+-- names or ids. Only a connection BeamMP auth vouched for can match: a guest
+-- has no account id, and a guest's name is never compared.
+-- Connections that pressed Log out: not signed in again until they reconnect.
+auth.declined = {}
+
+-- The BeamMP account id of a connection, or nil for a guest. Both calls are
+-- guarded: a server build without them behaves as if everyone were a guest.
+function auth.accountOf(pid)
+  if type(MP.IsPlayerGuest) == 'function' then
+    local ok, guest = pcall(MP.IsPlayerGuest, pid)
+    if ok and guest == true then return nil end
+  end
+  if type(MP.GetPlayerIdentifiers) ~= 'function' then return nil end
+  local ok, ids = pcall(MP.GetPlayerIdentifiers, pid)
+  if not ok or type(ids) ~= 'table' or ids.beammp == nil then return nil end
+  local id = tostring(ids.beammp)
+  return id ~= '' and id or nil
+end
+
+-- A config.json list as kept: trimmed strings, whole numbers as digits. Nil
+-- for anything that is not a list, which keeps the one in force.
+function auth.cleanList(v, key)
+  if type(v) ~= 'table' then
+    if v ~= nil then
+      print('[RaceManager] config.json: ' .. key .. ' must be a list of BeamMP names or ids, ignored')
+    end
+    return nil
+  end
+  local out = {}
+  for _, e in ipairs(v) do
+    if type(e) == 'number' and e == math.floor(e) then e = string.format('%.0f', e) end
+    if type(e) == 'string' then e = e:match('^%s*(.-)%s*$') end
+    if type(e) == 'string' and e ~= '' then
+      out[#out + 1] = e
+    else
+      print('[RaceManager] config.json: ' .. key .. ' has an entry that is not a name or id, skipped')
+    end
+  end
+  return out
+end
+
+function auth.listed(list, account, lname)
+  for _, e in ipairs(list) do
+    if e == account or e:lower() == lname then return true end
+  end
+  return false
+end
+
+-- The tier this connection's account is listed at, or nil. Admin wins.
+function auth.accountRole(pid)
+  local account = auth.accountOf(pid)
+  if not account then return nil end
+  local lname = tostring(MP.GetPlayerName(pid) or ''):lower()
+  if lname == '' then lname = nil end
+  if auth.listed(CFG.admins, account, lname) then return auth.ADMIN end
+  if auth.listed(CFG.moderators, account, lname) then return auth.MOD end
+  return nil
+end
+
+-- Sign a listed account in, or up from moderator to admin. Never after Log out
+-- on this connection. The role granted, or nil for no change.
+function auth.grantAccount(pid)
+  local have = authenticatedPlayers[pid]
+  if have == auth.ADMIN or auth.declined[pid] then return nil end
+  local role = auth.accountRole(pid)
+  if not role or role == have then return nil end
+  authenticatedPlayers[pid] = role
+  print('[RaceManager] ' .. role .. ' signed in by BeamMP account: '
+    .. tostring(MP.GetPlayerName(pid) or pid) .. ' (' .. tostring(auth.accountOf(pid)) .. ')')
+  return role
 end
 
 -- Guard on every admin handler. The refusal is ANSWERED (RM_LoginResult
@@ -1472,7 +1562,7 @@ local RM_PROTOCOL = 2
 
 -- Build stamp, so the separately deployed halves can be compared at a glance (a
 -- stale app.js silently ignores a missing scope function). It IS the released
--- package version. Bump it in ALL SEVEN places on every change that needs
+-- package version. Bump it in ALL EIGHT places on every change that needs
 -- redeploying:
 --
 --   server/RaceManager/main.lua          RM_BUILD   (here)
@@ -1481,10 +1571,11 @@ local RM_PROTOCOL = 2
 --   ui/modules/apps/RaceManager/app.json version
 --   ui/modules/apps/RaceManagerLights/app.json version
 --   ui/modules/apps/RaceManagerRadar/app.json version
+--   ui/modules/apps/RaceManagerMap/app.json version
 --   tools/deploy.py                      RELEASE_NAME
 --
 -- tests/wiring_test.lua fails if they disagree.
-local RM_BUILD = '0.30.4'
+local RM_BUILD = '0.31.0'
 
 -- The ghost roster on the wire: absolute END times on race.time, so a late
 -- client works out a shorter remainder, never a longer one.
@@ -1643,6 +1734,9 @@ local function broadcastState(targetPid)
     luckyDog     = race.luckyDog,
     lapsBack     = race.lapsBack,
     cautionMode  = race.cautionMode,
+    -- The caution speed as set; each client converts it to its driver's units.
+    cautionSpeed = { v = race.cautionSpeed, unit = race.cautionSpeedUnit,
+      warn = race.cautionSpeedWarn },
     -- Passes under caution this race, for race control. nil while there are
     -- none, so a clean race sends nothing.
     cautionPasses = #race.cautionPasses > 0 and race.cautionPasses or nil,
@@ -1761,6 +1855,9 @@ local function broadcastState(targetPid)
     youRole      = selfRole,
     -- The results folder, for admin sends only; nil if unresolved.
     resultsPath  = selfAdmin and resultsFolderPath() or nil,
+    -- Full admins' sends only: config.json's moderator names, which turning
+    -- the moderator login off asks about.
+    modAccounts  = selfRole == auth.ADMIN and auth.moderatorNames() or nil,
     -- Admin sends only: where a closing session's results go (Save results).
     resultsSave  = selfAdmin and { server = CFG.saveResultsOnServer == true,
       admins = CFG.copyResultsToAdmins == true } or nil,
@@ -1777,6 +1874,8 @@ local function broadcastState(targetPid)
     -- Saved rulesets and the one in force: admins' targeted sends and the
     -- broadcast after a change (rules.lua).
     rulesets     = race.rulesWire and race.rulesWire(targetPid, selfAdmin) or nil,
+    -- A map recorded for the loaded track: the one broadcast after.
+    trackOutline = race.outlineWire and race.outlineWire(targetPid) or nil,
     drivers      = buildDrivers(),
   })
   MP.TriggerClientEvent(targetPid or -1, 'RM_Update', payload)
@@ -1972,6 +2071,40 @@ end
 -- ---------------------------------------------------------------------------
 -- Admin authentication events
 -- ---------------------------------------------------------------------------
+-- Signed in, by password or account: what a fresh login is told and sent.
+function auth.welcome(pid, role)
+  MP.TriggerClientEvent(pid, 'RM_LoginResult', Util.JsonEncode({
+    success = true, role = role,
+  }))
+  -- An older install found beside this one at boot: until a restart, two
+  -- copies are running, and the admin is the one who can restart.
+  if race.oldInstallNote then MP.SendChatMessage(pid, race.oldInstallNote) end
+  -- The layout list is privilege-dependent (drivers see only practice-approved
+  -- ones), so a login resends it: nothing else would.
+  -- Through the global handler: sendLayoutList is declared far below and would
+  -- be a nil global here (scope_test).
+  RM_onRequestLayouts(pid)
+  -- Every client's adminPresent...
+  broadcastState()
+  -- ...and this client personally: youAreAdmin, youSpectating and the results
+  -- path only ride a targeted send, and the app's own request came before the
+  -- login.
+  broadcastState(pid)
+  -- A server up for days looks for a newer release again.
+  if race.updateOnLogin then race.updateOnLogin() end
+end
+
+-- An account on config.json's lists: signed in, and told so if it changed.
+-- The file is read only for a connection that could gain something.
+function auth.signInAccount(pid)
+  if authenticatedPlayers[pid] == auth.ADMIN or auth.declined[pid] then return nil end
+  if not auth.accountOf(pid) then return nil end
+  auth.reloadLists()
+  local role = auth.grantAccount(pid)
+  if role then auth.welcome(pid, role) end
+  return role
+end
+
 -- A login: ONE FIELD, EITHER TIER (admin tried first). A miss clears any prior
 -- flag for the session.
 function RM_onLogin(pid, rawData)
@@ -1979,25 +2112,8 @@ function RM_onLogin(pid, rawData)
   local role = auth.roleOf(pass)
   if role then
     authenticatedPlayers[pid] = role
-    MP.TriggerClientEvent(pid, 'RM_LoginResult', Util.JsonEncode({
-      success = true, role = role,
-    }))
-    -- An older install found beside this one at boot: until a restart, two
-    -- copies are running, and the admin is the one who can restart.
-    if race.oldInstallNote then MP.SendChatMessage(pid, race.oldInstallNote) end
-    -- The layout list is privilege-dependent (drivers see only practice-approved
-    -- ones), so a login resends it: nothing else would.
-    -- Through the global handler: sendLayoutList is declared far below and would
-    -- be a nil global here (scope_test).
-    RM_onRequestLayouts(pid)
-    -- Every client's adminPresent...
-    broadcastState()
-    -- ...and this client personally: youAreAdmin, youSpectating and the results
-    -- path only ride a targeted send, and the app's own request came before the
-    -- login.
-    broadcastState(pid)
-    -- A server up for days looks for a newer release again.
-    if race.updateOnLogin then race.updateOnLogin() end
+    auth.declined[pid] = nil
+    auth.welcome(pid, role)
     print('[RaceManager] ' .. role .. ' login OK: ' .. (MP.GetPlayerName(pid) or pid))
   else
     authenticatedPlayers[pid] = nil
@@ -2010,6 +2126,8 @@ end
 function RM_onLogout(pid)
   if authenticatedPlayers[pid] == nil then return end
   authenticatedPlayers[pid] = nil
+  -- A listed account stays out until it reconnects.
+  auth.declined[pid] = true
   broadcastState()
   print('[RaceManager] Admin logged out: ' .. (MP.GetPlayerName(pid) or pid))
 end
@@ -2030,11 +2148,23 @@ function RM_onChangePassword(pid, rawData)
   else
     auth.adminPw, CFG.adminPassword = newPass, newPass
   end
+  local off = which == auth.MOD and newPass == ''
+  -- Turning the tier off can also delete config.json's moderators: the admin
+  -- was asked. Read from disk first, or a hand edit since the last join stays.
+  local deleted = nil
+  if off and decodeString(rawData, 'dropListed') == 'true' then
+    auth.reloadLists()
+    deleted = CFG.moderators
+    CFG.moderators = {}
+  end
   -- Persisted, so a restart does not revert it.
   local label = which == auth.MOD
     and (newPass == '' and 'Moderator login turned off' or 'Moderator password changed')
     or 'Admin password changed'
-  if saveConfigToDisk() then
+  if deleted and #deleted > 0 then
+    label = label .. ', ' .. table.concat(deleted, ', ') .. ' deleted from the moderators list'
+  end
+  if saveConfigToDisk(deleted ~= nil) then
     print('[RaceManager] ' .. label .. ' and saved to config.json')
   else
     print('[RaceManager] ' .. label .. ', but config.json could not be '
@@ -2046,13 +2176,15 @@ function RM_onChangePassword(pid, rawData)
     cleared   = newPass == '',
   }))
   print('[RaceManager] ' .. label .. ' by ' .. (MP.GetPlayerName(pid) or pid))
-  -- Turning the tier OFF signs out its sessions (a rotation never does): they
-  -- are told their login lapsed, which brings the login box back.
-  if which == auth.MOD and newPass == '' then
+  -- Turning the tier OFF signs out every moderator, listed ones too (a
+  -- rotation never does): they are told their login lapsed, which brings the
+  -- login box back. A name kept on the list is out until it reconnects.
+  if off then
     local dropped = 0
     for other, role in pairs(authenticatedPlayers) do
       if role == auth.MOD then
         authenticatedPlayers[other] = nil
+        if auth.accountRole(other) then auth.declined[other] = true end
         dropped = dropped + 1
         MP.TriggerClientEvent(other, 'RM_LoginResult', Util.JsonEncode({
           success = false, lapsed = true,
@@ -2065,6 +2197,8 @@ function RM_onChangePassword(pid, rawData)
       broadcastState()
     end
   end
+  -- The admin's panel gets the list as it now stands.
+  if deleted then broadcastState(pid) end
 end
 
 -- ---------------------------------------------------------------------------
@@ -4555,6 +4689,40 @@ function RM_onSetCautionMode(pid, rawData)
     or 'race back to the line') .. ' (set by ' .. tostring(MP.GetPlayerName(pid) or pid) .. ')')
 end
 
+-- The caution speed, in the unit it was set in first: '50 MPH (80 KM/H)'.
+-- Server text goes to every driver, so it carries both units.
+function race.cautionSpeedText()
+  local v = race.cautionSpeed
+  if race.cautionSpeedUnit == 'kmh' then
+    return string.format('%d KM/H (%d MPH)', v, math.floor(v / 1.609344 + 0.5))
+  end
+  return string.format('%d MPH (%d KM/H)', v, math.floor(v * 1.609344 + 0.5))
+end
+
+-- The caution chat's speed sentence, or '' with the warning off.
+function race.cautionSpeedLine()
+  if not race.cautionSpeedWarn then return '' end
+  return ' Caution speed ' .. race.cautionSpeedText() .. '.'
+end
+
+-- The caution speed and its warning. { speed, unit } sets the number in the
+-- admin's own units; { warn } the warning. Never locked, a caution included:
+-- it scores nothing.
+function RM_onSetCautionSpeed(pid, rawData)
+  local data = adminPayload(pid, rawData)
+  if not data then return end
+  if type(data.warn) == 'boolean' then race.cautionSpeedWarn = data.warn end
+  local v = tonumber(data.speed)
+  if v and v == v and (data.unit == 'mph' or data.unit == 'kmh') then
+    race.cautionSpeed     = math.min(math.max(math.floor(v + 0.5), 10), 200)
+    race.cautionSpeedUnit = data.unit
+  end
+  broadcastState()
+  print('[RaceManager] Caution speed ' .. race.cautionSpeedText() .. ', warning '
+    .. (race.cautionSpeedWarn and 'on' or 'off') .. ' (set by '
+    .. tostring(MP.GetPlayerName(pid) or pid) .. ')')
+end
+
 -- A joker run past the ones owed. Time goes on at once, as a checkpoint
 -- penalty's does; a disqualification waits for the flag (applyJokerRuling).
 function race.jokerExtraRun(rec)
@@ -4750,7 +4918,7 @@ local function releaseField(pacing)
   -- drivers on both sides of the Atlantic).
   if race.pacing then
     notifyField('flag', 'PACE LAP', 'Maintain position and limit '
-      .. 'your speed to 50 MPH or 80 KMH. No overtaking. The GREEN FLAG can fall '
+      .. 'your speed to ' .. race.cautionSpeedText() .. '. No overtaking. The GREEN FLAG can fall '
       .. 'anywhere on the run to the start/finish line: be ready.', 'yellow')
   elseif outLapOwed() and isQualiSession() then
     notifyField('flag', 'GO! Your first lap is an OUT LAP', 'It is '
@@ -5247,7 +5415,7 @@ function race.freezeAtCall(who, underRed)
       .. 'place under caution. By %s.', tostring(who))
     or  string.format('[RaceManager] CAUTION - FULL COURSE YELLOW: POSITIONS ARE '
       .. 'FROZEN AS OF NOW. Slow down and hold your place: a pass under yellow does '
-      .. 'not count, and race control is told. By %s.', tostring(who)))
+      .. 'not count, and race control is told.%s By %s.', race.cautionSpeedLine(), tostring(who)))
   print(string.format('[RaceManager] CAUTION #%d called by %s at %.1fs: frozen at the call',
     race.cautionCount, tostring(who), race.time))
   -- The whole field is locked, so the free pass (or laps back) is decided now.
@@ -5467,7 +5635,8 @@ function RM_onCaution(pid)
   MP.SendChatMessage(-1, string.format(
     '[RaceManager] CAUTION - FULL COURSE YELLOW: RACE BACK TO THE LINE. Positions '
     .. 'lock as you complete this lap, and the leader decides which lap that is. '
-    .. 'Slow down and hold station once you are past. By %s.', tostring(who)))
+    .. 'Slow down and hold station once you are past.%s By %s.',
+    race.cautionSpeedLine(), tostring(who)))
   print(string.format('[RaceManager] CAUTION #%d called by %s at %.1fs: racing back to the line',
     race.cautionCount, tostring(who), race.time))
   broadcastState()
@@ -5837,8 +6006,8 @@ function RM_onLap(pid, rawData)
       race.cautionSeq     = 0
       MP.SendChatMessage(-1, string.format(
         '[RaceManager] CAUTION IS OUT on lap %d: %s leads it. Positions lock as '
-        .. 'you complete this lap. Hold station once you are past the line.',
-        completed, displayName(rec)))
+        .. 'you complete this lap. Hold station once you are past the line.%s',
+        completed, displayName(rec), race.cautionSpeedLine()))
       print(string.format('[RaceManager] Caution official on lap %d, led by %s',
         completed, rec.name))
     end
@@ -6933,6 +7102,8 @@ end
 
 -- A client asks for state (the app opened, or it just joined).
 function RM_onRequestState(pid, rawData)
+  -- A listed account the join could not tell yet (the mod was still loading).
+  auth.signInAccount(pid)
   broadcastState(pid)
   -- ...and the track, so a late arrival gets the gates. Not to a client that
   -- has one: a UI reload asks again, and the public track would replace its
@@ -7339,6 +7510,10 @@ local function applyConfigTable(data)
   if type(data.moderatorPassword) == 'string' then
     CFG.moderatorPassword = data.moderatorPassword; applied = applied + 1
   end
+  for _, key in ipairs({ 'admins', 'moderators' }) do
+    local list = auth.cleanList(data[key], key)
+    if list then CFG[key] = list; applied = applied + 1 end
+  end
   num('totalLaps', 1, CFG.maxTotalLaps)
   num('maxResets', -1, CFG.maxResetLimit)
   str('resetMode', { inplace = true, checkpoint = true })
@@ -7357,6 +7532,9 @@ local function applyConfigTable(data)
   bool('luckyDog')
   bool('lapsBack')
   str('cautionMode', { line = true, call = true })
+  num('cautionSpeed', 10, 200)
+  str('cautionSpeedUnit', { mph = true, kmh = true })
+  bool('cautionSpeedWarn')
   -- 0 means a heat runs the race distance.
   num('heatLaps', 0, CFG.maxTotalLaps)
   bool('enableCheckpointSkipPenalty')
@@ -7471,6 +7649,9 @@ local function configFileText()
     adminPassword  = CFG.adminPassword,
     -- Written even when empty, so the tier can be found.
     moderatorPassword = CFG.moderatorPassword,
+    -- Written even when empty, so the lists can be found.
+    admins         = CFG.admins,
+    moderators     = CFG.moderators,
     totalLaps      = CFG.totalLaps,
     maxResets      = CFG.maxResets,
     resetMode      = CFG.resetMode,
@@ -7488,6 +7669,9 @@ local function configFileText()
     luckyDog       = CFG.luckyDog,
     lapsBack       = CFG.lapsBack,
     cautionMode    = CFG.cautionMode,
+    cautionSpeed     = CFG.cautionSpeed,
+    cautionSpeedUnit = CFG.cautionSpeedUnit,
+    cautionSpeedWarn = CFG.cautionSpeedWarn,
     heatLaps       = CFG.heatLaps,
     enableCheckpointSkipPenalty   = CFG.enableCheckpointSkipPenalty,
     checkpointSkipWarningsAllowed = CFG.checkpointSkipWarningsAllowed,
@@ -7534,8 +7718,11 @@ local function configFileText()
   })
 end
 
-saveConfigToDisk = function ()
+saveConfigToDisk = function (listsSet)
   ensureLayoutsDir()
+  -- The lists are edited by hand while the server runs: a save keeps the edit,
+  -- unless the caller has just changed them itself.
+  if not listsSet then auth.reloadLists() end
   local f = io.open(CONFIG_FILE, 'w')
   if not f then
     print('[RaceManager] Could not write ' .. CONFIG_FILE)
@@ -7560,6 +7747,9 @@ local function applyConfigToRace()
   race.luckyDog       = CFG.luckyDog
   race.lapsBack       = CFG.lapsBack
   race.cautionMode    = CFG.cautionMode
+  race.cautionSpeed     = math.floor(CFG.cautionSpeed + 0.5)
+  race.cautionSpeedUnit = CFG.cautionSpeedUnit
+  race.cautionSpeedWarn = CFG.cautionSpeedWarn
   race.heatLaps       = CFG.heatLaps
   race.enableCheckpointSkipPenalty   = CFG.enableCheckpointSkipPenalty
   race.checkpointSkipWarningsAllowed = CFG.checkpointSkipWarningsAllowed
@@ -7636,6 +7826,27 @@ local function loadConfigFromDisk()
   end
 end
 
+
+-- The account lists again, from disk: an edit counts from the next join
+-- without a restart. A file that will not read keeps the lists in force.
+function auth.reloadLists()
+  local f = io.open(CONFIG_FILE, 'r')
+  if not f then return end
+  local text = f:read('*a')
+  f:close()
+  local ok, data = pcall(jsonParse, text)
+  if not ok or type(data) ~= 'table' then return end
+  for _, key in ipairs({ 'admins', 'moderators' }) do
+    local list = auth.cleanList(data[key], key)
+    if list then CFG[key] = list end
+  end
+end
+
+-- The moderators list as on disk now.
+function auth.moderatorNames()
+  auth.reloadLists()
+  return CFG.moderators
+end
 
 -- The file a map's tracks live in, sanitised (a map name comes from a path).
 local function layoutFileFor(map)
@@ -8166,7 +8377,162 @@ function race.layoutEntry(data, name, map, checkpoints, existing)
     pitFirstCheckpoint = pitFirst,
     -- Optional sectors; false (malformed) is turned away just below.
     sectors      = race.sanitizeSectors(data.sectors, #checkpoints),
+    -- The recorded track map (RM_SaveOutline): the lap, and the extra routes
+    -- (pit lane, joker, branches). A save that brings none keeps the stored
+    -- ones; a branch route whose checkpoint is gone is dropped.
+    outline      = race.sanitizeOutline(data.outline) or (existing ~= nil and existing.outline) or nil,
+    paths        = race.sanitizePaths(data.paths, #checkpoints)
+      or (existing ~= nil and race.sanitizePaths(existing.paths, #checkpoints)) or nil,
   }
+end
+
+-- THE TRACK MAP (client trackmap.lua): x, y pairs flattened, a tenth of a
+-- meter. nil unless every value checks out. A lap takes three points, an extra
+-- route two.
+race.OUTLINE_MAX = 1200   -- numbers, so 600 points
+function race.sanitizeOutline(v, least)
+  if type(v) ~= 'table' then return nil end
+  local n = #v
+  if n < (least or 6) or n > race.OUTLINE_MAX or n % 2 ~= 0 then return nil end
+  local out = {}
+  for i = 1, n do
+    local x = tonumber(v[i])
+    if not x or x ~= x or math.abs(x) > 100000 then return nil end
+    out[i] = math.floor(x * 10 + 0.5) / 10
+  end
+  return out
+end
+
+-- An extra route: { kind = 'pit' | 'joker' | 'branch', points } and, for a
+-- branch, the checkpoint it is another way through (slot) and which of that
+-- checkpoint's branch gates (alt). One of each per layout.
+race.PATH_KINDS = { pit = true, joker = true, branch = true }
+race.PATHS_MAX = 40
+function race.sanitizePath(p, slots)
+  if type(p) ~= 'table' or not race.PATH_KINDS[p.kind] then return nil end
+  local pts = race.sanitizeOutline(p.points, 4)
+  if not pts then return nil end
+  local e = { kind = p.kind, points = pts }
+  if p.kind == 'branch' then
+    local slot, alt = tonumber(p.slot), tonumber(p.alt)
+    if not (slot and alt) then return nil end
+    slot, alt = math.floor(slot), math.floor(alt)
+    if slot < 1 or slot > slots or alt < 1 or alt > 32 then return nil end
+    e.slot, e.alt = slot, alt
+  end
+  return e
+end
+
+function race.pathKey(e)
+  return e.kind .. ':' .. tostring(e.slot or '') .. ':' .. tostring(e.alt or '')
+end
+
+function race.pathLabel(e)
+  if e.kind == 'pit' then return 'pit lane' end
+  if e.kind == 'joker' then return 'joker' end
+  return 'branch ' .. e.alt .. ' at checkpoint ' .. e.slot
+end
+
+function race.sanitizePaths(v, slots)
+  if type(v) ~= 'table' then return nil end
+  local out, seen = {}, {}
+  for _, p in ipairs(v) do
+    if #out >= race.PATHS_MAX then break end
+    local e = race.sanitizePath(p, slots)
+    if e and not seen[race.pathKey(e)] then
+      seen[race.pathKey(e)] = true
+      out[#out + 1] = e
+    end
+  end
+  if #out == 0 then return nil end
+  return out
+end
+
+-- The map a broadcast carries once after any of it was recorded for the loaded
+-- track (RM_Update `trackOutline`), whole: the lap and every extra. Targeted
+-- sends need none: a client without the track is sent RM_ApplyLayout.
+function race.outlineWire(targetPid)
+  if targetPid ~= nil or not race.outlineDirty then return nil end
+  race.outlineDirty = false
+  local l = race.layout
+  if type(l) ~= 'table' or (type(l.outline) ~= 'table' and type(l.paths) ~= 'table') then return nil end
+  return { name = l.name, points = l.outline, paths = l.paths }
+end
+
+-- A recorded route for a saved layout on this map: the lap (no kind) or an
+-- extra, which replaces the same one. Allowed mid-session: it moves no gate,
+-- and the client takes it without re-applying the track.
+function RM_onSaveOutline(pid, rawData)
+  if not requireAuth(pid) then return end
+  local ok, data = pcall(Util.JsonDecode, rawData or '')
+  if not ok or type(data) ~= 'table' or type(data.name) ~= 'string' then
+    print('[RaceManager] RM_SaveOutline rejected: undecodable payload')
+    return
+  end
+  local list, map = layoutsForCurrentMap()
+  local l = nil
+  for _, e in ipairs(list) do
+    if e.name:lower() == data.name:lower() then l = e; break end
+  end
+  local function badRoute(why)
+    print('[RaceManager] RM_SaveOutline rejected: ' .. why)
+    MP.SendChatMessage(pid, '[RaceManager] Map not saved: the recorded route did not check out.')
+  end
+  local what, count
+  if data.kind == nil then
+    local outline = race.sanitizeOutline(data.outline)
+    if not outline then return badRoute('the lap is malformed or over ' .. race.OUTLINE_MAX .. ' numbers') end
+    if not l then
+      MP.SendChatMessage(pid, string.format(
+        '[RaceManager] Map not saved: there is no layout "%s" on this map. Save the layout first.', data.name))
+      return
+    end
+    l.outline = outline
+    what, count = 'the lap', #outline / 2
+  else
+    if not l then
+      MP.SendChatMessage(pid, string.format(
+        '[RaceManager] Map not saved: there is no layout "%s" on this map. Save the layout first.', data.name))
+      return
+    end
+    local path = race.sanitizePath({ kind = data.kind, slot = data.slot, alt = data.alt, points = data.outline },
+      #l.checkpoints)
+    if not path then return badRoute('a ' .. tostring(data.kind) .. ' route that is malformed or out of range') end
+    local paths, key, put = {}, race.pathKey(path), false
+    for _, e in ipairs(type(l.paths) == 'table' and l.paths or {}) do
+      if race.pathKey(e) == key then
+        paths[#paths + 1] = path
+        put = true
+      else
+        paths[#paths + 1] = e
+      end
+    end
+    if not put then
+      if #paths >= race.PATHS_MAX then return badRoute('over ' .. race.PATHS_MAX .. ' extra routes') end
+      paths[#paths + 1] = path
+    end
+    l.paths = paths
+    what, count = 'the ' .. race.pathLabel(path), #path.points / 2
+  end
+  local wrote, werr = saveLayoutsToDisk()
+  if not wrote then
+    print('[RaceManager] Failed to write ' .. LAYOUTS_FILE .. ': ' .. tostring(werr))
+    return
+  end
+  sendLayoutList(-1)
+  -- The loaded track is a table of its own once the cache reloads: matched by
+  -- name.
+  local live = race.layout
+  if type(live) == 'table' and live.map == map and type(live.name) == 'string'
+      and live.name:lower() == l.name:lower() then
+    live.outline, live.paths = l.outline, l.paths
+    race.outlineDirty = true
+    broadcastState()
+  end
+  MP.SendChatMessage(pid, string.format('[RaceManager] Map: %s saved for "%s" (%d points).',
+    what, l.name, count))
+  print(string.format('[RaceManager] Map for "%s" on %s: %s recorded by %s, %d points',
+    l.name, map, what, MP.GetPlayerName(pid) or pid, count))
 end
 
 -- Save the client's bundle as a named layout for this map; the same name
@@ -10001,19 +10367,8 @@ local function isLive(rec)
   return rec ~= nil and rec.id ~= nil and MP.GetPlayerName(rec.id) == rec.name
 end
 
--- The BeamMP account id of a connection, or nil for a guest. Both calls are
--- guarded: a server build without them behaves as if everyone were a guest.
-local function accountOf(pid)
-  if type(MP.IsPlayerGuest) == 'function' then
-    local ok, guest = pcall(MP.IsPlayerGuest, pid)
-    if ok and guest == true then return nil end
-  end
-  if type(MP.GetPlayerIdentifiers) ~= 'function' then return nil end
-  local ok, ids = pcall(MP.GetPlayerIdentifiers, pid)
-  if not ok or type(ids) ~= 'table' or ids.beammp == nil then return nil end
-  local id = tostring(ids.beammp)
-  return id ~= '' and id or nil
-end
+-- The BeamMP account id of a connection, or nil for a guest (auth.accountOf).
+local accountOf = auth.accountOf
 
 -- A record's account: read at join, else from BeamMP while the record is live.
 local function accountFor(rec)
@@ -11784,6 +12139,9 @@ function RM_onPlayerJoin(pid)
     -- Arriving while the grid is called: a slot at the back and a Ready button.
     race.callLate(rec)
   end
+  -- Guarded: a bad config line must not cost the player their join.
+  local okAuth, authErr = pcall(auth.signInAccount, pid)
+  if not okAuth then print('[RaceManager] Account sign-in failed: ' .. tostring(authErr)) end
   broadcastState()
 end
 
@@ -11793,6 +12151,7 @@ function RM_onPlayerDisconnect(pid)
   -- Session ids are reused: the next holder must not inherit admin rights.
   local wasAdmin = authenticatedPlayers[pid] ~= nil
   authenticatedPlayers[pid] = nil
+  auth.declined[pid] = nil
   -- Ids are reused, so a ghost left here would be inherited by the next holder,
   -- with nobody left to clear it.
   clearGhost(pid, 'player disconnected')
@@ -11939,6 +12298,7 @@ function onInit()
   MP.RegisterEvent('RM_SetLuckyDog',      'RM_onSetLuckyDog')    -- the free pass rule
   MP.RegisterEvent('RM_SetLapsBack',      'RM_onSetLapsBack')    -- every lapped car's laps back
   MP.RegisterEvent('RM_SetCautionMode',   'RM_onSetCautionMode') -- race back, or freeze at the call
+  MP.RegisterEvent('RM_SetCautionSpeed',  'RM_onSetCautionSpeed') -- the pace and caution speed
   MP.RegisterEvent('RM_SetHeats',         'RM_onSetHeats')       -- Module 6
   MP.RegisterEvent('RM_DrawHeats',        'RM_onDrawHeats')
   MP.RegisterEvent('RM_SetHeatCurrent',   'RM_onSetHeatCurrent')
@@ -11955,6 +12315,7 @@ function onInit()
   MP.RegisterEvent('RM_PracticeEnd',      'RM_onPracticeEnd')
   MP.RegisterEvent('RM_PracticeGhost',    'RM_onPracticeGhost')
   MP.RegisterEvent('RM_SaveLayout',       'RM_onSaveLayout')
+  MP.RegisterEvent('RM_SaveOutline',      'RM_onSaveOutline')
   MP.RegisterEvent('RM_ExportLayouts',    'RM_onExportLayouts')
   MP.RegisterEvent('RM_ImportLayout',     'RM_onImportLayout')
   MP.RegisterEvent('RM_LoadLayout',       'RM_onLoadLayout')
@@ -12084,6 +12445,8 @@ function onInit()
   if race.updateWarm then race.updateWarm() end  -- an update too, then ask GitHub
   if race.discordWarm then race.discordWarm() end  -- and whether results go to Discord
   if race.teamsWarm then race.teamsWarm() end      -- and the league's teams and numbers
+  -- A hot reload forgets every login: listed accounts still connected keep theirs.
+  for pid in pairs(onlinePlayers()) do auth.grantAccount(pid) end
   print('[RaceManager] Server plugin loaded (build ' .. RM_BUILD
     .. ', circuit edition, map: ' .. getCurrentMap() .. ')')
 end

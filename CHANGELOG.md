@@ -8,7 +8,7 @@ tag, the packaged zip, and the build stamp the app shows - see the note in
 
 <!-- New entries go in changes/<topic>.md, not here (changes/README.md). -->
 
-## Unreleased
+## 0.31.0 - Track map, caution speed, account sign-in
 
 #### Added
 
