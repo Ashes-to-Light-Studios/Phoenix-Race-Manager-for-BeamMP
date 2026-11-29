@@ -325,6 +325,51 @@ check(jokerSent() ~= nil and said('this run does not count'),
   'with 0 seconds it is still reported, and the driver told it does not count')
 RM.setEditorOpen(false)
 
+-- ---------------------------------------------------------------------------
+-- LAP 1 OPEN (jokerLap1): taken on lap 1, still shut on the pace lap
+-- ---------------------------------------------------------------------------
+local function newRace(extra)
+  serverState({ phase = 'waiting', maxResets = -1, totalLaps = 5, jokerEnabled = true, drivers = {} })
+  frames(0.3)
+  local t = { phase = 'racing', maxResets = -1, totalLaps = 5, jokerEnabled = true, drivers = {} }
+  for k, v in pairs(extra or {}) do t[k] = v end
+  serverState(t)
+  -- Past LAP_DEBOUNCE, so the first line crossing counts.
+  frames(2.0)
+  veh.x, veh.y = 0, -50; frames(0.2)
+end
+newRace({ jokerLap1 = true })
+clearLog()
+driveJoker()
+p = jokerSent()
+check(p ~= nil and p.lap == 1, 'with lap 1 open the joker counts on lap 1')
+
+newRace({ jokerLap1 = true, paceLap = true, pacing = true })
+clearLog()
+driveJoker()
+check(jokerSent() == nil, 'the pace lap is still closed to it')
+
+-- ---------------------------------------------------------------------------
+-- OWED TWICE after a jump start (jokerDue on our row)
+-- ---------------------------------------------------------------------------
+local OWES_TWO = { { id = 1, name = 'Me', status = 'racing', jokerDue = 2 } }
+newRace({ drivers = OWES_TWO })
+driveLap()                                -- lap 2
+clearLog()
+driveJoker()
+p = jokerSent()
+check(p ~= nil and not p.extra, 'the first of two runs owed is no extra')
+check(said('one more owed'), 'and the driver is told one more is owed')
+clearLog()
+driveJoker()
+p = jokerSent()
+check(p ~= nil and not p.extra, 'the second run owed is no extra either')
+check(not said('ALREADY TAKEN'), 'and draws no warning')
+clearLog()
+driveJoker()
+p = jokerSent()
+check(p ~= nil and p.extra == true, 'a third run is the extra')
+
 if fails == 0 then
   print(string.format('joker_test: %d checks, 0 failures', checks))
 else

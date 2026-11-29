@@ -141,6 +141,9 @@ RM_onSetCheckpointSkip(0, '{"enabled":true,"warnings":2,"type":"lift","penaltySe
 RM_onSetBlackFlag(0, '{"seconds":25,"laps":5}')
 RM_onSetPitStopRule(0, '{"required":2,"missed":"time","seconds":45}')
 RM_onSetJokerExtra(0, '{"mode":"dsq","seconds":12.5}')
+RM_onSetJokerLap1(0, '{"enabled":true}')
+RM_onSetFreeStart(0, '{"enabled":true}')
+RM_onSetJumpStart(0, '{"mode":"joker","seconds":7.5}')
 RM_onSetPitStart(0, '{"session":"quali","enabled":true}')
 RM_onSetPitStart(0, '{"session":"race","enabled":true}')
 RM_onSetPaceLap(0, '{"enabled":true}')
@@ -178,6 +181,9 @@ local function sameRules(s, what)
     what .. ': heat program')
   check(s.gridMode == 'reverse' and s.readyCheck == false, what .. ': grid order and ready check')
   check(s.jokerExtra == 'dsq' and s.jokerExtraSeconds == 12.5, what .. ': what a second joker run costs')
+  check(s.jokerLap1 == true, what .. ': the joker open on lap 1')
+  check(s.freeStart == true and s.jumpStartPenalty == 'joker' and s.jumpStartSeconds == 7.5,
+    what .. ': the free start and what a jump costs')
 end
 sameRules(state(), 'set live')
 

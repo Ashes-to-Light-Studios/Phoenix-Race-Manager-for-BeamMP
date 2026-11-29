@@ -153,11 +153,17 @@ local TUNE = {
   -- Seconds after one of our own resets during which no skip is detected: a
   -- recovery can place the car over several frames.
   SKIP_RESET_QUIET = 0.5,
+  -- A FREE START: meters a car may roll FORWARD of where the countdown let it
+  -- go before GO. Past it is a jump start. Settling and rolling back are not.
+  JUMP_START_DIST   = 1.0,
   -- THE LIFT-OFF: throttle INPUT at or under this is off; a car under this
-  -- speed (m/s) is not serving it (the countdown pauses); throttle on for
-  -- longer than the grace restarts the lift at its full length.
+  -- speed (m/s) is not serving it; nor is a car on the throttle. Both pause
+  -- the countdown, which picks up where it stopped.
   LIFT_MAX_THROTTLE = 0.05,
   LIFT_MIN_SPEED    = 5,
+  -- KEPT, OFF: throttle on for longer than the grace restarts the lift at its
+  -- full length. Off, the throttle only pauses it. true brings it back.
+  LIFT_RESTART      = false,
   LIFT_BLIP_GRACE   = 0.25,
   -- How often the vehicle VM is asked for the throttle while a lift is owed,
   -- how stale an answer may be before the countdown pauses, and how often the
@@ -245,7 +251,7 @@ local TUNE = {
 
 -- Build stamp, pushed to the UI. Must match the server plugin and app.js -- see
 -- the note in main.lua for why a mismatch is otherwise invisible.
-local RM_BUILD = '0.30.3'
+local RM_BUILD = '0.30.4'
 
 -- ---------------------------------------------------------------------------
 -- State
@@ -268,6 +274,11 @@ local session = {
   -- What a second joker run costs (the server's rule): 'time' | 'dsq', seconds.
   jokerExtra = 'time',
   jokerExtraSeconds = 30,
+  -- The joker open on racing lap 1 too (the server's rule).
+  jokerLap1 = false,
+  -- A free start (the server's rule): the countdown lets go of the car and a
+  -- roll off before GO is reported as a jump.
+  freeStart = false,
   -- THE PACE LAP, in two halves (see the server's race.paceLap):
   --   paceLap  the RULE: the race starts behind the pace car, so the final lap
   --            is one crossing further out (effectiveLapTarget).
@@ -339,8 +350,10 @@ local session = {
   resetsUsed   = 0,         -- what THIS client has spent
   -- Joker lap progress, per driver and per session.
   jokerArmed   = 1,         -- next joker gate the local car must cross
-  jokerTaken   = false,     -- joker route already completed this race
-  jokerLapUsed = nil,       -- lap the joker was taken on, for the UI
+  jokerTaken   = false,     -- every run owed completed this race
+  jokerLapUsed = nil,       -- lap the joker was first taken on, for the UI
+  jokerRuns    = 0,         -- runs completed this race
+  jokerDue     = 1,         -- runs owed, off our row: 2 after a jump start
   -- Where the server put this car for the start, and whether the hold is on.
   gridSlot   = nil,
   -- gridSlot indexes the PIT STALLS, not the start positions: the server
@@ -1202,10 +1215,10 @@ local function racingLap()
   return (session.localLap or 0) - (session.paceLap and 1 or 0)
 end
 
--- Is the joker still shut for this driver? True on the pace lap and on racing
--- lap 1, which is the rule the crossing test enforces.
+-- Is the joker still shut for this driver? True on the pace lap, and on racing
+-- lap 1 unless jokerLap1. The rule the crossing test enforces.
 local function jokerClosed()
-  return racingLap() <= 1
+  return racingLap() <= (session.jokerLap1 and 0 or 1)
 end
 
 -- The lap number that ends this driver's race, or nil (a timed race before the
@@ -1234,8 +1247,10 @@ local function driverFlag()
   -- CHECKERED outranks everything until the session ends: a finished driver's
   -- race does not resume under a caution or a red. Not for a derby.
   if session.spectatorLock and session.spectatorLock ~= 'derby' then return 'checkered' end
-  -- RED: held on the grid or called by an admin. A condition, not a phase.
-  if session.raceFlag == 'red' or session.phase == 'grid' or session.gridFrozen then return 'red' end
+  -- RED: held on the grid, let go for a free start, or called by an admin. A
+  -- condition, not a phase.
+  if session.raceFlag == 'red' or session.phase == 'grid' or session.gridFrozen
+     or hold.jump then return 'red' end
   if session.raceFlag == 'yellow' then return 'yellow' end
   -- BLACK: this driver's own, over the last lap and the blue flag.
   if session.black and session.phase == 'racing' then return 'black' end
@@ -1619,6 +1634,9 @@ local function resetLapTracking()
   session.jokerArmed   = 1
   session.jokerTaken   = false
   session.jokerLapUsed = nil
+  -- Not jokerDue: it is the server's, off our row, and GO's broadcast that
+  -- carries a jump ruling is the one that starts the session.
+  session.jokerRuns    = 0
   session.resetsUsed   = 0
   -- Checkpoint skips: a clean lap, no gate cleared yet, no lift being served.
   session.lapCut       = false
@@ -1668,6 +1686,7 @@ local function clearTrackState(reason)
   session.jokerArmed   = 1
   session.jokerTaken   = false
   session.jokerLapUsed = nil
+  session.jokerRuns    = 0
   session.timingActive = false
   session.localLap     = 1
   session.lapStart     = localTime
@@ -1784,9 +1803,11 @@ end
 -- ---------------------------------------------------------------------------
 -- Joker gates, armed in their own order so a driver keeps main-route progress.
 --   * Racing lap 1 (racingLap(), not the raw counter: behind the pace car the
---     formation lap is localLap 1): any attempt is invalidated.
---   * Once per race: a later run is warned at its first gate and reported when
---     complete, and the server penalises it (jokerExtra).
+--     formation lap is localLap 1) unless jokerLap1, and the pace lap: any
+--     attempt is invalidated.
+--   * Owed once per race, twice after a jump start (jokerDue): a run past
+--     those is warned at its first gate and reported when complete, and the
+--     server penalises it (jokerExtra).
 local function checkJokerGates(prev, cur)
   if not session.jokerEnabled or #track.jokerRoute == 0 then return end
   if session.phase ~= 'racing' then return end
@@ -1799,13 +1820,14 @@ local function checkJokerGates(prev, cur)
   if jokerClosed() then
     -- Re-armed from the first joker gate so a later lap can still take it.
     session.jokerArmed = 1
-    pushNotice('joker', 'JOKER LAP NOT ALLOWED ON LAP 1: attempt invalidated')
-    log('W', 'raceManager', 'Joker route attempted on lap 1: attempt invalidated')
+    pushNotice('joker', (session.jokerLap1 and 'JOKER NOT ALLOWED ON THE PACE LAP'
+      or 'JOKER LAP NOT ALLOWED ON LAP 1') .. ': attempt invalidated')
+    log('W', 'raceManager', 'Joker route attempted on lap ' .. lapNow .. ': attempt invalidated')
     pushRouteState()
     return
   end
 
-  if session.jokerTaken then
+  if session.jokerRuns >= session.jokerDue then
     local cost = session.jokerExtra == 'dsq' and 'disqualified at the flag'
       or (session.jokerExtraSeconds > 0 and string.format('+%gs penalty', session.jokerExtraSeconds))
     if session.jokerArmed == 1 then
@@ -1814,6 +1836,7 @@ local function checkJokerGates(prev, cur)
     end
     if session.jokerArmed >= #track.jokerRoute then
       session.jokerArmed = 1
+      session.jokerRuns = session.jokerRuns + 1
       if inMultiplayer() then
         TriggerServerEvent('RM_JokerLap', jsonEncode({ lap = lapNow, extra = true }))
       end
@@ -1827,13 +1850,15 @@ local function checkJokerGates(prev, cur)
   end
 
   if session.jokerArmed >= #track.jokerRoute then
-    session.jokerTaken   = true
-    session.jokerLapUsed = lapNow
+    session.jokerRuns    = session.jokerRuns + 1
+    session.jokerTaken   = session.jokerRuns >= session.jokerDue
+    session.jokerLapUsed = session.jokerLapUsed or lapNow
     session.jokerArmed   = 1
     if inMultiplayer() then
       TriggerServerEvent('RM_JokerLap', jsonEncode({ lap = lapNow }))
     end
-    pushNotice('joker', 'JOKER LAP COMPLETE (lap ' .. lapNow .. ')')
+    pushNotice('joker', 'JOKER LAP COMPLETE (lap ' .. lapNow .. ')'
+      .. (session.jokerTaken and '' or ': one more owed for the jump start'))
     log('I', 'raceManager', 'Joker route completed on lap ' .. lapNow)
   else
     session.jokerArmed = session.jokerArmed + 1
@@ -2212,7 +2237,7 @@ function session.lift.update(dt)
       if M.lightsMoment then M.lightsMoment('liftServed') end
       log('I', 'raceManager', 'Lift-off penalty served')
     end
-  else
+  elseif TUNE.LIFT_RESTART then
     -- A blip is forgiven; held on, the lift starts again from the top.
     L.overFor = L.overFor + dt
     if L.overFor > TUNE.LIFT_BLIP_GRACE then
@@ -5401,6 +5426,51 @@ local function releaseGridHold(source)
   pushRouteState()
 end
 
+-- THE FREE START: the countdown lets go of a car held for the race, and the
+-- car is watched until GO. Rolling JUMP_START_DIST forward of where it was let
+-- go is a jump start, reported once; the server rules on it at GO.
+function hold.freeStart()
+  if hold.jump or holdWanted ~= 'race' then return end
+  local veh = ownVehicle()
+  if not veh then return end
+  local ok, pos, dir = pcall(function () return veh:getPosition(), veh:getDirectionVector() end)
+  if not ok or not pos then return end
+  -- Forward is down the track: the slot's heading, else the car's nose.
+  local t = snapshot.travel
+  local fx, fy = t and t.x, t and t.y
+  if not fx and dir then
+    local l = math.sqrt(dir.x * dir.x + dir.y * dir.y)
+    if l > 1e-6 then fx, fy = dir.x / l, dir.y / l end
+  end
+  if not fx then return end
+  releaseGridHold('race')
+  hold.jump = { x = pos.x, y = pos.y, fx = fx, fy = fy, sent = false }
+  pushNotice('grid', 'FREE START: hold the car on the brakes and go on the green')
+  log('I', 'raceManager', 'Free start: released for the countdown')
+end
+
+-- Every frame while the countdown runs a free start: one position read.
+function hold.jumpUpdate()
+  local j = hold.jump
+  if not j then return end
+  -- GO or a countdown called off: the start is over either way.
+  if session.phase ~= 'countdown' then
+    hold.jump = nil
+    return
+  end
+  if j.sent then return end
+  local veh = ownVehicle()
+  if not veh then return end
+  local ok, pos = pcall(veh.getPosition, veh)
+  if not ok or not pos then return end
+  local ahead = (pos.x - j.x) * j.fx + (pos.y - j.y) * j.fy
+  if ahead <= TUNE.JUMP_START_DIST then return end
+  j.sent = true
+  if inMultiplayer() then TriggerServerEvent('RM_JumpStart', '{}') end
+  pushNotice('penalty', 'JUMP START: you moved before the green')
+  log('W', 'raceManager', string.format('Jump start: %.1fm forward before GO', ahead))
+end
+
 -- ===========================================================================
 -- Field placement: one ghosted, staggered queue
 -- ===========================================================================
@@ -6849,6 +6919,7 @@ function M.onUpdate(dt)
   nudge.update(dt)          -- mouse editing, only while the mode is on
   fieldUpdate(dt)           -- ghosted, staggered grid placement / mass respawn
   holdUpdate(dt)            -- grid hold: verify it is holding, report position
+  hold.jumpUpdate()         -- a free start: a roll off before GO is a jump
   pit.update(dt)            -- pit stalls: hold, repair in place, release
   snapshotUpdate(dt)        -- Module 1: rolling "last good position"
   snapshot.faceUpdate(dt)   -- Module 1: turn a reset car once the reset settles
@@ -7756,6 +7827,7 @@ function M.editorClear()
     session.jokerArmed   = 1
     session.jokerTaken   = false
     session.jokerLapUsed = nil
+    session.jokerRuns    = 0
     pushRouteState()
     log('I', 'raceManager', 'Joker route cleared')
     return
@@ -9039,6 +9111,8 @@ local function onServerUpdate(rawData)
   session.jokerEnabled = data.jokerEnabled == true
   if data.jokerExtra == 'time' or data.jokerExtra == 'dsq' then session.jokerExtra = data.jokerExtra end
   if type(data.jokerExtraSeconds) == 'number' then session.jokerExtraSeconds = data.jokerExtraSeconds end
+  session.jokerLap1 = data.jokerLap1 == true
+  session.freeStart = data.freeStart == true
   -- The pace lap is the racing phase under yellow, so its notice is pushed on
   -- its own edge, after the YELLOW FLAG one, to be the one left on screen.
   local wasPacing = session.pacing
@@ -9239,6 +9313,7 @@ local function onServerUpdate(rawData)
   cpr.serveBy, cpr.missed = nil, false
   local wasBlack = session.black
   session.black = nil
+  session.jokerDue = 1
   if myId and type(data.drivers) == 'table' then
     for _, d in ipairs(data.drivers) do
       if tonumber(d.id) == myId then
@@ -9258,6 +9333,8 @@ local function onServerUpdate(rawData)
         session.lappingAhead = d.lapping == true
         session.ucPassed     = type(d.ucPassed) == 'string' and d.ucPassed or nil
         session.myHeat       = tonumber(d.heat)
+        -- Joker runs owed: 2 once a jump start is ruled that way.
+        session.jokerDue     = math.max(1, math.floor(tonumber(d.jokerDue) or 1))
         -- A black flag: its seconds may be 0, which is still a flag.
         if d.blackFlag ~= nil then
           session.black = { sec = tonumber(d.blackFlag) or 0, by = tonumber(d.blackBy),
@@ -9267,6 +9344,8 @@ local function onServerUpdate(rawData)
       end
     end
   end
+  -- A run owed added after one was taken: the joker is open again.
+  if session.jokerRuns > 0 then session.jokerTaken = session.jokerRuns >= session.jokerDue end
   -- A warning, a penalty or a lift turned into time: told as the row changes.
   session.cpRow.apply(rowWarn, rowPen, rowLift, rowWindow)
   -- Assigned pit stalls: ours, who has each, and the wrong-stall seconds.
@@ -9655,7 +9734,13 @@ local function onServerCountdown(rawData)
   if not ok or type(data) ~= 'table' then return end
   -- GO (0) or an abort (-1) releases the hold: the same broadcast for everyone.
   local count = tonumber(data.count)
-  if count and count <= 0 then releaseGridHold('race') end
+  if count and count <= 0 then
+    releaseGridHold('race')
+    hold.jump = nil
+  elseif count and data.free == true then
+    -- A free start lets go at the first number instead.
+    hold.freeStart()
+  end
   guihooks.trigger('RaceManagerCountdown', data)
   if M.lightsCountdown then M.lightsCountdown(count) end
   if M.feedCountdown then M.feedCountdown(count) end
@@ -10249,6 +10334,33 @@ function M.setJokerExtra(mode, seconds)
   if inMultiplayer() then
     TriggerServerEvent('RM_SetJokerExtra', jsonEncode({
       mode = (mode == 'time' or mode == 'dsq') and mode or nil, seconds = tonumber(seconds),
+    }))
+  end
+end
+
+-- The joker open on racing lap 1 too.
+function M.setJokerLap1(enabled)
+  enabled = enabled == true or enabled == 'true'
+  if inMultiplayer() then
+    TriggerServerEvent('RM_SetJokerLap1', jsonEncode({ enabled = enabled }))
+  else
+    session.jokerLap1 = enabled
+    pushRouteState()
+  end
+end
+
+-- A free start: no freeze through the countdown.
+function M.setFreeStart(enabled)
+  if inMultiplayer() then
+    TriggerServerEvent('RM_SetFreeStart', jsonEncode({ enabled = enabled == true or enabled == 'true' }))
+  end
+end
+
+-- What a jump start costs: 'time' (`seconds`, 0 = none) or 'joker' (owed twice).
+function M.setJumpStart(mode, seconds)
+  if inMultiplayer() then
+    TriggerServerEvent('RM_SetJumpStart', jsonEncode({
+      mode = (mode == 'time' or mode == 'joker') and mode or nil, seconds = tonumber(seconds),
     }))
   end
 end
