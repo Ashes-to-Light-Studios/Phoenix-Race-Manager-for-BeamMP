@@ -1,7 +1,7 @@
 {
   "name": "Track Map (PRM)",
   "author": "Phoenix",
-  "version": "0.30.4",
+  "version": "0.31.0",
   "description": "Optional, for Phoenix Race Manager. The loaded track from above with every car on it and its place in the race. Needs the mod on the server.",
   "directive": "raceManagerTrackMap",
   "domElement": "<race-manager-track-map></race-manager-track-map>",
