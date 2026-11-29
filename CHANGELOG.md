@@ -12,7 +12,8 @@ tag, the packaged zip, and the build stamp the app shows - see the note in
 
 - **Track Map (PRM).** An optional fourth app: the loaded track from above, north
   up, with every car on it, your own in orange and the others in their team
-  colors with their place. It costs nothing while it is closed. See
+  colors with their place. It costs nothing while it is closed, and the
+  welcome window on joining lists it with the other apps. See
   [Track Map (PRM)](docs/REFERENCE.md#track-map-prm).
 - **Record Map.** On the Track tab, an admin drives the loaded layout's lap,
   pit lane, joker and branches, in any order, and each becomes part of its map

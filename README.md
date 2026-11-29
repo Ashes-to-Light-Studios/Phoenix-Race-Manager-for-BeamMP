@@ -124,7 +124,9 @@ the **Admin Login** bar; anyone who just wants to watch closes it with **✕**.
 The same box takes either password: **admin** gets everything, **moderator**
 gets everything except changing passwords, clearing the server's results and
 deleting layouts.
-A welcome window offers this on join: **Open HUD Apps** goes straight to the
+Three optional apps sit beside it under *Racing*: **Race Lights (PRM)**,
+**Radar (PRM)** and **Track Map (PRM)** (see [what else it does](#what-else-it-does)).
+A welcome window lists all four on join: **Open HUD Apps** goes straight to the
 app screen with the picker's search filled in. It also tells a new server owner
 the default admin password is here, never what it is or whether yours still uses
 it. Tick *Don't show this again* to stop it, or `raceManager.splashShow()` in
@@ -277,8 +279,8 @@ expect without touching any of it.
 | **[Broadcast board](docs/REFERENCE.md#broadcast-board-spectators)** | A spectator's board for streaming: the whole field, the drivers who are out and why, cup standings, and click a name to put the camera on that car in orbit. |
 | **[Broadcast feed](docs/REFERENCE.md#broadcast-feed)** | Live race data for your stream's overlay software: positions, the starting grid, laps and last laps, gaps, who has taken the joker, pit stops, flags and a feed of what just happened, as JSON and a live stream on `http://127.0.0.1:8128`, plus a ready-made overlay for an OBS Browser Source, styled in your browser with your league's colors, logos and fonts, and team colors and car numbers from the server's [Teams](docs/REFERENCE.md#teams-and-car-numbers) list. Served by your own game, so it works on a rented server: nothing runs on the server for it. |
 | **[Race Lights (PRM)](docs/REFERENCE.md#race-lights-prm)** | An optional second app with the start lights, the flags and the drag tree in a box you place anywhere on screen. GET READY is a steady caption, so the green is the first thing that changes. While a lift is owed it is a meter of how much is left and how long you have, and it shows your black flag. Start sounds for the countdown, the green and the tree, mutable from the panel. |
-| **[Track Map (PRM)](docs/REFERENCE.md#track-map-prm)** | An optional fourth app: the loaded track from above with every car on it and its place. **Record Map** gives a layout its real shape from one lap; until then the map joins the gates. The same map is an overlay view on the broadcast feed. |
 | **[Radar (PRM)](docs/REFERENCE.md#radar-prm)** | An optional third app: the cars around you out to 25 m, at their real size and angle, red under 2 m and amber under 6 m with the gap shown, side-by-side spotter bars, ghosts as outlines, and in a race each car's position with lapped cars in blue. Fades away when nobody is near. |
+| **[Track Map (PRM)](docs/REFERENCE.md#track-map-prm)** | An optional fourth app: the loaded track from above with every car on it and its place. **Record Map** gives a layout its real shape, and its pit lane, joker and branches their own lines, from an admin driving them; until then the map joins the gates. The same map is an overlay view on the broadcast feed. |
 | **[Menu bar](docs/REFERENCE.md#the-menu-bar)** | Practice, records, the garage, the cup and every admin panel open from one row under the title and step out of the way when closed, so the board keeps the room. |
 | **[Driver UI](docs/REFERENCE.md#driver-ui-non-admins)** | Non-admins see just the leaderboard. Resizable, fades so it doesn't block the view, and collapses to a single status line. Alerts still get through. |
 | **[Admin and moderator](docs/REFERENCE.md#two-tiers-admin-and-moderator)** | Two passwords into one login box. A moderator runs the whole night; changing passwords, clearing the server's results or lap records and deleting a layout, arena, garage set or ruleset stay with the admin, because none of those can be undone. The moderator tier ships off, so nothing changes on a server that never asks for it. |

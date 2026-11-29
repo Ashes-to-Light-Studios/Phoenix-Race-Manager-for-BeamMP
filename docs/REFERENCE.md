@@ -100,6 +100,14 @@ current session phase (Waiting / Qualifying / Grid Locked / Countdown /
 Racing / Race Over), the race clock, and your checkpoint progress (`CP 2/5`)
 while you're on track.
 
+Three optional apps sit beside it under *Racing*, each a box of its own to
+place and size, and none needed to race:
+[Race Lights (PRM)](#race-lights-prm) (start lights, flags and the drag tree),
+[Radar (PRM)](#radar-prm) (the cars around you) and
+[Track Map (PRM)](#track-map-prm) (the track from above with every car on it).
+Searching the list for *PRM* finds all four, and the welcome window that opens
+when you join names them and opens the list for you.
+
 Everyone can watch the live timing, but the **editor and all race/derby
 controls are hidden until you log in**. Type a master password into the
 **Admin Login** bar and press **Login**; on success the controls appear and a
