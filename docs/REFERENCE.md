@@ -2208,6 +2208,28 @@ is for the free pass. The board holds the frozen order until the green whatever
 happens on the road; **at the green it goes back to the road**, so a credited car
 that is still in front of the lead lap is placed where it actually is.
 
+#### No finish under caution
+
+**No caution finish** in Race settings (and `cautionLastLaps` in `config.json`,
+0 as shipped: off) takes a number of laps, N. A lap the leader completes under
+caution within the last N laps does not count: the race goes a lap further for
+each, and everyone is told the new distance in chat. So a race never ends under
+the yellow, and it always ends with N green laps after its last caution. The
+lap a caution goes official on is not a lap under it; the lap the restart is
+taken on is.
+
+With N at 10, a 50 lap race with a caution out for laps 46 to 48 runs to 53,
+and laps 49 to 53 plus 41 to 45 are its last 10 green laps. A caution called on
+the last lap still ends the race at the line: the field races back to it (or is
+frozen at the call), and that lap was green until the call.
+
+A lap race running, race control can also change its distance by hand: **+1
+lap** and **&minus;1 lap** beside the caution buttons (and on the [race control
+page](#race-control-page)). Never below the lap the leader is on, and not once
+the checkered flag is out. The panel shows the distance with what was added,
+the results file says what changed and why, and the next session is back to the
+race length set.
+
 #### The restart, and calling it off
 
 Pressing **Restart** does not go green. It says **the current lap is the

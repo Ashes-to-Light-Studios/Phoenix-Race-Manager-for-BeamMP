@@ -1609,6 +1609,7 @@ Ctl.ACTIONS = {
   luckyDog        = { fn = 'setLuckyDog', admin = true, args = { Ctl.ON } },
   lapsBack        = { fn = 'setLapsBack', admin = true, args = { Ctl.ON } },
   blueFlags       = { fn = 'setBlueFlags', admin = true, args = { Ctl.ON } },
+  adjustLaps      = { fn = 'adjustLaps', admin = true, args = { { 'laps', 'int', -1, 1 } } },
   cautionMode     = { fn = 'setCautionMode', admin = true,
     args = { { 'mode', 'enum', { line = true, call = true } } } },
   blackFlagRule   = { fn = 'setBlackFlag', admin = true,

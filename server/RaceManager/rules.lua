@@ -73,6 +73,7 @@ local SPEC = {
   { 'cautionSpeed', 'int', 10, 200 },
   { 'cautionSpeedUnit', { mph = true, kmh = true } },
   { 'cautionSpeedWarn', 'bool' },
+  { 'cautionLastLaps', 'int', 0, 50 },
   { 'jokerEnabled', 'bool', default = false },
   { 'jokerExtra', { time = true, dsq = true } },
   { 'jokerExtraSeconds', 'half', 0, 300 },

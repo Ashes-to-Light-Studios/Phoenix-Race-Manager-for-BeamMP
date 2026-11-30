@@ -411,6 +411,14 @@
       if (s.cautionPending) { box.appendChild(el('div', 'pending', 'Racing back to the line')); }
       if (s.caution && !s.restartPending) { button(box, 'Restart', 'restart', { cls: 'go' }); }
       if (s.caution && s.restartPending) { button(box, 'Cancel restart', 'cancelRestart', { cls: 'yellow' }); }
+      // Race control's +1 / -1 lap. The server refuses a timed race, a flag
+      // already out, and anything below the lap the leader is on.
+      if (!s.pointToPoint) {
+        button(box, '\u22121 lap', 'lap-less', { action: 'adjustLaps', extra: { laps: -1 },
+          title: 'Take a lap off this race, never below the lap the leader is on' });
+        button(box, '+1 lap', 'lap-more', { action: 'adjustLaps', extra: { laps: 1 },
+          title: 'Add a lap to this race' });
+      }
     }
 
     box.appendChild(el('div', 'label', 'End'));

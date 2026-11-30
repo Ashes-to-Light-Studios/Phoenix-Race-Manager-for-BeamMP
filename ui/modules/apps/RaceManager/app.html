@@ -985,6 +985,15 @@
     <button class="rm-btn rm-btn-caution rm-btn-waveoff" ng-click="cancelRestart()"
             ng-if="cautionAvailable() &amp;&amp; caution &amp;&amp; restartPending"
             title="Wave the restart off. The race stays under caution and the board stays frozen.">Cancel restart</button>
+    <!-- RACE CONTROL'S +1 / -1 LAP. Never below the lap the leader is on (the
+         server refuses it and says why). -->
+    <span class="rm-lap-adjust" ng-if="canAdjustLaps()">
+      <button class="rm-btn rm-btn-mini" ng-click="adjustLaps(-1)"
+              title="Take a lap off this race. Never below the lap the leader is on.">&minus;1 lap</button>
+      <button class="rm-btn rm-btn-mini" ng-click="adjustLaps(1)"
+              title="Add a lap to this race.">+1 lap</button>
+      <span class="rm-setting-val" ng-if="extraLaps">{{ sessionRaceLaps() }} laps ({{ extraLaps > 0 ? '+' : '' }}{{ extraLaps }})</span>
+    </span>
     <button class="rm-btn rm-btn-end"   ng-click="endRace()"         ng-if="phase === 'racing' || phase === 'countdown' || phase === 'qualifying'">End Session</button>
     <!-- RUN IT AGAIN WITHOUT LOSING QUALIFYING. Reset wiped the qualifying times
          along with the race, which is why it was the wrong tool for a restart. -->
@@ -1633,6 +1642,23 @@
       </span>
       <span class="rm-setting-warn" ng-if="caution || cautionPending">
         Fixed until the restart: this caution runs under the rule it was called under.
+      </span>
+    </span>
+    <!-- NO FINISH UNDER CAUTION. Not locked: it changes nothing until the
+         leader completes a lap under caution near the end. -->
+    <span class="rm-setting" title="A lap the leader completes under caution within the last this-many laps does not count: the race goes a lap further for each, so it never ends under caution. 0 turns it off.">
+      <label>No caution finish</label>
+      <span>last</span>
+      <input type="number" class="rm-width-num" min="0" max="50" step="1" ng-model="settingsUi.cautionLastLaps"
+             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+             ng-change="applyCautionLastLaps()"
+             ng-disabled="!isAdmin">
+      <span>laps</span>
+      <span class="rm-setting-val" ng-if="cautionLastLaps > 0">
+        Caution laps in the last {{ cautionLastLaps }} do not count: the race goes a lap further for each
+      </span>
+      <span class="rm-setting-val" ng-if="!(cautionLastLaps > 0)">
+        Off: every caution lap counts, so a race can end under yellow
       </span>
     </span>
     <!-- THE CAUTION SPEED. Typed in this admin's units (BeamNG's Units option);
@@ -7509,6 +7535,8 @@
   /* Called, waiting on the leader: a state, not a control. Styled as text and
      not as a disabled button, because a grayed-out button reads as "this is
      the thing to press once it wakes up" and there is nothing to press. */
+  /* Race control's +1 / -1 lap, and the distance once it moved. */
+  .rm-lap-adjust { display: inline-flex; align-items: center; gap: 4px; }
   .rm-race-pending {
     display: inline-flex; align-items: center;
     padding: 0 8px; font-weight: 700; font-size: 11px;

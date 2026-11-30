@@ -360,6 +360,9 @@ local session = {
   heatCount    = 0,
   heatCurrent  = 0,
   heatLaps     = 0,
+  -- Laps added to the race under way: caution laps that did not count, and
+  -- race control's +1 / -1 (the server's race.extraLaps).
+  extraLaps    = 0,
   -- Which heat we were drawn into (nil: none). Compared with heatCurrent to
   -- explain why our car is intangible during somebody else's heat.
   myHeat       = nil,
@@ -1258,6 +1261,8 @@ local function effectiveLapTarget()
   if session.heatCount > 0 and session.heatCurrent > 0 and session.heatLaps > 0 then
     laps = session.heatLaps
   end
+  -- Laps added mid-race (a caution in the last laps, race control).
+  laps = laps + (session.extraLaps or 0)
   if laps <= 0 then return nil end
   -- The pace lap is an unscored crossing on top of the distance, as the
   -- server's sessionLapTarget adds it.
@@ -9395,6 +9400,7 @@ local function onServerUpdate(rawData)
   session.heatCount   = tonumber(data.heatCount) or 0
   session.heatCurrent = tonumber(data.heatCurrent) or 0
   session.heatLaps    = tonumber(data.heatLaps) or 0
+  session.extraLaps   = tonumber(data.extraLaps) or 0
   -- The flag, and a notice the moment it CHANGES.
   local wasFlag = session.raceFlag
   if data.flag == 'green' or data.flag == 'yellow' or data.flag == 'red' then
@@ -10825,6 +10831,20 @@ function M.setCautionSpeedWarn(on)
   end
 end
 
+-- No finish under caution: caution laps in the last `laps` do not count (0 off).
+function M.setCautionLastLaps(laps)
+  if inMultiplayer() then
+    TriggerServerEvent('RM_SetCautionLastLaps', jsonEncode({ laps = tonumber(laps) or 0 }))
+  end
+end
+
+-- Race control: add (+) or take off (-) laps from the race under way.
+function M.adjustLaps(laps)
+  if inMultiplayer() then
+    TriggerServerEvent('RM_AdjustLaps', jsonEncode({ laps = tonumber(laps) or 0 }))
+  end
+end
+
 -- The heat program: count, transfer, and the heat distance.
 function M.setHeats(count, transfer, laps)
   if inMultiplayer() then
@@ -11275,6 +11295,7 @@ local function resetToIdle(reason)
   session.heatCount       = 0
   session.heatCurrent     = 0
   session.heatLaps        = 0
+  session.extraLaps       = 0
   session.myHeat          = nil
   track.pitRoute        = {}
   pit.active      = false

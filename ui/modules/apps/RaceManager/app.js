@@ -91,7 +91,9 @@ angular.module('beamng.apps')
         // A jump start: the seconds it costs under 'time'.
         jumpSecs: 5,
         // The caution speed, in this admin's units.
-        cautionSpeed: 50
+        cautionSpeed: 50,
+        // No finish under caution: caution laps in the last N do not count.
+        cautionLastLaps: 0
       };
 
       // ----------------------------------------------------------------
@@ -175,6 +177,9 @@ angular.module('beamng.apps')
       // [{ passer, passed, lap, restored }].
       $scope.cautionPasses = [];
       $scope.heatLaps = 0;
+      // No finish under caution (0 off), and laps added to the race under way.
+      $scope.cautionLastLaps = 0;
+      $scope.extraLaps = 0;
       $scope.heatDraw = 'quali';
       // Module 6: the heat program.
       $scope.heatCount = 0;
@@ -1712,10 +1717,11 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // raceDistance, said here: a heat runs heatLaps when that is set, and
       // everything else runs the race's lap count.
       $scope.sessionRaceLaps = function () {
+        var extra = $scope.sessionKind !== 'quali' ? ($scope.extraLaps || 0) : 0;
         if ($scope.heatCount > 0 && $scope.heatCurrent > 0 && $scope.heatLaps > 0) {
-          return $scope.heatLaps;
+          return $scope.heatLaps + extra;
         }
-        return $scope.totalLaps;
+        return $scope.totalLaps + extra;
       };
 
       $scope.phaseLabel = function () {
@@ -2649,6 +2655,13 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             $scope.settingsUi.heatLaps = data.heatLaps || 0;
           }
           $scope.heatLaps = data.heatLaps || 0;
+          $scope.extraLaps = data.extraLaps || 0;
+          if (typeof data.cautionLastLaps === 'number') {
+            if ($scope.cautionLastLaps !== data.cautionLastLaps) {
+              $scope.settingsUi.cautionLastLaps = data.cautionLastLaps;
+            }
+            $scope.cautionLastLaps = data.cautionLastLaps;
+          }
           $scope.heatDraw = data.heatDraw || 'quali';
           // Does the loaded track have other lanes at all? Decides whether the
           // leaderboard shows a Line column - on an ordinary circuit it is a
@@ -5548,6 +5561,24 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         if (v < 10 || v > 200) { return; }
         cautionSpeedShown = v;
         bngApi.engineLua('raceManager.setCautionSpeed(' + v + ', ' + luaStr($scope.cautionSpeedUnit()) + ')');
+      };
+      // No finish under caution: caution laps in the last N do not count.
+      // Applied as typed; blank or out of range is mid-edit.
+      $scope.applyCautionLastLaps = function () {
+        var v = Number($scope.settingsUi.cautionLastLaps);
+        if ($scope.settingsUi.cautionLastLaps === null || $scope.settingsUi.cautionLastLaps === undefined
+            || !isFinite(v)) { return; }
+        v = Math.round(v);
+        if (v < 0 || v > 50) { return; }
+        bngApi.engineLua('raceManager.setCautionLastLaps(' + v + ')');
+      };
+      // Race control's +1 / -1 lap: a lap race running, the flag not out.
+      $scope.canAdjustLaps = function () {
+        return $scope.isAdmin && $scope.phase === 'racing' && $scope.sessionKind !== 'quali'
+          && $scope.raceMode !== 'timed' && !$scope.pointToPoint && !$scope.flagOut;
+      };
+      $scope.adjustLaps = function (n) {
+        bngApi.engineLua('raceManager.adjustLaps(' + (n > 0 ? 1 : -1) + ')');
       };
       $scope.toggleCautionSpeedWarn = function () {
         bngApi.engineLua('raceManager.setCautionSpeedWarn(' + (!$scope.cautionSpeed.warn) + ')');

@@ -91,6 +91,10 @@ local CFG = {
   cautionSpeed     = 50,
   cautionSpeedUnit = 'mph',
   cautionSpeedWarn = true,
+  -- NO FINISH UNDER CAUTION: a lap the leader completes under caution within
+  -- the last cautionLastLaps laps does not count, and the race goes a lap
+  -- further for each, so it ends green. 0 is off, as shipped.
+  cautionLastLaps  = 0,
   -- Laps a heat runs; 0 is the race's distance.
   heatLaps      = 0,
 
@@ -290,6 +294,12 @@ local race = {
   -- Laps run under every caution this race, for the results file (cautionLaps
   -- is the current caution's alone, which the panel shows).
   cautionLapsTotal = 0,
+  -- The rule (CFG.cautionLastLaps), and the laps this race has had added to
+  -- its distance: extraCaution by it, the rest (extraLaps - extraCaution) by
+  -- race control's +1 / -1. Both cleared as a session starts.
+  cautionLastLaps  = CFG.cautionLastLaps,
+  extraLaps        = 0,
+  extraCaution     = 0,
   -- ---------------------------------------------------------------------
   -- CHECKPOINT SKIPS: the live rules (CFG holds the boot defaults). Locked
   -- while a session is under way (RM_onSetCheckpointSkip). The look-ahead
@@ -514,12 +524,14 @@ end
 
 -- Laps this race runs, before the pace lap: a heat's own distance when one is
 -- set (heatLaps 0 is the race's), else race.totalLaps.
+-- Plus the laps added to the race under way (race.extraLaps).
 local function raceDistance()
+  local extra = race.sessionKind == 'race' and (race.extraLaps or 0) or 0
   if race.heatCount > 0 and race.heatCurrent > 0 and race.heatLaps > 0
       and race.sessionKind == 'race' then
-    return race.heatLaps
+    return race.heatLaps + extra
   end
-  return race.totalLaps
+  return race.totalLaps + extra
 end
 
 -- How long the RACE has run, which a timed race is measured on: zero during
@@ -1756,6 +1768,9 @@ local function broadcastState(targetPid)
     lapsBack     = race.lapsBack,
     cautionMode  = race.cautionMode,
     blueFlags    = race.blueFlags,
+    -- No finish under caution (0 off), and laps added to this race's distance.
+    cautionLastLaps = race.cautionLastLaps,
+    extraLaps    = race.extraLaps ~= 0 and race.extraLaps or nil,
     -- The caution speed as set; each client converts it to its driver's units.
     cautionSpeed = { v = race.cautionSpeed, unit = race.cautionSpeedUnit,
       warn = race.cautionSpeedWarn },
@@ -2661,6 +2676,16 @@ local function buildResultsText(cupRound)
     race.racePaceLapRun and ' + pace lap (not counted in Laps)' or '',
     ran and string.format(', %d lap%s run', leaderLaps, leaderLaps == 1 and '' or 's') or '',
     #final))
+  -- A distance that moved during the race, and why.
+  if (race.extraLaps or 0) ~= 0 then
+    local byControl = race.extraLaps - race.extraCaution
+    local why = {}
+    if race.extraCaution > 0 then
+      why[#why + 1] = string.format('+%d for caution laps in the last %d', race.extraCaution, race.cautionLastLaps)
+    end
+    if byControl ~= 0 then why[#why + 1] = string.format('%+d by race control', byControl) end
+    add(' Distance changed during the race: ' .. table.concat(why, ', '))
+  end
   -- Cautions, which explain a finishing order that looks wrong.
   if race.cautionCount > 0 then
     local used = race.cautionRulesUsed
@@ -4783,6 +4808,87 @@ function RM_onSetBlueFlags(pid, rawData)
     .. ' (set by ' .. tostring(MP.GetPlayerName(pid) or pid) .. ')')
 end
 
+-- No finish under caution: caution laps in the last N do not count. NOT
+-- idle-locked: it changes nothing until the leader completes a lap under
+-- caution, and deciding that mid-race is a marshal's call.
+function RM_onSetCautionLastLaps(pid, rawData)
+  local data = adminPayload(pid, rawData)
+  if not data then return end
+  local n = tonumber(data.laps)
+  if not n or n ~= n then return end
+  race.cautionLastLaps = math.min(math.max(math.floor(n), 0), 50)
+  broadcastState()
+  print('[RaceManager] No finish under caution: ' .. (race.cautionLastLaps > 0
+    and ('caution laps in the last ' .. race.cautionLastLaps .. ' do not count') or 'off')
+    .. ' (set by ' .. tostring(MP.GetPlayerName(pid) or pid) .. ')')
+end
+
+-- The race's lap target in crossings (the pace lap on top): nil for
+-- qualifying, a timed race or a sprint.
+function race.liveLapTarget()
+  if race.sessionKind ~= 'race' or race.pointToPoint then return nil end
+  return sessionLapTarget()
+end
+
+-- The leader completed lap `completed` under caution. Inside the last
+-- cautionLastLaps laps it does not count: the race goes a lap further, so the
+-- leader never takes the flag under yellow.
+function race.cautionLapNotCounted(completed)
+  local n = race.cautionLastLaps or 0
+  local target = race.liveLapTarget()
+  if n <= 0 or not target or completed <= target - n then return end
+  if raceDistance() >= CFG.maxTotalLaps then return end
+  race.extraLaps = race.extraLaps + 1
+  race.extraCaution = race.extraCaution + 1
+  local distance = raceDistance()
+  MP.SendChatMessage(-1, string.format('[RaceManager] Caution lap not counted (last %d laps): '
+    .. 'the race is now %d laps.', n, distance))
+  print(string.format('[RaceManager] Caution lap on lap %d not counted: distance now %d laps', completed, distance))
+end
+
+-- Race control's +1 / -1 lap, while a lap race runs. Never to a lap the leader
+-- has already started, and never once the flag is out.
+function RM_onAdjustLaps(pid, rawData)
+  local data = adminPayload(pid, rawData)
+  if not data then return end
+  local delta = math.floor(tonumber(data.laps) or 0)
+  if delta == 0 then return end
+  local target = sessionRunning() and race.liveLapTarget() or nil
+  if not target then
+    MP.SendChatMessage(pid, '[RaceManager] Laps can be added or taken off only while a lap race runs. '
+      .. 'Between sessions, set the race length.')
+    return
+  end
+  if race.flagOut then
+    MP.SendChatMessage(pid, '[RaceManager] The checkered flag is out: the distance is final.')
+    return
+  end
+  -- The lap the leader is on: the target may come down to it, no further.
+  local leaderLap = 0
+  for _, rec in pairs(players) do
+    if onTrack(rec) and (rec.currentLap or 0) > leaderLap then leaderLap = rec.currentLap end
+  end
+  local want = target + delta
+  local floor = math.max(leaderLap, target - raceDistance() + 1)
+  if want < floor then
+    MP.SendChatMessage(pid, string.format('[RaceManager] The leader is already on lap %d: '
+      .. 'the race cannot be shorter than that.', math.max(leaderLap - (target - raceDistance()), 1)))
+    return
+  end
+  if raceDistance() + delta > CFG.maxTotalLaps then
+    MP.SendChatMessage(pid, string.format('[RaceManager] %d laps is the most a race may run.', CFG.maxTotalLaps))
+    return
+  end
+  race.extraLaps = race.extraLaps + delta
+  broadcastState()
+  local distance = raceDistance()
+  MP.SendChatMessage(-1, string.format('[RaceManager] Race control %s: the race is now %d laps.',
+    delta > 0 and string.format('added %d lap%s', delta, delta == 1 and '' or 's')
+      or string.format('took %d lap%s off', -delta, delta == -1 and '' or 's'), distance))
+  print(string.format('[RaceManager] Distance %+d by %s: now %d laps', delta,
+    tostring(MP.GetPlayerName(pid) or pid), distance))
+end
+
 -- The laps back rule. NOT idle-locked, like the free pass it covers: nothing
 -- changes until a caution's field is locked, and a marshal may decide mid-race.
 -- Set during a caution, it applies to that caution's field from the next lock,
@@ -4957,6 +5063,7 @@ local function releaseField(pacing)
   race.cautionSeq   = 0
   race.cautionCount = 0
   race.cautionLapsTotal = 0
+  race.extraLaps, race.extraCaution = 0, 0
   race.cautionRulesUsed = {}
   race.cautionPasses    = {}
   race.stewardLog       = {}
@@ -5944,6 +6051,7 @@ function RM_onResetLeaderboard(pid)
   race.cautionSeq   = 0
   race.cautionCount = 0
   race.cautionLapsTotal = 0
+  race.extraLaps, race.extraCaution = 0, 0
   race.cautionRulesUsed = {}
   race.cautionPasses    = {}
   race.stewardLog       = {}
@@ -6123,6 +6231,7 @@ function RM_onLap(pid, rawData)
       race.cautionLapsTotal = race.cautionLapsTotal + 1
       print(string.format('[RaceManager] Caution lap %d (leader %s on lap %d)',
         race.cautionLaps, rec.name, completed))
+      race.cautionLapNotCounted(completed)
     end
     -- The leader makes the caution official on this lap; everyone else locks as
     -- they complete the same lap.
@@ -7660,6 +7769,7 @@ local function applyConfigTable(data)
   bool('lapsBack')
   bool('blueFlags')
   num('blueFlagRearm', 0, 120)
+  num('cautionLastLaps', 0, 50)
   str('cautionMode', { line = true, call = true })
   num('cautionSpeed', 10, 200)
   str('cautionSpeedUnit', { mph = true, kmh = true })
@@ -7801,6 +7911,7 @@ local function configFileText()
     cautionSpeed     = CFG.cautionSpeed,
     cautionSpeedUnit = CFG.cautionSpeedUnit,
     cautionSpeedWarn = CFG.cautionSpeedWarn,
+    cautionLastLaps  = CFG.cautionLastLaps,
     heatLaps       = CFG.heatLaps,
     enableCheckpointSkipPenalty   = CFG.enableCheckpointSkipPenalty,
     checkpointSkipWarningsAllowed = CFG.checkpointSkipWarningsAllowed,
@@ -7882,6 +7993,7 @@ local function applyConfigToRace()
   race.cautionSpeed     = math.floor(CFG.cautionSpeed + 0.5)
   race.cautionSpeedUnit = CFG.cautionSpeedUnit
   race.cautionSpeedWarn = CFG.cautionSpeedWarn
+  race.cautionLastLaps  = math.floor(CFG.cautionLastLaps)
   race.heatLaps       = CFG.heatLaps
   race.enableCheckpointSkipPenalty   = CFG.enableCheckpointSkipPenalty
   race.checkpointSkipWarningsAllowed = CFG.checkpointSkipWarningsAllowed
@@ -12436,6 +12548,8 @@ function onInit()
   MP.RegisterEvent('RM_CancelRestart',    'RM_onCancelRestart')  -- wave the restart off
   MP.RegisterEvent('RM_SetLuckyDog',      'RM_onSetLuckyDog')    -- the free pass rule
   MP.RegisterEvent('RM_SetBlueFlags',     'RM_onSetBlueFlags')   -- blue flags on or off
+  MP.RegisterEvent('RM_SetCautionLastLaps', 'RM_onSetCautionLastLaps') -- no finish under caution
+  MP.RegisterEvent('RM_AdjustLaps',       'RM_onAdjustLaps')      -- race control's +1 / -1 lap
   MP.RegisterEvent('RM_SetLapsBack',      'RM_onSetLapsBack')    -- every lapped car's laps back
   MP.RegisterEvent('RM_SetCautionMode',   'RM_onSetCautionMode') -- race back, or freeze at the call
   MP.RegisterEvent('RM_SetCautionSpeed',  'RM_onSetCautionSpeed') -- the pace and caution speed

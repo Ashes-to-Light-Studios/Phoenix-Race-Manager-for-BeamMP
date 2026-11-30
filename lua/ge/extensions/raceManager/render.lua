@@ -698,7 +698,7 @@ local function drawDriverGate(derbyLive)
     -- The gate after, dimmed. Skipped on a one-gate route, and on the last lap
     -- when the line is armed: the wrap would light CP 1 of a lap nobody drives.
     local lastLap = session.phase == 'racing' and not track.pointToPoint
-      and session.totalLaps > 0 and session.localLap >= session.totalLaps
+      and session.totalLaps > 0 and session.localLap >= session.totalLaps + (session.extraLaps or 0)
     if n > 1 and not (lastLap and a == n) then
       branch.eachAt(a % n + 1, poles, p.routeNext or p.route)
     end
