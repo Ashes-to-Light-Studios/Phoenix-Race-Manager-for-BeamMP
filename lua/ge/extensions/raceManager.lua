@@ -260,7 +260,7 @@ local TUNE = {
 
 -- Build stamp, pushed to the UI. Must match the server plugin and app.js -- see
 -- the note in main.lua for why a mismatch is otherwise invisible.
-local RM_BUILD = '0.31.1'
+local RM_BUILD = '0.31.2'
 
 -- ---------------------------------------------------------------------------
 -- State
@@ -308,6 +308,12 @@ local session = {
   -- Off our own row too: the cars we passed under caution and have not given
   -- back (names), or nil.
   ucPassed     = nil,
+  -- LAPS BACK under a caution, off our own row: laps awarded and not yet
+  -- credited (they count once we are at the tail), the car we must drop behind
+  -- until then (nil once in position), and our place on the frozen board.
+  lapsOwed     = nil,
+  tailBehind   = nil,
+  myPos        = nil,
   -- Our caution place has locked: the row carries cautionDown from the lock
   -- to the green. Under Race back to the line, a car still racing back has
   -- none yet.
@@ -1600,6 +1606,14 @@ local function stickyMessage()
   -- Official is not locked: a car still on its way back is racing.
   if session.slow.racingBack() then
     return 'caution', 'CAUTION - race back to the line. Positions lock as you complete this lap.'
+  end
+  -- LAPS BACK, OUT OF POSITION: awarded, and not at the tail yet. Not credited
+  -- until we are, and not at all if the green falls first. The server keeps
+  -- the car to drop behind on our row until we are behind it.
+  if session.caution and session.lapsOwed and session.tailBehind then
+    return 'tail', 'OUT OF POSITION: drop back behind ' .. session.tailBehind
+      .. '. You restart ' .. (session.myPos and ('P' .. session.myPos) or 'at the tail')
+      .. '; your lap back counts once you are there, and not if the green falls first.'
   end
   -- A pass under yellow to undo: more urgent than holding station, and the
   -- server keeps it on our row until the place is back.
@@ -9542,8 +9556,10 @@ local function onServerUpdate(rawData)
   local wasLapped  = session.beingLapped
   local wasLapping = session.lappingAhead
   local wasPassed  = session.ucPassed
+  local wasOwed    = session.lapsOwed
   session.beingLapped, session.lappingAhead = false, false
   session.ucPassed = nil
+  session.lapsOwed, session.tailBehind, session.myPos = nil, nil, nil
   session.myHeat = nil
   -- Our status and slot, for the Ready button ('called': the grid waits on us).
   local wasStatus = session.myStatus
@@ -9578,6 +9594,9 @@ local function onServerUpdate(rawData)
         session.beingLapped  = d.blue == true
         session.lappingAhead = d.lapping == true
         session.ucPassed     = type(d.ucPassed) == 'string' and d.ucPassed or nil
+        session.lapsOwed     = tonumber(d.lapsOwed)
+        session.tailBehind   = type(d.tailBehind) == 'string' and d.tailBehind or nil
+        session.myPos        = tonumber(d.position)
         session.myHeat       = tonumber(d.heat)
         -- Joker runs owed: 2 once a jump start is ruled that way.
         session.jokerDue     = math.max(1, math.floor(tonumber(d.jokerDue) or 1))
@@ -9623,6 +9642,19 @@ local function onServerUpdate(rawData)
     pushNotice('flag', 'BLUE FLAG',
       { sub = 'Faster car a lap up behind you - let them by', color = 'blue' })
     if M.lightsMoment then M.lightsMoment('blue') end
+  end
+  -- LAPS BACK AWARDED: told on the edge, with the place we restart in and, if
+  -- we are not there yet, the car to drop behind. The sticky line holds the
+  -- instruction until we are; RM_LapCredit says when the laps count.
+  if session.lapsOwed and not wasOwed and session.caution and sessionRunning() then
+    local n = session.lapsOwed
+    local pos = session.myPos and ('P' .. session.myPos) or 'the tail'
+    pushNotice('flag', n == 1 and 'LAP BACK AWARDED' or (n .. ' LAPS BACK AWARDED'), {
+      sub = session.tailBehind
+        and ('You restart ' .. pos .. ': drop back behind ' .. session.tailBehind
+          .. '. It counts once you are there.')
+        or  ('You restart ' .. pos .. ' at the tail of the lead lap'),
+      color = 'green' })
   end
   -- Passed under caution: told on the edge, and again for each new car. The
   -- sticky line holds it until the place is back.
@@ -9837,14 +9869,17 @@ local function onLapCredit(rawData)
   local lap = math.floor(tonumber(data.lap) or 0)
   if lap <= 0 or lap == session.localLap then return end
   session.localLap = lap
+  -- Credited once we are at the tail (the server's race.checkTail): we are in
+  -- the place we restart in, on the lead lap.
+  local pos = session.myPos and ('P' .. session.myPos) or 'at the tail'
   if data.reason == 'luckydog' then
-    pushNotice('flag', 'FREE PASS - YOU GET YOUR LAP BACK',
-      { sub = 'Restart at the tail of the lead lap', color = 'green' })
+    pushNotice('flag', 'IN POSITION - FREE PASS LAP BACK',
+      { sub = 'You restart ' .. pos .. ' on the lead lap. Hold it until the green', color = 'green' })
   elseif data.reason == 'lapsback' then
     local laps = math.floor(tonumber(data.laps) or 1)
-    pushNotice('flag', laps == 1 and 'LAPS BACK - YOU GET YOUR LAP BACK'
-        or ('LAPS BACK - YOU GET ' .. laps .. ' LAPS BACK'),
-      { sub = 'You are on the lead lap: restart at its tail', color = 'green' })
+    pushNotice('flag', laps == 1 and 'IN POSITION - LAP BACK'
+        or ('IN POSITION - ' .. laps .. ' LAPS BACK'),
+      { sub = 'You restart ' .. pos .. ' on the lead lap. Hold it until the green', color = 'green' })
   else
     pushNotice('session', 'Lap credited: you are on lap ' .. lap)
   end
@@ -11283,6 +11318,7 @@ local function resetToIdle(reason)
   session.beingLapped     = false
   session.lappingAhead    = false
   session.ucPassed        = nil
+  session.lapsOwed, session.tailBehind, session.myPos = nil, nil, nil
   -- Checkpoint skips: the next server says whether it has the rule.
   session.cpSkip.enabled  = false
   session.lapCut          = false

@@ -5949,6 +5949,10 @@
           <td class="rm-col-name" title="{{ driverName(row) }}{{ realName(row) ? ' (' + realName(row) + ')' : '' }}">{{ driverName(row) }}<span
               class="rm-ucpass" ng-if="row.ucPassed"
               title="Passed {{ row.ucPassed }} under caution and has not given the place back. The board keeps the frozen order until the green.">&#9888; owes a place</span><span
+              class="rm-ucpass rm-cp-pen" ng-if="row.lapsOwed && row.tailBehind"
+              title="Awarded {{ row.lapsOwed }} lap(s) back: restarts at the tail of the lead lap, and must drop behind {{ row.tailBehind }}. The laps count once there, and not if the green falls first.">&#9888; out of position</span><span
+              class="rm-ucpass rm-pit-done" ng-if="caution && (row.cautionCredited || (row.lapsOwed && !row.tailBehind))"
+              title="Laps back taken: at the tail of the lead lap, where the board has this car.">&#10003; in position</span><span
               class="rm-ucpass rm-cp-pen" ng-if="row.penaltySeconds || row.pitStopPenalty"
               title="{{ penaltyTitle(row) }}">{{ penaltyLabel(row) }}</span><span
               class="rm-ucpass rm-cp-lift" ng-if="row.liftOwed"

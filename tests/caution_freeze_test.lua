@@ -203,23 +203,51 @@ check(#lastState.cautionPasses == 2, 'both passes stay on the list for the race'
 -- ---------------------------------------------------------------------------
 -- 5. THE FREE PASS, DECIDED AT THE CALL
 -- ---------------------------------------------------------------------------
+-- Awarded at the call, TAKEN AT THE TAIL. Dan, a lap down, is AHEAD of the
+-- whole field on the road (the leader is coming up to lap him again), the live
+-- race this was found in. Credited at the call, his race distance put him in
+-- the lead, the board held the frozen order over it, and the green thawed it:
+-- he restarted P1. The lap is owed until he is behind the lead lap on the road.
 RM_onSetLuckyDog(0, '{"enabled":true}')
 report(1, 3, 2, 100.0); report(2, 3, 2, 120.0); report(3, 3, 2, 130.0)
-report(4, 2, 1, 50.0)
+report(4, 2, 3, 10.0)
 seconds(0.5)
 chatClear()
+lapCredits = {}
 RM_onCaution(0)
-check(lapCredits[4] ~= nil, 'the first car a lap down gets its lap back at once')
-check(driver(4).cautionDown == 0, 'and is on the lead lap')
-check(order() == '1,2,3,4', 'at its tail')
--- On the road the free pass car is wherever it was; it is not a passer.
-report(4, 3, 3, 10.0)
+check(driver(4).cautionDown == 0, 'the first car a lap down is awarded its lap back at once')
+check(order() == '1,2,3,4', 'and the board puts him at the tail of the lead lap')
+check(driver(4).lapsOwed == 1, 'the lap is OWED until he is there')
+check(lapCredits[4] == nil and driver(4).currentLap == 2,
+  'and NOT credited: his lap counter is his own until he has dropped back')
+check(chatTo(-1, 'It counts once they are there') ~= nil, 'the field is told the condition')
 seconds(2)
-check(driver(4).ucPassed == nil, 'the free pass car is never flagged for dropping back')
+check(driver(4).tailBehind == 'Cara',
+  'ahead of the lead lap on the road, he is OUT OF POSITION: drop behind its last car (got '
+    .. tostring(driver(4).tailBehind) .. ')')
+check(driver(4).ucPassed == nil, 'and is not a passer for being where he was')
+check(lapCredits[4] == nil, 'still owed')
+check(order() == '1,2,3,4', 'the board holds him at the tail')
+-- He lets the field by: 10 m behind Cara.
+chatClear()
+report(4, 2, 2, 140.0)
+seconds(0.5)
+check(driver(4).tailBehind == nil, 'behind the last lead-lap car he is in position')
+check(lapCredits[4] == nil, 'held a second before it counts (telemetry jitter)')
+seconds(1)
+check(lapCredits[4] == 3 and driver(4).currentLap == 3, 'then the lap is credited, and his client told')
+check(driver(4).lapsOwed == nil and driver(4).cautionCredited == 1, 'owed nothing now')
+check(chatTo(4, 'IN POSITION') ~= nil, 'he is told')
+check(chatTo(0, 'Dan is at the tail') ~= nil, 'and so is race control')
 lap(1)
 seconds(0.3)
 check(lastState.cautionLaps == 1, 'the panel counts this caution\'s laps from one again')
 RM_onSetFlag(0, '{"flag":"green"}')
+seconds(0.5)
+check(order() == '1,2,3,4', 'and the green changes nothing: the road says what the board said (got '
+  .. order() .. ')')
+-- Off: the sections below race the free pass no more.
+RM_onSetLuckyDog(0, '{"enabled":false}')
 
 -- ---------------------------------------------------------------------------
 -- 6. RACING BACK: passes on the way to the line are the rule

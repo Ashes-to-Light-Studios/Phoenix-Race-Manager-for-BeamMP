@@ -216,8 +216,10 @@ order. From there the board holds station, so closing up under the yellow
 &mdash; which is what drivers have been told to do &mdash; costs and gains
 nobody a place. **Restart** is *called* rather than taken: the green falls as the
 leader reaches the line, and **Cancel restart** waves it off until it does. Turn
-**Free pass** on and the first car a lap down takes its lap back before the
-green, or **Laps back** on and every lapped car takes all its laps back.
+**Free pass** on and the first car a lap down gets its lap back before the
+green, or **Laps back** on and every lapped car gets all its laps back: each
+restarts at the tail of the lead lap, told where until it is there, and the
+laps count once it is.
 
 Turn on **Pace lap** and Start Countdown becomes **Start Race** instead. The
 field is released under a **yellow flag** with no countdown, told to hold

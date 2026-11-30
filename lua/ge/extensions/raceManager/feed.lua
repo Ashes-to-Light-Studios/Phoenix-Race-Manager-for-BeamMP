@@ -226,6 +226,7 @@ local DRIVER_KEYS = {
   'gap', 'gapText', 'interval', 'intervalText', 'lapsDown',
   'jokerTaken', 'jokerLap', 'jokerText', 'pitStops', 'pitStopsCounted', 'pitStopsText',
   'finishTime', 'finishText', 'penalty', 'blackFlag', 'resets',
+  'lapsOwed', 'outOfPosition',
   'number', 'team', 'teamName', 'teamShort', 'teamColor', 'teamLogo', 'color',
   'onCamera',
 }
@@ -573,6 +574,11 @@ local function buildModel(data, teams, cameraPid)
     -- A black flag out: the row carries its seconds, and 0 is still a flag.
     d.blackFlag = src.blackFlag ~= nil
     d.resets = num(src.resets) or 0
+    -- Laps back under a caution, owed until the car is at the tail of the lead
+    -- lap, and whether it is not there yet (the server names the car to drop
+    -- behind while it is not).
+    d.lapsOwed = num(src.lapsOwed) or 0
+    d.outOfPosition = data.caution == true and d.lapsOwed > 0 and type(src.tailBehind) == 'string'
     -- The league's team and car number (server teams.lua).
     local number = type(src.number) == 'string' and src.number:match('^%d%d?%d?$') or nil
     teamFields(d, teams and teams.byId[num(src.team) or -1] or nil, number, src.color)
