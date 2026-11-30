@@ -223,7 +223,7 @@
   <section class="card">
     <h2>Driver rows</h2>
     <div class="fields">
-      <div class="field" data-key="bar" data-type="select" data-options="team=Team color, else class|class=Class color|accent=Accent|none=No bar"><span class="lbl">Color bar</span></div>
+      <div class="field" data-key="bar" data-type="select" data-options="team=Driver or team color, else class|class=Class color|accent=Accent|none=No bar"><span class="lbl">Color bar</span></div>
       <div class="field" data-key="nameFormat" data-type="select" data-options="full=Full name|last=Last name|code=Three-letter code|initialLast=Initial and last name"><span class="lbl">Names</span></div>
       <div class="field" data-key="numbers" data-type="select" data-options="chip=In a team-colored chip|plain=Plain|off=Hidden"><span class="lbl">Car numbers</span></div>
       <div class="field bool" data-key="teamLogos" data-type="bool"><span class="lbl">Team logos</span></div>
@@ -246,7 +246,7 @@
 
   <section class="card">
     <h2>Class colors</h2>
-    <p class="hint">Used for the color bar and the number chip when a driver has no team color.</p>
+    <p class="hint">Used for the color bar and the number chip when a driver has no color of their own or their team's.</p>
     <div class="field wide" data-key="classColors" data-type="classmap"></div>
   </section>
 

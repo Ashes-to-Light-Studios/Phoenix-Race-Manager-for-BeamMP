@@ -91,7 +91,9 @@ angular.module('beamng.apps')
         // A jump start: the seconds it costs under 'time'.
         jumpSecs: 5,
         // The caution speed, in this admin's units.
-        cautionSpeed: 50
+        cautionSpeed: 50,
+        // No finish under caution: caution laps in the last N do not count.
+        cautionLastLaps: 0
       };
 
       // ----------------------------------------------------------------
@@ -158,6 +160,8 @@ angular.module('beamng.apps')
       // The free pass: the rule, and the driver who took it this caution.
       $scope.luckyDog = false;
       $scope.lapsBack = false;
+      // Blue flags: the admin's switch, on as shipped.
+      $scope.blueFlags = true;
       // THE CAUTION SPEED as set, this driver's units ('mph'/'kmh', null
       // unknown), the speed in them, and SLOW DOWN ({ speed, limit }) while over.
       $scope.cautionSpeed = { v: 50, unit: 'mph', warn: true };
@@ -173,6 +177,9 @@ angular.module('beamng.apps')
       // [{ passer, passed, lap, restored }].
       $scope.cautionPasses = [];
       $scope.heatLaps = 0;
+      // No finish under caution (0 off), and laps added to the race under way.
+      $scope.cautionLastLaps = 0;
+      $scope.extraLaps = 0;
       $scope.heatDraw = 'quali';
       // Module 6: the heat program.
       $scope.heatCount = 0;
@@ -1617,7 +1624,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // Three separately deployed pieces, and BeamNG caches UI files: a stale
       // app.js just ignores a call, silently. Bump with main.lua, raceManager.lua
       // and app.json's "version" (wiring_test).
-      var APP_BUILD = '0.31.0';
+      var APP_BUILD = '0.31.1';
       $scope.appBuild    = APP_BUILD;
       $scope.clientBuild = null;   // from the client bridge (RaceManagerRoute)
       $scope.serverBuild = null;   // from the server broadcast (RaceManagerUpdate)
@@ -1710,10 +1717,11 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // raceDistance, said here: a heat runs heatLaps when that is set, and
       // everything else runs the race's lap count.
       $scope.sessionRaceLaps = function () {
+        var extra = $scope.sessionKind !== 'quali' ? ($scope.extraLaps || 0) : 0;
         if ($scope.heatCount > 0 && $scope.heatCurrent > 0 && $scope.heatLaps > 0) {
-          return $scope.heatLaps;
+          return $scope.heatLaps + extra;
         }
-        return $scope.totalLaps;
+        return $scope.totalLaps + extra;
       };
 
       $scope.phaseLabel = function () {
@@ -2101,8 +2109,9 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       $scope.teamsList = [];
       $scope.teamEntries = [];
       // `stall` (the form) and `stalls` (by driver): assigned pit stalls, 1 to 99.
+      // `colors` (by driver): a driver's own color, '' for their team's.
       $scope.teamsUi = { editing: null, name: '', short: '', color: '#ff7a1a', logo: '', stall: '',
-                         numbers: {}, teamOf: {}, stalls: {}, newName: '', removeAsk: null };
+                         numbers: {}, teamOf: {}, stalls: {}, colors: {}, newName: '', removeAsk: null };
       $scope.TEAM_PALETTE = ['#ff7a1a', '#e53935', '#f43f5e', '#ec4899', '#a855f7', '#6366f1',
                              '#3b82f6', '#0ea5e9', '#14b8a6', '#22c55e', '#84cc16', '#eab308',
                              '#f59e0b', '#a16207', '#f5f5f5', '#6b7280'];
@@ -2150,12 +2159,14 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           var num = e && e.number ? String(e.number) : '';
           var team = e && e.team ? e.team : null;
           var stall = e && e.stall ? String(e.stall) : '';
-          var now = num + '|' + team + '|' + stall;
+          var color = e && typeof e.color === 'string' ? e.color : '';
+          var now = num + '|' + team + '|' + stall + '|' + color;
           if (teamsSeen[k] !== now) {
             teamsSeen[k] = now;
             $scope.teamsUi.numbers[k] = num;
             $scope.teamsUi.teamOf[k] = team;
             $scope.teamsUi.stalls[k] = stall;
+            $scope.teamsUi.colors[k] = color;
           }
         });
       }
@@ -2224,15 +2235,41 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       $scope.teamsDriverChanged = function (e) {
         var u = $scope.teamsUi;
         return ((u.numbers[e.key] || '') + '|' + (u.teamOf[e.key] || null) + '|'
-          + String(u.stalls[e.key] || '').trim()) !== teamsSeen[e.key];
+          + String(u.stalls[e.key] || '').trim() + '|'
+          + String(u.colors[e.key] || '').trim().toLowerCase()) !== teamsSeen[e.key];
+      };
+      // A driver's own color: empty (their team's) or #rrggbb.
+      $scope.teamsDriverColorOk = function (e) {
+        var c = String($scope.teamsUi.colors[e.key] || '').trim();
+        return c === '' || TEAM_HEX.test(c);
+      };
+      // What the row's swatch shows: their own color, else their team's.
+      $scope.teamsDriverSwatch = function (e) {
+        var c = String($scope.teamsUi.colors[e.key] || '').trim();
+        if (TEAM_HEX.test(c)) { return c; }
+        var t = $scope.teamById($scope.teamsUi.teamOf[e.key]);
+        return t && t.color ? t.color : 'transparent';
+      };
+      // The color dropdown on a driver's row: the palette, or back to the team's.
+      $scope.teamsColorMenu = null;
+      $scope.teamsColorMenuOpen = function (key) { return $scope.teamsColorMenu === key; };
+      $scope.teamsToggleColorMenu = function (key) {
+        $scope.teamsColorMenu = ($scope.teamsColorMenu === key) ? null : key;
+        $scope.teamsOpenMenu = null;
+        if ($scope.teamsColorMenu) { revealDropdown('.rm-teams .rm-layout-menu'); }
+      };
+      $scope.teamsPickDriverColor = function (e, c) {
+        $scope.teamsUi.colors[e.key] = c || '';
+        $scope.teamsColorMenu = null;
       };
       $scope.teamsNumberOk = function (e) { return /^[0-9]{0,3}$/.test(String($scope.teamsUi.numbers[e.key] || '')); };
       $scope.teamsDriverStallOk = function (e) { return stallOk($scope.teamsUi.stalls[e.key]); };
       $scope.teamsDriverSave = function (e) {
-        if (!$scope.teamsNumberOk(e) || !$scope.teamsDriverStallOk(e)) { return; }
+        if (!$scope.teamsNumberOk(e) || !$scope.teamsDriverStallOk(e) || !$scope.teamsDriverColorOk(e)) { return; }
         teamsSend({ op: 'entry', name: e.name, team: $scope.teamsUi.teamOf[e.key] || null,
                     number: String($scope.teamsUi.numbers[e.key] || ''),
-                    stall: String($scope.teamsUi.stalls[e.key] || '').trim() });
+                    stall: String($scope.teamsUi.stalls[e.key] || '').trim(),
+                    color: String($scope.teamsUi.colors[e.key] || '').trim().toLowerCase() });
       };
       // The stall a driver gets from their team, for the row's placeholder.
       $scope.teamsTeamStall = function (e) {
@@ -2252,6 +2289,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       $scope.teamsMenuOpen = function (key) { return $scope.teamsOpenMenu === key; };
       $scope.teamsToggleMenu = function (key) {
         $scope.teamsOpenMenu = ($scope.teamsOpenMenu === key) ? null : key;
+        $scope.teamsColorMenu = null;
         if ($scope.teamsOpenMenu) { revealDropdown('.rm-teams .rm-layout-menu'); }
       };
       $scope.teamsPickTeam = function (e, t) {
@@ -2612,6 +2650,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           $scope.restartPending = !!data.restartPending;
           $scope.luckyDog = !!data.luckyDog;
           $scope.lapsBack = !!data.lapsBack;
+          $scope.blueFlags = data.blueFlags !== false;
           $scope.cautionLucky = data.cautionLucky || null;
           $scope.cautionMode = data.cautionMode === 'call' ? 'call' : 'line';
           // The caution speed, the box in this admin's units, re-seeded only
@@ -2646,6 +2685,13 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             $scope.settingsUi.heatLaps = data.heatLaps || 0;
           }
           $scope.heatLaps = data.heatLaps || 0;
+          $scope.extraLaps = data.extraLaps || 0;
+          if (typeof data.cautionLastLaps === 'number') {
+            if ($scope.cautionLastLaps !== data.cautionLastLaps) {
+              $scope.settingsUi.cautionLastLaps = data.cautionLastLaps;
+            }
+            $scope.cautionLastLaps = data.cautionLastLaps;
+          }
           $scope.heatDraw = data.heatDraw || 'quali';
           // Does the loaded track have other lanes at all? Decides whether the
           // leaderboard shows a Line column - on an ordinary circuit it is a
@@ -5546,12 +5592,34 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         cautionSpeedShown = v;
         bngApi.engineLua('raceManager.setCautionSpeed(' + v + ', ' + luaStr($scope.cautionSpeedUnit()) + ')');
       };
+      // No finish under caution: caution laps in the last N do not count.
+      // Applied as typed; blank or out of range is mid-edit.
+      $scope.applyCautionLastLaps = function () {
+        var v = Number($scope.settingsUi.cautionLastLaps);
+        if ($scope.settingsUi.cautionLastLaps === null || $scope.settingsUi.cautionLastLaps === undefined
+            || !isFinite(v)) { return; }
+        v = Math.round(v);
+        if (v < 0 || v > 50) { return; }
+        bngApi.engineLua('raceManager.setCautionLastLaps(' + v + ')');
+      };
+      // Race control's +1 / -1 lap: a lap race running, the flag not out.
+      $scope.canAdjustLaps = function () {
+        return $scope.isAdmin && $scope.phase === 'racing' && $scope.sessionKind !== 'quali'
+          && $scope.raceMode !== 'timed' && !$scope.pointToPoint && !$scope.flagOut;
+      };
+      $scope.adjustLaps = function (n) {
+        bngApi.engineLua('raceManager.adjustLaps(' + (n > 0 ? 1 : -1) + ')');
+      };
       $scope.toggleCautionSpeedWarn = function () {
         bngApi.engineLua('raceManager.setCautionSpeedWarn(' + (!$scope.cautionSpeed.warn) + ')');
       };
       // The free pass rule, for the next caution called.
       $scope.toggleLuckyDog = function () {
         bngApi.engineLua('raceManager.setLuckyDog(' + (!$scope.luckyDog) + ')');
+      };
+      // Blue flags for the whole field, on or off, any time.
+      $scope.toggleBlueFlags = function () {
+        bngApi.engineLua('raceManager.setBlueFlags(' + (!$scope.blueFlags) + ')');
       };
       // Laps back: every lapped car, every caution. Covers the free pass.
       $scope.toggleLapsBack = function () {

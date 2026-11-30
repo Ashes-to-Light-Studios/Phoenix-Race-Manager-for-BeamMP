@@ -206,18 +206,33 @@ check(not blue(3), 'once the lapping car is past, the flag goes')
 check(not lapping(1), 'and the warning goes with it')
 
 -- ---------------------------------------------------------------------------
+-- THE REARM: down, it stays down a while
+-- ---------------------------------------------------------------------------
+-- Two cars side by side swap places on the road with every report, and each
+-- swap back lit the flag again: a fresh BLUE FLAG for the backmarker every
+-- few seconds. Once down, a car's flag rests for blueFlagRearm seconds.
+at(3, 13, 300.0)
+seconds(0.4)
+at(1, 13, 300.0)
+at(3, 14, 300.0)
+seconds(0.5)
+check(not blue(3), 'right behind again at once: the flag rests, it does not relight')
+check(not lapping(1), 'nor does the warning')
+seconds(8)
+
+-- ---------------------------------------------------------------------------
 -- A CAUTION OUTRANKS IT
 -- ---------------------------------------------------------------------------
 -- Nobody is letting anybody by under a yellow, and a blue flag beside a yellow
 -- is two instructions that contradict each other. The pair is set up again
 -- first, so what is tested is the caution clearing it rather than the geometry
 -- never having been there.
-at(3, 13, 300.0)
+at(3, 15, 300.0)
 seconds(0.4)
-at(1, 13, 300.0)
-at(3, 14, 300.0)
+at(1, 15, 300.0)
+at(3, 16, 300.0)
 seconds(0.5)
-check(blue(3), 'the pair is close again and the flag is out')
+check(blue(3), 'the pair is close again and the flag is out, the rest over')
 
 RM_onCaution(0)
 seconds(0.5)
@@ -242,6 +257,24 @@ seconds(0.5)
 check(driver(1).currentLap > driver(3).currentLap + 1, 'Cara is now two laps down')
 check(blue(3), 'and the blue flag comes back once the race is green')
 check(lapping(1), 'on both ends, at two laps down as at one')
+
+-- ---------------------------------------------------------------------------
+-- THE SWITCH: an admin turns blue flags off
+-- ---------------------------------------------------------------------------
+check(lastState.blueFlags == true, 'blue flags are on as shipped')
+RM_onSetBlueFlags(1, '{"enabled":false}')
+check(lastState.blueFlags == true and blue(3), 'a driver cannot turn them off')
+RM_onSetBlueFlags(0, '{"enabled":false}')
+check(lastState.blueFlags == false, 'an admin can, mid-race')
+check(not blue(3) and not lapping(1), 'and the flag showing goes at once, both ends')
+at(3, 4, 300.0)
+seconds(0.4)
+at(1, 4, 300.0)
+at(3, 5, 300.0)
+seconds(0.5)
+check(not blue(3) and not lapping(1), 'off, a car right behind a lap up lights nothing')
+RM_onSetBlueFlags(0, '{"enabled":true}')
+check(lastState.blueFlags == true, 'and on again')
 
 -- ---------------------------------------------------------------------------
 -- Nothing outlives the session

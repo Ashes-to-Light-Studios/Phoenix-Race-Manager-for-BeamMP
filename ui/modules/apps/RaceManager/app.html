@@ -985,6 +985,15 @@
     <button class="rm-btn rm-btn-caution rm-btn-waveoff" ng-click="cancelRestart()"
             ng-if="cautionAvailable() &amp;&amp; caution &amp;&amp; restartPending"
             title="Wave the restart off. The race stays under caution and the board stays frozen.">Cancel restart</button>
+    <!-- RACE CONTROL'S +1 / -1 LAP. Never below the lap the leader is on (the
+         server refuses it and says why). -->
+    <span class="rm-lap-adjust" ng-if="canAdjustLaps()">
+      <button class="rm-btn rm-btn-mini" ng-click="adjustLaps(-1)"
+              title="Take a lap off this race. Never below the lap the leader is on.">&minus;1 lap</button>
+      <button class="rm-btn rm-btn-mini" ng-click="adjustLaps(1)"
+              title="Add a lap to this race.">+1 lap</button>
+      <span class="rm-setting-val" ng-if="extraLaps">{{ sessionRaceLaps() }} laps ({{ extraLaps > 0 ? '+' : '' }}{{ extraLaps }})</span>
+    </span>
     <button class="rm-btn rm-btn-end"   ng-click="endRace()"         ng-if="phase === 'racing' || phase === 'countdown' || phase === 'qualifying'">End Session</button>
     <!-- RUN IT AGAIN WITHOUT LOSING QUALIFYING. Reset wiped the qualifying times
          along with the race, which is why it was the wrong tool for a restart. -->
@@ -1600,6 +1609,22 @@
         Every lapped car, every caution &middot; restarts at the tail of the lead lap
       </span>
     </span>
+    <!-- BLUE FLAGS. Not idle-locked: they score nothing, and a field that finds
+         them in the way mid-race is exactly when an admin reaches for this. -->
+    <span class="rm-setting" title="Show a car about to be lapped the blue flag when a car a lap up is close behind it.">
+      <label>Blue flags</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': blueFlags}"
+              ng-click="toggleBlueFlags()"
+              ng-disabled="!isAdmin">
+        {{ blueFlags ? '&#10003; Enabled' : 'Disabled' }}
+      </button>
+      <span class="rm-setting-val" ng-if="blueFlags">
+        A car about to be lapped is told to let the faster car by
+      </span>
+      <span class="rm-setting-val" ng-if="!blueFlags">
+        Nobody is shown a blue flag
+      </span>
+    </span>
     <!-- THE CAUTION RULE. Racing back to the line is the default; a league that
          freezes the field where it stands picks the other. Locked while a
          caution is out (the server refuses it too): half a field locked one
@@ -1617,6 +1642,23 @@
       </span>
       <span class="rm-setting-warn" ng-if="caution || cautionPending">
         Fixed until the restart: this caution runs under the rule it was called under.
+      </span>
+    </span>
+    <!-- NO FINISH UNDER CAUTION. Not locked: it changes nothing until the
+         leader completes a lap under caution near the end. -->
+    <span class="rm-setting" title="A lap the leader completes under caution within the last this-many laps does not count: the race goes a lap further for each, so it never ends under caution. 0 turns it off.">
+      <label>No caution finish</label>
+      <span>last</span>
+      <input type="number" class="rm-width-num" min="0" max="50" step="1" ng-model="settingsUi.cautionLastLaps"
+             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+             ng-change="applyCautionLastLaps()"
+             ng-disabled="!isAdmin">
+      <span>laps</span>
+      <span class="rm-setting-val" ng-if="cautionLastLaps > 0">
+        Caution laps in the last {{ cautionLastLaps }} do not count: the race goes a lap further for each
+      </span>
+      <span class="rm-setting-val" ng-if="!(cautionLastLaps > 0)">
+        Off: every caution lap counts, so a race can end under yellow
       </span>
     </span>
     <!-- THE CAUTION SPEED. Typed in this admin's units (BeamNG's Units option);
@@ -2535,7 +2577,8 @@
     </div>
     <div class="rm-cup-hint">
       For the broadcast overlay: every streamer's overlay shows a driver's team
-      color, logo and car number. Kept on the server for the whole league.
+      color, logo and car number. A driver can have a color of their own below,
+      no team needed. Kept on the server for the whole league.
     </div>
 
     <div class="rm-cup-sep">Teams</div>
@@ -2599,18 +2642,44 @@
       </div>
     </div>
 
-    <div class="rm-cup-sep">Drivers, car numbers and pit stalls</div>
+    <div class="rm-cup-sep">Drivers, colors, car numbers and pit stalls</div>
     <div class="rm-cup-hint">
-      Matched by display name, then BeamMP name. A number is 1 to 3 digits and
-      belongs to one driver (07 and 7 are different numbers). A pit stall (1 to
-      99) is where the driver stops; empty uses their team's. Stopping in
-      another driver's stall adds the seconds set in Race settings.
+      Matched by display name, then BeamMP name. A driver's color is theirs on
+      the stream and the Track Map, over their team's; Team color uses the
+      team's. A number is 1 to 3 digits and belongs to one driver (07 and 7 are
+      different numbers). A pit stall (1 to 99) is where the driver stops;
+      empty uses their team's. Stopping in another driver's stall adds the
+      seconds set in Race settings.
     </div>
     <div class="rm-cup-hint" ng-if="!teamsDrivers.length">Nobody to list yet: drivers show here when they connect.</div>
     <div class="rm-teams-row" ng-repeat="e in teamsDrivers track by e.key">
       <span class="rm-teams-online" ng-class="{'rm-teams-online-on': e.online}"
             title="{{ e.online ? 'On the server now' : 'Not connected' }}"></span>
       <span class="rm-teams-name rm-teams-driver">{{ e.name }}</span>
+      <!-- THE DRIVER'S OWN COLOR: a palette, a hex box, or back to the team's.
+           Custom, as the team dropdown: a native color picker never opens in
+           BeamNG's UI. -->
+      <div class="rm-layout-dropdown rm-teams-color"
+           ng-class="{'rm-layout-dropdown-open': teamsColorMenuOpen(e.key)}">
+        <button type="button" class="rm-layout-trigger" ng-click="teamsToggleColorMenu(e.key)"
+                title="This driver's color on the stream and the Track Map. Team color: their team's.">
+          <span class="rm-teams-swatch" ng-style="{'background-color': teamsDriverSwatch(e)}"></span>
+          <span class="rm-layout-caret">▾</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="teamsColorMenuOpen(e.key)">
+          <div class="rm-layout-option" ng-class="{'rm-layout-option-active': !teamsUi.colors[e.key]}"
+               ng-click="teamsPickDriverColor(e, '')">Team color</div>
+          <div class="rm-layout-option rm-teams-palette">
+            <span class="rm-teams-chip" ng-repeat="c in TEAM_PALETTE track by c"
+                  ng-style="{'background-color': c}" ng-click="teamsPickDriverColor(e, c)" title="{{ c }}"></span>
+          </div>
+          <div class="rm-layout-option">
+            <input type="text" class="rm-login-input rm-teams-input-hex" maxlength="7"
+                   ng-model="teamsUi.colors[e.key]" placeholder="#ff7a1a"
+                   ng-class="{'rm-input-bad': !teamsDriverColorOk(e)}">
+          </div>
+        </div>
+      </div>
       <input type="text" class="rm-login-input rm-teams-input-num" maxlength="3"
              ng-model="teamsUi.numbers[e.key]" placeholder="#"
              ng-class="{'rm-input-bad': !teamsNumberOk(e)}">
@@ -2636,7 +2705,7 @@
           </div>
         </div>
       </div>
-      <button class="rm-btn rm-btn-mini" ng-disabled="!teamsDriverChanged(e) || !teamsNumberOk(e) || !teamsDriverStallOk(e)"
+      <button class="rm-btn rm-btn-mini" ng-disabled="!teamsDriverChanged(e) || !teamsNumberOk(e) || !teamsDriverStallOk(e) || !teamsDriverColorOk(e)"
               ng-click="teamsDriverSave(e)">Save</button>
     </div>
     <div class="rm-cup-row rm-teams-add">
@@ -7493,6 +7562,8 @@
   /* Called, waiting on the leader: a state, not a control. Styled as text and
      not as a disabled button, because a grayed-out button reads as "this is
      the thing to press once it wakes up" and there is nothing to press. */
+  /* Race control's +1 / -1 lap, and the distance once it moved. */
+  .rm-lap-adjust { display: inline-flex; align-items: center; gap: 4px; }
   .rm-race-pending {
     display: inline-flex; align-items: center;
     padding: 0 8px; font-weight: 700; font-size: 11px;
@@ -7812,6 +7883,10 @@
     border: 1px solid rgba(255, 255, 255, 0.2); }
   .rm-teams-chip:hover { border-color: #fff; }
   .rm-teams-picker { width: 170px; flex: none; }
+  /* A driver's own color: a swatch for a trigger, the palette under it. */
+  .rm-teams-color { width: 40px; flex: none; }
+  .rm-teams-color .rm-layout-menu { right: auto; width: 150px; max-height: none; }
+  .rm-teams-color .rm-teams-palette { display: flex; white-space: normal; cursor: default; }
   .rm-teams-online { width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, 0.15); flex: none; }
   .rm-teams-online-on { background: #3ddc84; }
   .rm-teams-add { margin-top: 6px; }

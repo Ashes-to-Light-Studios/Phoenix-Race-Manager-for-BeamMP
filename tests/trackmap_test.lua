@@ -246,8 +246,8 @@ handlers['RM_ApplyLayout'](extrasLayout)
 s = RM.trackMapShape()
 local kinds = {}
 for _, p in ipairs(s and s.paths or {}) do kinds[p.kind] = p end
-check(kinds.pit and kinds.pit.recorded == false and #kinds.pit.points == 8,
-  'no pit lane recorded: sketched through its entry, stalls and exit')
+check(kinds.pit and kinds.pit.recorded == false and #kinds.pit.points == 4,
+  'no pit lane recorded: sketched from its entry to its exit, not through the stalls')
 check(kinds.joker and kinds.joker.recorded == false and #kinds.joker.points == 4, 'the joker through its gates')
 check(kinds.branch and kinds.branch.slot == 2 and kinds.branch.alt == 1 and #kinds.branch.points == 6,
   'a branch from the gate before it to the gate after')
@@ -367,6 +367,62 @@ do
 end
 
 -- ---------------------------------------------------------------------------
+-- The extras as drawn: only where they leave the lap, each end on it
+-- ---------------------------------------------------------------------------
+do
+  -- The lap recorded round the square. The pit lane was recorded from gate 3
+  -- on a line 4 m inside the lap, out to x = -40 and back to gate 1 the same
+  -- way: drawn whole, those runs were second lines beside the lap.
+  local raw = { 100, 196, 10, 196, -40, 170, -40, 40, 10, 4, 100, 4 }
+  handlers['RM_ApplyLayout'](square('Joined', {
+    outline = { 0, 0, 200, 0, 200, 200, 0, 200 },
+    pitEntry = { gate(-40, 170, 0, -1) },
+    pitExit = { gate(-40, 40, 0, -1) },
+    paths = { { kind = 'pit', points = raw } },
+    joker = { gate(140, 240, -1, 0), gate(60, 240, -1, 0) },
+  }))
+  local function pathOf(kind)
+    for _, p in ipairs(RM.trackMapShape().paths) do if p.kind == kind then return p end end
+  end
+  local function same(a, b)
+    if #a ~= #b then return false end
+    for i = 1, #a do if math.abs(a[i] - b[i]) > 0.05 then return false end end
+    return true
+  end
+  local pit = pathOf('pit')
+  check(pit and same(pit.points, { 10, 200, -40, 170, -40, 40, 10, 0 }),
+    'a recorded pit lane is drawn from where it leaves the lap to where it rejoins it, ends on the lap (got '
+    .. table.concat(pit and pit.points or {}, ',') .. ')')
+  check(#RM.trackMapHeldPaths('Joined')[1].points == #raw, 'the route itself is kept whole')
+  local x, y = trackmap.snap(60, 197)
+  check(x == 60 and y == 200,
+    'a car on the lap beside the old lead-in is drawn on the lap')
+  -- A sketch merges in: as far along the lap as its gate is off it.
+  local jk = pathOf('joker')
+  check(jk and jk.recorded == false and same(jk.points, { 180, 200, 140, 240, 60, 240, 20, 200 }),
+    'a sketched joker starts and ends on the lap (got ' .. table.concat(jk and jk.points or {}, ',') .. ')')
+  handlers['RM_ApplyLayout'](square('Joined', {
+    outline = { 0, 0, 200, 0, 200, 200, 0, 200 },
+    pitEntry = { gate(-40, 170, 0, -1) },
+    pitExit = { gate(-40, 40, 0, -1) },
+  }))
+  pit = pathOf('pit')
+  check(pit and same(pit.points, { 10, 200, -40, 170, -40, 40, 0, 0 }),
+    'so does a sketched pit lane (got ' .. table.concat(pit and pit.points or {}, ',') .. ')')
+  -- A pit lane on the apron, never 8 m off the lap, is still drawn between its gates.
+  handlers['RM_ApplyLayout'](square('Joined', {
+    outline = { 0, 0, 200, 0, 200, 200, 0, 200 },
+    pitEntry = { gate(-6, 170, 0, -1) },
+    pitExit = { gate(-6, 40, 0, -1) },
+    paths = { { kind = 'pit', points = { 100, 197, 3, 197, -6, 170, -6, 40, 3, 3, 100, 3 } } },
+  }))
+  pit = pathOf('pit')
+  check(pit and same(pit.points, { 3, 200, -6, 170, -6, 40, 3, 0 }),
+    'a pit lane beside the lap is kept from its entry to its exit (got '
+    .. table.concat(pit and pit.points or {}, ',') .. ')')
+end
+
+-- ---------------------------------------------------------------------------
 -- The S/F tick: on the drawn lap, square to it, wherever the gate was placed
 -- ---------------------------------------------------------------------------
 do
@@ -415,6 +471,19 @@ check(mine and mine.me == true and mine.id == 1 and mine.p == 2, 'our car: ours,
 check(theirs and theirs.id == 2 and theirs.p == 1 and theirs.c == '#3b82f6' and theirs.n == 12,
   'theirs: player 2, P1, its team color and number')
 check(theirs and theirs.x == 50 and theirs.y == 0, 'at its world position')
+-- A driver's own color (Teams tab) wins over their team's.
+serverState({ phase = 'racing', drivers = {
+  { id = 1, name = 'Me', position = 2, number = '7', team = 1 },
+  { id = 2, name = 'Rival', position = 1, number = '12', team = 2, color = '#22c55e' },
+} })
+hooks = {}
+frames(5, 0.05)
+pushes = events('RaceManagerTrackMap')
+theirs = nil
+for _, c in ipairs(pushes[#pushes] and pushes[#pushes].cars or {}) do
+  if c.v == 8 then theirs = c end
+end
+check(theirs and theirs.c == '#22c55e', 'a driver\'s own color wins over the team\'s')
 
 -- The lease runs out without pings.
 hooks = {}

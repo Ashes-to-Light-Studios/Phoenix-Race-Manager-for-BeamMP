@@ -168,6 +168,23 @@ check(#teams.entries().teams == 1, 'one team left')
 set(0, { op = 'entry', name = 'Bob', number = '' })
 check(#teams.entries().entries == 2, 'an entry left with no team and no number goes')
 
+-- A driver's own color: no team needed, and over the team's.
+set(0, { op = 'entry', name = 'Bob', color = '#22C55E' })
+st = stateFor(0)
+check(row(st, 2).color == '#22c55e' and row(st, 2).team == nil,
+  'a driver can have a color of their own with no team, lower-cased')
+set(0, { op = 'entry', name = 'Speedy_K', team = PHX, number = '07', color = '#a855f7' })
+st = stateFor(0)
+check(row(st, 1).color == '#a855f7' and row(st, 1).team == PHX, 'and with a team, alongside it')
+check(row(st, 3).color == nil, 'a driver with none sends none')
+refused({ op = 'entry', name = 'Bob', color = 'green' }, 'hex', 'a color that is not #rrggbb is refused')
+set(0, { op = 'entry', name = 'Speedy_K', team = PHX, number = '07' })
+check(row(stateFor(0), 1).color == '#a855f7', 'an older panel that leaves it out keeps it')
+set(0, { op = 'entry', name = 'Speedy_K', team = PHX, number = '07', color = '' })
+check(row(stateFor(0), 1).color == nil, 'empty takes it away: the team\'s again')
+set(0, { op = 'entry', name = 'Bob', color = '' })
+check(#teams.entries().entries == 2, 'an entry left with nothing at all goes')
+
 -- 5. When the list goes out.
 updates = {}
 set(0, { op = 'team', name = 'Grey Ghosts', short = 'GG', color = '#888888' })

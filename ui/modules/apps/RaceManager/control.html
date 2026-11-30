@@ -173,6 +173,9 @@
   <div class="line"><span class="what">Laps back</span>
     <div class="seg" id="lapsBackSeg"><button data-v="on">On</button><button data-v="off">Off</button></div>
   </div>
+  <div class="line"><span class="what">Blue flags</span>
+    <div class="seg" id="blueSeg"><button data-v="on">On</button><button data-v="off">Off</button></div>
+  </div>
   <p id="cautionNote" class="note"></p>
 </section>
 
@@ -408,6 +411,14 @@
       if (s.cautionPending) { box.appendChild(el('div', 'pending', 'Racing back to the line')); }
       if (s.caution && !s.restartPending) { button(box, 'Restart', 'restart', { cls: 'go' }); }
       if (s.caution && s.restartPending) { button(box, 'Cancel restart', 'cancelRestart', { cls: 'yellow' }); }
+      // Race control's +1 / -1 lap. The server refuses a timed race, a flag
+      // already out, and anything below the lap the leader is on.
+      if (!s.pointToPoint) {
+        button(box, '\u22121 lap', 'lap-less', { action: 'adjustLaps', extra: { laps: -1 },
+          title: 'Take a lap off this race, never below the lap the leader is on' });
+        button(box, '+1 lap', 'lap-more', { action: 'adjustLaps', extra: { laps: 1 },
+          title: 'Add a lap to this race' });
+      }
     }
 
     box.appendChild(el('div', 'label', 'End'));
@@ -671,6 +682,7 @@
     setSeg('cautionModeSeg', R.cautionMode, out);
     setSeg('luckySeg', R.luckyDog ? 'on' : 'off');
     setSeg('lapsBackSeg', R.lapsBack ? 'on' : 'off');
+    setSeg('blueSeg', R.blueFlags ? 'on' : 'off');
     var note = out ? 'The caution rule is fixed until the restart.'
       : 'Passes under yellow never count, and the driver and race control are told.';
     if (R.lapsBack) { note += ' Laps back covers the free pass while it is on.'; }
@@ -824,6 +836,7 @@
     seg('cautionModeSeg', function (v) { send('cautionMode', { mode: v }, 'caution rule'); });
     seg('luckySeg', function (v) { send('luckyDog', { on: v === 'on' }, 'free pass ' + v); });
     seg('lapsBackSeg', function (v) { send('lapsBack', { on: v === 'on' }, 'laps back ' + v); });
+    seg('blueSeg', function (v) { send('blueFlags', { on: v === 'on' }, 'blue flags ' + v); });
 
     $('layoutPick').addEventListener('change', function () { render(true); });
     $('layoutLoad').addEventListener('click', function () {

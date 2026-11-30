@@ -2208,6 +2208,28 @@ is for the free pass. The board holds the frozen order until the green whatever
 happens on the road; **at the green it goes back to the road**, so a credited car
 that is still in front of the lead lap is placed where it actually is.
 
+#### No finish under caution
+
+**No caution finish** in Race settings (and `cautionLastLaps` in `config.json`,
+0 as shipped: off) takes a number of laps, N. A lap the leader completes under
+caution within the last N laps does not count: the race goes a lap further for
+each, and everyone is told the new distance in chat. So a race never ends under
+the yellow, and it always ends with N green laps after its last caution. The
+lap a caution goes official on is not a lap under it; the lap the restart is
+taken on is.
+
+With N at 10, a 50 lap race with a caution out for laps 46 to 48 runs to 53,
+and laps 49 to 53 plus 41 to 45 are its last 10 green laps. A caution called on
+the last lap still ends the race at the line: the field races back to it (or is
+frozen at the call), and that lap was green until the call.
+
+A lap race running, race control can also change its distance by hand: **+1
+lap** and **&minus;1 lap** beside the caution buttons (and on the [race control
+page](#race-control-page)). Never below the lap the leader is on, and not once
+the checkered flag is out. The panel shows the distance with what was added,
+the results file says what changed and why, and the next session is back to the
+race length set.
+
 #### The restart, and calling it off
 
 Pressing **Restart** does not go green. It says **the current lap is the
@@ -2570,8 +2592,13 @@ backmarker:
 - **the backmarker is shown the blue flag** in the header, and gets a notice
   telling them to hold their line and let the faster car by;
 - **the car doing the lapping is told there is a backmarker ahead**, on the
-  notice strip rather than as a flag, because no series waves anything at the
-  car doing the passing.
+  app's notice strip only (not the HUD) rather than as a flag, because no
+  series waves anything at the car doing the passing.
+
+**Blue flags** in Race settings (and on the [race control
+page](#race-control-page)) turns them off for the whole field, any time, a race
+included: the flag showing goes at once. `blueFlags` in `config.json` sets the
+server's default (on as shipped).
 
 **The classification is the wrong list to read this off**, and that is the whole
 of why it needed writing rather than reading. A lapped car sorts *below* the
@@ -2601,6 +2628,13 @@ Details:
 - **It clears the moment it stops being true.** Let the car by, pit, or watch the
   car chasing you retire, and the flag is gone on the next broadcast. Nothing
   holds it open.
+- **Then it rests.** Once down, a car's flag is not lit again for
+  `blueFlagRearm` seconds (8 as shipped, `config.json`), so two cars side by side
+  swapping places on the road do not light it with every swap.
+- **Told once, shown throughout.** The notice, its HUD line and the Race Lights
+  moment come at most once every 30 seconds, and the backmarker heads-up as
+  seldom; the flag itself stays in the header and on Race Lights for as long as
+  it is out.
 - **A caution outranks it.** Nobody is letting anybody by under a yellow, and a
   blue flag next to a yellow is two instructions that contradict each other. The
   server stops setting it under caution and on the pace lap, and the client ranks
@@ -4078,19 +4112,20 @@ out, and so is anyone not in the field for want of a car
 | `resets` | Resets used. |
 | `number` | The car number, as text (`"07"` is not `"7"`), or `null`. |
 | `team`, `teamName`, `teamShort`, `teamColor`, `teamLogo` | The driver's team: its id, name, short code (`PHX`), color (`#ff7a1a`) and logo link; `null` with no team. |
+| `color` | The driver's color: their own (Teams tab), else their team's; `null` with neither. Use this one to color a driver. |
 | `onCamera` | This PC's camera is on this driver's car (see `camera`, below). |
 
 **`grid`**: `slot`, `id`, `name`, `class`, `qualiBest`, `qualiBestText`, and the
-same `number`, `team`, `teamName`, `teamShort`, `teamColor` and `teamLogo`, in
-slot order.
+same `number`, `team`, `teamName`, `teamShort`, `teamColor`, `teamLogo` and
+`color`, in slot order.
 
 **`teams`**: the league's teams, each with `id`, `name`, `short` (2 to 4
 capitals or digits), `color` (`#rrggbb`) and `logo` (a web link, or `null`).
 `[]` when the league has none.
 
 **`camera`**: the driver the camera is on, with their `id`, `name`, `position`,
-`posText`, `class`, `number`, `team`, `teamName`, `teamShort`, `teamColor` and
-`teamLogo`, as on their row. It follows a camera move within a fifth of a
+`posText`, `class`, `number`, `team`, `teamName`, `teamShort`, `teamColor`,
+`teamLogo` and `color`, as on their row. It follows a camera move within a fifth of a
 second, session or not. It is `null` in free camera, and on a car that is not
 in the field (a spectator's, or one the server has no row for).
 
@@ -4137,7 +4172,7 @@ whenever the shape changes:
 | `closed` | `true` for a circuit (join the last point to the first); `false` for a point-to-point stage. |
 | `points` | The shape, flat: `[x1, y1, x2, y2, ...]`, world meters to a tenth. North is `+y`, so a screen draws `-y` downwards. `[]` with no track loaded. |
 | `line` | The start/finish line (a stage's finish): `x`, `y`, where a recorded lap passes the gate, and `hx`, `hy`, the lap's direction there (a unit vector, the way cars cross it), so a tick drawn across the road at that point sits square on it; without a recorded lap, the gate as placed. `width` is the gate's, in meters. `null` with no track. |
-| `paths` | The extra routes, a list, `[]` with none. Each has `kind` (`pit`, `joker` or `branch`), `points` (flat, as above, never closed), `recorded` (`false`: sketched from its gates until someone drives it) and, for a branch, `slot` (the checkpoint it is another way through) and `alt` (which of that checkpoint's branch gates, from 1); `null` otherwise. Draw them under the lap. |
+| `paths` | The extra routes, a list, `[]` with none. Each has `kind` (`pit`, `joker` or `branch`), `points` (flat, as above, never closed: only where the route leaves the lap, its ends on the lap), `recorded` (`false`: sketched from its gates until someone drives it) and, for a branch, `slot` (the checkpoint it is another way through) and `alt` (which of that checkpoint's branch gates, from 1); `null` otherwise. Draw them under the lap. |
 
 **`/cars.json`**, and `event: cars` on `/stream?map=1` five times a second:
 
@@ -4217,12 +4252,16 @@ an image host, or give streamers the file to upload in their
 [style editor](#styling-the-overlay), where it takes the team's place.
 
 **Drivers and car numbers.** One row for each driver who is connected, saved in
-the cup roster, or already listed, and a box to add anyone else by name. A car
+the cup roster, or already listed, and a box to add anyone else by name. A
+**color** of the driver's own (the swatch: the palette, a hex value, or **Team
+color** for none) is theirs on the overlay and the [Track Map](#track-map-prm),
+over their team's, so a league that only wants each driver in a color of their
+own needs no teams at all. A car
 number is 1 to 3 digits and belongs to one driver: `07` and `7` are different
 numbers, both allowed. A **pit stall** (1 to 99) is the driver's own; empty,
 they use their team's (the box shows it greyed). Pick a team from the list,
-then **Save** the row. A row with no team, number or stall is taken off the
-list. Up to 200 drivers.
+then **Save** the row. A row with no team, color, number or stall is taken off
+the list. Up to 200 drivers.
 
 **Who is who.** A driver is matched by their display name first (see
 [Display names](#display-names)), then their BeamMP name, either case. Give
@@ -4695,9 +4734,11 @@ shape, and its pit lane, joker and branches their own lines:
 
 Each route is thinned to its corners, sent to the server and kept in the
 layout the moment it is finished, and everyone on the server gets it at once,
-without their lap being touched, even mid-race. An extra route starts at the
-checkpoint before it and ends at the one after it, so it joins the lap on the
-map. **Drive a route again to redo it**: the newest replaces the old one. So to
+without their lap being touched, even mid-race. An extra route is recorded from
+the checkpoint before it to the one after it, but drawn only where it leaves
+the lap (more than 8 m off it, and always between its own gates), starting and
+ending on the lap, so the run to and from it is not a second line beside the
+lap. **Drive a route again to redo it**: the newest replaces the old one. So to
 fix only the pit lane, press Record Map, drive the pit lane, and press Stop.
 
 A reset, a teleport or a change of car throws away whatever is half driven;
@@ -4705,9 +4746,10 @@ drive it again. Taking an extra route mid-lap starts the lap over at the next
 pass of the line, because that lap was not the checkpoints alone, and so does
 missing a checkpoint. Drive the racing line: each route is where you drove.
 
-Until a route is recorded it is sketched from its gates, fainter: the pit lane
-through its entry, stalls and exit, the joker through its gates, a branch from
-the checkpoint before it to the one after.
+Until a route is recorded it is sketched from its gates, fainter, and joined
+to the lap within 50 m: the pit lane from its entry to its exit (not through
+the stalls, which can be placed in any order), the joker through its gates, a
+branch from the checkpoint before it to the one after.
 
 **Cars sit on the lines.** One driver's line is narrower than the road, so a car
 within 20 m of the lap or an extra route is drawn on the nearest point of it. A
