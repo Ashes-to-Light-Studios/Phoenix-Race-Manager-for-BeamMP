@@ -58,6 +58,19 @@ tag, the packaged zip, and the build stamp the app shows - see the note in
   still on their way to the line. Until its own crossing a car now keeps the
   race back badge, light and HUD line, and gets a **PLACE LOCKED** notice when
   it crosses.
+- **A password login puts you on the list.** Logging in with the admin or
+  moderator password from a BeamMP account adds your account name to `admins`
+  or `moderators` in `config.json`, so you are signed in on join from then on.
+  Guests are never added. Changing a password takes nobody off the lists.
+- **Admins & moderators on the Admin tab.** A full admin adds a BeamMP account
+  name or id as an admin or moderator, moves it between the two, or takes it
+  off, without editing `config.json`. Whoever is connected on that account
+  changes tier at once.
+- **Logged-in players are not placeholders.** A player signed in to BeamMP
+  with no display name was listed as "(placeholder)" and counted as unassigned
+  on the Cup tab, though their BeamMP name is their own and their entry follows
+  their account. Only guests are marked now. Assigning a logged-in player to a
+  named driver still merges their points.
 
 ## 0.30.4 - Free starts, joker on lap 1
 

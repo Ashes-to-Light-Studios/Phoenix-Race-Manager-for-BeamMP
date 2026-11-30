@@ -2009,7 +2009,7 @@
             <div class="rm-layout-option" ng-repeat="e in cupFreeEntries(c) track by e.id"
                  ng-class="{'rm-layout-option-active': e.id === cupUi.bindTo[c.pid]}"
                  ng-click="cupPickEntry(c, e)">
-              {{ e.name }}<span ng-if="e.provisional"> (placeholder)</span>
+              {{ e.name }}<span ng-if="isPlaceholder(e)"> (placeholder)</span>
             </div>
             <div class="rm-layout-option rm-cup-off" ng-if="!cupFreeEntries(c).length">
               No saved drivers are free
@@ -2038,7 +2038,7 @@
       </div>
       <div class="rm-cup-ledrow" ng-repeat="e in cup.roster track by e.id">
         <span class="rm-cup-ledwhy">
-          {{ e.name }}<span class="rm-cup-off" ng-if="e.provisional"> (placeholder)</span>
+          {{ e.name }}<span class="rm-cup-off" ng-if="isPlaceholder(e)"> (placeholder)</span>
         </span>
         <!-- `!= null`, not a truthiness test: BeamMP player ids start at ZERO,
              so the first player on the server would otherwise read as nobody
@@ -4164,6 +4164,38 @@
       </span>
     </div>
 
+    <!-- config.json's admins and moderators, signed in on join by BeamMP
+         account. Admin only: a moderator could otherwise promote themselves. -->
+    <div class="rm-adminbar" ng-if="isFullAdmin()">
+      <span class="rm-adminbar-label">Admins &amp; moderators</span>
+      <input type="text" class="rm-login-input" maxlength="40" ng-model="authUi.accountName"
+             placeholder="BeamMP account name or id…">
+      <!-- No Enter key: it would have to pick a tier, and admin is no default. -->
+      <button class="rm-btn rm-btn-mini" ng-click="accountAdd('admins')"
+              ng-disabled="!authUi.accountName">Add Admin</button>
+      <button class="rm-btn rm-btn-mini" ng-click="accountAdd('moderators')"
+              ng-disabled="!authUi.accountName">Add Moderator</button>
+      <div class="rm-alias-rosterlist rm-accounts-list" ng-if="adminAccounts.length || modAccounts.length">
+        <span class="rm-alias-rosterchip" ng-repeat="n in adminAccounts track by $index">
+          {{ n }} <span class="rm-accounts-tier">admin</span>
+          <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="accountRemove('admins', n)"
+                  title="Take them off the admins list. If they are connected on that account they are logged out now.">✕</button>
+        </span>
+        <span class="rm-alias-rosterchip" ng-repeat="n in modAccounts track by $index">
+          {{ n }} <span class="rm-accounts-tier rm-accounts-mod">moderator</span>
+          <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="accountRemove('moderators', n)"
+                  title="Take them off the moderators list. If they are connected on that account they are logged out now.">✕</button>
+        </span>
+      </div>
+      <span class="rm-layouts-hint">
+        Signed in on join with no password while logged in to that BeamMP account;
+        guests never are. Adding someone already listed moves them to the other
+        tier. Logging in with a password adds you too. Removing someone logs them
+        out now, but anyone who knows a password can log back in with it: change
+        it as well.
+      </span>
+    </div>
+
     <!-- MAP. Either tier: a switch is undone by switching back. It disconnects
          everyone and restarts the server, so it asks first. A custom menu,
          not a native <select>: CEF never draws an OS popup over the game. -->
@@ -4622,7 +4654,7 @@
           <div class="rm-layout-menu" ng-if="aliasMenuOpen(row)">
             <div class="rm-layout-option" ng-repeat="e in aliasRosterFree(row) track by e.id"
                  ng-click="aliasBindTo(row, e)">
-              {{ e.name }}<span ng-if="e.provisional"> (placeholder)</span>
+              {{ e.name }}<span ng-if="isPlaceholder(e)"> (placeholder)</span>
             </div>
             <div class="rm-layout-option rm-cup-off" ng-if="!aliasRosterFree(row).length">
               No saved drivers are free
@@ -4658,7 +4690,7 @@
         </div>
         <div class="rm-alias-rosterlist" ng-if="rosterUnclaimed().length">
           <span class="rm-alias-rosterchip" ng-repeat="e in rosterUnclaimed() track by e.id">
-            {{ e.name }}<span ng-if="e.provisional"> (placeholder)</span>
+            {{ e.name }}<span ng-if="isPlaceholder(e)"> (placeholder)</span>
             <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="rosterForget(e)"
                     title="Remove this driver from the roster. Anything scored under them goes too.">✕</button>
           </span>
@@ -6452,6 +6484,15 @@
     padding-top: 7px;
     border-top: 1px dashed rgba(255, 255, 255, 0.12);
   }
+  /* Its own line under the add row, inside the flex admin bar. */
+  .rm-accounts-list { flex-basis: 100%; margin: 0; }
+  .rm-accounts-tier {
+    font-size: 9px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #7ee2a8;
+  }
+  .rm-accounts-mod { color: #f0b54a; }
   .rm-alias-rosterlist {
     display: flex;
     flex-wrap: wrap;

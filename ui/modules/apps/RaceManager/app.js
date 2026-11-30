@@ -475,9 +475,10 @@ angular.module('beamng.apps')
       // Admin authentication. Every editor/admin control stays hidden until the
       // server confirms a login (RaceManagerAuth). authUi holds the two inputs.
       $scope.isAdmin = false;
-      $scope.authUi = { password: '', newPassword: '', newModPassword: '', modOffConfirm: false };
+      $scope.authUi = { password: '', newPassword: '', newModPassword: '', modOffConfirm: false, accountName: '' };
       // config.json's moderator names, on a full admin's own updates only.
       $scope.modAccounts = [];
+      $scope.adminAccounts = [];
       $scope.authError = false;   // true after a rejected login attempt
       // WHICH TIER this login is worth: 'admin' or 'moderator'. isAdmin still
       // means "may run the night" and still gates every control it gated
@@ -1014,13 +1015,19 @@ angular.module('beamng.apps')
         $scope.cupUi.bindTo[conn.pid] = entry.id;
         $scope.cupOpenMenu = null;
       };
+      // A logged-in player's unnamed entry carries their own BeamMP name and
+      // follows their account, so it is not a placeholder to the admin. It stays
+      // provisional on the server so assigning them still merges its points.
+      $scope.isPlaceholder = function (e) {
+        return !!e && e.provisional && !e.linked;
+      };
       $scope.cupBindLabel = function (conn) {
         var id = $scope.cupUi.bindTo[conn.pid];
         if (!id) { return 'pick a driver…'; }
         for (var i = 0; i < $scope.cup.roster.length; i++) {
           if ($scope.cup.roster[i].id === id) {
             var e = $scope.cup.roster[i];
-            return e.provisional ? (e.name + ' (placeholder)') : e.name;
+            return $scope.isPlaceholder(e) ? (e.name + ' (placeholder)') : e.name;
           }
         }
         return 'pick a driver…';
@@ -1289,7 +1296,7 @@ angular.module('beamng.apps')
       $scope.cupConnLabel = function (conn) {
         var e = $scope.cupEntryOf(conn);
         if (!e) { return null; }
-        return e.provisional ? (e.name + ' (placeholder)') : e.name;
+        return $scope.isPlaceholder(e) ? (e.name + ' (placeholder)') : e.name;
       };
       $scope.cupApplyBind = function (conn) {
         var id = Number($scope.cupUi.bindTo[conn.pid] || 0);
@@ -1373,7 +1380,7 @@ angular.module('beamng.apps')
         var n = 0;
         for (var i = 0; i < $scope.cup.connected.length; i++) {
           var e = $scope.cupEntryOf($scope.cup.connected[i]);
-          if (!e || e.provisional) { n++; }
+          if (!e || $scope.isPlaceholder(e)) { n++; }
         }
         return n;
       };
@@ -2750,6 +2757,9 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           // And where results go (Save results).
           if (data.modAccounts && typeof data.modAccounts === 'object') {
             $scope.modAccounts = toArray(data.modAccounts);
+          }
+          if (data.adminAccounts && typeof data.adminAccounts === 'object') {
+            $scope.adminAccounts = toArray(data.adminAccounts);
           }
           if (data.resultsSave && typeof data.resultsSave === 'object') {
             $scope.resultsSave = data.resultsSave;
@@ -4465,6 +4475,17 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         $scope.authUi.modOffConfirm = false;
         bngApi.engineLua("raceManager.changePassword('', 'moderator', " + (dropListed === true) + ')');
         $scope.authUi.newModPassword = '';
+      };
+      // config.json's admins and moderators. The server owns the rules and
+      // answers on the alias result line; the lists come back on RM_Update.
+      $scope.accountAdd = function (list) {
+        var name = ($scope.authUi.accountName || '').trim();
+        if (!name) { return; }
+        bngApi.engineLua('raceManager.setAccount(' + luaStr(name) + ', ' + luaStr(list) + ')');
+        $scope.authUi.accountName = '';
+      };
+      $scope.accountRemove = function (list, name) {
+        bngApi.engineLua('raceManager.setAccount(' + luaStr(name) + ', ' + luaStr(list) + ', true)');
       };
 
       // ------------------------------------------------------------------
