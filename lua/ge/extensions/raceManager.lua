@@ -10462,6 +10462,17 @@ function M.changePassword(newPassword, role, dropListed)
   end
 end
 
+-- config.json's account lists: `list` 'admins' or 'moderators'. The server
+-- checks the name and answers on RM_AliasResult.
+function M.setAccount(name, list, remove)
+  if not inMultiplayer() then return end
+  TriggerServerEvent('RM_SetAccount', jsonEncode({
+    name = tostring(name or ''),
+    list = list == 'admins' and 'admins' or 'moderators',
+    remove = remove == true or nil,
+  }))
+end
+
 -- ---------------------------------------------------------------------------
 -- Session commands (called by the UI app) -- all go to the server
 -- ---------------------------------------------------------------------------

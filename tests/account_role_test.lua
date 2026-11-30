@@ -15,6 +15,10 @@
 --     the listed names only when the admin says so
 --   * a hot reload keeps listed accounts signed in
 --   * a list that is not a list, and entries that are not names, are ignored
+--   * a password login adds the account to its tier's list once, keeps hand
+--     edits, never adds a guest, and never adds an admin to moderators
+--   * the Admin panel adds, moves and removes names, full admins only, and
+--     whoever is connected on that account changes tier at once
 --
 -- Run from the repo root: lua tests/account_role_test.lua
 
@@ -248,6 +252,94 @@ arrive(1, 'Ryder')
 check(roleOf(1) == 'moderator', 'entries that are not names are skipped, and names are trimmed')
 text = readConfig() or ''
 check(text:find('"moderators": ["Ryder"]', 1, true) ~= nil, 'and the file is rewritten with the clean list')
+
+-- ===========================================================================
+-- 9. A password login lists the account
+-- ===========================================================================
+editConfig('admins', '[]')
+editConfig('moderators', '[]')
+editConfig('adminPassword', '"adm"')
+editConfig('moderatorPassword', '"mod"')
+boot()
+leave(0); leave(1); leave(2); leave(3)
+arrive(0, 'Phoenix')
+check(roleOf(0) == nil, 'an unlisted account joins signed out')
+editConfig('moderators', '["Casey"]')
+RM_onLogin(0, '{"password":"adm"}')
+text = readConfig() or ''
+check(text:find('"admins": ["Phoenix"]', 1, true) ~= nil, 'an admin password login adds the account name to admins')
+check(text:find('"moderators": ["Casey"]', 1, true) ~= nil, 'and keeps a hand edit made since boot')
+RM_onLogout(0)
+RM_onLogin(0, '{"password":"adm"}')
+check(select(2, (readConfig() or ''):gsub('"Phoenix"', '')) == 1, 'a second login does not add it twice')
+leave(0)
+arrive(0, 'Phoenix')
+check(logins[0] and logins[0].role == 'admin', 'and the account is signed in on its next join')
+RM_onLogout(0)
+RM_onLogin(0, '{"password":"mod"}')
+check((readConfig() or ''):find('"moderators": ["Casey"]', 1, true) ~= nil,
+  'a listed admin logging in with the moderator password is not added to moderators')
+arrive(1, 'Ryder')
+RM_onLogin(1, '{"password":"mod"}')
+check((readConfig() or ''):find('"moderators": ["Casey", "Ryder"]', 1, true) ~= nil,
+  'a moderator password login adds the account to moderators')
+arrive(2, 'guest4471')
+RM_onLogin(2, '{"password":"adm"}')
+check(roleOf(2) == 'admin', 'a guest still logs in with the password')
+check((readConfig() or ''):find('guest4471', 1, true) == nil, 'but is never added to a list')
+arrive(3, 'Stranger')
+RM_onLogin(3, '{"password":"wrong"}')
+check((readConfig() or ''):find('Stranger', 1, true) == nil, 'a failed login adds nothing')
+
+-- ===========================================================================
+-- 10. The Admin panel's lists
+-- ===========================================================================
+editConfig('admins', '["Phoenix"]')
+editConfig('moderators', '[]')
+boot()
+leave(0); leave(1); leave(2); leave(3); leave(4)
+arrive(0, 'Phoenix')
+arrive(1, 'Ryder')
+RM_onLogin(1, '{"password":"mod"}')
+arrive(3, 'Stranger')
+denied[1] = nil
+RM_onSetAccount(1, '{"name":"Stranger","list":"admins"}')
+check(denied[1] == 1 and roleOf(3) == nil, 'a moderator cannot add to the lists')
+check((readConfig() or ''):find('Stranger', 1, true) == nil, 'and nothing is written')
+roleOf(0)
+local s = lastState[0] or {}
+check(s.adminAccounts and s.adminAccounts[1] == 'Phoenix' and #s.adminAccounts == 1,
+  'a full admin is sent the admins list')
+roleOf(1)
+check(lastState[1] and lastState[1].adminAccounts == nil, 'a moderator is not')
+
+RM_onSetAccount(0, '{"name":"Stranger","list":"moderators"}')
+check((readConfig() or ''):find('"moderators": ["Ryder", "Stranger"]', 1, true) ~= nil,
+  'Add Moderator writes the name to config.json')
+check(roleOf(3) == 'moderator' and logins[3] and logins[3].role == 'moderator',
+  'and a player connected on that account is signed in now, and told')
+RM_onSetAccount(0, '{"name":"stranger","list":"admins"}')
+text = readConfig() or ''
+check(text:find('"admins": ["Phoenix", "stranger"]', 1, true) ~= nil
+  and text:find('"moderators": ["Ryder"]', 1, true) ~= nil,
+  'Add Admin moves a moderator to admins, any case')
+check(roleOf(3) == 'admin', 'and promotes them now')
+RM_onSetAccount(0, '{"name":"Stranger","list":"moderators"}')
+check(roleOf(3) == 'moderator', 'moving an admin to moderators demotes them now')
+RM_onSetAccount(0, '{"name":"STRANGER","list":"moderators","remove":true}')
+check((readConfig() or ''):find('"moderators": ["Ryder"]', 1, true) ~= nil, 'remove matches any case')
+check(roleOf(3) == nil and logins[3] and logins[3].lapsed == true, 'and logs them out now')
+RM_onSetAccount(0, '{"name":"Phoenix","list":"admins","remove":true}')
+check((readConfig() or ''):find('"admins": []', 1, true) ~= nil, 'an admin can remove themselves')
+check(roleOf(0) == 'admin', 'and stays signed in for this connection')
+RM_onSetAccount(0, '{"name":"1004","list":"moderators"}')
+arrive(4, 'Casey')
+check(roleOf(4) == 'moderator', 'an account id added from the panel signs in on join')
+text = readConfig() or ''
+RM_onSetAccount(0, '{"name":"a/b","list":"admins"}')
+RM_onSetAccount(0, '{"name":"Ryder","list":"owners"}')
+RM_onSetAccount(0, '{"name":"Nobody","list":"admins","remove":true}')
+check(readConfig() == text, 'a bad name, an unknown list and removing someone not listed change nothing')
 
 removeTree('Resources')
 print(string.format('account_role_test: %d checks, %d failures', checks, fails))

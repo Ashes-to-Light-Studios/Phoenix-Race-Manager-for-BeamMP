@@ -170,7 +170,13 @@ survive a restart.
 ### Signed in by BeamMP account
 
 Players logged in to a BeamMP account can be signed in on join, with no
-password, at either tier. List them in `config.json`:
+password, at either tier. A full admin manages the lists on the **Admin** tab
+under **Admins & moderators**: type an account name or id and press **Add
+Admin** or **Add Moderator**, or **✕** on a name to take it off. Adding a name
+that is on the other list moves it, and whoever is connected on that account
+changes tier at once (removing yourself keeps you signed in until you
+reconnect). Moderators do not see the row. The lists live in `config.json`,
+which you can also edit by hand:
 
 ```json
 "admins": ["Phoenix"],
@@ -187,6 +193,13 @@ password, at either tier. List them in `config.json`:
 - **An edit counts from the next join, no restart needed.** The server reads
   the two lists again each time somebody joins, and a save it makes itself (a
   password change, say) keeps what you added.
+- **A password login adds you.** Log in with the admin or moderator password
+  while logged in to a BeamMP account and your account name goes on that list,
+  with a chat line saying so; from your next join you are signed in without it.
+  A guest is never added, and an account already on `admins` is not added to
+  `moderators`. Changing a password takes nobody off the lists, and taking
+  someone off does not stop them logging in with a password they know (which
+  puts them back on): to remove someone, take them off and change the password.
 - **Log out holds until you reconnect.** Press **Log out** and you stay out for
   the rest of that connection; rejoining signs you in again. A password login
   still works for anyone, listed or not.
@@ -1270,12 +1283,13 @@ When you assign that connection to a real driver, **the placeholder's points
 move with them** and the placeholder is retired. So an admin who only notices
 halfway through the evening loses nothing by being late.
 
-A logged-in player keeps **one** placeholder: it remembers their account, so an
-unnamed regular who rejoins or comes back next week scores into the same one
-rather than leaving a trail of them. Because it carries the player's own name,
-it can share a name with a driver you added for the league; **Add to Roster**
-allows that, and assigning the player to the named driver merges the
-placeholder in.
+A logged-in player is not shown as a placeholder: their BeamMP name is their
+own, so their entry is listed under it like any driver and does not count as
+unassigned. It remembers their account, so an unnamed regular who rejoins or
+comes back next week scores into the same one rather than leaving a trail of
+them. It can share a name with a driver you added for the league; **Add to
+Roster** allows that, and assigning the player to the named driver still merges
+their points in.
 
 Placeholders left behind by drivers who never came back can be deleted with
 **✕** in the Saved drivers list. That removes the driver and every cup point
