@@ -17,7 +17,15 @@
 -- So every extra starts and ends on the lap. Gates are tested with the same
 -- crossing timing uses (host.crossesGate). A reset, a jump or another car throws
 -- away whatever is half driven. Each route is thinned to TOL and sent on
--- RM_SaveOutline; the server keeps them with the layout.
+-- RM_SaveOutline; the server keeps them with the layout, whole.
+--
+-- AN EXTRA IS DRAWN ONLY WHERE IT LEAVES THE LAP. The run from the gate before
+-- it is the same road as the lap on another line, so drawn whole it was a
+-- second line beside the lap that stopped mid-straight. The drawn shape cuts
+-- each extra's head and tail while they stay within ON_LAP of the lap (never
+-- past its own gates: a pit lane beside the track is still a pit lane) and
+-- starts and ends it on the lap itself. Done when the shape is built, so maps
+-- recorded before this are drawn the same way.
 --
 -- THE CARS come from this game's own world, where BeamMP spawns everybody, so
 -- nothing new crosses the network. Scanned CARS_EVERY, and only while somebody
@@ -36,6 +44,8 @@ local JUMP         = 60     -- meters in one frame: a teleport, not driving
 local TOL          = 1      -- meters a thinned route may stray from the drive
 local SNAP         = 20     -- meters: a car this near a line is drawn on it
 local RUN_MAX      = 12000  -- numbers in one run (12 km): one never closed is dropped
+local ON_LAP       = 8      -- meters: an extra this near the lap is still on the lap
+local JOIN         = 50     -- meters: an extra's end this near the lap is joined to it
 D.MAX_POINTS       = 600    -- the server's cap (race.OUTLINE_MAX numbers / 2)
 D.MAX_PATHS        = 40     -- extra routes a layout keeps (race.PATHS_MAX)
 
@@ -205,7 +215,7 @@ local function routeKey(route)
   if n == 0 then return '' end
   local a, b = route[1], route[n]
   return n .. ':' .. round1(a.x) .. ',' .. round1(a.y) .. ':' .. round1(b.x) .. ',' .. round1(b.y)
-    .. ':' .. #host.pitEntry() .. ':' .. #host.pitExit() .. ':' .. #host.pitRoute() .. ':' .. #host.joker()
+    .. ':' .. #host.pitEntry() .. ':' .. #host.pitExit() .. ':' .. #host.joker()
     .. ':' .. #host.branches()
 end
 
@@ -214,7 +224,9 @@ local function addPoint(t, wp)
   t[#t + 1] = round1(wp.y)
 end
 
--- An extra not recorded yet, sketched from its gates.
+-- An extra not recorded yet, sketched from its gates. The pit lane is its
+-- entry and exit alone: stalls are placed in any order (and double as a grid),
+-- so a line through them zigzagged off round the track.
 local function sketches(route, have)
   local out = {}
   local n, closed = #route, not host.pointToPoint()
@@ -222,7 +234,6 @@ local function sketches(route, have)
   if not have['pit::'] and #pin > 0 and #pout > 0 then
     local pts = {}
     addPoint(pts, pin[1])
-    for _, s in ipairs(host.pitRoute()) do addPoint(pts, s) end
     addPoint(pts, pout[1])
     out[#out + 1] = { kind = 'pit', points = pts }
   end
@@ -246,6 +257,133 @@ local function sketches(route, have)
       end
     end
   end
+  return out
+end
+
+-- ---------------------------------------------------------------------------
+-- Joining the extras to the lap
+-- ---------------------------------------------------------------------------
+-- The lap as a polyline with each vertex's distance along it.
+local function lapLine(pts, closed)
+  local L = { x = {}, y = {}, at = { 0 }, total = 0, closed = closed }
+  local n = math.floor(#pts / 2)
+  for i = 1, n do L.x[i], L.y[i] = pts[i * 2 - 1], pts[i * 2] end
+  if closed and n > 2 then L.x[n + 1], L.y[n + 1] = L.x[1], L.y[1] end
+  for i = 2, #L.x do
+    local dx, dy = L.x[i] - L.x[i - 1], L.y[i] - L.y[i - 1]
+    L.at[i] = L.at[i - 1] + math.sqrt(dx * dx + dy * dy)
+  end
+  L.total = L.at[#L.x]
+  return L
+end
+
+-- The lap's nearest point to (x, y): squared distance, the point, and how far
+-- along the lap it is.
+local function nearest(L, x, y)
+  local best, bx, by, bs = math.huge, x, y, 0
+  for i = 1, #L.x - 1 do
+    local d, qx, qy = segDist2(x, y, L.x[i], L.y[i], L.x[i + 1], L.y[i + 1])
+    if d < best then
+      local ex, ey = qx - L.x[i], qy - L.y[i]
+      best, bx, by, bs = d, qx, qy, L.at[i] + math.sqrt(ex * ex + ey * ey)
+    end
+  end
+  return best, bx, by, bs
+end
+
+-- The point `s` meters along the lap, round again on a circuit.
+local function along(L, s)
+  if L.total <= 0 then return L.x[1], L.y[1] end
+  if L.closed then s = s % L.total elseif s < 0 then s = 0 elseif s > L.total then s = L.total end
+  for i = 2, #L.x do
+    if L.at[i] >= s then
+      local len = L.at[i] - L.at[i - 1]
+      local t = len > 0 and (s - L.at[i - 1]) / len or 0
+      return L.x[i - 1] + (L.x[i] - L.x[i - 1]) * t, L.y[i - 1] + (L.y[i] - L.y[i - 1]) * t
+    end
+  end
+  return L.x[#L.x], L.y[#L.y]
+end
+
+-- Where an extra must be drawn, whatever the lap: its first and last own
+-- gates (pit entry and exit, the joker's first and last, the branch gate).
+local function ownGates(p)
+  if p.kind == 'pit' then return host.pitEntry(), host.pitExit() end
+  if p.kind == 'joker' then
+    local j = host.joker()
+    return { j[1] }, { j[#j] }
+  end
+  local g = (host.branchesAt(p.slot) or {})[p.alt]
+  return { g }, { g }
+end
+
+-- The index of the point of pts (from `from` on) nearest to any of gates.
+local function nearestTo(pts, gates, from)
+  local best, at = math.huge, nil
+  for _, g in ipairs(gates) do
+    local gx, gy = tonumber(g.x), tonumber(g.y)
+    if gx and gy then
+      for i = from, math.floor(#pts / 2) do
+        local dx, dy = pts[i * 2 - 1] - gx, pts[i * 2] - gy
+        local d = dx * dx + dy * dy
+        if d < best then best, at = d, i end
+      end
+    end
+  end
+  return at
+end
+
+-- An extra as drawn: from where it leaves the lap to where it rejoins it, each
+-- end on the lap. One that never leaves it (its gates gone) is drawn whole.
+function D.joinToLap(p, lapPts, closed)
+  local pts = p.points
+  local n = math.floor(#pts / 2)
+  if n < 2 or #lapPts < 4 then return pts end
+  local L = lapLine(lapPts, closed)
+  local on2 = ON_LAP * ON_LAP
+  local cache = {}
+  local function near(i)
+    local c = cache[i]
+    if not c then
+      local d, qx, qy, at = nearest(L, pts[i * 2 - 1], pts[i * 2])
+      c = { d = d, x = qx, y = qy, at = at }
+      cache[i] = c
+    end
+    return c
+  end
+  local first, last
+  for i = 1, n do
+    if near(i).d > on2 then first = i; break end
+  end
+  for i = n, 1, -1 do
+    if near(i).d > on2 then last = i; break end
+  end
+  local gin, gout = ownGates(p)
+  local a = nearestTo(pts, gin, 1)
+  local b = a and nearestTo(pts, gout, a) or nil
+  if a then first = first and math.min(first, a) or a end
+  if b then last = last and math.max(last, b) or b end
+  if not (first and last) or first > last then return pts end
+  local out = {}
+  local function put(x, y)
+    out[#out + 1] = round1(x)
+    out[#out + 1] = round1(y)
+  end
+  -- The point before `first` is on the lap: start at its foot. An end already
+  -- off the lap merges in at an angle, as far along it as it is off it.
+  local join2 = JOIN * JOIN
+  if first > 1 then
+    put(near(first - 1).x, near(first - 1).y)
+  elseif near(1).d <= join2 then
+    put(along(L, near(1).at - math.sqrt(near(1).d)))
+  end
+  for i = first, last do put(pts[i * 2 - 1], pts[i * 2]) end
+  if last < n then
+    put(near(last + 1).x, near(last + 1).y)
+  elseif near(n).d <= join2 then
+    put(along(L, near(n).at + math.sqrt(near(n).d)))
+  end
+  if #out < 4 then return pts end
   return out
 end
 
@@ -287,6 +425,7 @@ function D.trackMapShape()
     p.recorded = false
     paths[#paths + 1] = p
   end
+  for _, p in ipairs(paths) do p.points = D.joinToLap(p, pts, closed) end
   local segs = {}
   addSegs(segs, pts, closed)
   local lapSegs = #segs
