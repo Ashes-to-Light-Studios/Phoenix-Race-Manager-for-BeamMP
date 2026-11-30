@@ -2570,8 +2570,13 @@ backmarker:
 - **the backmarker is shown the blue flag** in the header, and gets a notice
   telling them to hold their line and let the faster car by;
 - **the car doing the lapping is told there is a backmarker ahead**, on the
-  notice strip rather than as a flag, because no series waves anything at the
-  car doing the passing.
+  app's notice strip only (not the HUD) rather than as a flag, because no
+  series waves anything at the car doing the passing.
+
+**Blue flags** in Race settings (and on the [race control
+page](#race-control-page)) turns them off for the whole field, any time, a race
+included: the flag showing goes at once. `blueFlags` in `config.json` sets the
+server's default (on as shipped).
 
 **The classification is the wrong list to read this off**, and that is the whole
 of why it needed writing rather than reading. A lapped car sorts *below* the
@@ -2601,6 +2606,13 @@ Details:
 - **It clears the moment it stops being true.** Let the car by, pit, or watch the
   car chasing you retire, and the flag is gone on the next broadcast. Nothing
   holds it open.
+- **Then it rests.** Once down, a car's flag is not lit again for
+  `blueFlagRearm` seconds (8 as shipped, `config.json`), so two cars side by side
+  swapping places on the road do not light it with every swap.
+- **Told once, shown throughout.** The notice, its HUD line and the Race Lights
+  moment come at most once every 30 seconds, and the backmarker heads-up as
+  seldom; the flag itself stays in the header and on Race Lights for as long as
+  it is out.
 - **A caution outranks it.** Nobody is letting anybody by under a yellow, and a
   blue flag next to a yellow is two instructions that contradict each other. The
   server stops setting it under caution and on the pace lap, and the client ranks

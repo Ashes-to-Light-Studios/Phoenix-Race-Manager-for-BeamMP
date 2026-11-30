@@ -117,7 +117,7 @@ for _, name in ipairs({ 'startQualifying', 'generateGrid', 'startCountdown', 'st
   'readyAll', 'setFlag', 'caution', 'restart', 'cancelRestart', 'endRace', 'restartFromGrid',
   'resetLeaderboard', 'spectateDriver', 'readyDriver', 'placeDriver', 'addDriver',
   'setDriverGridSlot', 'steward', 'loadLayout', 'setRaceLimits', 'setQualiLimits', 'setGridMode',
-  'setReadyCheck', 'setPaceLap', 'setLuckyDog', 'setLapsBack', 'setCautionMode', 'setBlackFlag',
+  'setReadyCheck', 'setPaceLap', 'setLuckyDog', 'setLapsBack', 'setBlueFlags', 'setCautionMode', 'setBlackFlag',
   'setHeatDraw', 'drawHeats', 'setHeatCurrent' }) do
   ext[name] = function (...)
     calls[#calls + 1] = { fn = name, arg = (...), args = { n = select('#', ...), ... } }
@@ -324,6 +324,7 @@ refused('{"action":"gridMode","mode":"bogus"}', 'a grid mode off the list is ref
 sends('{"action":"readyCheck","on":false}', 'setReadyCheck', { false, n = 1 }, 'readyCheck')
 sends('{"action":"paceLap","on":true}', 'setPaceLap', { true, n = 1 }, 'paceLap')
 sends('{"action":"luckyDog","on":true}', 'setLuckyDog', { true, n = 1 }, 'luckyDog')
+sends('{"action":"blueFlags","on":false}', 'setBlueFlags', { false, n = 1 }, 'blueFlags')
 sends('{"action":"lapsBack","on":false}', 'setLapsBack', { false, n = 1 }, 'lapsBack')
 sends('{"action":"cautionMode","mode":"call"}', 'setCautionMode', { 'call', n = 1 }, 'cautionMode')
 sends('{"action":"blackFlagRule","seconds":15,"laps":3}', 'setBlackFlag', { 15, 3, n = 2 },
@@ -489,7 +490,7 @@ for _, name in ipairs({ 'startQualifying', 'generateGrid', 'startCountdown', 'st
   'readyAll', 'caution', 'restart', 'cancelRestart', 'endSession', 'restartFromGrid',
   'resetSession', 'watch', 'readyDriver', 'placeDriver', 'addDriver', 'steward', 'gridSlot',
   'loadLayout', 'raceLimits', 'qualiLimits', 'gridMode', 'readyCheck', 'paceLap', 'luckyDog',
-  'lapsBack', 'cautionMode', 'blackFlagRule', 'heatDraw', 'drawHeats', 'heatCurrent' }) do
+  'lapsBack', 'blueFlags', 'cautionMode', 'blackFlagRule', 'heatDraw', 'drawHeats', 'heatCurrent' }) do
   check(page:find("'" .. name .. "'", 1, true) ~= nil, 'the page has a button for ' .. name)
 end
 check(page:find("action: 'flag'", 1, true) ~= nil, 'and the flags')

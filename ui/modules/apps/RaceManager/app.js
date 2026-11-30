@@ -158,6 +158,8 @@ angular.module('beamng.apps')
       // The free pass: the rule, and the driver who took it this caution.
       $scope.luckyDog = false;
       $scope.lapsBack = false;
+      // Blue flags: the admin's switch, on as shipped.
+      $scope.blueFlags = true;
       // THE CAUTION SPEED as set, this driver's units ('mph'/'kmh', null
       // unknown), the speed in them, and SLOW DOWN ({ speed, limit }) while over.
       $scope.cautionSpeed = { v: 50, unit: 'mph', warn: true };
@@ -2612,6 +2614,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           $scope.restartPending = !!data.restartPending;
           $scope.luckyDog = !!data.luckyDog;
           $scope.lapsBack = !!data.lapsBack;
+          $scope.blueFlags = data.blueFlags !== false;
           $scope.cautionLucky = data.cautionLucky || null;
           $scope.cautionMode = data.cautionMode === 'call' ? 'call' : 'line';
           // The caution speed, the box in this admin's units, re-seeded only
@@ -5552,6 +5555,10 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // The free pass rule, for the next caution called.
       $scope.toggleLuckyDog = function () {
         bngApi.engineLua('raceManager.setLuckyDog(' + (!$scope.luckyDog) + ')');
+      };
+      // Blue flags for the whole field, on or off, any time.
+      $scope.toggleBlueFlags = function () {
+        bngApi.engineLua('raceManager.setBlueFlags(' + (!$scope.blueFlags) + ')');
       };
       // Laps back: every lapped car, every caution. Covers the free pass.
       $scope.toggleLapsBack = function () {

@@ -149,9 +149,13 @@ local CFG = {
 
   -- THE BLUE FLAG: shown within blueFlagWithin seconds, cleared past
   -- blueFlagClear. Two numbers, so a car hovering at one threshold does not make
-  -- the flag strobe.
+  -- the flag strobe. blueFlags is the admin's switch (Race settings).
+  -- blueFlagRearm: seconds a car's flag stays down once it cleared, so two cars
+  -- side by side do not light it again with every swap of the order.
+  blueFlags      = true,
   blueFlagWithin = 2.0,
   blueFlagClear  = 4.0,
+  blueFlagRearm  = 8,
 
   -- Qualifying, as a session starts.
   qualiLapLimit  = 0,        -- timed laps per driver, 0 = unlimited
@@ -274,6 +278,8 @@ local race = {
   cautionLucky = nil,
   -- Laps back: the admin's switch. Every lapped car, every caution.
   lapsBack     = CFG.lapsBack,
+  -- Blue flags: the admin's switch. Off, nobody is shown one.
+  blueFlags    = CFG.blueFlags,
   -- 'line' or 'call' (CFG.cautionMode). Fixed for a caution once it is out.
   cautionMode  = CFG.cautionMode,
   -- The caution speed and its warning (CFG.cautionSpeed). Never locked: it
@@ -764,8 +770,10 @@ local function newRecord(pid)
     --   lapping  the car close ahead is a lap or more down
     blue       = nil,
     lapping    = nil,
-    -- Last broadcast's `blue`, for the hysteresis. Not sent.
+    -- Last broadcast's `blue`, for the hysteresis, and race.time it last went
+    -- down, for the rearm. Not sent.
     blueWas    = nil,
+    blueDownAt = nil,
     -- The heat program per driver, mirrored into the identity registry so a
     -- dropout between heats keeps a transfer earned.
     heat        = nil,       -- which heat this driver was drawn into
@@ -1359,7 +1367,11 @@ local function markBlueFlags(list)
       -- car is not behind at all, and clamping it to 0 would flag a pair drawing
       -- apart.
       local gap = (mine and theirs) and (mine - theirs) or nil
-      if gap and gap >= 0 then
+      -- Down a moment ago (the lapping car went by, or drew level and the
+      -- order swapped): not lit again until blueFlagRearm has passed.
+      local since = ahead.blueDownAt and (race.time - ahead.blueDownAt) or nil
+      local resting = not ahead.blueWas and since ~= nil and since >= 0 and since < CFG.blueFlagRearm
+      if gap and gap >= 0 and not resting then
         -- Wider to stay lit than to light. Off `blueWas`: assignPositions has
         -- already cleared `blue` for this pass.
         local band = ahead.blueWas and CFG.blueFlagClear or CFG.blueFlagWithin
@@ -1410,9 +1422,18 @@ local function assignPositions(list)
       end
     end
   end
-  -- No blue flags in qualifying (no lapping) or while neutralised.
-  if not quali and not race.caution and not race.cautionPending and not race.pacing then
-    markBlueFlags(list)
+  -- No blue flags in qualifying (no lapping), while neutralised, or with the
+  -- switch off.
+  local live = race.blueFlags and not quali and not race.caution and not race.cautionPending and not race.pacing
+  if live then markBlueFlags(list) end
+  -- When each flag went down, for the rearm: only one the racing put down. A
+  -- caution or the switch clears them all, and the green is a fresh start.
+  for _, rec in ipairs(list) do
+    if not live then
+      rec.blueDownAt = nil
+    elseif rec.blueWas and not rec.blue then
+      rec.blueDownAt = race.time
+    end
   end
   return list
 end
@@ -1535,7 +1556,7 @@ local function buildDrivers()
     for _, rec in ipairs(hidden) do
       rec.position, rec.classPos = nil, nil
       rec.gap, rec.intv, rec.down, rec.idown = nil, nil, nil, nil
-      rec.blue, rec.lapping, rec.blueWas = nil, nil, nil
+      rec.blue, rec.lapping, rec.blueWas, rec.blueDownAt = nil, nil, nil, nil
       wire[#wire + 1] = driverForWire(rec)
     end
   end
@@ -1734,6 +1755,7 @@ local function broadcastState(targetPid)
     luckyDog     = race.luckyDog,
     lapsBack     = race.lapsBack,
     cautionMode  = race.cautionMode,
+    blueFlags    = race.blueFlags,
     -- The caution speed as set; each client converts it to its driver's units.
     cautionSpeed = { v = race.cautionSpeed, unit = race.cautionSpeedUnit,
       warn = race.cautionSpeedWarn },
@@ -4750,6 +4772,17 @@ function RM_onSetLuckyDog(pid, rawData)
     .. ' by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
+-- Blue flags on or off. NOT idle-locked: it scores nothing, and a field that
+-- finds them in the way mid-race is exactly when an admin reaches for it.
+function RM_onSetBlueFlags(pid, rawData)
+  local data = adminPayload(pid, rawData)
+  if not data then return end
+  race.blueFlags = data.enabled == true or data.enabled == 1
+  broadcastState()
+  print('[RaceManager] Blue flags ' .. (race.blueFlags and 'on' or 'OFF')
+    .. ' (set by ' .. tostring(MP.GetPlayerName(pid) or pid) .. ')')
+end
+
 -- The laps back rule. NOT idle-locked, like the free pass it covers: nothing
 -- changes until a caution's field is locked, and a marshal may decide mid-race.
 -- Set during a caution, it applies to that caution's field from the next lock,
@@ -7625,6 +7658,8 @@ local function applyConfigTable(data)
   num('paceArmAt', 20, 1000)
   bool('luckyDog')
   bool('lapsBack')
+  bool('blueFlags')
+  num('blueFlagRearm', 0, 120)
   str('cautionMode', { line = true, call = true })
   num('cautionSpeed', 10, 200)
   str('cautionSpeedUnit', { mph = true, kmh = true })
@@ -7789,8 +7824,10 @@ local function configFileText()
     freeStart             = CFG.freeStart,
     jumpStartPenalty      = CFG.jumpStartPenalty,
     jumpStartSeconds      = CFG.jumpStartSeconds,
+    blueFlags      = CFG.blueFlags,
     blueFlagWithin = CFG.blueFlagWithin,
     blueFlagClear  = CFG.blueFlagClear,
+    blueFlagRearm  = CFG.blueFlagRearm,
     qualiLapLimit  = CFG.qualiLapLimit,
     qualiTimeLimit = CFG.qualiTimeLimit,
     finalLapGrace  = CFG.finalLapGrace,
@@ -7840,6 +7877,7 @@ local function applyConfigToRace()
   race.paceLap        = CFG.paceLap
   race.luckyDog       = CFG.luckyDog
   race.lapsBack       = CFG.lapsBack
+  race.blueFlags      = CFG.blueFlags
   race.cautionMode    = CFG.cautionMode
   race.cautionSpeed     = math.floor(CFG.cautionSpeed + 0.5)
   race.cautionSpeedUnit = CFG.cautionSpeedUnit
@@ -12397,6 +12435,7 @@ function onInit()
   MP.RegisterEvent('RM_Restart',          'RM_onRestart')
   MP.RegisterEvent('RM_CancelRestart',    'RM_onCancelRestart')  -- wave the restart off
   MP.RegisterEvent('RM_SetLuckyDog',      'RM_onSetLuckyDog')    -- the free pass rule
+  MP.RegisterEvent('RM_SetBlueFlags',     'RM_onSetBlueFlags')   -- blue flags on or off
   MP.RegisterEvent('RM_SetLapsBack',      'RM_onSetLapsBack')    -- every lapped car's laps back
   MP.RegisterEvent('RM_SetCautionMode',   'RM_onSetCautionMode') -- race back, or freeze at the call
   MP.RegisterEvent('RM_SetCautionSpeed',  'RM_onSetCautionSpeed') -- the pace and caution speed

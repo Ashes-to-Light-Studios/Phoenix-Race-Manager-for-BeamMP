@@ -1600,6 +1600,22 @@
         Every lapped car, every caution &middot; restarts at the tail of the lead lap
       </span>
     </span>
+    <!-- BLUE FLAGS. Not idle-locked: they score nothing, and a field that finds
+         them in the way mid-race is exactly when an admin reaches for this. -->
+    <span class="rm-setting" title="Show a car about to be lapped the blue flag when a car a lap up is close behind it.">
+      <label>Blue flags</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': blueFlags}"
+              ng-click="toggleBlueFlags()"
+              ng-disabled="!isAdmin">
+        {{ blueFlags ? '&#10003; Enabled' : 'Disabled' }}
+      </button>
+      <span class="rm-setting-val" ng-if="blueFlags">
+        A car about to be lapped is told to let the faster car by
+      </span>
+      <span class="rm-setting-val" ng-if="!blueFlags">
+        Nobody is shown a blue flag
+      </span>
+    </span>
     <!-- THE CAUTION RULE. Racing back to the line is the default; a league that
          freezes the field where it stands picks the other. Locked while a
          caution is out (the server refuses it too): half a field locked one

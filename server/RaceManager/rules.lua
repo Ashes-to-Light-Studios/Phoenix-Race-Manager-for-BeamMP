@@ -68,6 +68,7 @@ local SPEC = {
   { 'paceLap', 'bool' },
   { 'luckyDog', 'bool' },
   { 'lapsBack', 'bool' },
+  { 'blueFlags', 'bool' },
   { 'cautionMode', { line = true, call = true } },
   { 'cautionSpeed', 'int', 10, 200 },
   { 'cautionSpeedUnit', { mph = true, kmh = true } },

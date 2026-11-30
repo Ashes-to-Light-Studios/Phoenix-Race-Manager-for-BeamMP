@@ -1608,6 +1608,7 @@ Ctl.ACTIONS = {
   paceLap         = { fn = 'setPaceLap', admin = true, args = { Ctl.ON } },
   luckyDog        = { fn = 'setLuckyDog', admin = true, args = { Ctl.ON } },
   lapsBack        = { fn = 'setLapsBack', admin = true, args = { Ctl.ON } },
+  blueFlags       = { fn = 'setBlueFlags', admin = true, args = { Ctl.ON } },
   cautionMode     = { fn = 'setCautionMode', admin = true,
     args = { { 'mode', 'enum', { line = true, call = true } } } },
   blackFlagRule   = { fn = 'setBlackFlag', admin = true,
@@ -1703,7 +1704,7 @@ Ctl.DRIVER_KEYS = { 'id', 'name', 'status', 'gridPos', 'customGrid', 'spectating
   'unlisted', 'noCar', 'adminEntry', 'joinable', 'blackFlag', 'blackWhy' }
 Ctl.PASS_KEYS = { 'passer', 'passed', 'lap', 'underRed', 'restored' }
 Ctl.RULE_KEYS = { 'totalLaps', 'raceMode', 'raceTimeLimit', 'qualiLapLimit', 'qualiTimeLimit',
-  'gridMode', 'startSlots', 'entrants', 'luckyDog', 'lapsBack', 'cautionMode',
+  'gridMode', 'startSlots', 'entrants', 'luckyDog', 'lapsBack', 'cautionMode', 'blueFlags',
   'bfSeconds', 'bfLaps', 'bfStalls', 'heatCount', 'heatCurrent', 'heatsDrawn', 'heatDraw' }
 
 function Ctl.num(v, default)
@@ -1736,7 +1737,7 @@ function Ctl.rules(d)
     qualiLapLimit = num(d.qualiLapLimit, 0), qualiTimeLimit = num(d.qualiTimeLimit, 0),
     gridMode = type(d.gridMode) == 'string' and d.gridMode or 'quali',
     startSlots = num(d.startSlots, 0), entrants = num(d.entrants, 0),
-    luckyDog = d.luckyDog == true, lapsBack = d.lapsBack == true,
+    luckyDog = d.luckyDog == true, lapsBack = d.lapsBack == true, blueFlags = d.blueFlags ~= false,
     cautionMode = d.cautionMode == 'call' and 'call' or 'line',
     bfSeconds = num(bf.seconds, 0), bfLaps = num(bf.laps, 1), bfStalls = num(bf.stalls, 0),
     heatCount = num(d.heatCount, 0), heatCurrent = num(d.heatCurrent, 0),

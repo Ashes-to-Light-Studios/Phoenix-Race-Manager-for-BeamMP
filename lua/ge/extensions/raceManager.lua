@@ -183,6 +183,9 @@ local TUNE = {
   -- A black flag reported served: a row cleared within this is that serve,
   -- not race control withdrawing it.
   BLACK_ACK_WAIT    = 5.0,
+  -- Seconds between two BLUE FLAG notices (and two backmarker heads-ups). The
+  -- flag itself still shows for as long as it is out.
+  BLUE_NOTICE_EVERY = 30,
   -- Meters before the S/F line the white flag shows: waved on the approach. Not
   -- off the progress report, which is 12 m between samples at 90 mph.
   WHITE_FLAG_AT = 50,
@@ -1485,6 +1488,9 @@ local flags = {
   checkeredSeen = false,
   -- Shown this session, by whichever path got there first.
   checkered = false,
+  -- localTime the BLUE FLAG notice and the backmarker heads-up were last told.
+  blueAt    = -math.huge,
+  lappingAt = -math.huge,
 }
 
 -- Every current broadcast carries this stamp. An unstamped one comes from an
@@ -9602,8 +9608,12 @@ local function onServerUpdate(rawData)
     pit.blackSentAt = nil
   end
   -- Told on the edge: the header shows it, but a driver about to be caught is
-  -- watching the road.
-  if session.beingLapped and not wasLapped and sessionRunning() then
+  -- watching the road. ONCE PER BLUE_NOTICE_EVERY: told on every edge, a
+  -- backmarker dicing with a faster car got a flash, a HUD line and a light
+  -- each time the order swapped. The standing flag still shows while it is out.
+  if session.beingLapped and not wasLapped and sessionRunning()
+     and localTime - flags.blueAt >= TUNE.BLUE_NOTICE_EVERY then
+    flags.blueAt = localTime
     pushNotice('flag', 'BLUE FLAG',
       { sub = 'Faster car a lap up behind you - let them by', color = 'blue' })
     if M.lightsMoment then M.lightsMoment('blue') end
@@ -9616,9 +9626,12 @@ local function onServerUpdate(rawData)
           and ('You passed ' .. session.ucPassed .. ' - give it back when the red is lifted')
           or  ('You passed ' .. session.ucPassed .. ' under caution'), color = 'yellow' })
   end
-  -- The other half is a heads-up, not a flag: on the strip.
-  if session.lappingAhead and not wasLapping and sessionRunning() then
-    pushNotice('session', 'Backmarker ahead: they are being shown the blue flag')
+  -- The other half is a heads-up, not a flag: on the app's strip only (not the
+  -- HUD), and as seldom as the flag.
+  if session.lappingAhead and not wasLapping and sessionRunning()
+     and localTime - flags.lappingAt >= TUNE.BLUE_NOTICE_EVERY then
+    flags.lappingAt = localTime
+    pushNotice('traffic', 'Backmarker ahead: they are being shown the blue flag')
   end
   -- Called to the grid: on the HUD (the app may be closed), on the edge, and
   -- not after pressing Not ready.
@@ -10770,6 +10783,13 @@ end
 function M.setLuckyDog(enabled)
   if inMultiplayer() then
     TriggerServerEvent('RM_SetLuckyDog', jsonEncode({ enabled = enabled == true }))
+  end
+end
+
+-- Blue flags on or off, for the whole field.
+function M.setBlueFlags(enabled)
+  if inMultiplayer() then
+    TriggerServerEvent('RM_SetBlueFlags', jsonEncode({ enabled = enabled == true }))
   end
 end
 
