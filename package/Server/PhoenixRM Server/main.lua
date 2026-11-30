@@ -1858,6 +1858,8 @@ local function broadcastState(targetPid)
     -- Full admins' sends only: config.json's moderator names, which turning
     -- the moderator login off asks about.
     modAccounts  = selfRole == auth.ADMIN and auth.moderatorNames() or nil,
+    -- And the admins, for the panel's account lists.
+    adminAccounts = selfRole == auth.ADMIN and auth.adminNames() or nil,
     -- Admin sends only: where a closing session's results go (Save results).
     resultsSave  = selfAdmin and { server = CFG.saveResultsOnServer == true,
       admins = CFG.copyResultsToAdmins == true } or nil,
@@ -2105,6 +2107,28 @@ function auth.signInAccount(pid)
   return role
 end
 
+-- A password login puts the account on its tier's list, so it is signed in on
+-- join from then on. Never a guest (no account). Already on admins: no change,
+-- admin wins. The name, not the id: the list is edited by hand.
+function auth.rememberAccount(pid, role)
+  local account = auth.accountOf(pid)
+  if not account then return end
+  local name = tostring(MP.GetPlayerName(pid) or ''):match('^%s*(.-)%s*$')
+  local lname = name ~= '' and name:lower() or nil
+  -- From disk first, or a hand edit since the last join is written over.
+  auth.reloadLists()
+  if auth.listed(CFG.admins, account, lname) then return end
+  local key = role == auth.ADMIN and 'admins' or 'moderators'
+  if auth.listed(CFG[key], account, lname) then return end
+  table.insert(CFG[key], name ~= '' and name or account)
+  if saveConfigToDisk(true) then
+    print('[RaceManager] ' .. name .. ' (' .. account .. ') added to '
+      .. key .. ' in config.json')
+    MP.SendChatMessage(pid, '[RaceManager] Your BeamMP account is now on the ' .. key
+      .. ' list: you are signed in on join from now on.')
+  end
+end
+
 -- A login: ONE FIELD, EITHER TIER (admin tried first). A miss clears any prior
 -- flag for the session.
 function RM_onLogin(pid, rawData)
@@ -2115,6 +2139,7 @@ function RM_onLogin(pid, rawData)
     auth.declined[pid] = nil
     auth.welcome(pid, role)
     print('[RaceManager] ' .. role .. ' login OK: ' .. (MP.GetPlayerName(pid) or pid))
+    auth.rememberAccount(pid, role)
   else
     authenticatedPlayers[pid] = nil
     MP.TriggerClientEvent(pid, 'RM_LoginResult', Util.JsonEncode({ success = false }))
@@ -2199,6 +2224,75 @@ function RM_onChangePassword(pid, rawData)
   end
   -- The admin's panel gets the list as it now stands.
   if deleted then broadcastState(pid) end
+end
+
+-- The Admin panel's account lists: add a name or id to `admins` or
+-- `moderators` (moving it off the other one), or remove it. ADMIN ONLY: a
+-- moderator could otherwise promote themselves. Takes effect at once for
+-- whoever is connected on that account, except the admin who pressed it.
+function RM_onSetAccount(pid, rawData)
+  if not auth.requireFull(pid) then return end
+  local key = decodeString(rawData, 'list')
+  if key ~= 'admins' and key ~= 'moderators' then return end
+  local name = tostring(decodeString(rawData, 'name') or ''):match('^%s*(.-)%s*$')
+  local remove = decodeString(rawData, 'remove') == 'true'
+  local function answer(ok, msg)
+    -- The alias channel: a result line in the actor's panel.
+    MP.TriggerClientEvent(pid, 'RM_AliasResult', Util.JsonEncode({ success = ok, message = msg }))
+  end
+  if name == '' or #name > 40 or not name:match('^[%w_%.%- ]+$') then
+    return answer(false, 'A BeamMP account name or id: letters, digits, spaces and - _ . only.')
+  end
+  local lname = name:lower()
+  local other = key == 'admins' and 'moderators' or 'admins'
+  local function drop(list)
+    local n = 0
+    for i = #CFG[list], 1, -1 do
+      if CFG[list][i]:lower() == lname then table.remove(CFG[list], i); n = n + 1 end
+    end
+    return n
+  end
+  -- From disk first, or a hand edit since the last join is written over.
+  auth.reloadLists()
+  local msg
+  if remove then
+    if drop(key) == 0 then return answer(false, name .. ' is not on the ' .. key .. ' list.') end
+    msg = name .. ' removed from ' .. key
+  else
+    if auth.listed(CFG[key], name, lname) then return answer(false, name .. ' is already on the ' .. key .. ' list.') end
+    drop(other)
+    table.insert(CFG[key], name)
+    msg = name .. ' added to ' .. key
+  end
+  if not saveConfigToDisk(true) then
+    return answer(false, 'config.json could not be written: nothing changed after a restart.')
+  end
+  print('[RaceManager] ' .. msg .. ' in config.json by ' .. tostring(MP.GetPlayerName(pid) or pid))
+  answer(true, msg .. '.')
+  -- Connected on that account: moved to the tier the lists now give, up (not
+  -- after Log out) or down. A password login is not told apart, so a removed
+  -- name that knows the password logs in again with it.
+  local function rank(r) return r == auth.ADMIN and 2 or (r == auth.MOD and 1 or 0) end
+  for p in pairs(MP.GetPlayers() or {}) do
+    local account = p ~= pid and auth.accountOf(p) or nil
+    if account and (account == name or tostring(MP.GetPlayerName(p) or ''):lower() == lname) then
+      local have, want = authenticatedPlayers[p], auth.accountRole(p)
+      local up = rank(want) > rank(have) and not auth.declined[p]
+      if up or rank(want) < rank(have) then
+        authenticatedPlayers[p] = want
+        if want then
+          auth.welcome(p, want)
+        else
+          MP.TriggerClientEvent(p, 'RM_LoginResult', Util.JsonEncode({ success = false, lapsed = true }))
+          broadcastState()
+        end
+      end
+    end
+  end
+  -- Every full admin's panel shows the lists as they now stand.
+  for apid, role in pairs(authenticatedPlayers) do
+    if role == auth.ADMIN then broadcastState(apid) end
+  end
 end
 
 -- ---------------------------------------------------------------------------
@@ -7848,6 +7942,12 @@ function auth.moderatorNames()
   return CFG.moderators
 end
 
+-- The admins list as on disk now.
+function auth.adminNames()
+  auth.reloadLists()
+  return CFG.admins
+end
+
 -- The file a map's tracks live in, sanitised (a map name comes from a path).
 local function layoutFileFor(map)
   local safe = tostring(map or 'unknown'):gsub('[^%w%-_%.]', '_')
@@ -12221,6 +12321,7 @@ function onInit()
   MP.RegisterEvent('RM_Login',            'RM_onLogin')
   MP.RegisterEvent('RM_Logout',           'RM_onLogout')
   MP.RegisterEvent('RM_ChangePassword',   'RM_onChangePassword')
+  MP.RegisterEvent('RM_SetAccount',       'RM_onSetAccount')
   MP.RegisterEvent('RM_StartQualifying',  'RM_onStartQualifying')
   MP.RegisterEvent('RM_GenerateGrid',     'RM_onGenerateGrid')
   MP.RegisterEvent('RM_SetReady',         'RM_onSetReady')       -- ready check
