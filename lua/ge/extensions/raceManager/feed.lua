@@ -226,14 +226,14 @@ local DRIVER_KEYS = {
   'gap', 'gapText', 'interval', 'intervalText', 'lapsDown',
   'jokerTaken', 'jokerLap', 'jokerText', 'pitStops', 'pitStopsCounted', 'pitStopsText',
   'finishTime', 'finishText', 'penalty', 'blackFlag', 'resets',
-  'number', 'team', 'teamName', 'teamShort', 'teamColor', 'teamLogo',
+  'number', 'team', 'teamName', 'teamShort', 'teamColor', 'teamLogo', 'color',
   'onCamera',
 }
 local GRID_KEYS = { 'slot', 'id', 'name', 'class', 'qualiBest', 'qualiBestText',
-  'number', 'team', 'teamName', 'teamShort', 'teamColor', 'teamLogo' }
+  'number', 'team', 'teamName', 'teamShort', 'teamColor', 'teamLogo', 'color' }
 -- The driver this PC's camera is on (watchedPid), copied from their row.
 local CAMERA_KEYS = { 'id', 'name', 'position', 'posText', 'class',
-  'number', 'team', 'teamName', 'teamShort', 'teamColor', 'teamLogo' }
+  'number', 'team', 'teamName', 'teamShort', 'teamColor', 'teamLogo', 'color' }
 local TEAM_KEYS = { 'id', 'name', 'short', 'color', 'logo' }
 local FASTEST_KEYS = { 'id', 'name', 'time', 'text' }
 local HEAT_KEYS = { 'current', 'count' }
@@ -405,14 +405,17 @@ local function indexTeams(raw)
   return { list = list, byId = byId }
 end
 
--- A row's team and number, onto `d` (a driver or a grid row).
-local function teamFields(d, team, number)
+-- A row's team and number, onto `d` (a driver or a grid row). `color` is the
+-- driver's: their own (`own`, the Teams tab), else their team's.
+local function teamFields(d, team, number, own)
   d.number = number
   d.team = team and team.id or nil
   d.teamName = team and team.name or nil
   d.teamShort = team and team.short or nil
   d.teamColor = team and team.color or nil
   d.teamLogo = team and team.logo or nil
+  own = type(own) == 'string' and own:match('^#%x%x%x%x%x%x$') or nil
+  d.color = own and own:lower() or d.teamColor
 end
 
 -- `cameraPid` is watchedPid's answer: a player id as text, or nil.
@@ -572,7 +575,7 @@ local function buildModel(data, teams, cameraPid)
     d.resets = num(src.resets) or 0
     -- The league's team and car number (server teams.lua).
     local number = type(src.number) == 'string' and src.number:match('^%d%d?%d?$') or nil
-    teamFields(d, teams and teams.byId[num(src.team) or -1] or nil, number)
+    teamFields(d, teams and teams.byId[num(src.team) or -1] or nil, number, src.color)
     -- Row ids are numbers and BeamMP owner ids can be either: compared as text.
     d.onCamera = cameraPid ~= nil and d.id ~= nil and tostring(d.id) == cameraPid
     if d.onCamera then
@@ -595,7 +598,7 @@ local function buildModel(data, teams, cameraPid)
       local g = keyedObject(GRID_KEYS)
       g.slot, g.id, g.name, g.class = d.gridPos, d.id, d.name, d.class
       g.qualiBest, g.qualiBestText = d.qualiBest, d.qualiBestText
-      teamFields(g, teams and teams.byId[d.team or -1] or nil, d.number)
+      teamFields(g, teams and teams.byId[d.team or -1] or nil, d.number, d.color)
       model.grid[#model.grid + 1] = g
     end
   end
@@ -608,7 +611,7 @@ local function buildModel(data, teams, cameraPid)
         local g = keyedObject(GRID_KEYS)
         g.slot, g.id, g.name, g.class = #model.grid + 1, d.id, d.name, d.class
         g.qualiBest, g.qualiBestText = d.qualiBest, d.qualiBestText
-        teamFields(g, teams and teams.byId[d.team or -1] or nil, d.number)
+        teamFields(g, teams and teams.byId[d.team or -1] or nil, d.number, d.color)
         model.grid[#model.grid + 1] = g
       end
     end

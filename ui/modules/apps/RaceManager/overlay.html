@@ -692,7 +692,8 @@
     }
     return n;
   }
-  function teamColor(d) { return color(d.teamColor, null); }
+  // The driver's own color (Teams tab), else their team's.
+  function teamColor(d) { return color(d.color, null) || color(d.teamColor, null); }
   function classColor(d) { return (typeof d.class === 'string' && ST.classColors[d.class]) || null; }
   // The bar's color: false for no bar, null for the accent.
   function barColor(d) {

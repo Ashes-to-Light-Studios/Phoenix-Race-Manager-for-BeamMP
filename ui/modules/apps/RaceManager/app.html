@@ -2577,7 +2577,8 @@
     </div>
     <div class="rm-cup-hint">
       For the broadcast overlay: every streamer's overlay shows a driver's team
-      color, logo and car number. Kept on the server for the whole league.
+      color, logo and car number. A driver can have a color of their own below,
+      no team needed. Kept on the server for the whole league.
     </div>
 
     <div class="rm-cup-sep">Teams</div>
@@ -2641,18 +2642,44 @@
       </div>
     </div>
 
-    <div class="rm-cup-sep">Drivers, car numbers and pit stalls</div>
+    <div class="rm-cup-sep">Drivers, colors, car numbers and pit stalls</div>
     <div class="rm-cup-hint">
-      Matched by display name, then BeamMP name. A number is 1 to 3 digits and
-      belongs to one driver (07 and 7 are different numbers). A pit stall (1 to
-      99) is where the driver stops; empty uses their team's. Stopping in
-      another driver's stall adds the seconds set in Race settings.
+      Matched by display name, then BeamMP name. A driver's color is theirs on
+      the stream and the Track Map, over their team's; Team color uses the
+      team's. A number is 1 to 3 digits and belongs to one driver (07 and 7 are
+      different numbers). A pit stall (1 to 99) is where the driver stops;
+      empty uses their team's. Stopping in another driver's stall adds the
+      seconds set in Race settings.
     </div>
     <div class="rm-cup-hint" ng-if="!teamsDrivers.length">Nobody to list yet: drivers show here when they connect.</div>
     <div class="rm-teams-row" ng-repeat="e in teamsDrivers track by e.key">
       <span class="rm-teams-online" ng-class="{'rm-teams-online-on': e.online}"
             title="{{ e.online ? 'On the server now' : 'Not connected' }}"></span>
       <span class="rm-teams-name rm-teams-driver">{{ e.name }}</span>
+      <!-- THE DRIVER'S OWN COLOR: a palette, a hex box, or back to the team's.
+           Custom, as the team dropdown: a native color picker never opens in
+           BeamNG's UI. -->
+      <div class="rm-layout-dropdown rm-teams-color"
+           ng-class="{'rm-layout-dropdown-open': teamsColorMenuOpen(e.key)}">
+        <button type="button" class="rm-layout-trigger" ng-click="teamsToggleColorMenu(e.key)"
+                title="This driver's color on the stream and the Track Map. Team color: their team's.">
+          <span class="rm-teams-swatch" ng-style="{'background-color': teamsDriverSwatch(e)}"></span>
+          <span class="rm-layout-caret">▾</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="teamsColorMenuOpen(e.key)">
+          <div class="rm-layout-option" ng-class="{'rm-layout-option-active': !teamsUi.colors[e.key]}"
+               ng-click="teamsPickDriverColor(e, '')">Team color</div>
+          <div class="rm-layout-option rm-teams-palette">
+            <span class="rm-teams-chip" ng-repeat="c in TEAM_PALETTE track by c"
+                  ng-style="{'background-color': c}" ng-click="teamsPickDriverColor(e, c)" title="{{ c }}"></span>
+          </div>
+          <div class="rm-layout-option">
+            <input type="text" class="rm-login-input rm-teams-input-hex" maxlength="7"
+                   ng-model="teamsUi.colors[e.key]" placeholder="#ff7a1a"
+                   ng-class="{'rm-input-bad': !teamsDriverColorOk(e)}">
+          </div>
+        </div>
+      </div>
       <input type="text" class="rm-login-input rm-teams-input-num" maxlength="3"
              ng-model="teamsUi.numbers[e.key]" placeholder="#"
              ng-class="{'rm-input-bad': !teamsNumberOk(e)}">
@@ -2678,7 +2705,7 @@
           </div>
         </div>
       </div>
-      <button class="rm-btn rm-btn-mini" ng-disabled="!teamsDriverChanged(e) || !teamsNumberOk(e) || !teamsDriverStallOk(e)"
+      <button class="rm-btn rm-btn-mini" ng-disabled="!teamsDriverChanged(e) || !teamsNumberOk(e) || !teamsDriverStallOk(e) || !teamsDriverColorOk(e)"
               ng-click="teamsDriverSave(e)">Save</button>
     </div>
     <div class="rm-cup-row rm-teams-add">
@@ -7856,6 +7883,10 @@
     border: 1px solid rgba(255, 255, 255, 0.2); }
   .rm-teams-chip:hover { border-color: #fff; }
   .rm-teams-picker { width: 170px; flex: none; }
+  /* A driver's own color: a swatch for a trigger, the palette under it. */
+  .rm-teams-color { width: 40px; flex: none; }
+  .rm-teams-color .rm-layout-menu { right: auto; width: 150px; max-height: none; }
+  .rm-teams-color .rm-teams-palette { display: flex; white-space: normal; cursor: default; }
   .rm-teams-online { width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, 0.15); flex: none; }
   .rm-teams-online-on { background: #3ddc84; }
   .rm-teams-add { margin-top: 6px; }

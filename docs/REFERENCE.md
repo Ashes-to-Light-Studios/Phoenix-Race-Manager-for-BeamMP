@@ -4112,19 +4112,20 @@ out, and so is anyone not in the field for want of a car
 | `resets` | Resets used. |
 | `number` | The car number, as text (`"07"` is not `"7"`), or `null`. |
 | `team`, `teamName`, `teamShort`, `teamColor`, `teamLogo` | The driver's team: its id, name, short code (`PHX`), color (`#ff7a1a`) and logo link; `null` with no team. |
+| `color` | The driver's color: their own (Teams tab), else their team's; `null` with neither. Use this one to color a driver. |
 | `onCamera` | This PC's camera is on this driver's car (see `camera`, below). |
 
 **`grid`**: `slot`, `id`, `name`, `class`, `qualiBest`, `qualiBestText`, and the
-same `number`, `team`, `teamName`, `teamShort`, `teamColor` and `teamLogo`, in
-slot order.
+same `number`, `team`, `teamName`, `teamShort`, `teamColor`, `teamLogo` and
+`color`, in slot order.
 
 **`teams`**: the league's teams, each with `id`, `name`, `short` (2 to 4
 capitals or digits), `color` (`#rrggbb`) and `logo` (a web link, or `null`).
 `[]` when the league has none.
 
 **`camera`**: the driver the camera is on, with their `id`, `name`, `position`,
-`posText`, `class`, `number`, `team`, `teamName`, `teamShort`, `teamColor` and
-`teamLogo`, as on their row. It follows a camera move within a fifth of a
+`posText`, `class`, `number`, `team`, `teamName`, `teamShort`, `teamColor`,
+`teamLogo` and `color`, as on their row. It follows a camera move within a fifth of a
 second, session or not. It is `null` in free camera, and on a car that is not
 in the field (a spectator's, or one the server has no row for).
 
@@ -4251,12 +4252,16 @@ an image host, or give streamers the file to upload in their
 [style editor](#styling-the-overlay), where it takes the team's place.
 
 **Drivers and car numbers.** One row for each driver who is connected, saved in
-the cup roster, or already listed, and a box to add anyone else by name. A car
+the cup roster, or already listed, and a box to add anyone else by name. A
+**color** of the driver's own (the swatch: the palette, a hex value, or **Team
+color** for none) is theirs on the overlay and the [Track Map](#track-map-prm),
+over their team's, so a league that only wants each driver in a color of their
+own needs no teams at all. A car
 number is 1 to 3 digits and belongs to one driver: `07` and `7` are different
 numbers, both allowed. A **pit stall** (1 to 99) is the driver's own; empty,
 they use their team's (the box shows it greyed). Pick a team from the list,
-then **Save** the row. A row with no team, number or stall is taken off the
-list. Up to 200 drivers.
+then **Save** the row. A row with no team, color, number or stall is taken off
+the list. Up to 200 drivers.
 
 **Who is who.** A driver is matched by their display name first (see
 [Display names](#display-names)), then their BeamMP name, either case. Give

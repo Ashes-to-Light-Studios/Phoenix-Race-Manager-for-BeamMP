@@ -1490,8 +1490,9 @@ local DRIVER_WIRE_FIELDS = {
   'pitCounted', 'pitStopPenalty',
   -- Teams and car numbers (teams.lua): resolved per record in driverForWire,
   -- nil when unset, so a league without them sends nothing extra. pitStall is
-  -- the driver's assigned stall (their own, else their team's).
-  'team', 'number', 'pitStall',
+  -- the driver's assigned stall (their own, else their team's); color the
+  -- driver's own (clients fall back to the team's).
+  'team', 'number', 'pitStall', 'color',
   -- No car, no grid (race.carOut): no car right now, and an admin's Add.
   -- `unlisted` (on no board: left off, or car-less, and never joined) and
   -- `joinable` (has a car now and can press Join) are worked out in

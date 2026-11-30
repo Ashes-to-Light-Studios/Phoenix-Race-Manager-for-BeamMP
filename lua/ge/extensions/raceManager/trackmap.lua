@@ -841,7 +841,9 @@ function D.scan()
     if r then
       if racing then car.p = tonumber(r.position) end
       car.n = tonumber(r.number)
-      car.c = teamColor[tonumber(r.team)]
+      -- The driver's own color (Teams tab), else their team's.
+      local own = type(r.color) == 'string' and r.color:match('^#%x%x%x%x%x%x$') or nil
+      car.c = own or teamColor[tonumber(r.team)]
     end
     list[#list + 1] = car
   end)

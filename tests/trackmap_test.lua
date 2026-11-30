@@ -471,6 +471,19 @@ check(mine and mine.me == true and mine.id == 1 and mine.p == 2, 'our car: ours,
 check(theirs and theirs.id == 2 and theirs.p == 1 and theirs.c == '#3b82f6' and theirs.n == 12,
   'theirs: player 2, P1, its team color and number')
 check(theirs and theirs.x == 50 and theirs.y == 0, 'at its world position')
+-- A driver's own color (Teams tab) wins over their team's.
+serverState({ phase = 'racing', drivers = {
+  { id = 1, name = 'Me', position = 2, number = '7', team = 1 },
+  { id = 2, name = 'Rival', position = 1, number = '12', team = 2, color = '#22c55e' },
+} })
+hooks = {}
+frames(5, 0.05)
+pushes = events('RaceManagerTrackMap')
+theirs = nil
+for _, c in ipairs(pushes[#pushes] and pushes[#pushes].cars or {}) do
+  if c.v == 8 then theirs = c end
+end
+check(theirs and theirs.c == '#22c55e', 'a driver\'s own color wins over the team\'s')
 
 -- The lease runs out without pings.
 hooks = {}

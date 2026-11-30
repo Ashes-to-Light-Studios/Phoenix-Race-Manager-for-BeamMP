@@ -1235,12 +1235,26 @@ do
     and a1.teamColor == '#ff7a1a' and a1.teamLogo == 'https://example.org/phx.png', 'a driver\'s team and number')
   check(b1.teamShort == 'BLU' and b1.teamColor == NULL and b1.teamLogo == NULL,
     'a bad color or logo from the server becomes null')
+  check(a1.color == '#ff7a1a' and b1.color == NULL, '`color` is the team\'s when the driver has none')
   check(driver(doc, 3).number == NULL, 'a number that is not 1 to 3 digits is dropped')
   check(isArray(doc.teams) and #doc.teams == 2 and doc.teams[1].short == 'PHX', 'the teams list, top level')
   local g1
   for _, g in ipairs(doc.grid) do if g.id == 1 then g1 = g end end
   check(g1 and g1.teamShort == 'PHX' and g1.number == '07', 'grid rows carry them too')
   check(#parseJson(get('/teams.json').body) == 2, '/teams.json')
+  -- A driver's own color, over their team's or with no team at all.
+  rowOf(t, 1).color = '#A855F7'
+  rowOf(t, 3).color = '#22c55e'
+  rowOf(t, 2).color = 'red'
+  feed.feedState(t)
+  doc = live()
+  check(driver(doc, 1).color == '#a855f7' and driver(doc, 1).teamColor == '#ff7a1a',
+    'a driver\'s own color wins in `color`; teamColor stays the team\'s')
+  check(driver(doc, 3).color == '#22c55e' and driver(doc, 3).team == NULL, 'and needs no team')
+  check(driver(doc, 2).color == NULL, 'a bad one from the server is dropped')
+  for _, g in ipairs(doc.grid) do if g.id == 1 then g1 = g end end
+  check(g1 and g1.color == '#a855f7', 'grid rows carry it')
+  rowOf(t, 1).color, rowOf(t, 2).color, rowOf(t, 3).color = nil, nil, nil
   -- The next update without a list keeps the one held.
   local t2 = race({ raceClock = 500 })
   rowOf(t2, 1).team, rowOf(t2, 1).number = 1, '07'
