@@ -21,6 +21,10 @@
 -- client asking for the state, a login) and on the one broadcast after an
 -- edit. No new server-to-client event: clients bind those once per session.
 --
+-- DRIVER COLORS. A driver can have a color of their own, no team needed: it
+-- wins over their team's on the stream (feed.lua's `color`) and the Track Map.
+-- Sent on the driver row (rec.color), nil when unset.
+--
 -- PIT STALLS. A team and a driver can each have a stall number; the driver's
 -- own wins over the team's. Resolved with the team and number (rec.pitStall)
 -- and sent on each driver row: clients guide a driver to it, label it, and
@@ -142,7 +146,7 @@ local function rebuild()
   for _, e in ipairs(doc.entries) do
     byName[e.name:lower()] = e
     entries[#entries + 1] = { name = e.name, team = e.team, number = e.number ~= '' and e.number or nil,
-      stall = e.stall ~= '' and e.stall or nil }
+      stall = e.stall ~= '' and e.stall or nil, color = e.color ~= '' and e.color or nil }
   end
   table.sort(entries, function (a, b) return a.name:lower() < b.name:lower() end)
   adminList = { teams = wireList, entries = entries }
@@ -178,12 +182,14 @@ local function fromFile(t)
     local team = type(raw) == 'table' and tonumber(raw.team) or nil
     local number = type(raw) == 'table' and M.cleanNumber(raw.number) or ''
     local stall = type(raw) == 'table' and M.cleanStall(raw.stall) or ''
+    local color = type(raw) == 'table' and M.cleanColor(raw.color) or ''
     if team and not teamIds[team] then team = nil end
     if number and number ~= '' and numbers[number] then number = '' end
-    if name and not names[name:lower()] and (team or (number and number ~= '') or stall ~= '') then
+    if name and not names[name:lower()] and (team or (number and number ~= '') or stall ~= '' or color ~= '') then
       names[name:lower()] = true
       if number ~= '' then numbers[number] = true end
-      out.entries[#out.entries + 1] = { name = name, team = team, number = number or '', stall = stall }
+      out.entries[#out.entries + 1] = { name = name, team = team, number = number or '', stall = stall,
+        color = color }
     end
   end
   out.nextId = math.max(math.floor(tonumber(t.nextId) or 1), maxId + 1)
@@ -204,10 +210,11 @@ end
 -- ---------------------------------------------------------------------------
 -- What main.lua asks
 -- ---------------------------------------------------------------------------
--- A driver's team id, car number and pit stall, stamped on the record
--- (rec.team, rec.number, rec.pitStall) for driverForWire to copy. The stall is
--- the driver's own, else their team's. Memoized: a settled record is a
--- comparison per broadcast.
+-- A driver's team id, car number, pit stall and own color, stamped on the
+-- record (rec.team, rec.number, rec.pitStall, rec.color) for driverForWire to
+-- copy. The stall is the driver's own, else their team's; the color is the
+-- driver's own alone (clients fall back to the team's). Memoized: a settled
+-- record is a comparison per broadcast.
 function M.lookup(rec)
   if rec.teamRev == M.rev and rec.teamAlias == rec.alias and rec.teamFor == rec.name then
     return rec.team, rec.number
@@ -222,6 +229,7 @@ function M.lookup(rec)
     stall = byId[rec.team].stall
   end
   rec.pitStall = stall
+  rec.color = (e and e.color ~= '') and e.color or nil
   return rec.team, rec.number
 end
 
@@ -310,12 +318,13 @@ function OPS.removeTeam(pid, d)
   for i, t in ipairs(doc.teams) do
     if t.id == id then
       table.remove(doc.teams, i)
-      -- Its drivers keep their numbers and stalls; entries left with nothing go.
+      -- Its drivers keep their numbers, stalls and colors; entries left with
+      -- nothing go.
       for j = #doc.entries, 1, -1 do
         local e = doc.entries[j]
         if e.team == id then
           e.team = nil
-          if e.number == '' and e.stall == '' then table.remove(doc.entries, j) end
+          if e.number == '' and e.stall == '' and (e.color or '') == '' then table.remove(doc.entries, j) end
         end
       end
       return changed(pid, 'team ' .. t.short .. ' removed')
@@ -341,6 +350,12 @@ function OPS.entry(pid, d)
     stall = M.cleanStall(d.stall)
     if not stall then return notice(pid, 'A pit stall is a number from 1 to ' .. M.MAX_STALL .. '.') end
   end
+  -- Left out (an older panel): the color it had. '' is none.
+  local color = i and doc.entries[i].color or ''
+  if d.color ~= nil then
+    color = (d.color == '' or d.color == false) and '' or M.cleanColor(d.color)
+    if not color then return notice(pid, 'A driver\'s color is a hex value like #ff7a1a, or empty for none.') end
+  end
   if number ~= '' then
     for j, e in ipairs(doc.entries) do
       if j ~= i and e.number == number then
@@ -348,20 +363,21 @@ function OPS.entry(pid, d)
       end
     end
   end
-  if not team and number == '' and stall == '' then
+  if not team and number == '' and stall == '' and color == '' then
     if not i then return end
     table.remove(doc.entries, i)
-    return changed(pid, name .. ' has no team, number or stall now')
+    return changed(pid, name .. ' has no team, number, stall or color now')
   end
   if i then
     local e = doc.entries[i]
-    e.name, e.team, e.number, e.stall = name, team, number, stall
+    e.name, e.team, e.number, e.stall, e.color = name, team, number, stall, color
   else
     if #doc.entries >= M.MAX_ENTRIES then return notice(pid, 'There are already ' .. M.MAX_ENTRIES .. ' drivers listed.') end
-    doc.entries[#doc.entries + 1] = { name = name, team = team, number = number, stall = stall }
+    doc.entries[#doc.entries + 1] = { name = name, team = team, number = number, stall = stall, color = color }
   end
   return changed(pid, name .. ': ' .. (team and byId[team].short or 'no team')
-    .. (number ~= '' and (', #' .. number) or '') .. (stall ~= '' and (', PIT ' .. stall) or ''))
+    .. (number ~= '' and (', #' .. number) or '') .. (stall ~= '' and (', PIT ' .. stall) or '')
+    .. (color ~= '' and (', ' .. color) or ''))
 end
 
 function OPS.removeEntry(pid, d)

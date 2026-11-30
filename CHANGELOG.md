@@ -8,6 +8,47 @@ tag, the packaged zip, and the build stamp the app shows - see the note in
 
 <!-- New entries go in changes/<topic>.md, not here (changes/README.md). -->
 
+## 0.31.1 - No caution finish, quieter blue flags, driver colors
+
+#### Added
+
+- **Blue flags switch.** **Blue flags** in Race settings, and on the race
+  control page, turns them off for the whole field at any time, mid-race
+  included. `blueFlags` in `config.json` sets the default (on). See
+  [The blue flag](docs/REFERENCE.md#the-blue-flag).
+- **No finish under caution.** **No caution finish** in Race settings takes a
+  number of laps: a lap the leader completes under caution within the last that
+  many does not count, and the race goes a lap further for each, so it always
+  ends green. Off as shipped (`cautionLastLaps` in `config.json`). See
+  [No finish under caution](docs/REFERENCE.md#no-finish-under-caution).
+- **+1 lap / −1 lap.** While a lap race runs, an admin adds laps to it or takes
+  them off, beside the caution buttons and on the race control page. Never
+  below the lap the leader is on, and not once the checkered flag is out.
+- **A color for each driver, no team needed.** On the Teams tab every driver
+  row has a color swatch: pick from the palette or type a hex value, and that
+  driver is in it on every streamer's overlay and on the Track Map, over their
+  team's color. **Team color** goes back to the team's. The feed carries it as
+  `color` on driver, grid and camera rows. See
+  [Teams and car numbers](docs/REFERENCE.md#teams-and-car-numbers).
+
+#### Changed
+
+- **Blue flags are quieter.** A backmarker dicing with a faster car got a
+  flash, a HUD line and a light every time the two swapped places. The notice
+  now comes at most once every 30 seconds (the flag itself still shows while it
+  is out), a flag that went down rests 8 seconds before it can be lit again
+  (`blueFlagRearm` in `config.json`), and the "backmarker ahead" heads-up stays
+  in the app instead of the HUD.
+
+#### Fixed
+
+- **Track map extras no longer trail off the track.** The pit lane, joker and
+  branches were drawn from the checkpoint before them to the one after, so the
+  run to and from them showed as a second line beside the lap that stopped
+  mid-straight. Each is now drawn only where it leaves the lap and starts and
+  ends on it, maps recorded before included. A pit lane not recorded yet is
+  sketched from its entry to its exit instead of zigzagging through the stalls.
+
 ## 0.31.0 - Track map, caution speed, account sign-in
 
 #### Added
