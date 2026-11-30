@@ -775,7 +775,8 @@
 
   // A driver's badges: the fastest lap, the joker, pit stops, a penalty, a
   // black flag. The tower's rows and the banner's running order.
-  function badges(d, s) {
+  // `statusShown`: the tower's Status column says OUT OF POS, so no badge too.
+  function badges(d, s, statusShown) {
     var bs = el('div', 'badges');
     if (d.fastest && L.fl) { bs.appendChild(el('span', 'badge fast', L.fl)); }
     if (s.jokerEnabled && d.jokerTaken > 0 && L.joker) {
@@ -792,6 +793,8 @@
     }
     if (d.penalty > 0) { bs.appendChild(el('span', 'badge out', '+' + d.penalty + 's')); }
     if (d.blackFlag) { bs.appendChild(el('span', 'badge black', 'BLACK')); }
+    // Laps back awarded under the caution, and not at the tail yet.
+    if (d.outOfPosition && !statusShown) { bs.appendChild(el('span', 'badge out', 'OUT OF POS')); }
     return bs;
   }
 
@@ -840,7 +843,7 @@
       identity(r, d);
       r.appendChild(el('div', 'name', nameOf(d.name)));
       cols.forEach(function (c, ci) {
-        var cell = c === 'badges' ? badges(d, s) : towerCell(c, d, i, s);
+        var cell = c === 'badges' ? badges(d, s, cols.indexOf('status') >= 0) : towerCell(c, d, i, s);
         cell.classList.add('col', 'c-' + c);
         if (ci === 0) { cell.classList.add('first'); }
         cell.setAttribute('data-col', c);
@@ -873,8 +876,12 @@
     else if (c === 'pits') { v = d.pitStopsText; }
     else if (c === 'joker') { v = d.jokerText; }
     else if (c === 'resets') { v = d.resets > 0 ? String(d.resets) : ''; }
-    // Blank while simply circulating: a column of "Racing" says nothing.
-    else if (c === 'status') { v = (d.status === 'racing' || d.status === 'qualifying') ? '' : d.statusText; }
+    // Blank while simply circulating: a column of "Racing" says nothing. Out
+    // of position under a caution does (laps back, not at the tail yet).
+    else if (c === 'status') {
+      if (d.outOfPosition) { v = 'OUT OF POS'; cls = 'loss'; }
+      else { v = (d.status === 'racing' || d.status === 'qualifying') ? '' : d.statusText; }
+    }
     else if (c === 'team') { v = d.teamName || ''; }
     else if (c === 'class') { v = d['class'] || ''; }
     return el('div', cls, v || '');

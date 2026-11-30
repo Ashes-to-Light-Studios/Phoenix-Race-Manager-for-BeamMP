@@ -458,9 +458,20 @@ lap(4)                          -- and the last car home closes the field
 check(lastState.cautionLucky == 4, 'the free pass goes to the highest-placed lapped car')
 check(chatHas('FREE PASS'), 'and the whole field is told')
 check(driver(4).cautionDown == 0, 'Dan is back on the lead lap')
--- Dan's own crossing closed the field, so the pass was handed out inside it.
--- The crossing used to finish by setting his lap from the lap he completed,
--- which threw the credit away: he was told FREE PASS and stayed a lap down.
+-- Awarded, not credited: the lap is owed until he is behind the lead lap on
+-- the road (race.checkTail), so his crossing cannot have spent it.
+check(driver(4).lapsOwed == 1 and lapCredits[4] == nil,
+  'the lap is OWED until he is at the tail, not credited by the crossing')
+-- He crossed last, so he is the back of the field on the road.
+report(1, driver(1).currentLap, 1, 10.0)
+report(2, driver(2).currentLap, 1, 20.0)
+report(3, driver(3).currentLap, 1, 30.0)
+report(4, driver(4).currentLap, 0, 80.0)
+seconds(1.5)
+check(driver(4).lapsOwed == nil, 'there already, it is credited')
+-- Dan's own crossing closed the field, and the pass was once credited inside
+-- it: the crossing finished by setting his lap from the lap he completed,
+-- which threw the credit away. He was told FREE PASS and stayed a lap down.
 check(driver(4).currentLap == driver(3).currentLap,
   'on the lead lap\'s NUMBER too: the crossing that earned it does not undo it (Dan '
     .. driver(4).currentLap .. ', Cara ' .. driver(3).currentLap .. ')')
@@ -540,16 +551,15 @@ lap(3)                          -- Cara locks a lap down
 check(lapCredits[3] == nil, 'nothing is handed back while a car is still racing back')
 lap(4)                          -- Dan locks two down, and the field is closed
 check(driver(3).cautionDown == 0 and driver(4).cautionDown == 0,
-  'every lapped car is back on the lead lap')
-check(driver(3).currentLap == driver(1).currentLap
-  and driver(4).currentLap == driver(1).currentLap,
-  'with ALL its laps: Dan, two down, gets two (Alice ' .. driver(1).currentLap
-    .. ', Cara ' .. driver(3).currentLap .. ', Dan ' .. driver(4).currentLap .. ')')
-check(lapCredits[3] == driver(3).currentLap and lapCredits[4] == driver(4).currentLap,
-  'and each CLIENT is told the lap it now owns')
-check(lapCredits[1] == nil and lapCredits[2] == nil, 'the lead lap is told nothing')
+  'every lapped car is awarded its way back onto the lead lap')
+check(driver(3).lapsOwed == 1 and driver(4).lapsOwed == 2,
+  'ALL its laps: Dan, two down, is owed two (got Cara ' .. tostring(driver(3).lapsOwed)
+    .. ', Dan ' .. tostring(driver(4).lapsOwed) .. ')')
+check(lapCredits[3] == nil and lapCredits[4] == nil,
+  'owed, not credited: nobody has a lap they are not yet in position for')
 check(chatHas('LAPS BACK') and chatHas('Cara (+1)') and chatHas('Dan (+2)'),
   'the whole field is told who got how many')
+check(chatHas('They count once each car is there'), 'and on what condition')
 check(not chatHas('FREE PASS'), 'and there is no separate free pass on top')
 check(lastState.cautionLucky == nil, 'nobody is the lucky dog: laps back covered it')
 seconds(0.5)
@@ -557,50 +567,88 @@ check(order() == '1,2,3,4',
   'they restart at the TAIL of the lead lap, one down ahead of two down (got '
     .. order() .. ')')
 
--- On the road a credited car is wherever it was. Ahead of the leader by race
--- distance now, it has passed nobody: it is meant to drop to the tail.
-report(4, driver(4).currentLap, 2, 1.0)
+-- THE LIVE RACE THIS WAS FOUND IN. Cara is behind the lead lap on the road.
+-- Dan is AHEAD OF THE LEADER on the road: two laps were his for the taking
+-- and his race distance with them put him in the lead. Credited at once, the
+-- board held him at the tail until the green, then thawed to the road and he
+-- restarted P1.
+report(1, driver(1).currentLap, 2, 0.6)
+report(2, driver(2).currentLap, 1, 20.0)
+report(3, driver(3).currentLap, 1, 30.0)
+report(4, driver(4).currentLap, 2, 0.2)
 seconds(2)
-check(order() == '1,2,3,4', 'the board holds: a credited car cannot buy a place')
-check(driver(4).ucPassed == nil, 'and is never flagged for a pass it did not make')
+check(lapCredits[3] == driver(3).currentLap and driver(3).currentLap == driver(1).currentLap,
+  'Cara, at the tail, takes her lap, and her client is told the lap it now owns')
+check(driver(3).lapsOwed == nil and driver(3).tailBehind == nil, 'and owes nothing')
+check(lapCredits[4] == nil and driver(4).lapsOwed == 2, 'Dan, ahead of them, does not yet')
+check(driver(4).tailBehind == 'Cara',
+  'Dan is OUT OF POSITION, told to drop behind the last car ahead of him on the board (got '
+    .. tostring(driver(4).tailBehind) .. ')')
+check(order() == '1,2,3,4', 'the board holds: an owed lap cannot buy a place')
+check(driver(4).ucPassed == nil, 'and he is not flagged for a pass he did not make')
+check(lapCredits[1] == nil and lapCredits[2] == nil, 'the lead lap is told nothing')
 
 -- Once per lap down: further crossings count normally.
-local creditedLap = driver(4).currentLap
-lap(1); lap(4)
-check(driver(4).currentLap == creditedLap + 1,
+local creditedLap = driver(3).currentLap
+lap(1); lap(2); lap(3); lap(4)
+check(driver(3).currentLap == creditedLap + 1,
   'the credit is the laps down, and nothing more on later crossings')
 
+-- Race control is told who is still out of position when the restart is called.
+chatClear()
 RM_onRestart(0)
+check(chatHas('Dan is OUT OF POSITION'), 'the restart call names who still has to drop back')
+-- He does not, and the green falls: the laps are NOT credited.
+chatClear()
+local danLap = driver(4).currentLap
+report(2, driver(2).currentLap, 1, 20.0)
+report(3, driver(3).currentLap, 1, 30.0)
+report(4, driver(4).currentLap, 2, 0.2)
 report(1, driver(1).currentLap, 2, 0.5)
 seconds(0.5)
 check(lastState.caution == false, 'the green falls')
+check(lapCredits[4] == nil and driver(4).currentLap == danLap,
+  'Dan, out of position at the green, is not credited (Dan on ' .. driver(4).currentLap
+    .. ', was ' .. danLap .. ')')
+check(chatHas('Dan was not at the tail at the green'), 'race control is told')
+check(chatHas('did not count'), 'and so is Dan')
+seconds(0.5)
+check(order() == '1,2,3,4',
+  'and the board is right at the green: Dan is scored on his own laps, not in the lead (got '
+    .. order() .. ')')
 
--- FROZEN AT THE CALL, the laps are handed back the moment it is called.
+-- FROZEN AT THE CALL, the laps are awarded the moment it is called.
 -- Alice and Bob lead; Cara a lap down; Dan two down.
-lap(2)
-lap(1); lap(2); lap(1); lap(2)
-lap(3); lap(3)
+local function lapTo(pid, n)
+  while driver(pid).currentLap < n do lap(pid) end
+end
+local top = math.max(driver(1).currentLap, driver(2).currentLap) + 1
+lapTo(1, top); lapTo(2, top); lapTo(3, top - 1); lapTo(4, top - 2)
 check(driver(1).currentLap == driver(2).currentLap
   and driver(3).currentLap == driver(1).currentLap - 1
   and driver(4).currentLap == driver(1).currentLap - 2,
   'set up: Cara one down and Dan two down')
+-- Cara and Dan behind Bob on the road, so already at the tail.
 report(1, driver(1).currentLap, 2, 100.0)
 report(2, driver(2).currentLap, 1, 50.0)
-report(3, driver(3).currentLap, 1, 50.0)
-report(4, driver(4).currentLap, 1, 50.0)
+report(3, driver(3).currentLap, 1, 60.0)
+report(4, driver(4).currentLap, 1, 70.0)
 seconds(0.5)
 RM_onSetCautionMode(0, '{"mode":"call"}')
 lapCredits = {}
 chatClear()
 RM_onCaution(0)
 check(lastState.caution == true, 'frozen at the call')
+check(driver(3).lapsOwed == 1 and driver(4).lapsOwed == 2,
+  'every lapped car is awarded its laps at once')
+check(chatHas('Cara (+1)') and chatHas('Dan (+2)'), 'and the field told who got how many')
+check(order() == '1,2,3,4', 'at the tail of the lead lap (got ' .. order() .. ')')
+seconds(1.5)
 check(driver(3).currentLap == driver(1).currentLap
   and driver(4).currentLap == driver(1).currentLap,
-  'every lapped car is on the lead lap at once')
+  'already behind the lead lap on the road, they are credited a second later')
 check(lapCredits[3] == driver(3).currentLap and lapCredits[4] == driver(4).currentLap,
   'and each client is told the lap it owns')
-check(chatHas('Cara (+1)') and chatHas('Dan (+2)'), 'and the field who got how many')
-check(order() == '1,2,3,4', 'at the tail of the lead lap (got ' .. order() .. ')')
 RM_onSetFlag(0, '{"flag":"green"}')
 RM_onSetCautionMode(0, '{"mode":"line"}')
 
@@ -622,7 +670,8 @@ end
 local rf = resultsPath and io.open(resultsPath, 'r')
 local resultsText = rf and rf:read('*a') or ''
 if rf then rf:close() end
-check(resultsText:find('Laps back, caution 1: Cara +1 lap, Dan +2 laps', 1, true) ~= nil,
+check(resultsText:find('Laps back, caution 1: Cara +1 lap, Dan +2 laps (NOT credited: '
+  .. 'not at the tail)', 1, true) ~= nil,
   'the results file lists the laps handed back at the first caution (got: '
     .. tostring(resultsText:match('Laps back[^\n]*')) .. ')')
 check(resultsText:find('Laps back, caution 2: Cara +1 lap, Dan +2 laps', 1, true) ~= nil,

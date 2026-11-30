@@ -2114,8 +2114,10 @@ is make sure a pass gains nothing, and make sure everyone knows about it.
   and the list all say so.
 - **Only real race passes count.** Cars are compared by race distance, so a
   lead-lap car going by a backmarker, or a backmarker getting ahead on the road,
-  is no pass. A car given laps back (the free pass, or laps back) is never
-  reported, because it is meant to drop to the tail of the lead lap.
+  is no pass. A car still owed laps back (the free pass, or laps back) is never
+  reported, because it is dropping to the tail of the lead lap: it is watched
+  for that instead ([Taken at the tail](#taken-at-the-tail)). Once its laps are
+  credited it is watched like any other car.
 - **Passes while racing back to the line are the rule, not a pass.** Under
   Race back to the line, a car is only watched once its own place has locked.
 
@@ -2164,8 +2166,9 @@ as shipped.
 #### The free pass ("lucky dog")
 
 Off by default; switch **Free pass** on in Race settings. When the last car has
-locked, **the highest-placed car a lap down takes its lap back** and restarts at
-the **tail of the lead lap**.
+locked, **the highest-placed car a lap down is awarded its lap back** and
+restarts at the **tail of the lead lap**. The lap counts once the car is there
+([Taken at the tail](#taken-at-the-tail)).
 
 It goes to the *first car a lap down*, not the car furthest back &mdash; the car
 that was actually racing the leader when the yellow fell. Handing it to whoever
@@ -2181,8 +2184,9 @@ would quietly stop working for the rest of the race.
 The free pass for the whole field, for leagues that want every caution to bring
 everyone back into the race. Off by default; switch **Laps back** on in Race
 settings. When the last car has locked (at once, if the caution is frozen at the
-call), **every car a lap or more down takes all of its laps back** and restarts
-at the **tail of the lead lap**. A car two laps down gets two.
+call), **every car a lap or more down is awarded all of its laps back** and
+restarts at the **tail of the lead lap**. A car two laps down gets two. They
+count once each car is there ([Taken at the tail](#taken-at-the-tail)).
 
 - **The order does not change, only the lap.** The lapped cars restart behind the
   whole lead lap in the order they locked: a car one down ahead of a car two
@@ -2193,20 +2197,46 @@ at the **tail of the lead lap**. A car two laps down gets two.
   cars, so with both switched on only laps back runs.
 - **It is a runtime setting**, like the free pass: it can be switched on or off
   at any time, a caution included. Switched on during a caution, it applies to
-  that caution's field, at the latest when the restart is called. To make it the
+  that caution's field, at the latest when the restart is called (the free pass
+  too). To make it the
   server's default, set `"lapsBack": true` in
   `Resources/Server/PhoenixRM Server/Data/config.json`.
-- **The whole field is told** who got how many laps, each driver's client is told
-  the lap it is now on, and a driver who drives past the field on the way to the
-  tail is not reported as passing under caution.
+- **The whole field is told** who got how many laps, and on what condition.
 - **The results file lists every lap handed back**, free pass and laps back
-  alike, for example `Laps back, caution 2: Cara +1 lap, Dan +2 laps`. A
-  lead-lap finish that was not all driven says so.
+  alike, for example `Laps back, caution 2: Cara +1 lap, Dan +2 laps`, and
+  `(NOT credited: not at the tail)` after a car that never got there (by the
+  green, or before a session ended under the caution). A lead-lap finish that was not all driven says so.
 
-The server cannot move a car, so getting to the tail is the driver's job, as it
-is for the free pass. The board holds the frozen order until the green whatever
-happens on the road; **at the green it goes back to the road**, so a credited car
-that is still in front of the lead lap is placed where it actually is.
+#### Taken at the tail
+
+A lapped car is wherever it was on the road: often right behind the leader, or
+just ahead of it with the leader about to lap it again. Laps it never drove,
+added there, would put it in the lead by race distance, and **at the green the
+board goes back to the road**. So laps back and the free pass are **awarded**
+at once and **credited** only where the car restarts. The server does not move
+anyone.
+
+- **The board puts the car at the tail of the lead lap at once**, and holds it
+  there for the rest of the caution. That is its restart position.
+- **The driver is told** the place they restart in and the car to drop behind:
+  a **LAP BACK AWARDED** notice, and an **OUT OF POSITION: drop back behind
+  Cara. You restart P8** line on the HUD that stays until they are there.
+- **The board says who is not there yet.** **&#9888; out of position** beside
+  the name in the app, **&#10003; in position** once there, and `OUT OF POS` on
+  the [broadcast overlay](#broadcast-feed) (its Status column, or a badge).
+- **There** means behind every car ahead of it on the frozen board, on the
+  road, counting the laps owed, for a second (reports are a third of a second
+  apart). Cars still owed laps themselves, and lapped cars left a lap down by
+  the free pass, are not counted: a lead-lap car is ahead of them anyway.
+- **Then the laps are credited**: the driver gets an **IN POSITION** notice and
+  race control a chat line, and from there the car is watched for passes like
+  any other.
+- **Calling the restart** tells race control who is still out of position, so
+  the restart can wait for them.
+- **Not there when the green falls, the laps are not credited.** The car races
+  on from its own laps, a lap or more down, where it is on the road; the driver
+  and race control are told, and so is the results file. Either way the board
+  at the green is the road's order, with nobody jumping up it.
 
 #### No finish under caution
 
@@ -4110,6 +4140,7 @@ out, and so is anyone not in the field for want of a car
 | `penalty` | Time penalties, in seconds: checkpoint skips and [missed mandatory pit stops](#mandatory-pit-stops) added up. |
 | `blackFlag` | A black flag is out for this driver (see [Black flags](#black-flags)). |
 | `resets` | Resets used. |
+| `lapsOwed`, `outOfPosition` | Under a caution, laps back awarded and not yet credited (`0` when none), and whether the car is still not at the tail of the lead lap (see [Laps back](#laps-back)). The overlay shows `OUT OF POS` in its Status column, or as a badge. |
 | `number` | The car number, as text (`"07"` is not `"7"`), or `null`. |
 | `team`, `teamName`, `teamShort`, `teamColor`, `teamLogo` | The driver's team: its id, name, short code (`PHX`), color (`#ff7a1a`) and logo link; `null` with no team. |
 | `color` | The driver's color: their own (Teams tab), else their team's; `null` with neither. Use this one to color a driver. |

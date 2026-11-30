@@ -335,7 +335,8 @@ local race = {
   -- for race control, and in the results file.
   cautionPasses = {},
   -- Laps handed back under a caution this race, free pass and laps back alike:
-  -- { caution, rule = 'free pass' | 'laps back', cars = { { name, laps } } }.
+  -- { caution, rule = 'free pass' | 'laps back', cars = { { name, laps, forfeit } } },
+  -- forfeit when the car was not at the tail by the green (race.checkTail).
   -- For the results file: a car that finished on the lead lap may not have
   -- driven every lap of it.
   lapCredits = {},
@@ -495,8 +496,14 @@ local players = {}          -- [playerID] = per-player record
 local function thawOrder()
   for _, rec in pairs(players) do
     rec.cautionPos, rec.cautionDown = nil, nil
-    -- Laps credited under this caution (the pass watch leaves the car out).
+    -- Laps credited under this caution, and laps awarded and not yet taken
+    -- (race.checkTail): the caution's, like its order. Still owed here (the
+    -- session ended under the caution), they were never credited, and the
+    -- results file says so; the green settles them before it thaws.
     rec.cautionCredited = nil
+    if rec.lapsOwedNote then rec.lapsOwedNote.forfeit = true end
+    rec.lapsOwed, rec.lapsOwedWhy, rec.lapsOwedNote = nil, nil, nil
+    rec.tailSeen, rec.tailBehind = nil, nil
     -- The pass watch belongs to the caution too (race.checkCautionPasses).
     rec.ucSeen, rec.ucPass, rec.ucPassed = nil, nil, nil
   end
@@ -1464,6 +1471,9 @@ local DRIVER_WIRE_FIELDS = {
   -- Laps down at the caution, and the cars this one passed under it and has
   -- not given back (names, or nil).
   'cautionDown', 'ucPassed',
+  -- Laps back under the caution: owed until the car is at the tail, the car it
+  -- must drop behind until then (OUT OF POSITION), and laps credited once there.
+  'lapsOwed', 'tailBehind', 'cautionCredited',
   -- The blue flag, from both ends; each client reads its own row.
   'blue', 'lapping',
   -- The heat program per driver.
@@ -2705,8 +2715,9 @@ local function buildResultsText(cupRound)
     for _, c in ipairs(race.lapCredits) do
       local cars = {}
       for _, car in ipairs(c.cars) do
-        cars[#cars + 1] = string.format('%s +%d lap%s', car.name, car.laps,
-          car.laps == 1 and '' or 's')
+        cars[#cars + 1] = string.format('%s +%d lap%s%s', car.name, car.laps,
+          car.laps == 1 and '' or 's',
+          car.forfeit and ' (NOT credited: not at the tail)' or '')
       end
       add(string.format('   %s, caution %d: %s',
         c.rule == 'laps back' and 'Laps back' or 'Free pass', c.caution,
@@ -5508,23 +5519,40 @@ local function cautionLeader()
   return best
 end
 
--- Credit `laps` to one locked car and move it to the TAIL of its new lap group
--- (cautionSeq only grows, so the last stamp is the back). The client is told the
--- lap it now owns (RM_LapCredit): RM_onProgress drops telemetry whose lap
--- disagrees with the server's. Old checkpoint telemetry must not rank it either.
+-- AWARD `laps` to one locked car: the TAIL of its new lap group on the board at
+-- once (cautionSeq only grows, so the last stamp is the back), and the laps
+-- OWED until it is there on the road (race.checkTail). NOT credited here: a
+-- lapped car is wherever it was on the road, often right behind the leader or
+-- just ahead of it, and laps it never drove put it THERE by race distance. The
+-- board held the frozen order over that until the green, then thawed to the
+-- road and the car jumped up the order, to the lead once. Owed, its lap counter
+-- stays its own until it has dropped back to where it restarts. `note` is its
+-- entry in the results file's record of the caution.
+function race.awardCautionLaps(rec, laps, reason, note)
+  race.cautionSeq  = race.cautionSeq + 1
+  rec.cautionPos   = race.cautionSeq
+  rec.cautionDown  = rec.cautionDown - laps
+  rec.lapsOwed     = (rec.lapsOwed or 0) + laps
+  rec.lapsOwedWhy  = reason
+  rec.lapsOwedNote = note
+  rec.tailSeen, rec.tailBehind = nil, nil
+end
+
+-- CREDIT `laps` to one car, once it is at the tail: its lap counter. The client
+-- is told the lap it now owns (RM_LapCredit): RM_onProgress drops telemetry
+-- whose lap disagrees with the server's. Its checkpoint telemetry is KEPT: the
+-- car has not moved, and with the laps added it is the race distance of the
+-- place it took. Cleared, it read as a car at the line, and the next owed car
+-- behind it was out of position until its next report.
 --
--- THE CAR WHOSE CROSSING CLOSED THE FIELD is still inside RM_onLap, usually a
--- lapped car, since they are last back. That crossing advances its lap from the
--- credited one and tells the client then (race.crossing): told here, the client
--- would own a lap one short of the server's, and every report after it would
--- be dropped. (The crossing used to overwrite the credit outright.)
+-- A car credited INSIDE ITS OWN CROSSING is still inside RM_onLap. That
+-- crossing advances its lap from the credited one and tells the client then
+-- (race.crossing): told here, the client would own a lap one short of the
+-- server's, and every report after it would be dropped. Credits run off the
+-- push now, not the crossing, so this is a guard rather than the common path.
 function race.creditCautionLaps(rec, laps, reason)
-  race.cautionSeq     = race.cautionSeq + 1
-  rec.cautionPos      = race.cautionSeq
-  rec.cautionDown     = rec.cautionDown - laps
   rec.currentLap      = (rec.currentLap or 0) + laps
   rec.cautionCredited = (rec.cautionCredited or 0) + laps
-  progress.clear(rec)
   local crossing = race.crossing
   if crossing and crossing.rec == rec then
     crossing.laps, crossing.reason = crossing.laps + laps, reason
@@ -5543,36 +5571,37 @@ function race.noteLapCredits(rule, cars)
 end
 
 -- THE FREE PASS: the highest-placed car a lap or more down (not the furthest
--- back, which would always be the same slowest car) gets one lap and the TAIL of
--- the lead lap. The client is told (RM_LapCredit): RM_onProgress drops telemetry
--- whose lap disagrees with the server's.
+-- back, which would always be the same slowest car) is awarded one lap and the
+-- TAIL of the lead lap. The lap is owed until the car is there (race.checkTail).
 local function awardLuckyDog(why)
   if not race.luckyDog or race.cautionLucky or not race.caution then return nil end
   local order = raceClassification()
   for _, rec in ipairs(order) do
     if onTrack(rec) and (rec.cautionDown or 0) >= 1 then
-      race.creditCautionLaps(rec, 1, 'luckydog')
+      local car = { name = displayName(rec), laps = 1 }
+      race.awardCautionLaps(rec, 1, 'luckydog', car)
       race.cautionLucky = rec.id
-      race.noteLapCredits('free pass', { { name = displayName(rec), laps = 1 } })
+      race.noteLapCredits('free pass', { car })
       MP.SendChatMessage(-1, string.format(
-        '[RaceManager] FREE PASS: %s takes their lap back and restarts at the '
-        .. 'tail of the lead lap.', displayName(rec)))
-      print(string.format('[RaceManager] Lucky dog: %s now on lap %d (%s)',
-        rec.name, rec.currentLap, why or 'field locked'))
+        '[RaceManager] FREE PASS: %s gets their lap back and restarts at the tail '
+        .. 'of the lead lap. It counts once they are there: behind every lead-lap car.',
+        displayName(rec)))
+      print(string.format('[RaceManager] Lucky dog: %s awarded a lap, owed until at the tail (%s)',
+        rec.name, why or 'field locked'))
       return rec
     end
   end
   return nil
 end
 
--- LAPS BACK: EVERY car a lap or more down takes ALL its laps back and restarts
--- at the tail of the lead lap. The lapped cars keep the order they locked in
--- among themselves (one down ahead of two down, then first back first), so the
--- rule changes which lap they are on, never who is ahead of whom.
+-- LAPS BACK: EVERY car a lap or more down is awarded ALL its laps back and
+-- restarts at the tail of the lead lap. The lapped cars keep the order they
+-- locked in among themselves (one down ahead of two down, then first back
+-- first). The laps are owed until each car is there (race.checkTail).
 --
--- No once-per-caution latch, unlike the free pass: a credited car is on the lead
--- lap (cautionDown 0), so running this again only picks up a car that locked
--- since, which is every lapped car, as the rule says.
+-- No once-per-caution latch, unlike the free pass: an awarded car is on the
+-- lead lap on the board (cautionDown 0), so running this again only picks up a
+-- car that locked since, which is every lapped car, as the rule says.
 function race.awardLapsBack(why)
   if not race.lapsBack or not race.caution then return nil end
   local given = {}
@@ -5585,17 +5614,95 @@ function race.awardLapsBack(why)
   local cars, said = {}, {}
   for _, rec in ipairs(given) do
     local laps = rec.cautionDown
-    race.creditCautionLaps(rec, laps, 'lapsback')
-    cars[#cars + 1] = { name = displayName(rec), laps = laps }
+    local car = { name = displayName(rec), laps = laps }
+    race.awardCautionLaps(rec, laps, 'lapsback', car)
+    cars[#cars + 1] = car
     said[#said + 1] = string.format('%s (+%d)', displayName(rec), laps)
-    print(string.format('[RaceManager] Laps back: %s +%d lap%s (%s)',
+    print(string.format('[RaceManager] Laps back: %s awarded +%d lap%s, owed until at the tail (%s)',
       rec.name, laps, laps == 1 and '' or 's', why or 'field locked'))
   end
   race.noteLapCredits('laps back', cars)
   MP.SendChatMessage(-1, string.format(
-    '[RaceManager] LAPS BACK: every lapped car takes its laps back and restarts '
-    .. 'at the tail of the lead lap: %s.', table.concat(said, ', ')))
+    '[RaceManager] LAPS BACK: every lapped car gets its laps back and restarts at '
+    .. 'the tail of the lead lap: %s. They count once each car is there: behind '
+    .. 'every lead-lap car.', table.concat(said, ', ')))
   return given
+end
+
+-- WHERE OWED LAPS ARE TAKEN: behind every car ahead of it on the frozen board,
+-- on the road, counting the laps owed. Held there a second, CONFIRM (reports
+-- are a third of a second apart, and two cars side by side swap places in them)
+-- and the laps are credited: its race distance is then the place the board
+-- gives it, so the green changes nothing. Until then `tailBehind` names the car
+-- it must drop behind, the lowest on the board of those it is still not behind,
+-- for its own HUD and the board's OUT OF POSITION.
+--
+-- Cars owing laps themselves are not counted: their road place is not their
+-- board place yet. Lapped cars left a lap down (the free pass) are behind on
+-- the board, so not counted either: a lead-lap car is ahead of them anyway.
+--
+-- `final` is the green, with no more waiting: behind them now, the laps are
+-- credited, with no margin; still not, they are NOT. The car is then scored
+-- where its own laps put it, the only place the board can be right about it.
+function race.checkTail(final)
+  if not race.caution then return end
+  local MARGIN, CONFIRM = final and 0 or 2.0, 1.0
+  for _, rec in pairs(players) do
+    if rec.lapsOwed and onTrack(rec) then
+      local block = nil
+      for _, other in pairs(players) do
+        if other ~= rec and onTrack(other) and other.cautionPos and not other.lapsOwed
+            and raceOrderLess(other, rec) then
+          local ahead = race.aheadOnRoad(other, rec, MARGIN, rec.lapsOwed)
+          -- Unknown (a distance not reported yet) holds the watch where it
+          -- was; at the green, a car already seen in place keeps it.
+          if ahead == false or (ahead == nil and not (final and rec.tailSeen)) then
+            if not block or raceOrderLess(block, other) then block = other end
+          end
+        end
+      end
+      if block then
+        rec.tailSeen   = nil
+        rec.tailBehind = displayName(block)
+      else
+        rec.tailBehind = nil
+        rec.tailSeen = rec.tailSeen or race.time
+        if final or race.time - rec.tailSeen >= CONFIRM then race.takeOwedLaps(rec) end
+      end
+      if final and rec.lapsOwed then race.forfeitOwedLaps(rec) end
+    end
+  end
+end
+
+-- At the tail: the owed laps are credited.
+function race.takeOwedLaps(rec)
+  local laps = rec.lapsOwed
+  rec.lapsOwed, rec.tailSeen, rec.tailBehind = nil, nil, nil
+  race.creditCautionLaps(rec, laps, rec.lapsOwedWhy)
+  rec.lapsOwedWhy, rec.lapsOwedNote = nil, nil
+  MP.SendChatMessage(rec.id, string.format(
+    '[RaceManager] IN POSITION: %d lap%s back. You restart P%d at the tail of the '
+    .. 'lead lap. Hold it until the green.', laps, laps == 1 and '' or 's', rec.position or 0))
+  race.tellRaceControl(string.format(
+    '[RaceManager] Race control: %s is at the tail, +%d lap%s credited.',
+    displayName(rec), laps, laps == 1 and '' or 's'))
+end
+
+-- Not at the tail when the green fell: the laps are not credited. On the
+-- results file's line too, so a steward reading it sees why (as is a session
+-- ended under the caution with laps still owed: thawOrder).
+function race.forfeitOwedLaps(rec)
+  local laps = rec.lapsOwed
+  if rec.lapsOwedNote then rec.lapsOwedNote.forfeit = true end
+  rec.lapsOwed, rec.lapsOwedWhy, rec.lapsOwedNote = nil, nil, nil
+  rec.tailSeen, rec.tailBehind = nil, nil
+  MP.SendChatMessage(rec.id, string.format(
+    '[RaceManager] GREEN FLAG: you were not at the tail of the lead lap, so your '
+    .. '%d lap%s back did not count. You race on from your own laps.',
+    laps, laps == 1 and '' or 's'))
+  race.tellRaceControl(string.format(
+    '[RaceManager] Race control: %s was not at the tail at the green: +%d lap%s NOT credited.',
+    displayName(rec), laps, laps == 1 and '' or 's'))
 end
 
 -- The caution's lap credits, whichever rule is on. Laps back covers the free
@@ -5670,8 +5777,9 @@ end
 -- Is `a` ahead of `b` in the race on the road: laps, then checkpoints, then
 -- distance to the next one, by `margin` meters at least. nil when it cannot be
 -- told (a distance not reported yet), which leaves the watch where it was.
-function race.aheadOnRoad(a, b, margin)
-  local la, lb = progress.lapsDone(a), progress.lapsDone(b)
+-- `bLaps`: laps added to b's (the laps it is owed, race.checkTail).
+function race.aheadOnRoad(a, b, margin, bLaps)
+  local la, lb = progress.lapsDone(a), progress.lapsDone(b) + (bLaps or 0)
   if la ~= lb then return la > lb end
   local ca, cb = a.cpCleared or 0, b.cpCleared or 0
   if ca ~= cb then return ca > cb end
@@ -5691,16 +5799,18 @@ end
 --     and two cars side by side swap places in them.
 --   * back behind (by any amount) is the place GIVEN BACK, and both are told.
 -- Cars a lap or more down are compared by race distance like everybody, so a
--- lead-lap car going by a backmarker on the road is no pass. A car given laps
--- back (the free pass, or laps back) is left out: it is meant to drop to the
--- tail of the lead lap, and its race distance moved by whole laps it never drove.
+-- lead-lap car going by a backmarker on the road is no pass. A car still OWED
+-- laps (the free pass, or laps back) is left out: it is dropping to the tail,
+-- and race.checkTail watches it instead. Once credited it is at the tail, its
+-- race distance is its place, and a pass from there is a pass like any other.
 function race.checkCautionPasses()
   if not race.caution then return end
+  -- Owed laps first: a car credited on this push is watched from here.
+  race.checkTail()
   local PASS_MARGIN, PASS_CONFIRM = 5.0, 1.0
   local field = {}
   for _, rec in pairs(players) do
-    if onTrack(rec) and rec.cautionPos and rec.id ~= race.cautionLucky
-        and not rec.cautionCredited then
+    if onTrack(rec) and rec.cautionPos and not rec.lapsOwed then
       field[#field + 1] = rec
     end
   end
@@ -5771,6 +5881,10 @@ local function restartRace(why)
   -- The fallback award: a car that never crossed again means the field never
   -- fully locked, and the green must not cancel the pass (or the laps back).
   awardLapCredits('restart called before the field was fully locked')
+  -- OWED LAPS ARE SETTLED NOW, before the board thaws to the road: credited to
+  -- a car at the tail, not to one still out of position. Either way the road
+  -- then says what the board said.
+  race.checkTail(true)
   -- A pass still not given back is kept from here on, because the board goes
   -- back to the road. Nothing here can take it away (there are no penalties to
   -- give), so race control hears about every one before the order thaws.
@@ -5893,12 +6007,27 @@ function RM_onRestart(pid)
       .. 'falls on the run to the line. Cancel it to hold the caution.')
     return
   end
+  -- AT THE LATEST NOW, laps back and the free pass are awarded (a car that never
+  -- crossed again keeps the field from locking), so a lapped car has the run to
+  -- the green to drop to the tail rather than none.
+  awardLapCredits('restart called before the field was fully locked')
+  race.checkTail()
   race.restartPending = true
   race.drawGreenZone()
   local who = MP.GetPlayerName(pid) or pid
   MP.SendChatMessage(-1, string.format(
     '[RaceManager] RESTART THIS LAP: the green flag can fall anywhere on the run '
     .. 'to the line. Close up, hold position until then. By %s.', tostring(who)))
+  -- Race control hears who still has to get to the tail: a lap back not taken
+  -- by the green is not credited.
+  for _, rec in pairs(players) do
+    if rec.lapsOwed and onTrack(rec) then
+      race.tellRaceControl(string.format(
+        '[RaceManager] Race control: %s is OUT OF POSITION: owed %d lap%s back, '
+        .. 'and must drop behind %s before the green.', displayName(rec), rec.lapsOwed,
+        rec.lapsOwed == 1 and '' or 's', rec.tailBehind or 'the lead lap'))
+    end
+  end
   print(string.format('[RaceManager] Restart called by %s at %.1fs, waiting on the leader',
     tostring(who), race.time))
   broadcastState()
