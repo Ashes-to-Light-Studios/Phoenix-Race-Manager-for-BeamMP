@@ -86,11 +86,23 @@ local CFG = {
   cautionMode   = 'line',
   -- THE CAUTION SPEED: what the pace lap and a caution hold the field to, in
   -- the unit it was set in ('mph' or 'kmh'). Each client shows it in its own
-  -- driver's units. cautionSpeedWarn: tell a car over it to slow down. A
-  -- warning only: nothing here can slow a car.
+  -- driver's units. cautionSpeedWarn: tell a car over it to slow down.
+  -- cautionSpeedLimiter: and hold it there with BeamNG's own speed limiter,
+  -- which each client switches on in its own car (the server cannot touch a
+  -- car). Only where the warning is on.
   cautionSpeed     = 50,
   cautionSpeedUnit = 'mph',
   cautionSpeedWarn = true,
+  cautionSpeedLimiter = true,
+  -- THE PIT LANE SPEED: from the pit entry to the pit exit, held by the same
+  -- limiter, in the unit it was set in. pitSpeedLimiter off (as shipped): the
+  -- pit lane has no speed. Off by default because a layout without both a pit
+  -- entry and a pit exit has its pit lane within pitLaneRadius metres of a
+  -- stall instead, which reaches a track that runs closer past the stalls.
+  pitSpeed        = 40,
+  pitSpeedUnit    = 'mph',
+  pitSpeedLimiter = false,
+  pitLaneRadius   = 15,
   -- NO FINISH UNDER CAUTION: a lap the leader completes under caution within
   -- the last cautionLastLaps laps does not count, and the race goes a lap
   -- further for each, so it ends green. 0 is off, as shipped.
@@ -291,6 +303,12 @@ local race = {
   cautionSpeed     = CFG.cautionSpeed,
   cautionSpeedUnit = CFG.cautionSpeedUnit,
   cautionSpeedWarn = CFG.cautionSpeedWarn,
+  cautionSpeedLimiter = CFG.cautionSpeedLimiter,
+  -- The pit lane speed and its limiter (CFG.pitSpeed). Never locked either.
+  pitSpeed        = CFG.pitSpeed,
+  pitSpeedUnit    = CFG.pitSpeedUnit,
+  pitSpeedLimiter = CFG.pitSpeedLimiter,
+  pitLaneRadius   = CFG.pitLaneRadius,
   -- Laps run under every caution this race, for the results file (cautionLaps
   -- is the current caution's alone, which the panel shows).
   cautionLapsTotal = 0,
@@ -1784,7 +1802,11 @@ local function broadcastState(targetPid)
     extraLaps    = race.extraLaps ~= 0 and race.extraLaps or nil,
     -- The caution speed as set; each client converts it to its driver's units.
     cautionSpeed = { v = race.cautionSpeed, unit = race.cautionSpeedUnit,
-      warn = race.cautionSpeedWarn },
+      warn = race.cautionSpeedWarn, limiter = race.cautionSpeedLimiter },
+    -- The pit lane speed the same way, with the stall radius a layout with no
+    -- pit entry and exit falls back to.
+    pitSpeed = { v = race.pitSpeed, unit = race.pitSpeedUnit,
+      limiter = race.pitSpeedLimiter, radius = race.pitLaneRadius },
     -- Passes under caution this race, for race control. nil while there are
     -- none, so a clean race sends nothing.
     cautionPasses = #race.cautionPasses > 0 and race.cautionPasses or nil,
@@ -4934,20 +4956,24 @@ function RM_onSetCautionMode(pid, rawData)
     or 'race back to the line') .. ' (set by ' .. tostring(MP.GetPlayerName(pid) or pid) .. ')')
 end
 
--- The caution speed, in the unit it was set in first: '50 MPH (80 KM/H)'.
--- Server text goes to every driver, so it carries both units.
-function race.cautionSpeedText()
-  local v = race.cautionSpeed
-  if race.cautionSpeedUnit == 'kmh' then
+-- A speed in the unit it was set in first: '50 MPH (80 KM/H)'. Server text
+-- goes to every driver, so it carries both units.
+function race.speedText(v, unit)
+  if unit == 'kmh' then
     return string.format('%d KM/H (%d MPH)', v, math.floor(v / 1.609344 + 0.5))
   end
   return string.format('%d MPH (%d KM/H)', v, math.floor(v * 1.609344 + 0.5))
+end
+
+function race.cautionSpeedText()
+  return race.speedText(race.cautionSpeed, race.cautionSpeedUnit)
 end
 
 -- The caution chat's speed sentence, or '' with the warning off.
 function race.cautionSpeedLine()
   if not race.cautionSpeedWarn then return '' end
   return ' Caution speed ' .. race.cautionSpeedText() .. '.'
+    .. (race.cautionSpeedLimiter and ' Speed limiters hold it.' or '')
 end
 
 -- The caution speed and its warning. { speed, unit } sets the number in the
@@ -4957,6 +4983,7 @@ function RM_onSetCautionSpeed(pid, rawData)
   local data = adminPayload(pid, rawData)
   if not data then return end
   if type(data.warn) == 'boolean' then race.cautionSpeedWarn = data.warn end
+  if type(data.limiter) == 'boolean' then race.cautionSpeedLimiter = data.limiter end
   local v = tonumber(data.speed)
   if v and v == v and (data.unit == 'mph' or data.unit == 'kmh') then
     race.cautionSpeed     = math.min(math.max(math.floor(v + 0.5), 10), 200)
@@ -4964,7 +4991,31 @@ function RM_onSetCautionSpeed(pid, rawData)
   end
   broadcastState()
   print('[RaceManager] Caution speed ' .. race.cautionSpeedText() .. ', warning '
-    .. (race.cautionSpeedWarn and 'on' or 'off') .. ' (set by '
+    .. (race.cautionSpeedWarn and 'on' or 'off') .. ', limiter '
+    .. (race.cautionSpeedLimiter and 'on' or 'off') .. ' (set by '
+    .. tostring(MP.GetPlayerName(pid) or pid) .. ')')
+end
+
+-- The pit lane speed: { speed, unit } in the admin's own units, { limiter }
+-- on or off, { radius } the metres round a stall a layout with no pit entry
+-- and exit uses. Never locked: it scores nothing.
+function RM_onSetPitSpeed(pid, rawData)
+  local data = adminPayload(pid, rawData)
+  if not data then return end
+  if type(data.limiter) == 'boolean' then race.pitSpeedLimiter = data.limiter end
+  local v = tonumber(data.speed)
+  if v and v == v and (data.unit == 'mph' or data.unit == 'kmh') then
+    race.pitSpeed     = math.min(math.max(math.floor(v + 0.5), 10), 200)
+    race.pitSpeedUnit = data.unit
+  end
+  local r = tonumber(data.radius)
+  if r and r == r then
+    race.pitLaneRadius = math.min(math.max(math.floor(r + 0.5), 5), 100)
+  end
+  broadcastState()
+  print('[RaceManager] Pit lane speed ' .. race.speedText(race.pitSpeed, race.pitSpeedUnit)
+    .. ', limiter ' .. (race.pitSpeedLimiter and 'on' or 'off')
+    .. ', stall radius ' .. race.pitLaneRadius .. ' m (set by '
     .. tostring(MP.GetPlayerName(pid) or pid) .. ')')
 end
 
@@ -7904,6 +7955,11 @@ local function applyConfigTable(data)
   num('cautionSpeed', 10, 200)
   str('cautionSpeedUnit', { mph = true, kmh = true })
   bool('cautionSpeedWarn')
+  bool('cautionSpeedLimiter')
+  num('pitSpeed', 10, 200)
+  str('pitSpeedUnit', { mph = true, kmh = true })
+  bool('pitSpeedLimiter')
+  num('pitLaneRadius', 5, 100)
   -- 0 means a heat runs the race distance.
   num('heatLaps', 0, CFG.maxTotalLaps)
   bool('enableCheckpointSkipPenalty')
@@ -8041,6 +8097,11 @@ local function configFileText()
     cautionSpeed     = CFG.cautionSpeed,
     cautionSpeedUnit = CFG.cautionSpeedUnit,
     cautionSpeedWarn = CFG.cautionSpeedWarn,
+    cautionSpeedLimiter = CFG.cautionSpeedLimiter,
+    pitSpeed         = CFG.pitSpeed,
+    pitSpeedUnit     = CFG.pitSpeedUnit,
+    pitSpeedLimiter  = CFG.pitSpeedLimiter,
+    pitLaneRadius    = CFG.pitLaneRadius,
     cautionLastLaps  = CFG.cautionLastLaps,
     heatLaps       = CFG.heatLaps,
     enableCheckpointSkipPenalty   = CFG.enableCheckpointSkipPenalty,
@@ -8123,6 +8184,11 @@ local function applyConfigToRace()
   race.cautionSpeed     = math.floor(CFG.cautionSpeed + 0.5)
   race.cautionSpeedUnit = CFG.cautionSpeedUnit
   race.cautionSpeedWarn = CFG.cautionSpeedWarn
+  race.cautionSpeedLimiter = CFG.cautionSpeedLimiter
+  race.pitSpeed         = math.floor(CFG.pitSpeed + 0.5)
+  race.pitSpeedUnit     = CFG.pitSpeedUnit
+  race.pitSpeedLimiter  = CFG.pitSpeedLimiter
+  race.pitLaneRadius    = math.floor(CFG.pitLaneRadius + 0.5)
   race.cautionLastLaps  = math.floor(CFG.cautionLastLaps)
   race.heatLaps       = CFG.heatLaps
   race.enableCheckpointSkipPenalty   = CFG.enableCheckpointSkipPenalty
@@ -12683,6 +12749,7 @@ function onInit()
   MP.RegisterEvent('RM_SetLapsBack',      'RM_onSetLapsBack')    -- every lapped car's laps back
   MP.RegisterEvent('RM_SetCautionMode',   'RM_onSetCautionMode') -- race back, or freeze at the call
   MP.RegisterEvent('RM_SetCautionSpeed',  'RM_onSetCautionSpeed') -- the pace and caution speed
+  MP.RegisterEvent('RM_SetPitSpeed',      'RM_onSetPitSpeed')     -- the pit lane speed
   MP.RegisterEvent('RM_SetHeats',         'RM_onSetHeats')       -- Module 6
   MP.RegisterEvent('RM_DrawHeats',        'RM_onDrawHeats')
   MP.RegisterEvent('RM_SetHeatCurrent',   'RM_onSetHeatCurrent')

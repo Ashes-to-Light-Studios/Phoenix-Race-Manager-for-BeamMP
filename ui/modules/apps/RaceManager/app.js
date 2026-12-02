@@ -92,6 +92,9 @@ angular.module('beamng.apps')
         jumpSecs: 5,
         // The caution speed, in this admin's units.
         cautionSpeed: 50,
+        // The pit lane speed, the same way, and the stall radius in metres.
+        pitSpeed: 40,
+        pitLaneRadius: 15,
         // No finish under caution: caution laps in the last N do not count.
         cautionLastLaps: 0
       };
@@ -164,10 +167,17 @@ angular.module('beamng.apps')
       $scope.blueFlags = true;
       // THE CAUTION SPEED as set, this driver's units ('mph'/'kmh', null
       // unknown), the speed in them, and SLOW DOWN ({ speed, limit }) while over.
-      $scope.cautionSpeed = { v: 50, unit: 'mph', warn: true };
+      $scope.cautionSpeed = { v: 50, unit: 'mph', warn: true, limiter: false };
       $scope.myUnits = null;
       $scope.mySpeedText = '50 MPH (80 KM/H)';
       $scope.mySlow = null;
+      // THE PIT LANE SPEED as set, the speed in this driver's units, the
+      // layout's pit lane ('gates', 'stalls' or null), and the limiter holding
+      // our car ({ kind, limit, ok }) or null.
+      $scope.pitSpeed = { v: 40, unit: 'mph', limiter: false, radius: 15 };
+      $scope.myPitSpeedText = '40 MPH (64 KM/H)';
+      $scope.pitLaneMode = null;
+      $scope.myLimiter = null;
       $scope.myRacingBack = false;
       $scope.cautionLucky = null;
       // How a caution freezes the order: 'line' (race back to it) or 'call'
@@ -2661,13 +2671,34 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           $scope.myRacingBack = data.myRacingBack === true;
           if (data.cautionSpeed && typeof data.cautionSpeed.v === 'number') {
             var csp = data.cautionSpeed;
-            $scope.cautionSpeed = { v: csp.v, unit: csp.unit === 'kmh' ? 'kmh' : 'mph', warn: csp.warn === true };
+            $scope.cautionSpeed = { v: csp.v, unit: csp.unit === 'kmh' ? 'kmh' : 'mph', warn: csp.warn === true,
+              limiter: csp.limiter === true };
             var shown = speedIn(csp.v, $scope.cautionSpeed.unit, $scope.cautionSpeedUnit());
             if (shown !== cautionSpeedShown) {
               cautionSpeedShown = shown;
               $scope.settingsUi.cautionSpeed = shown;
             }
           }
+          // The pit lane speed the same way; an older server sends none.
+          if (data.pitSpeed && typeof data.pitSpeed.v === 'number') {
+            var psp = data.pitSpeed;
+            $scope.pitSpeed = { v: psp.v, unit: psp.unit === 'kmh' ? 'kmh' : 'mph',
+              limiter: psp.limiter === true, radius: typeof psp.radius === 'number' ? psp.radius : 15 };
+            var pshown = speedIn(psp.v, $scope.pitSpeed.unit, $scope.pitSpeedUnit());
+            if (pshown !== pitSpeedShown) {
+              pitSpeedShown = pshown;
+              $scope.settingsUi.pitSpeed = pshown;
+            }
+            if ($scope.pitSpeed.radius !== pitRadiusShown) {
+              pitRadiusShown = $scope.pitSpeed.radius;
+              $scope.settingsUi.pitLaneRadius = pitRadiusShown;
+            }
+          } else {
+            $scope.pitSpeed.limiter = false;
+          }
+          if (typeof data.myPitSpeedText === 'string') { $scope.myPitSpeedText = data.myPitSpeedText; }
+          $scope.pitLaneMode = (data.pitLaneMode === 'gates' || data.pitLaneMode === 'stalls') ? data.pitLaneMode : null;
+          $scope.myLimiter = data.myLimiter || null;
           // THROUGH toArray: nil while there are none, {} if Lua sends it empty.
           $scope.cautionPasses = toArray(data.cautionPasses);
           // Re-seeded only when the server's value MOVED, so typing survives.
@@ -5612,6 +5643,36 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       };
       $scope.toggleCautionSpeedWarn = function () {
         bngApi.engineLua('raceManager.setCautionSpeedWarn(' + (!$scope.cautionSpeed.warn) + ')');
+      };
+      $scope.toggleCautionSpeedLimiter = function () {
+        bngApi.engineLua('raceManager.setCautionSpeedLimiter(' + (!$scope.cautionSpeed.limiter) + ')');
+      };
+      // THE PIT LANE SPEED, the same way as the caution speed: this admin's
+      // units, applied as typed, blank or out of range mid-edit.
+      var pitSpeedShown = null, pitRadiusShown = null;
+      $scope.pitSpeedUnit = function () {
+        return $scope.myUnits || $scope.pitSpeed.unit;
+      };
+      $scope.applyPitSpeed = function () {
+        var v = Number($scope.settingsUi.pitSpeed);
+        if ($scope.settingsUi.pitSpeed === null || $scope.settingsUi.pitSpeed === undefined
+            || !isFinite(v)) { return; }
+        v = Math.round(v);
+        if (v < 10 || v > 200) { return; }
+        pitSpeedShown = v;
+        bngApi.engineLua('raceManager.setPitSpeed(' + v + ', ' + luaStr($scope.pitSpeedUnit()) + ')');
+      };
+      $scope.applyPitLaneRadius = function () {
+        var v = Number($scope.settingsUi.pitLaneRadius);
+        if ($scope.settingsUi.pitLaneRadius === null || $scope.settingsUi.pitLaneRadius === undefined
+            || !isFinite(v)) { return; }
+        v = Math.round(v);
+        if (v < 5 || v > 100) { return; }
+        pitRadiusShown = v;
+        bngApi.engineLua('raceManager.setPitLaneRadius(' + v + ')');
+      };
+      $scope.togglePitSpeedLimiter = function () {
+        bngApi.engineLua('raceManager.setPitSpeedLimiter(' + (!$scope.pitSpeed.limiter) + ')');
       };
       // The free pass rule, for the next caution called.
       $scope.toggleLuckyDog = function () {

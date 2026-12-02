@@ -241,7 +241,14 @@
     <!-- SLOW DOWN: this car is over the caution speed (pace lap, or its caution
          place has locked). Speed off the 3 Hz push. -->
     <span class="rm-slow-badge" ng-if="mySlow"
-          title="You are over the caution speed. Slow down: it is {{ mySpeedText }}.">SLOW DOWN &middot; {{ mySlow.speed }} &middot; LIMIT {{ mySlow.limit }}</span>
+          title="You are over the speed you are held to. Slow down: it is {{ mySlow.limit }}.">SLOW DOWN &middot; {{ mySlow.speed }} &middot; LIMIT {{ mySlow.limit }}</span>
+    <!-- THE SPEED LIMITER holding this car: the pit lane, or the caution or
+         pace lap speed. A car with no limiter (ok false) is told to hold the
+         speed itself. -->
+    <span class="rm-limiter-badge" ng-if="myLimiter &amp;&amp; myLimiter.ok !== false"
+          title="Your car's speed limiter is holding you to {{ myLimiter.limit }}. It cuts the throttle and never brakes: arrive fast and you coast down to it.">{{ myLimiter.kind === 'pit' ? 'PIT LIMITER' : 'LIMITER' }} &middot; {{ myLimiter.limit }}</span>
+    <span class="rm-limiter-badge rm-limiter-none" ng-if="myLimiter &amp;&amp; myLimiter.ok === false"
+          title="This car has no speed limiter the mod can switch on: hold {{ myLimiter.limit }} yourself.">{{ myLimiter.kind === 'pit' ? 'PIT LANE' : 'LIMIT' }} &middot; HOLD {{ myLimiter.limit }} &middot; NO LIMITER</span>
     <!-- Official is not locked: a car behind the leader is still racing back. -->
     <span class="rm-pace-badge" ng-if="cautionPending || myRacingBack"
           title="The yellow is out and the field is racing back to the line. Positions lock as you complete this lap, on the lap the leader is on.">CAUTION &middot; RACE BACK TO THE LINE</span>
@@ -1683,6 +1690,58 @@
       <span class="rm-setting-val" ng-if="!cautionSpeed.warn">
         {{ mySpeedText }} on the pace lap &middot; no SLOW DOWN warning
       </span>
+    </span>
+    <!-- THE CAUTION SPEED LIMITER: each car's own (BeamNG's vehicle
+         controller), switched on by its driver's game wherever the warning
+         holds it. Only with the warning on. -->
+    <span class="rm-setting" title="Hold every car at the caution speed with its own speed limiter, wherever it is warned: the pace lap, and a caution once its place locks.">
+      <label>Caution limiter</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': cautionSpeed.limiter &amp;&amp; cautionSpeed.warn}"
+              ng-click="toggleCautionSpeedLimiter()"
+              ng-disabled="!isAdmin || !cautionSpeed.warn"
+              title="The limiter cuts the throttle at the caution speed. It never brakes, so a car going faster coasts down to it.">
+        {{ cautionSpeed.limiter ? '&#10003; Limiter' : 'Warning only' }}
+      </button>
+      <span class="rm-setting-val" ng-if="!cautionSpeed.warn">Needs the warning on</span>
+      <span class="rm-setting-val" ng-if="cautionSpeed.warn &amp;&amp; cautionSpeed.limiter">
+        Cars are held at {{ mySpeedText }}: the throttle is cut there
+      </span>
+      <span class="rm-setting-val" ng-if="cautionSpeed.warn &amp;&amp; !cautionSpeed.limiter">
+        Told to slow down, not slowed
+      </span>
+    </span>
+    <!-- THE PIT LANE SPEED: from the pit entry to the pit exit, held by the
+         same limiter. Without both gates the pit lane is the stall radius.
+         Typed in this admin's units, like the caution speed. -->
+    <span class="rm-setting" title="The pit lane speed limit, held by each car's own speed limiter from the pit entry to the pit exit.">
+      <label>Pit lane speed</label>
+      <input type="number" class="rm-width-num" min="10" max="200" step="1" ng-model="settingsUi.pitSpeed"
+             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+             ng-change="applyPitSpeed()"
+             ng-disabled="!isAdmin">
+      <span>{{ pitSpeedUnit() === 'kmh' ? 'KM/H' : 'MPH' }}</span>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': pitSpeed.limiter}"
+              ng-click="togglePitSpeedLimiter()"
+              ng-disabled="!isAdmin"
+              title="On: every car is held at the pit lane speed from the pit entry to the pit exit. Off: the pit lane has no speed limit.">
+        {{ pitSpeed.limiter ? '&#10003; Limiter' : 'Off' }}
+      </button>
+      <span class="rm-setting-val" ng-if="pitSpeed.limiter &amp;&amp; pitLaneMode === 'gates'">
+        {{ myPitSpeedText }} from Pit In to Pit Out
+      </span>
+      <span class="rm-setting-val" ng-if="pitSpeed.limiter &amp;&amp; pitLaneMode === 'stalls'">
+        {{ myPitSpeedText }} within
+        <input type="number" class="rm-width-num" min="5" max="100" step="1" ng-model="settingsUi.pitLaneRadius"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyPitLaneRadius()"
+               ng-disabled="!isAdmin"
+               title="This layout has no Pit In and Pit Out gates, so the pit lane is anywhere this close to a stall. Keep it small if the track runs past the stalls, or place the gates.">
+        m of a stall: no Pit In and Pit Out on this layout
+      </span>
+      <span class="rm-setting-val" ng-if="pitSpeed.limiter &amp;&amp; !pitLaneMode">
+        {{ myPitSpeedText }} &middot; this layout has no pit lane
+      </span>
+      <span class="rm-setting-val" ng-if="!pitSpeed.limiter">No pit lane speed limit</span>
     </span>
     <!-- Module 2: rallycross joker lap -->
     <span class="rm-setting" title="Every finisher must take the Joker Route, never on lap 1, or they are disqualified.">
@@ -5307,7 +5366,14 @@
     <!-- SLOW DOWN: this car is over the caution speed (pace lap, or its caution
          place has locked). Speed off the 3 Hz push. -->
     <span class="rm-slow-badge" ng-if="mySlow"
-          title="You are over the caution speed. Slow down: it is {{ mySpeedText }}.">SLOW DOWN &middot; {{ mySlow.speed }} &middot; LIMIT {{ mySlow.limit }}</span>
+          title="You are over the speed you are held to. Slow down: it is {{ mySlow.limit }}.">SLOW DOWN &middot; {{ mySlow.speed }} &middot; LIMIT {{ mySlow.limit }}</span>
+    <!-- THE SPEED LIMITER holding this car: the pit lane, or the caution or
+         pace lap speed. A car with no limiter (ok false) is told to hold the
+         speed itself. -->
+    <span class="rm-limiter-badge" ng-if="myLimiter &amp;&amp; myLimiter.ok !== false"
+          title="Your car's speed limiter is holding you to {{ myLimiter.limit }}. It cuts the throttle and never brakes: arrive fast and you coast down to it.">{{ myLimiter.kind === 'pit' ? 'PIT LIMITER' : 'LIMITER' }} &middot; {{ myLimiter.limit }}</span>
+    <span class="rm-limiter-badge rm-limiter-none" ng-if="myLimiter &amp;&amp; myLimiter.ok === false"
+          title="This car has no speed limiter the mod can switch on: hold {{ myLimiter.limit }} yourself.">{{ myLimiter.kind === 'pit' ? 'PIT LANE' : 'LIMIT' }} &middot; HOLD {{ myLimiter.limit }} &middot; NO LIMITER</span>
     <!-- Official is not locked: a car behind the leader is still racing back. -->
     <span class="rm-pace-badge" ng-if="cautionPending || myRacingBack"
           title="The yellow is out and the field is racing back to the line. Positions lock as you complete this lap, on the lap the leader is on.">CAUTION &middot; RACE BACK TO THE LINE</span>
@@ -6830,6 +6896,22 @@
     letter-spacing: 0.4px;
     background: #fbbc05;
     color: #1a1a1a;
+  }
+  /* THE LIMITER, ON: a statement about the car, not an order, so outlined.
+     With no limiter on the car it is an order again: amber. */
+  .rm-limiter-badge {
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    background: rgba(255, 178, 36, 0.12);
+    color: #ffb224;
+    border: 1px solid rgba(255, 178, 36, 0.6);
+  }
+  .rm-limiter-badge.rm-limiter-none {
+    background: rgba(251, 188, 5, 0.22);
+    color: #fdd663;
   }
   /* The pit group: stalls, in and out are one feature, boxed so they do not
      read as three peers of Branch and Marker. */
@@ -8602,6 +8684,7 @@
   .rm-driverbar .rm-restart-badge,
   .rm-driverbar .rm-ready-badge,
   .rm-driverbar .rm-slow-badge,
+  .rm-driverbar .rm-limiter-badge,
   .rm-driverbar .rm-waiting,
   .rm-driverbar .rm-driverbar-act,
   .rm-driverbar .rm-driverbar-btn,

@@ -536,12 +536,79 @@ where your car is, not on which gates you have crossed, so nothing hides a stall
 from a driver on the way to one, whatever shape the pit lane is. On the far side
 of the track the lane is not drawn at all.
 
-**In** and **Out** are optional signs. They do not show or hide anything. The
+**In** and **Out** are optional signs. They do not show or hide anything, but
+together they mark the pit lane for its [speed limit](#pit-lane-speed-limit). The
 **Pit In** gate carries a large white **P** across its face and no text, and is
 drawn all race so drivers can see where the pits are (a player can hide it for
 themselves, see [Seeing the checkpoints](#seeing-the-checkpoints)). The exit gate is labeled
 **PIT OUT** and is drawn within 200 m, like the stalls. The editor still labels
 both, numbered.
+
+#### Pit lane speed limit
+
+**Pit lane speed** in the Race settings holds every car to a speed from the pit
+entry to the pit exit: 40 MPH as shipped, 10 to 200, typed in your own units
+like the [caution speed](#caution-speed). It is **off** as shipped: switch on
+**Limiter** beside it. Off, the pit lane has no speed at all. (Off by default
+because a layout without a Pit In and a Pit Out falls back to a radius round
+the stalls, below, which can reach a track that runs past them.)
+
+**It is enforced, not just asked for.** Each driver's game switches on the car's
+own **speed limiter**, the one BeamNG v0.40 builds into its vehicle controller
+(the same one a factory top-speed limit uses). It cuts the throttle at the
+speed, whatever the driver presses, on a keyboard, a pad or a wheel, in either
+gearbox mode. The limiter is set a touch under the number, so the car settles at
+it rather than just over.
+
+- **It never brakes.** A car that crosses the entry too fast coasts down to the
+  speed, and is told **SLOW DOWN** until it gets there: the
+  `SLOW DOWN · 55 MPH · LIMIT 40 MPH` badge, the HUD line
+  *SLOW DOWN: the pit lane speed is 40 MPH (64 KM/H).* and the **SLOW DOWN**
+  light on Race Lights (PRM). Brake for the pit entry as you would for a
+  corner.
+- **Where the pit lane is.**
+  - **With a Pit In and a Pit Out** (the [In and Out](#mandatory-pit-stops)
+    gates), the limiter goes on as the car crosses Pit In and comes off as it
+    crosses Pit Out. A lane with more than one way in or out works the same.
+    Each gate is read the way it faces (the way it was driven through when it
+    was placed), so backing out through Pit In is out of the pit lane again.
+    Leaving is read generously: a car that squeezes past the end of the Pit
+    Out gate is still out, and a car more than 400 m from every pit gate and
+    stall is out whatever it crossed.
+  - **Without both gates**, the pit lane is anywhere within a radius of a
+    stall: 15 m as shipped, 5 to 100, set beside the speed. It goes on inside
+    the radius and comes off 5 m outside it. **If the track runs past the
+    stalls closer than that, the radius reaches the track too** and slows cars
+    that are not pitting: keep it small, or place a Pit In and a Pit Out. The
+    panel says which the loaded layout uses.
+  - With no gates and no stalls, the layout has no pit lane.
+- **It stays on through a stop.** A pit stop repairs the car, and a repair (like
+  any reset) reloads the car and takes its limiter off. The mod puts it back on
+  the next frame, and again every quarter second while the car is in the pit
+  lane, so it holds through the stop, through one serving
+  [penalty seconds](#serving-penalty-seconds-in-the-pits) or a
+  [black flag](#black-flags), through a driver's own reset in the lane, and on
+  the way out after the stop.
+- **A field gridded in the stalls** ([Starting from the pit
+  stalls](#starting-from-the-pit-stalls)) starts in the pit lane: limited from
+  the green until Pit Out.
+- **Told on the way in and out**: *PIT LANE: limiter on, 40 MPH (64 KM/H)* and
+  *PIT EXIT: limiter off*. The driver bar carries **PIT LIMITER · 40 MPH** while
+  it holds the car.
+- **A car with no limiter** (a mod car whose controller is not BeamNG's, or a
+  game older than v0.40) is told *NO SPEED LIMITER ON THIS CAR: hold 40 MPH
+  yourself*, the driver bar says **NO LIMITER**, and it is warned like any
+  other car.
+- **In a session or practice**, wherever the [stalls](#pit-stalls) work. Not
+  for a spectator, a finished driver or a bystander.
+- **Never locked**: it scores nothing. Kept with the other race rules and in
+  rulesets. To make it the server's default, set `"pitSpeed": 40`,
+  `"pitSpeedUnit": "mph"` (or `"kmh"`), `"pitSpeedLimiter": true` (`false` as
+  shipped) and
+  `"pitLaneRadius": 15` in `Resources/Server/PhoenixRM Server/Data/config.json`.
+
+Under a caution the pit lane keeps its own speed when it is the lower one; see
+[Caution speed](#caution-speed).
 
 #### Placing the starting grid
 
@@ -2050,11 +2117,12 @@ Under **Race back to the line**, press **Caution** while a race is running and:
 6. **Restart** is *called*, and the green falls somewhere on the leader's run to
    the line. It can be waved off until it does.
 
-**The freeze is the feature, and it is the only half of a caution this mod can
-enforce.** The server has no physics access: it cannot slow a car, close a gap or
-line a field up behind the leader. What it *can* do is stop positions changing
-&mdash; which is exactly what a real caution does to the timing sheet, and is a
-scoring rule rather than a movement one.
+**The freeze is the feature.** The server has no physics access: it cannot close
+a gap or line a field up behind the leader. What it *can* do is stop positions
+changing &mdash; which is exactly what a real caution does to the timing sheet,
+and is a scoring rule rather than a movement one. The speed is held by each
+car's own speed limiter, which each driver's game switches on (see
+[Caution speed](#caution-speed)).
 
 **Why it is raced back to rather than snapshot at the button.** A snapshot scores
 the field at a moment nobody on track can see, and hands a place to whoever
@@ -2153,14 +2221,27 @@ as shipped.
   **SLOW DOWN** light on Race Lights (PRM), and the HUD line. It comes on 2 MPH
   over, held for half a second, and goes off at the speed itself, so a car
   riding the number does not flicker.
-- **It is a warning, and polices nothing.** The server cannot slow a car, and
-  nobody is penalised or reported for speed. A red flag outranks it (the field
-  is stopped), and so does the green that ends the caution.
-- **Warn off**, the pace lap still says the speed and nobody is warned. A
-  caution then says no speed at all.
+- **The limiter holds it.** With **Caution limiter** on (as shipped), every car
+  held to the speed has its own speed limiter switched on at it by its
+  driver's game, the same one as the [pit lane](#pit-lane-speed-limit): the
+  throttle is cut there, whatever the driver presses. It goes on exactly when
+  the warning would (the pace lap from the release; a caution once the car's
+  place locks, so a car still racing back is not slowed) and comes off at the
+  green. It never brakes: a car going faster when its place locks coasts down,
+  warned until it is there. A car with no limiter is told so and warned.
+  **Warning only** tells cars to slow down and slows nobody. The caution call
+  in chat adds *Speed limiters hold it.* while they do.
+- **On the pace lap the limiter holds every car**, the cars at the back too: a
+  gap to the car ahead closes only as fast as the speed allows.
+- **In the pit lane under a caution**, the lower of the two speeds holds.
+- **Nobody is penalised or reported for speed.** A red flag outranks it (the
+  field is stopped), and so does the green that ends the caution.
+- **Warn off**, the pace lap still says the speed and nobody is warned or
+  limited. A caution then says no speed at all. The limiter needs the warning.
 - **Never locked**, a caution included: it scores nothing. It is kept with the
   other race rules. To make it the server's default, set `"cautionSpeed": 50`,
-  `"cautionSpeedUnit": "mph"` (or `"kmh"`) and `"cautionSpeedWarn": true` in
+  `"cautionSpeedUnit": "mph"` (or `"kmh"`), `"cautionSpeedWarn": true` and
+  `"cautionSpeedLimiter": true` in
   `Resources/Server/PhoenixRM Server/Data/config.json`.
 
 #### The free pass ("lucky dog")
