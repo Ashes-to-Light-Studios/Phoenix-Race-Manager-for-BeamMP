@@ -326,10 +326,15 @@ local LOCKED = { cautionDown = 0 }
 update({ flag = 'yellow', cautionPending = true })
 frames(0.5)
 check(vc.active == false, 'racing back to the line is racing: no limiter')
+-- The leader's crossing makes it official; ours has not happened yet.
+update({ flag = 'yellow', caution = true })
+frames(0.5)
+check(vc.active == false, 'official on the leader\'s crossing, ours still to come: no limiter yet')
+-- Our own crossing locks our place: the server's broadcast carries the lock.
 update({ flag = 'yellow', caution = true }, LOCKED)
 frames(0.1)
 check(vc.active == true and near(vc.limit, 50 * MPH - UNDER),
-  'our place locked: held at the caution speed (got ' .. tostring(vc.limit) .. ')')
+  'our place locked at our own crossing: held at the caution speed (got ' .. tostring(vc.limit) .. ')')
 update({ flag = 'yellow', caution = true }, LOCKED)
 L = lastUpdate.myLimiter
 check(L and L.kind == 'caution' and L.limit == '50 MPH', 'the panel shows the caution limiter')
@@ -346,6 +351,26 @@ check(vc.active == true and near(vc.limit, 50 * MPH - UNDER), 'out of the pit la
 update({ flag = 'green' })
 frames(0.1)
 check(vc.active == false, 'the green: off')
+
+-- FREEZE AT THE CALL: official and every car on track locked in the one
+-- broadcast, so the limiter goes on at the call, with no race back.
+update({ flag = 'yellow', caution = true }, LOCKED)
+RM.onUpdate(0.05)
+check(vc.active == true and near(vc.limit, 50 * MPH - UNDER),
+  'frozen at the call: held at the caution speed on the first frame')
+update({ flag = 'green' })
+frames(0.1)
+check(vc.active == false, '(green)')
+-- A car off the track at the call is not locked by it; it locks, and is
+-- held, at its own crossing.
+update({ flag = 'yellow', caution = true })
+frames(0.5)
+check(vc.active == false, 'frozen at the call while off the track: not held yet')
+update({ flag = 'yellow', caution = true }, LOCKED)
+frames(0.1)
+check(vc.active == true, 'held once its own crossing locks it')
+update({ flag = 'green' })
+frames(0.1)
 
 -- The pace lap holds the field from the release.
 update({ pacing = true, flag = 'yellow' })
