@@ -1475,7 +1475,7 @@ to one a second.
 
 ### Checkpoint skips (track cuts)
 
-**Checkpoint skips** (admin only, under **Race ▾ → Rules**, beside **Max
+**Checkpoint skips** (admin only, under **Race → Resets and penalties**, beside **Max
 resets** and **Reset mode**) is off as shipped. Off, a
 driver who cuts the track and crosses a checkpoint ahead of the one they are
 due (CP 1 straight to CP 3) gets nothing for it: the car stays armed on the gate
@@ -1683,7 +1683,7 @@ window when **Unserved** is **Black flag**. Black flags are for races only.
 | Stop (s) | `blackFlagSeconds` | `10` | 0-120: seconds held on top of the usual 5 s stop. `0` is the usual stop alone |
 | within (laps) | `blackFlagLaps` | `3` | 1-20: laps to make the stop in |
 
-They are under **Race ▾ → Rules**, locked once a session starts like every rule,
+They are under **Race → Resets and penalties**, locked once a session starts like every rule,
 and kept in [rulesets](#rulesets).
 
 **Serving it.** Stop in a stall as usual. The car is held for the usual 5 s, plus
@@ -1811,7 +1811,7 @@ and offered again rather than scored as everybody failing to turn up.
 A driver who joins during a derby Form Up is added to the field with a Ready
 button, the same as joining while a race grid is called.
 
-**Ready check: On / Off** in the Grid settings, and `readyCheck` in
+**Ready check: On / Off** under **Race → Grid and heats**, and `readyCheck` in
 `config.json`. One switch for all three modes. Off places everyone at once, the
 old way. It applies from the next grid, form-up or pass.
 
@@ -1874,7 +1874,7 @@ layout always gives the server the coordinates.
 
 #### Free starts and jump starts
 
-Switch **Free start** on under **Race ▾ → Rules** and the grid is held only
+Switch **Free start** on under **Race → Start** and the grid is held only
 until the countdown begins. At the first number every car is let go: hold it on
 the brakes, bring the revs up, and go on the green. Launches now differ, so
 there are good starts and bad ones.
@@ -2796,7 +2796,7 @@ Run the night as several short **heats** and then a **feature**, with the heat
 results setting the feature grid &mdash; the format most oval and dirt leagues
 actually run.
 
-Set it up in the **Grid** tab:
+Set it up under **Race → Grid and heats**:
 
 1. **Heats** &mdash; how many the night is split into. 0 turns the program off.
 2. **Transfer** &mdash; how many drivers get out of each heat. They start the
@@ -3011,7 +3011,7 @@ never there, and not told why until the results file is written. The toggle is
 grayed out until gates are placed, the server refuses it if asked anyway, and
 loading a track without a joker route switches it back off.
 
-Switch **Joker lap** to **✓ Enabled** under **Race ▾ → Rules** and the rule is
+Switch **Joker lap** to **✓ Enabled** under **Race → Joker lap** and the rule is
 enforced:
 
 - The joker route must be completed **exactly once per race**, or twice after
@@ -3508,8 +3508,8 @@ Two consequences worth knowing:
 
 ### Rulesets
 
-**The rules in force survive a restart.** Every rule in the Race, Quali and
-Grid tabs is written to `Data/rules.json` as it changes and put back when the
+**The rules in force survive a restart.** Every rule in the Race tab
+is written to `Data/rules.json` as it changes and put back when the
 server starts. A map switch to a map the server did not have loaded used to
 restart it on `config.json`'s rules.
 
@@ -3535,7 +3535,7 @@ sprint, then a heat program, then an endurance recalls each in one click. The
 
 - **Save** stores the rules in force under the name you type. A name already
   kept (in any case) says **Update** and replaces that set.
-- Pick a set, then **Load**: every rule in Race, Quali and Grid is replaced and
+- Pick a set, then **Load**: every rule in the Race tab is replaced and
   the field is told in chat. Refused while a session is running, as each rule's
   own switch is. A set that arms the joker lap or the pace lap leaves it off on
   a track that cannot run it, and says so.
@@ -4673,7 +4673,7 @@ these were collapsed sections.
 
 | Item | Who | What it opens |
 |---|---|---|
-| **Race ▾** | admins | **Rules** (race length, resets, pace lap, joker), **Qualifying**, **Grid and heats** |
+| **Race** | admins | Every race rule, in groups that fold to a one-line summary: **Qualifying**, **Grid and heats**, **Distance**, **Resets and penalties**, **Start**, **Pits**, **Cautions and flags**, **Joker lap** |
 | **Layouts ▾** | admins | Every saved track, strip and arena on this map; click one to load it (see [Picking a track or an arena](#picking-a-track-or-an-arena)) |
 | **Track** | admins | Saved layouts, the checkpoint editor, the starting-grid builder and practice approval |
 | **Garage** | everyone | Admins: the Garage List. Drivers: the cars they may run, with Take and + New |

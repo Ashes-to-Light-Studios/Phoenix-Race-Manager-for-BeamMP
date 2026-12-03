@@ -528,8 +528,9 @@ angular.module('beamng.apps')
       // ----------------------------------------------------------------
       // One panel at a time (.rm-root is overflow:hidden), in ONE tab row; `mode`
       // is derived from the tab. A WHITELIST: an unknown tab falls back to Race,
-      // so a new tab is TWO edits, the button and this.
-      var TABS = { race: true, quali: true, grid: true, track: true, garage: true,
+      // so a new tab is TWO edits, the button and this. Qualifying and Grid are
+      // groups in Race now; a remembered 'quali' or 'grid' opens Race.
+      var TABS = { race: true, track: true, garage: true,
                    cup: true, teams: true, derby: true, drag: true, admin: true };
       var DEFAULT_TAB = 'race';
 
@@ -554,7 +555,7 @@ angular.module('beamng.apps')
       // 'records', 'feed', 'cup', 'garage', 'maps'); menu.group is the open dropdown. Not
       // remembered: the board is what to come back to.
       $scope.menu = { open: null, group: null };
-      var TAB_TITLES = { race: 'Race rules', quali: 'Qualifying', grid: 'Grid and heats',
+      var TAB_TITLES = { race: 'Race rules',
                          track: 'Track', garage: 'Garage List', cup: 'Cup', teams: 'Teams and numbers',
                          derby: 'Demo Derby', drag: 'Drag racing', admin: 'Admin' };
       var PANEL_TITLES = { practice: 'Practice', records: 'Lap records',
@@ -581,10 +582,6 @@ angular.module('beamng.apps')
       };
       $scope.menuIsTab = function (tab) {
         return $scope.menu.open === 'tab' && $scope.adminTab === tab;
-      };
-      $scope.menuInRaceGroup = function () {
-        var t = $scope.adminTab;
-        return $scope.menu.open === 'tab' && (t === 'race' || t === 'quali' || t === 'grid');
       };
       $scope.menuTitle = function () {
         return $scope.menu.open === 'tab' ? (TAB_TITLES[$scope.adminTab] || '')
@@ -6152,10 +6149,14 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // FOLDING GROUPS in the Race and Admin tabs, each folding to a line that
       // sums it up. Which are open is remembered. A folded group still shows
       // what needs attention inside it (foldWarn), which the fold would hide.
-      var FOLDS = { distance: true, penalties: true, start: true, pits: true, caution: true,
-                    joker: true, access: true, map: true, online: true, results: true, drivers: true };
+      var FOLDS = { quali: true, grid: true, distance: true, penalties: true, start: true, pits: true,
+                    caution: true, joker: true, access: true, map: true, online: true, results: true,
+                    drivers: true };
       var foldsOpen = loadPref('folds', null);
-      if (!foldsOpen || typeof foldsOpen !== 'object') { foldsOpen = { distance: true, drivers: true }; }
+      if (!foldsOpen || typeof foldsOpen !== 'object') { foldsOpen = { grid: true, distance: true, drivers: true }; }
+      var GRID_ORDER_WORDS = { quali: 'Quali order', reverse: 'Reverse quali', random: 'Random order',
+                               custom: 'Custom order', points: 'Points order', pointsrev: 'Reverse points',
+                               heats: 'From the heats' };
       $scope.foldOpen = function (key) { return foldsOpen[key] === true; };
       $scope.toggleFold = function (key) {
         if (!FOLDS[key]) { return; }
@@ -6165,6 +6166,19 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       $scope.foldSummary = function (key) {
         var s = $scope, p = [];
         switch (key) {
+          case 'quali':
+            p.push(s.qualiLimitLabel());
+            p.push(s.ghostQuali ? 'ghosts on' : 'no ghosts');
+            p.push(s.qualiFromPits ? 'from the pit stalls' : 'from the grid');
+            break;
+          case 'grid':
+            p.push(GRID_ORDER_WORDS[s.gridMode] || 'Quali order');
+            if (s.heatCount && s.heatsDrawn) {
+              p.push(plural(s.heatCount, 'heat') + ', next up ' + (s.heatCurrent ? 'Heat ' + s.heatCurrent : 'the feature'));
+            } else if (s.heatCount) { p.push(plural(s.heatCount, 'heat')); }
+            p.push('ready check ' + (s.readyCheck ? 'on' : 'off'));
+            p.push(plural(s.startSlots, 'start position'));
+            break;
           case 'distance':
             p.push(s.raceLimitLabel(), s.finishRuleLabel());
             break;
@@ -6248,6 +6262,12 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       $scope.foldWarn = function (key) {
         var s = $scope, noStalls = !s.pitRoute.length, u = s.prmUpdate, dc = s.prmDiscord;
         switch (key) {
+          case 'quali':
+            return s.qualiFromPits && noStalls ? 'no pit stalls' : '';
+          case 'grid':
+            if (!s.startSlots) { return 'no start positions placed'; }
+            if (s.entrants > s.startSlots) { return s.entrants + ' entered, ' + plural(s.startSlots, 'start position'); }
+            return s.heatCount > 1 && !s.heatsDrawn ? 'heats not drawn' : '';
           case 'penalties':
             return s.cpSkipPitNoStalls() || s.cpSkipLiftNoStalls() ? 'needs pit stalls' : '';
           case 'start':

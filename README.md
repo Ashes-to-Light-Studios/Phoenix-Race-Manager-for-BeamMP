@@ -195,7 +195,7 @@ timed laps*, run after it. Drivers see an **OUT LAP** badge and `NOT TIMED`
 instead of a running clock until they cross the line. (A point-to-point stage
 is driven once, so it has no out lap.) The table shows everyone's best lap, fastest on top.
 
-Optional, under **Race ▾ → Qualifying**: **Ghost quali** (rivals stop being
+Optional, under **Race → Qualifying**: **Ghost quali** (rivals stop being
 obstacles) and **Quali length**, run to **Laps** or **Timed** minutes (a timed
 session ends on a proper final lap rather than stopping dead).
 
@@ -290,7 +290,7 @@ expect without touching any of it.
 | **[Driver UI](docs/REFERENCE.md#driver-ui-non-admins)** | Non-admins see just the leaderboard. Resizable, fades so it doesn't block the view, and collapses to a single status line. Alerts still get through. |
 | **[Admin and moderator](docs/REFERENCE.md#two-tiers-admin-and-moderator)** | Two passwords into one login box. A moderator runs the whole night; changing passwords, clearing the server's results or lap records and deleting a layout, arena, garage set or ruleset stay with the admin, because none of those can be undone. The moderator tier ships off, so nothing changes on a server that never asks for it. BeamMP accounts listed in `config.json` are signed in on join with no password. |
 | **[Garage sets](docs/REFERENCE.md#garage-sets)** | Save the approved car list under a name and load it back in a click. **+ Add Set** merges instead of replacing, so a multi-class field is built from the per-class sets you already keep rather than whitelisted again car by car. |
-| **[Rulesets](docs/REFERENCE.md#rulesets)** | The race rules stay as you set them through a map switch and a server restart. Save every rule in Race, Quali and Grid under a name (a sprint, a heat night, an endurance) and load it back in a click between sessions. **Server defaults** puts config.json's rules back. |
+| **[Rulesets](docs/REFERENCE.md#rulesets)** | The race rules stay as you set them through a map switch and a server restart. Save every rule in the Race tab under a name (a sprint, a heat night, an endurance) and load it back in a click between sessions. **Server defaults** puts config.json's rules back. |
 
 ## Troubleshooting
 
