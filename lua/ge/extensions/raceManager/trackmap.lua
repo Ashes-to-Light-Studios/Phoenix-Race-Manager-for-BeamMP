@@ -46,8 +46,14 @@ local SNAP         = 20     -- meters: a car this near a line is drawn on it
 local RUN_MAX      = 12000  -- numbers in one run (12 km): one never closed is dropped
 local ON_LAP       = 8      -- meters: an extra this near the lap is still on the lap
 local JOIN         = 50     -- meters: an extra's end this near the lap is joined to it
+local REACH        = 10     -- meters each side of a recorded corner it is rounded over
+local PIECE_TURN   = math.rad(4)    -- most a drawn piece of a rounded corner turns
+local MIN_TURN     = math.rad(1)    -- corners turning less are left as they are
+local BLEND        = 30     -- meters each end of a lap is eased over to meet the other
+local CLOSE_GAP    = 40     -- meters: lap ends farther apart are not joined
 D.MAX_POINTS       = 600    -- the server's cap (race.OUTLINE_MAX numbers / 2)
 D.MAX_PATHS        = 40     -- extra routes a layout keeps (race.PATHS_MAX)
+D.MAX_DRAWN        = 3000   -- points in one drawn line, rounded
 
 local shape = {
   rev = 0,
@@ -161,6 +167,109 @@ function D.thin(flat)
   return out
 end
 
+-- A LAP ENDS WHERE IT STARTED. Both ends are just past the S/F gate but at two
+-- places across the road, so the piece joining them ran sideways. Each end is
+-- eased to their midpoint over BLEND meters. Ends far apart, against the lap's
+-- length, are no lap's ends: left alone.
+function D.closeLap(flat)
+  local n = math.floor(#flat / 2)
+  if n < 3 then return flat end
+  local at = { 0 }
+  for i = 2, n do
+    local dx, dy = flat[i * 2 - 1] - flat[i * 2 - 3], flat[i * 2] - flat[i * 2 - 2]
+    at[i] = at[i - 1] + math.sqrt(dx * dx + dy * dy)
+  end
+  local total = at[n]
+  local ax, ay, bx, by = flat[1], flat[2], flat[n * 2 - 1], flat[n * 2]
+  local gap = math.sqrt((bx - ax) ^ 2 + (by - ay) ^ 2)
+  if gap > CLOSE_GAP or gap > total / 8 then return flat end
+  local out = {}
+  for i = 1, #flat do out[i] = flat[i] end
+  local span = math.min(BLEND, total / 4)
+  if gap > 1e-6 and span > 0 then
+    local mx, my = (ax + bx) / 2, (ay + by) / 2
+    for i = 1, n do
+      local s1, s2 = at[i], total - at[i]
+      local wa = s1 < span and 0.5 * (1 + math.cos(math.pi * s1 / span)) or 0
+      local wb = s2 < span and 0.5 * (1 + math.cos(math.pi * s2 / span)) or 0
+      out[i * 2 - 1] = flat[i * 2 - 1] + (mx - ax) * wa + (mx - bx) * wb
+      out[i * 2] = flat[i * 2] + (my - ay) * wa + (my - by) * wb
+    end
+  end
+  out[n * 2 - 1], out[n * 2] = out[1], out[2]
+  return out
+end
+
+-- A RECORDED LINE IS DRAWN ROUND. Thinned, a bend is a few long chords meeting
+-- at angles a small map shows. Each corner is cut by a curve from REACH meters
+-- before it to REACH after (half the chord when shorter): straights stay
+-- straight and a bend of short chords is one curve. Not through the recorded
+-- point: a curve that must pass through it while the chords stay straight
+-- wiggles. A right angle is cut REACH * 0.35 inside it, a bend's corner far less.
+local function smoothWith(flat, closed, pieceTurn)
+  local xs, ys = {}, {}
+  for i = 1, math.floor(#flat / 2) do
+    local x, y, m = flat[i * 2 - 1], flat[i * 2], #xs
+    if m == 0 or math.abs(x - xs[m]) + math.abs(y - ys[m]) > 0.05 then xs[m + 1], ys[m + 1] = x, y end
+  end
+  local n = #xs
+  if closed and n > 1 and math.abs(xs[n] - xs[1]) + math.abs(ys[n] - ys[1]) <= 0.05 then
+    xs[n], ys[n], n = nil, nil, n - 1
+  end
+  if n < 3 then return flat end
+  local spans = closed and n or n - 1
+  local dx, dy, len = {}, {}, {}
+  for i = 1, spans do
+    local j = i % n + 1
+    local ex, ey = xs[j] - xs[i], ys[j] - ys[i]
+    local l = math.sqrt(ex * ex + ey * ey)
+    dx[i], dy[i], len[i] = ex / l, ey / l, l
+  end
+  local out = {}
+  local function put(x, y)
+    x, y = round1(x), round1(y)
+    if out[#out - 1] == x and out[#out] == y then return end
+    out[#out + 1] = x
+    out[#out + 1] = y
+  end
+  -- Point i between chord p (in) and chord q (out): a quadratic, its control
+  -- the point itself.
+  local function corner(i, p, q)
+    local turn = math.acos(math.max(-1, math.min(1, dx[p] * dx[q] + dy[p] * dy[q])))
+    if turn <= MIN_TURN then put(xs[i], ys[i]); return end
+    local r = math.min(REACH, len[p] / 2, len[q] / 2)
+    local ax, ay = xs[i] - dx[p] * r, ys[i] - dy[p] * r
+    local bx, by = xs[i] + dx[q] * r, ys[i] + dy[q] * r
+    put(ax, ay)
+    local pieces = math.min(8, math.ceil(turn / pieceTurn))
+    for k = 1, pieces do
+      local t = k / pieces
+      local s = 1 - t
+      put(s * s * ax + 2 * s * t * xs[i] + t * t * bx, s * s * ay + 2 * s * t * ys[i] + t * t * by)
+    end
+  end
+  if closed then
+    for i = 1, n do corner(i, i > 1 and i - 1 or n, i) end
+    -- The drawing closes it: a last point on the first is one too many.
+    if out[#out - 1] == out[1] and out[#out] == out[2] then out[#out], out[#out - 1] = nil, nil end
+  else
+    put(xs[1], ys[1])
+    for i = 2, n - 1 do corner(i, i - 1, i) end
+    put(xs[n], ys[n])
+  end
+  return out
+end
+
+function D.smooth(flat, closed)
+  local turn = PIECE_TURN
+  local out = smoothWith(flat, closed, turn)
+  while #out > D.MAX_DRAWN * 2 and turn < math.pi do
+    turn = turn * 2
+    out = smoothWith(flat, closed, turn)
+  end
+  return out
+end
+
 -- ---------------------------------------------------------------------------
 -- The shape
 -- ---------------------------------------------------------------------------
@@ -216,7 +325,7 @@ local function routeKey(route)
   local a, b = route[1], route[n]
   return n .. ':' .. round1(a.x) .. ',' .. round1(a.y) .. ':' .. round1(b.x) .. ',' .. round1(b.y)
     .. ':' .. #host.pitEntry() .. ':' .. #host.pitExit() .. ':' .. #host.joker()
-    .. ':' .. #host.branches()
+    .. ':' .. #host.branches() .. ':' .. tostring(host.jokerOn())
 end
 
 local function addPoint(t, wp)
@@ -409,48 +518,66 @@ function D.trackMapShape()
   end
   if shape.built then return shape.built end
   if #route == 0 then return nil end
+  local closed = not host.pointToPoint()
   local pts, recorded = shape.outline, true
-  if not pts then
+  if pts then
+    -- Here as well as when recorded: maps kept before were not closed.
+    if closed then pts = D.closeLap(pts) end
+    pts = D.smooth(pts, closed)
+  else
     recorded = false
     pts = {}
     for _, wp in ipairs(route) do addPoint(pts, wp) end
   end
-  local closed = not host.pointToPoint()
+  -- A joker switched off is nobody's route: not drawn.
+  local skip = not host.jokerOn() and 'joker' or nil
   local paths, have = {}, {}
   for _, p in ipairs(shape.paths or {}) do
     have[pathKey(p)] = true
-    paths[#paths + 1] = { kind = p.kind, slot = p.slot, alt = p.alt, recorded = true, points = p.points }
+    if p.kind ~= skip then
+      paths[#paths + 1] = { kind = p.kind, slot = p.slot, alt = p.alt, recorded = true, points = p.points }
+    end
   end
   for _, p in ipairs(sketches(route, have)) do
-    p.recorded = false
-    paths[#paths + 1] = p
+    if p.kind ~= skip then
+      p.recorded = false
+      paths[#paths + 1] = p
+    end
   end
-  for _, p in ipairs(paths) do p.points = D.joinToLap(p, pts, closed) end
+  for _, p in ipairs(paths) do
+    p.points = D.joinToLap(p, pts, closed)
+    if p.recorded then p.points = D.smooth(p.points, false) end
+  end
   local segs = {}
   addSegs(segs, pts, closed)
   local lapSegs = #segs
   for _, p in ipairs(paths) do addSegs(segs, p.points, false) end
   shape.segs = segs
-  -- THE LINE GOES ON THE DRAWN LAP. A gate stands where the car was when it
-  -- was placed, metres off the line driven later, so its tick drew off the
-  -- road: it goes where the lap passes nearest, square to the lap there. The
-  -- sketched lap passes through the gate, and keeps the gate's own heading.
+  -- THE LINE IS THE GATE: where the drawn lap crosses it, at the gate's own
+  -- angle. Squared to the lap it took the angle of the piece joining the lap's
+  -- ends, which ran across the road. A lap that never crosses it within reach
+  -- of its width gets it where the lap passes nearest.
   local s = route[#route]
   local lx, ly = s.x, s.y
   local hx, hy = tonumber(s.hx) or 0, tonumber(s.hy) or 1
-  local best, at = SNAP * SNAP, nil
+  local reach = (tonumber(s.width) or 20) / 2 + 5
+  local side = math.huge
   for i = 1, lapSegs - 3, 4 do
-    local d, qx, qy = segDist2(s.x, s.y, segs[i], segs[i + 1], segs[i + 2], segs[i + 3])
-    if d <= best then best, at, lx, ly = d, i, qx, qy end
+    local x1, y1, x2, y2 = segs[i], segs[i + 1], segs[i + 2], segs[i + 3]
+    local d1 = (x1 - s.x) * hx + (y1 - s.y) * hy
+    local d2 = (x2 - s.x) * hx + (y2 - s.y) * hy
+    if (d1 <= 0) ~= (d2 <= 0) then
+      local t = d1 / (d1 - d2)
+      local ix, iy = x1 + (x2 - x1) * t, y1 + (y2 - y1) * t
+      local off = math.abs((ix - s.x) * hy - (iy - s.y) * hx)
+      if off <= reach and off < side then side, lx, ly = off, ix, iy end
+    end
   end
-  if at and recorded then
-    local dx, dy = segs[at + 2] - segs[at], segs[at + 3] - segs[at + 1]
-    local len = math.sqrt(dx * dx + dy * dy)
-    if len > 1e-6 then
-      dx, dy = dx / len, dy / len
-      -- The way the gate is crossed, not the way the lap was drawn.
-      if dx * hx + dy * hy < 0 then dx, dy = -dx, -dy end
-      hx, hy = math.floor(dx * 1000 + 0.5) / 1000, math.floor(dy * 1000 + 0.5) / 1000
+  if side == math.huge then
+    local best = SNAP * SNAP
+    for i = 1, lapSegs - 3, 4 do
+      local d, qx, qy = segDist2(s.x, s.y, segs[i], segs[i + 1], segs[i + 2], segs[i + 3])
+      if d <= best then best, lx, ly = d, qx, qy end
     end
   end
   shape.built = {
@@ -459,7 +586,11 @@ function D.trackMapShape()
     recorded = recorded,
     closed = closed,
     points = pts,
-    line = { x = round1(lx), y = round1(ly), hx = hx, hy = hy, width = tonumber(s.width) or 20 },
+    line = {
+      x = round1(lx), y = round1(ly),
+      hx = math.floor(hx * 1000 + 0.5) / 1000, hy = math.floor(hy * 1000 + 0.5) / 1000,
+      width = tonumber(s.width) or 20,
+    },
     paths = paths,
   }
   return shape.built
@@ -616,6 +747,7 @@ end
 
 -- Kept: thinned, held here at once, and sent.
 local function keepRoute(kind, slot, alt, pts)
+  if kind == 'main' and not host.pointToPoint() then pts = D.closeLap(pts) end
   local out = D.thin(pts)
   local what = label(kind, slot, alt)
   -- The server's floor: a lap takes three points, an extra two.

@@ -7350,6 +7350,7 @@ do
     pitExit = function () return track.pitExit end,
     pitRoute = function () return track.pitRoute end,
     joker = function () return track.jokerRoute end,
+    jokerOn = function () return session.jokerEnabled == true end,
     branchesAt = function (i) return branch.bySlot[i] end,
     branches = function () return branch.list end,
     rows = function () return session.drivers end,

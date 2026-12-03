@@ -6798,10 +6798,42 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         function px(p) { return ox + (p.x - minX) * scale; }
         function py(p) { return H - (oy + (p.y - minY) * scale); }
 
+        // A recorded line with its corners rounded, as the Track Map draws it
+        // (trackmap.lua smoothWith): each cut from up to 10 m before to 10 m after.
+        function trace(pts, closed) {
+          var n = pts.length;
+          if (closed && n > 2 && Math.abs(pts[n - 1].x - pts[0].x) + Math.abs(pts[n - 1].y - pts[0].y) <= 0.05) { n--; }
+          if (n < 3) {
+            ctx.moveTo(px(pts[0]), py(pts[0]));
+            for (var a = 1; a < n; a++) { ctx.lineTo(px(pts[a]), py(pts[a])); }
+            return;
+          }
+          function at(i) { return pts[(i + n) % n]; }
+          function len(p, q) { return Math.sqrt((q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y)); }
+          function toward(p, q, r) {
+            var l = len(p, q) || 1;
+            return { x: p.x + (q.x - p.x) / l * r, y: p.y + (q.y - p.y) / l * r };
+          }
+          function corner(i, first) {
+            var v = at(i), b = at(i - 1), f = at(i + 1);
+            var r = Math.min(10, len(b, v) / 2, len(v, f) / 2);
+            var s = toward(v, b, r), e = toward(v, f, r);
+            if (first) { ctx.moveTo(px(s), py(s)); } else { ctx.lineTo(px(s), py(s)); }
+            ctx.quadraticCurveTo(px(v), py(v), px(e), py(e));
+          }
+          if (closed) {
+            for (var c = 0; c < n; c++) { corner(c, c === 0); }
+            ctx.closePath();
+          } else {
+            ctx.moveTo(px(pts[0]), py(pts[0]));
+            for (var k = 1; k < n - 1; k++) { corner(k, false); }
+            ctx.lineTo(px(pts[n - 1]), py(pts[n - 1]));
+          }
+        }
+
         extraRoads.forEach(function (pts) {
           ctx.beginPath();
-          ctx.moveTo(px(pts[0]), py(pts[0]));
-          for (var xi = 1; xi < pts.length; xi++) { ctx.lineTo(px(pts[xi]), py(pts[xi])); }
+          trace(pts, false);
           ctx.strokeStyle = 'rgba(232, 234, 237, 0.4)';
           ctx.lineWidth = 2;
           ctx.lineJoin = 'round';
@@ -6809,9 +6841,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         });
         if (road.length > 1) {
           ctx.beginPath();
-          ctx.moveTo(px(road[0]), py(road[0]));
-          for (var ri = 1; ri < road.length; ri++) { ctx.lineTo(px(road[ri]), py(road[ri])); }
-          if (!layout.pointToPoint) { ctx.closePath(); }
+          trace(road, !layout.pointToPoint);
           ctx.strokeStyle = 'rgba(232, 234, 237, 0.75)';
           ctx.lineWidth = 3;
           ctx.lineJoin = 'round';

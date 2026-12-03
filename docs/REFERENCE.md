@@ -4282,9 +4282,9 @@ whenever the shape changes:
 | `layout` | The loaded layout's name, or `null`. |
 | `recorded` | `true` for a lap recorded with [Record Map](#track-map-prm); `false` when the shape is the layout's gates joined in order. |
 | `closed` | `true` for a circuit (join the last point to the first); `false` for a point-to-point stage. |
-| `points` | The shape, flat: `[x1, y1, x2, y2, ...]`, world meters to a tenth. North is `+y`, so a screen draws `-y` downwards. `[]` with no track loaded. |
-| `line` | The start/finish line (a stage's finish): `x`, `y`, where a recorded lap passes the gate, and `hx`, `hy`, the lap's direction there (a unit vector, the way cars cross it), so a tick drawn across the road at that point sits square on it; without a recorded lap, the gate as placed. `width` is the gate's, in meters. `null` with no track. |
-| `paths` | The extra routes, a list, `[]` with none. Each has `kind` (`pit`, `joker` or `branch`), `points` (flat, as above, never closed: only where the route leaves the lap, its ends on the lap), `recorded` (`false`: sketched from its gates until someone drives it) and, for a branch, `slot` (the checkpoint it is another way through) and `alt` (which of that checkpoint's branch gates, from 1); `null` otherwise. Draw them under the lap. |
+| `points` | The shape, flat: `[x1, y1, x2, y2, ...]`, world meters to a tenth. North is `+y`, so a screen draws `-y` downwards. A recorded lap comes with its corners already rounded, ready to draw as straight lines. `[]` with no track loaded. |
+| `line` | The start/finish line (a stage's finish): `x`, `y`, where the drawn lap crosses the gate, and `hx`, `hy`, the gate's own facing (a unit vector, the way cars cross it), so a tick drawn across that facing lies along the gate. Without a recorded lap, the gate as placed. `width` is the gate's, in meters. `null` with no track. |
+| `paths` | The extra routes, a list, `[]` with none. No joker while the joker is switched off. Each has `kind` (`pit`, `joker` or `branch`), `points` (flat, as above, never closed: only where the route leaves the lap, its ends on the lap), `recorded` (`false`: sketched from its gates until someone drives it) and, for a branch, `slot` (the checkpoint it is another way through) and `alt` (which of that checkpoint's branch gates, from 1); `null` otherwise. Draw them under the lap. |
 
 **`/cars.json`**, and `event: cars` on `/stream?map=1` five times a second:
 
@@ -4824,7 +4824,9 @@ An optional fourth app in the same mod: the loaded track from above, north up,
 with every car on it. Add **Track Map (PRM)** from the game's HUD Apps list
 (under **Racing**) and place and size it like any other app. Your car is
 orange; the others carry their team color, and their place while a session
-runs (their car number otherwise). The orange tick is the start/finish line.
+runs (their car number otherwise). The orange tick is the start/finish gate,
+at its own angle, where the lap crosses it. The joker is drawn only while it
+is switched on for the race.
 The same map is on the broadcast feed as [`?view=map`](#the-overlay).
 
 **The shape.** A layout's gates joined in order is a rough outline: a hairpin
@@ -4845,7 +4847,8 @@ shape, and its pit lane, joker and branches their own lines:
 | A branch | Through the branch gate instead of its checkpoint. | You cross the next checkpoint |
 
 Each route is thinned to its corners, sent to the server and kept in the
-layout the moment it is finished, and everyone on the server gets it at once,
+layout the moment it is finished (a lap's two ends, a few meters apart across
+the line, are eased together first), and everyone on the server gets it at once,
 without their lap being touched, even mid-race. An extra route is recorded from
 the checkpoint before it to the one after it, but drawn only where it leaves
 the lap (more than 8 m off it, and always between its own gates), starting and
@@ -4856,7 +4859,8 @@ fix only the pit lane, press Record Map, drive the pit lane, and press Stop.
 A reset, a teleport or a change of car throws away whatever is half driven;
 drive it again. Taking an extra route mid-lap starts the lap over at the next
 pass of the line, because that lap was not the checkpoints alone, and so does
-missing a checkpoint. Drive the racing line: each route is where you drove.
+missing a checkpoint. Drive the racing line: each route is where you drove. The map draws each
+corner of it rounded, over up to 10 m either side.
 
 Until a route is recorded it is sketched from its gates, fainter, and joined
 to the lap within 50 m: the pit lane from its entry to its exit (not through

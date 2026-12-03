@@ -100,7 +100,28 @@ local function saves()
   end
   return out
 end
-local function serverState(t) t.rmProtocol = 2; handlers['RM_Update'](t) end
+-- The joker is on unless a test says otherwise: switched off, it is not drawn.
+local function serverState(t)
+  t.rmProtocol = 2
+  if t.jokerEnabled == nil then t.jokerEnabled = true end
+  handlers['RM_Update'](t)
+end
+
+-- A drawn line, rounded: every point of `want` within `tol` of it, in order,
+-- and its ends within `ends` of want's ends.
+local function rounded(pts, want, tol, ends)
+  if not pts or #pts < 4 then return false end
+  local function near(i, x, y, t) return math.abs(pts[i] - x) <= t and math.abs(pts[i + 1] - y) <= t end
+  if not near(1, want[1], want[2], ends) or not near(#pts - 1, want[#want - 1], want[#want], ends) then
+    return false
+  end
+  local i = 1
+  for k = 1, #want - 1, 2 do
+    while i < #pts and not near(i, want[k], want[k + 1], tol) do i = i + 2 end
+    if i >= #pts then return false end
+  end
+  return true
+end
 
 -- A 200 m square driven clockwise from the top left: a gate in the middle of
 -- each side, the S/F last, on the left side heading down.
@@ -186,7 +207,18 @@ check(outline and #outline >= 8 and #outline <= 14, 'the square thins to its cor
   .. tostring(outline and #outline / 2) .. ' points)')
 check(state().state == 'on' and state().saved[1] == 'the lap', 'recording stays on, and says what it kept')
 s = RM.trackMapShape()
-check(s and s.recorded == true and s.points == outline, 'the map is the shape at once')
+check(s and s.recorded == true and #s.points > #outline, 'the map is the shape at once, its corners rounded')
+do
+  local far = 0
+  for i = 1, #outline - 1, 2 do
+    local best = math.huge
+    for k = 1, #s.points - 1, 2 do
+      best = math.min(best, math.sqrt((s.points[k] - outline[i]) ^ 2 + (s.points[k + 1] - outline[i + 1]) ^ 2))
+    end
+    far = math.max(far, best)
+  end
+  check(far <= 4, 'within a few meters of every recorded point (farthest ' .. far .. ' m)')
+end
 check(RM.trackMapHeld('square') == outline, 'a save under its name sends it')
 check(RM.trackMapHeld('Square II') == nil, 'a Save As under another name does not')
 lap()
@@ -351,12 +383,16 @@ do
   end
   check(not loaded, 'a layout re-sent with only a new map is not applied again')
   s = RM.trackMapShape()
-  check(s and s.recorded == true and #s.points == 8, 'but its map is taken')
+  check(s and s.recorded == true and #s.points > 8, 'but its map is taken')
   -- A map broadcast on RM_Update for the loaded track, and one for another.
   serverState({ phase = 'waiting', drivers = {}, trackOutline = { name = 'Other', points = { 1, 1, 2, 2, 3, 3 } } })
-  check(#RM.trackMapShape().points == 8, 'a map for another layout is ignored')
+  check(RM.trackMapShape().points == s.points, 'a map for another layout is ignored')
   serverState({ phase = 'waiting', drivers = {}, trackOutline = { name = 'Kept', points = { 1, 1, 2, 2, 3, 3 } } })
-  check(#RM.trackMapShape().points == 6, 'a map for this one replaces it')
+  local inside = true
+  for _, v in ipairs(RM.trackMapShape().points) do
+    if v < 0.9 or v > 3.1 then inside = false end
+  end
+  check(RM.trackMapShape().points ~= s.points and inside, 'a map for this one replaces it')
   -- A different track is applied in full.
   hooks = {}
   local moved = square('Kept')
@@ -384,18 +420,20 @@ do
   local function pathOf(kind)
     for _, p in ipairs(RM.trackMapShape().paths) do if p.kind == kind then return p end end
   end
-  local function same(a, b)
+  local function same(a, b, tol)
     if #a ~= #b then return false end
-    for i = 1, #a do if math.abs(a[i] - b[i]) > 0.05 then return false end end
+    for i = 1, #a do if math.abs(a[i] - b[i]) > (tol or 0.05) then return false end end
     return true
   end
+  -- The test lap is a square: its right-angle corners are rounded ~3.5 m in
+  -- and are shorter round than the two sides, so an end on or past one moves.
   local pit = pathOf('pit')
-  check(pit and same(pit.points, { 10, 200, -40, 170, -40, 40, 10, 0 }),
+  check(pit and rounded(pit.points, { 10, 200, -40, 170, -40, 40, 10, 0 }, 4, 0.5),
     'a recorded pit lane is drawn from where it leaves the lap to where it rejoins it, ends on the lap (got '
     .. table.concat(pit and pit.points or {}, ',') .. ')')
   check(#RM.trackMapHeldPaths('Joined')[1].points == #raw, 'the route itself is kept whole')
   local x, y = trackmap.snap(60, 197)
-  check(x == 60 and y == 200,
+  check(math.abs(x - 60) < 0.01 and math.abs(y - 200) < 0.01,
     'a car on the lap beside the old lead-in is drawn on the lap')
   -- A sketch merges in: as far along the lap as its gate is off it.
   local jk = pathOf('joker')
@@ -407,7 +445,7 @@ do
     pitExit = { gate(-40, 40, 0, -1) },
   }))
   pit = pathOf('pit')
-  check(pit and same(pit.points, { 10, 200, -40, 170, -40, 40, 0, 0 }),
+  check(pit and same(pit.points, { 10, 200, -40, 170, -40, 40, 0, 0 }, 5),
     'so does a sketched pit lane (got ' .. table.concat(pit and pit.points or {}, ',') .. ')')
   -- A pit lane on the apron, never 8 m off the lap, is still drawn between its gates.
   handlers['RM_ApplyLayout'](square('Joined', {
@@ -417,28 +455,113 @@ do
     paths = { { kind = 'pit', points = { 100, 197, 3, 197, -6, 170, -6, 40, 3, 3, 100, 3 } } },
   }))
   pit = pathOf('pit')
-  check(pit and same(pit.points, { 3, 200, -6, 170, -6, 40, 3, 0 }),
+  check(pit and rounded(pit.points, { 3, 200, -6, 170, -6, 40, 3, 0 }, 4, 3),
     'a pit lane beside the lap is kept from its entry to its exit (got '
     .. table.concat(pit and pit.points or {}, ',') .. ')')
 end
 
 -- ---------------------------------------------------------------------------
--- The S/F tick: on the drawn lap, square to it, wherever the gate was placed
+-- The S/F tick: the gate itself, where the drawn lap crosses it
 -- ---------------------------------------------------------------------------
 do
   local l = square('Offset', { outline = { 0, 0, 200, 0, 200, 200, 0, 200 } })
   l.checkpoints[4] = gate(6, 100, 0.3, -0.954)
   handlers['RM_ApplyLayout'](l)
   local ln = RM.trackMapShape().line
-  check(ln.x == 0 and ln.y == 100, 'the S/F tick is on the drawn lap, not 6 m off it at the gate (got '
+  -- The gate's plane meets the lap (x = 0) at y = 100 - 6 * 0.3 / 0.954.
+  check(ln.x == 0 and ln.y == 98.1, 'the S/F tick is where the drawn lap crosses the gate, not 6 m off it (got '
     .. ln.x .. ', ' .. ln.y .. ')')
-  check(ln.hx == 0 and ln.hy == -1, 'and square to the lap, the way the gate is crossed (got '
+  check(ln.hx == 0.3 and ln.hy == -0.954, 'at the gate\'s own angle (got ' .. ln.hx .. ', ' .. ln.hy .. ')')
+  -- A lap whose ends were recorded 4 m apart across the road, the way a lap
+  -- starts and ends just past the line: the old join ran sideways, and the
+  -- tick took its angle.
+  l = square('Jog', { outline = { 0, 99, 0, 0, 200, 0, 200, 200, 0, 200, 4, 99.2 } })
+  handlers['RM_ApplyLayout'](l)
+  local js = RM.trackMapShape()
+  ln = js.line
+  check(ln.hx == 0 and ln.hy == -1, 'a lap whose ends miss each other: the tick is still the gate (got '
     .. ln.hx .. ', ' .. ln.hy .. ')')
+  local mx, my = trackmap.snap(2, 99.1)
+  check(math.sqrt((mx - 2) ^ 2 + (my - 99.1) ^ 2) < 0.3,
+    'and the ends meet halfway (the line passes ' .. mx .. ', ' .. my .. ')')
+  local worst = 0
+  for i = 1, #js.points - 1, 2 do
+    if js.points[i + 1] > 60 and js.points[i + 1] < 140 then worst = math.max(worst, math.abs(js.points[i] - 2)) end
+  end
+  check(worst <= 2.05, 'eased in, no step across the road (worst ' .. worst .. ' m off the middle)')
+  local kept = trackmap.closeLap({ 0, 99, 0, 0, 200, 0, 200, 200, 0, 200, 4, 99.2 })
+  check(kept[1] == kept[#kept - 1] and kept[2] == kept[#kept], 'a closed lap ends on its first point')
+  local far = { 0, 0, 200, 0, 200, 200, 0, 200 }
+  check(trackmap.closeLap(far) == far, 'ends a side of the square apart are no lap\'s ends: left alone')
   l = square('Sketched')
   l.checkpoints[4] = gate(6, 100, 0.3, -0.954)
   handlers['RM_ApplyLayout'](l)
   ln = RM.trackMapShape().line
   check(ln.x == 6 and ln.hx == 0.3, 'no lap recorded: the tick is the gate, as placed')
+  handlers['RM_ApplyLayout'](square('Offset', { outline = { 0, 0, 200, 0, 200, 200, 0, 200 } }))
+end
+
+-- ---------------------------------------------------------------------------
+-- Rounding: corners only, straights stay straight
+-- ---------------------------------------------------------------------------
+do
+  local sq = trackmap.smooth({ 0, 0, 200, 0, 200, 200, 0, 200 }, true)
+  local bow = 0
+  for i = 1, #sq - 1, 2 do
+    local x, y = sq[i], sq[i + 1]
+    if x > 20 and x < 180 then bow = math.max(bow, math.abs(y), math.abs(y - 200)) end
+  end
+  check(bow == 0, 'a long straight between two corners stays straight (bowed ' .. bow .. ' m)')
+  local out, corner = -math.huge, math.huge
+  for i = 1, #sq - 1, 2 do
+    out = math.max(out, -sq[i], sq[i] - 200, -sq[i + 1], sq[i + 1] - 200)
+    corner = math.min(corner, math.sqrt(sq[i] ^ 2 + sq[i + 1] ^ 2))
+  end
+  check(out <= 0, 'a right angle is cut inside the corner, never outside (out ' .. out .. ' m)')
+  check(corner <= 4, 'and passes within a few meters of it (' .. corner .. ' m)')
+  -- A bend thinned to 20 m chords, 23 degrees apart: drawn in pieces of a few degrees.
+  local arc = {}
+  for k = 0, 8 do
+    local a = k * 0.4
+    arc[#arc + 1] = 50 * math.cos(a)
+    arc[#arc + 1] = 50 * math.sin(a)
+  end
+  local sm = trackmap.smooth(arc, false)
+  local turn = 0
+  for i = 3, #sm - 3, 2 do
+    local ax, ay = sm[i] - sm[i - 2], sm[i + 1] - sm[i - 1]
+    local bx, by = sm[i + 2] - sm[i], sm[i + 3] - sm[i + 1]
+    local la, lb = math.sqrt(ax * ax + ay * ay), math.sqrt(bx * bx + by * by)
+    if la > 0.2 and lb > 0.2 then
+      local c = (ax * bx + ay * by) / (la * lb)
+      turn = math.max(turn, math.deg(math.acos(math.max(-1, math.min(1, c)))))
+    end
+  end
+  check(turn < 8, 'a thinned bend is drawn round: no angle over 8 degrees (worst ' .. string.format('%.1f', turn) .. ')')
+  check(#trackmap.smooth({ 0, 0, 100, 0 }, false) == 4, 'a single straight is left alone')
+end
+
+-- ---------------------------------------------------------------------------
+-- A joker switched off is not drawn
+-- ---------------------------------------------------------------------------
+do
+  handlers['RM_ApplyLayout'](square('Joker', {
+    joker = { gate(140, 260, -1, 0), gate(60, 260, -1, 0) },
+    paths = { { kind = 'joker', points = { 200, 200, 150, 260, 50, 260, 0, 200 } } },
+  }))
+  local function jokers()
+    local k = 0
+    for _, p in ipairs(RM.trackMapShape().paths) do if p.kind == 'joker' then k = k + 1 end end
+    return k
+  end
+  check(jokers() == 1, 'the joker on: drawn')
+  local rev = RM.trackMapShape().rev
+  serverState({ phase = 'waiting', drivers = {}, youAreAdmin = true, jokerEnabled = false })
+  check(jokers() == 0 and RM.trackMapShape().rev ~= rev, 'switched off: gone from the map, sent again')
+  handlers['RM_ApplyLayout'](square('Joker', { joker = { gate(140, 260, -1, 0), gate(60, 260, -1, 0) } }))
+  check(jokers() == 0, 'not sketched from its gates either')
+  serverState({ phase = 'waiting', drivers = {}, youAreAdmin = true })
+  check(jokers() == 1, 'switched on again: back')
   handlers['RM_ApplyLayout'](square('Offset', { outline = { 0, 0, 200, 0, 200, 200, 0, 200 } }))
 end
 
