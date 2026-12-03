@@ -8,6 +8,93 @@ tag, the packaged zip, and the build stamp the app shows - see the note in
 
 <!-- New entries go in changes/<topic>.md, not here (changes/README.md). -->
 
+## 0.32.0 - Pit lane limiter, green-white-checkered, folding rules
+
+#### Added
+
+- **Green-white-checkered.** A **Green-white-checkered** setting in Race
+  settings takes a number of attempts (off as shipped). A race that would end
+  under caution goes on: after the restart, one green lap, the white flag, the
+  checkered. A caution before the white is another attempt; once they are used
+  up the race can end under caution. A caution after the white still ends the
+  race. While on it replaces **No caution finish**. See
+  [Green-white-checkered](docs/REFERENCE.md#green-white-checkered).
+- **Pit lane speed limit, enforced.** A **Pit lane speed** setting in Race
+  settings (40 MPH, typed in your own units) holds every car to it from the
+  **Pit In** gate to the **Pit Out** gate. Each driver's game switches on the
+  car's own speed limiter, the one BeamNG v0.40 builds into its vehicle
+  controller: the throttle is cut at the speed whatever the driver presses. It
+  never brakes, so a car arriving fast coasts down to it and is told **SLOW
+  DOWN** until it does. A layout without both gates uses a radius round the
+  stalls instead (15 m, set beside the speed). Off as shipped: switch on
+  **Limiter**. See
+  [Pit lane speed limit](docs/REFERENCE.md#pit-lane-speed-limit).
+- **The limiter survives resets.** A pit stop's repair, a stop serving penalty
+  seconds or a black flag, and a driver's own reset all reload the car and take
+  its limiter off. It is put back on the next frame, and every quarter second
+  while the car is held. A field gridded in the stalls starts limited.
+- **Caution limiter.** The caution speed is now held by the same limiter, not
+  only warned: on the pace lap, and under a caution once a car's place locks,
+  off at the green. In the pit lane under a caution, the lower speed holds.
+  **Caution limiter** in Race settings (on as shipped) switches it back to a
+  warning only.
+- **PIT LIMITER · 40 MPH** on the driver bar while a limiter holds the car, and
+  *PIT LANE* / *PIT EXIT* notices on the way in and out. A car with no limiter
+  (a mod car with its own controller, or a game older than v0.40) is told to
+  hold the speed itself and is warned as before.
+- `config.json` keys `cautionSpeedLimiter`, `pitSpeed`, `pitSpeedUnit`,
+  `pitSpeedLimiter` and `pitLaneRadius`, kept in `Data/rules.json` and rulesets.
+
+#### Changed
+
+- **Race rules fold into groups, and the Race menu is one tab.** Qualifying
+  and Grid and heats are no longer tabs behind a **Race ▾** dropdown: **Race**
+  opens every rule on one page, which is what a ruleset saves. The rules sit
+  under eight headings that open and close, in the order of a race night:
+  **Qualifying**, **Grid and heats**, **Distance**, **Resets and penalties**,
+  **Start**, **Pits**, **Cautions and flags** and **Joker lap**. A closed
+  group sums itself up in one line (*Freeze at the call · held at 40 MPH ·
+  blue flags*), and still says so when something in it needs you: heats not
+  drawn, no start positions placed, required pit stops on a layout with no
+  stalls. Rulesets stay at the top, always open. **Pit lane speed** moved into
+  Pits.
+- **The Admin tab folds the same way**: **Access**, **Map**, **Online and
+  updates**, **Results and Discord** and **Drivers**. A closed group still
+  shows what needs you: a map vote running, a build mismatch, an update ready
+  to install, a Discord post that failed. **Log out** moved to the top, and
+  **Build** sits with Updates.
+- Which groups are open is remembered. Grid and heats (its **Next up** is
+  touched between races), Distance and Drivers are open the first time.
+- **Recorded maps are drawn round.** A recorded route was drawn as the long
+  straight pieces it is thinned to, with an angle at every corner. Each corner
+  is now rounded over up to 10 m either side, on the Track Map, the broadcast
+  map and the Track tab's preview. Straights stay straight.
+
+#### Fixed
+
+- **No checkered flag on a caution lap that will not count.** With **No caution
+  finish** on, the leader was shown the checkered flag at the line on every lap
+  under caution near the end. The white and checkered are now held while the
+  crossing cannot end the race.
+- **A restart no longer ends the race at the green.** When the green fell on
+  the run to the line, the leader's crossing counted as a green lap, so a race
+  in its last laps under **No caution finish** ended right at the restart. That
+  crossing is a lap under caution, as it already was when the green fell at the
+  line.
+- **Freeze at the call: the lap a caution is called on is not a lap under it**
+  for **No caution finish**, as the docs said. A caution frozen on the last lap
+  no longer extends the race.
+- **The start/finish tick sits on the gate.** On a recorded map it is drawn at
+  the gate's own angle, where the lap crosses the gate. It was squared to the
+  short piece joining the lap's two ends, which ran across the road, so the
+  tick lay along the track.
+- **No step in the lap at the line.** A recorded lap starts and ends just past
+  the start/finish gate, a few meters apart across the road. The two ends are
+  now eased together over 30 m. Maps recorded before are drawn joined too; the
+  Track tab's preview shows the join once the lap is recorded again.
+- **A joker switched off is not on the Track Map** or the broadcast map. It
+  comes back when the joker is switched on.
+
 ## 0.31.2 - Laps back taken at the tail
 
 #### Added
