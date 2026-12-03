@@ -6,4 +6,6 @@
   band above the board, with a waving flag in the flag's colors (a real
   checkerboard for the checkered) and the instruction beside it. The board,
   the header and your lap time stay in view. A fastest lap and running out of
-  resets use the same band, without the flag.
+  resets use the same band, without the flag. The derby's **OUT OF BOUNDS** and
+  **VEHICLE STOPPED** countdowns are the same band too (a red flag and an amber
+  one), instead of blinking the whole panel for as long as a car is stuck.

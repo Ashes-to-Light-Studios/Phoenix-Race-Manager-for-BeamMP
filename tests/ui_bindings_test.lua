@@ -437,7 +437,7 @@ do
   -- panels they went looking for. A countdown nobody can see is a race start
   -- nobody can see.
   for _, keep in ipairs({ 'rm-countdown', 'rm-vehicle-error', 'rm-notice',
-                          'rm-flagband', 'rm-derby-warning', 'rm-spectator-bar' }) do
+                          'rm-flagband', 'rm-spectator-bar' }) do
     expect(rule ~= nil and rule:find(':not(.' .. keep .. ')', 1, true) ~= nil,
       '.' .. keep .. ' must survive a collapse: it is an alert, not a panel')
   end
@@ -1595,6 +1595,15 @@ do
   expect(strips == 10, 'the cloth is ten strips, got ' .. strips)
   expect(not html:find('class="rm-flash"', 1, true),
     'nothing draws the old full-panel flash')
+  -- The derby's OUT OF BOUNDS / VEHICLE STOPPED countdown is the same band.
+  local derby = html:match('<div class="rm%-flagband rm%-derby%-band".-\n  </div>')
+  expect(derby ~= nil and derby:find('ng-if="derbyWarning"', 1, true) ~= nil,
+    'the derby warning is a flag band')
+  expect(derby and derby:find('rm-wflag-cloth', 1, true) ~= nil
+    and derby:find('derbyWarning.remaining', 1, true) ~= nil,
+    'with the waving flag and its live countdown')
+  expect(not html:find('rm-derby-warning', 1, true),
+    'nothing draws the old full-panel derby overlay')
 end
 
 -- NOTHING MOVES BEFORE THE GREEN. GET READY flashed the panel, blinked amber in
@@ -1802,7 +1811,7 @@ end
 -- them one at a time is exactly what let the second one through.
 -- GROUPED SELECTORS COUNT TOO, and reading only the line with the brace on it
 -- is how one goes missing. `.rm-flash` and `.rm-derby-warning` shared a rule
--- once (the flags have since become a band in the stack, .rm-flagband):
+-- once (both have since become a band in the stack, .rm-flagband):
 --
 --     .rm-flash,
 --     .rm-derby-warning {
@@ -1838,9 +1847,9 @@ do
     end
   end
 end
--- Two since the flags became a band in the stack: the countdown and the
--- derby's warning.
-expect(#overlays >= 2, 'found the full-window overlays, grouped selectors '
+-- One since the flags and the derby's warning became a band in the stack: the
+-- start lights.
+expect(#overlays >= 1, 'found the full-window overlays, grouped selectors '
   .. 'included (got ' .. #overlays .. ': ' .. table.concat(overlays, ', ') .. ')')
 
 for _, cls in ipairs(overlays) do
@@ -2383,10 +2392,11 @@ for cls in html:gmatch('%.(rm%-[%w%-]+)%s*{[^}]-animation:[^}]-infinite') do
     'the infinitely animated class ' .. cls .. ' is worn by an element')
 end
 -- A loop over nothing passes silently, which for a guard is the same as not
--- having one. Three forever-animations exist by design: the derby-live badge,
--- the out-of-bounds warning, and the strips of the flag band's waving flag.
--- The checkered flash that used to be the third blinked the whole panel.
-expect(animated == 3, 'every infinite animation was found and checked, got '
+-- having one. Two forever-animations exist by design: the derby-live badge and
+-- the strips of the flag band's waving flag. The checkered flash and the
+-- derby's out-of-bounds overlay, which used to make four, blinked the whole
+-- panel.
+expect(animated == 2, 'every infinite animation was found and checked, got '
   .. animated)
 
 -- ---------------------------------------------------------------------------

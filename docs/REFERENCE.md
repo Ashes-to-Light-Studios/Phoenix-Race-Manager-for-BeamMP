@@ -5907,9 +5907,9 @@ derby mode, and derby controls are not shown anywhere else - see
 5. Once the lights go out each client polices **itself**, checking its own
    vehicle against the arena polygon (ray-casting point-in-polygon) and its own
    speed:
-   - Leaving the arena flashes **OUT OF BOUNDS! RETURN IN X.Xs** - return in
+   - Leaving the arena brings up **OUT OF BOUNDS! RETURN IN X.Xs** - return in
      time or you're **Disqualified**.
-   - Sitting still flashes **VEHICLE STOPPED! DEMOLISHED IN X.Xs** - get
+   - Sitting still brings up **VEHICLE STOPPED! DEMOLISHED IN X.Xs** - get
      moving or you're **Demolished**. Disconnecting counts as Disqualified.
    - **In DM mode with Lives above 1**, the stopped timer spends a life instead of
      ending your derby: you go back to the slot you started from and keep

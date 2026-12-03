@@ -3812,8 +3812,8 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         });
       });
 
-      // Flashing full-screen warnings pushed every frame by the client Lua
-      // while a countdown is active; { oob: null, stopped: null } clears them.
+      // The derby's warning band, pushed every frame by the client Lua while a
+      // countdown is active; { oob: null, stopped: null } clears it.
       $scope.$on('RaceManagerDerbyWarning', function (event, data) {
         $scope.$evalAsync(function () {
           if (data && typeof data.oob === 'number' && data.oob > 0) {
