@@ -1740,13 +1740,31 @@
       <input type="number" class="rm-width-num" min="0" max="50" step="1" ng-model="settingsUi.cautionLastLaps"
              ng-model-options="{ debounce: { default: 500, blur: 0 } }"
              ng-change="applyCautionLastLaps()"
-             ng-disabled="!isAdmin">
+             ng-disabled="!isAdmin || gwcAttempts > 0">
       <span>laps</span>
-      <span class="rm-setting-val" ng-if="cautionLastLaps > 0">
+      <span class="rm-setting-val" ng-if="gwcAttempts > 0">
+        Green-white-checkered is on and replaces this
+      </span>
+      <span class="rm-setting-val" ng-if="!(gwcAttempts > 0) &amp;&amp; cautionLastLaps > 0">
         Caution laps in the last {{ cautionLastLaps }} do not count: the race goes a lap further for each
       </span>
-      <span class="rm-setting-val" ng-if="!(cautionLastLaps > 0)">
+      <span class="rm-setting-val" ng-if="!(gwcAttempts > 0) &amp;&amp; !(cautionLastLaps > 0)">
         Off: every caution lap counts, so a race can end under yellow
+      </span>
+    </span>
+    <!-- GREEN-WHITE-CHECKERED. Not locked, like the rule above it replaces. -->
+    <span class="rm-setting" title="A race that would end under caution goes on: after the restart, one green lap, the white flag, then the checkered. A caution before the white is another attempt; after the last attempt the race can end under caution. 0 turns it off.">
+      <label>Green-white-checkered</label>
+      <input type="number" class="rm-width-num" min="0" max="10" step="1" ng-model="settingsUi.gwcAttempts"
+             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+             ng-change="applyGwcAttempts()"
+             ng-disabled="!isAdmin">
+      <span>attempts</span>
+      <span class="rm-setting-val" ng-if="gwcAttempts > 0">
+        Up to {{ gwcAttempts }} restart{{ gwcAttempts === 1 ? '' : 's' }} for a green finish, then it can end under caution<span ng-if="gwcTried">. Used this race: {{ gwcTried }}</span>
+      </span>
+      <span class="rm-setting-val" ng-if="!(gwcAttempts > 0)">
+        Off
       </span>
     </span>
     <!-- THE CAUTION SPEED. Typed in this admin's units (BeamNG's Units option);

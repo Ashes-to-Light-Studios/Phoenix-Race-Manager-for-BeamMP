@@ -2334,6 +2334,37 @@ and laps 49 to 53 plus 41 to 45 are its last 10 green laps. A caution called on
 the last lap still ends the race at the line: the field races back to it (or is
 frozen at the call), and that lap was green until the call.
 
+Under caution, with the rule on, no car is shown the white or checkered flag
+on the approach to the line: the leader's crossing will not end the race, so
+the flag would be wrong. When the restart's green falls on the run to the line,
+the leader's crossing is still a lap under caution; a green called with the
+**Green** flag button mid-lap is not.
+
+#### Green-white-checkered
+
+**Green-white-checkered** in Race settings (and `gwcAttempts` in `config.json`,
+0 as shipped: off) takes a number of attempts, 1 to 10. While it is on it
+replaces No caution finish.
+
+- **Under caution the race is kept two laps longer than the lap the leader is
+  on.** A green at the end of that lap leaves one green lap, the white flag,
+  then the checkered. Each lap run under caution near the end adds a lap, and
+  chat says the new distance.
+- **A green that leaves only those two laps, in a race the rule has extended,
+  uses an attempt.** Chat says which attempt, and when it is the last.
+- **A caution before the leader takes the white** extends the race again, for
+  another attempt.
+- **A caution called on the last lap**, after the white, ends the race at the
+  line as before: raced back to it, or frozen at the call.
+- **With every attempt used**, the next caution does not extend the race: it
+  can end under caution, and the white and checkered wave under the yellow.
+
+With 2 attempts, a 10 lap race with a caution out from lap 8 and the green at
+the end of lap 10 runs to 12 laps. A caution on lap 11 sends it to 14 with the
+second attempt; a caution after that green ends it under caution at 14. The results
+file says how many laps green-white-checkered added and how many restarts it
+used.
+
 A lap race running, race control can also change its distance by hand: **+1
 lap** and **&minus;1 lap** beside the caution buttons (and on the [race control
 page](#race-control-page)). Never below the lap the leader is on, and not once
