@@ -169,7 +169,7 @@ angular.module('beamng.apps')
       $scope.blueFlags = true;
       // THE CAUTION SPEED as set, this driver's units ('mph'/'kmh', null
       // unknown), the speed in them, and SLOW DOWN ({ speed, limit }) while over.
-      $scope.cautionSpeed = { v: 50, unit: 'mph', warn: true, limiter: false };
+      $scope.cautionSpeed = { v: 50, unit: 'mph', warn: true, limiter: false, leader: false };
       $scope.myUnits = null;
       $scope.mySpeedText = '50 MPH (80 KM/H)';
       $scope.mySlow = null;
@@ -181,6 +181,8 @@ angular.module('beamng.apps')
       $scope.pitLaneMode = null;
       $scope.myLimiter = null;
       $scope.myRacingBack = false;
+      // Behind the safety car, locked and not caught up yet.
+      $scope.myCatchUp = false;
       $scope.cautionLucky = null;
       // How a caution freezes the order: 'line' (race back to it) or 'call'
       // (where the field is when it is called).
@@ -2671,10 +2673,11 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           if (typeof data.mySpeedText === 'string') { $scope.mySpeedText = data.mySpeedText; }
           $scope.mySlow = data.mySlow || null;
           $scope.myRacingBack = data.myRacingBack === true;
+          $scope.myCatchUp = data.myCatchUp === true;
           if (data.cautionSpeed && typeof data.cautionSpeed.v === 'number') {
             var csp = data.cautionSpeed;
             $scope.cautionSpeed = { v: csp.v, unit: csp.unit === 'kmh' ? 'kmh' : 'mph', warn: csp.warn === true,
-              limiter: csp.limiter === true };
+              limiter: csp.limiter === true, leader: csp.leader === true };
             var shown = speedIn(csp.v, $scope.cautionSpeed.unit, $scope.cautionSpeedUnit());
             if (shown !== cautionSpeedShown) {
               cautionSpeedShown = shown;
@@ -5665,6 +5668,9 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       $scope.toggleCautionSpeedLimiter = function () {
         bngApi.engineLua('raceManager.setCautionSpeedLimiter(' + (!$scope.cautionSpeed.limiter) + ')');
       };
+      $scope.toggleCautionSpeedLeader = function () {
+        bngApi.engineLua('raceManager.setCautionSpeedLeader(' + (!$scope.cautionSpeed.leader) + ')');
+      };
       // THE PIT LANE SPEED, the same way as the caution speed: this admin's
       // units, applied as typed, blank or out of range mid-edit.
       var pitSpeedShown = null, pitRadiusShown = null;
@@ -6205,6 +6211,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             p.push(s.cautionMode === 'call' ? 'Freeze at the call' : 'Race back to the line');
             p.push(!s.cautionSpeed.warn ? 'no speed warning'
               : (s.cautionSpeed.limiter ? 'held at ' : 'warned over ') + s.mySpeedText);
+            if (s.cautionSpeed.warn && s.cautionSpeed.leader) { p.push('safety car'); }
             if (s.lapsBack) { p.push('laps back'); } else if (s.luckyDog) { p.push('free pass'); }
             if (s.blueFlags) { p.push('blue flags'); }
             if (s.gwcAttempts > 0) { p.push('green-white-checkered, ' + plural(s.gwcAttempts, 'restart')); }

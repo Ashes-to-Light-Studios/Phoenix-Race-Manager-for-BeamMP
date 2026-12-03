@@ -337,12 +337,16 @@ local session = {
   -- to the green. Under Race back to the line, a car still racing back has
   -- none yet.
   cautionLocked = false,
+  -- The safety car (cautionSpeed.leader): our row is in the pack, so we are
+  -- held to the caution speed. Off it we are driving up to the car ahead.
+  inPack = false,
   -- THE CAUTION SPEED (RM_Update cautionSpeed): the number and the unit it was
   -- set in, and whether a car over it is warned. `slow` is the warning (see
   -- session.slow.update); `imperial` is the driver's own Units option, nil
   -- until read.
   -- `limiter`: hold a car at it with the speed limiter too, where it is warned.
-  cautionSpeed = { v = 50, unit = 'mph', warn = true, limiter = false },
+  -- `leader`: the safety car. A locked car is held only once it is inPack.
+  cautionSpeed = { v = 50, unit = 'mph', warn = true, limiter = false, leader = false },
   -- THE PIT LANE SPEED (RM_Update pitSpeed): the same, from the pit entry to
   -- the pit exit; `limiter` off is no pit lane speed at all. `radius`: a layout
   -- without both gates has its pit lane within this many metres of a stall.
@@ -1663,6 +1667,11 @@ local function stickyMessage()
     return 'ucpass', 'GIVE THE PLACE BACK to ' .. session.ucPassed
       .. ': you passed under caution, and it does not count.'
   end
+  -- Behind the safety car, not caught up yet.
+  if session.slow.catchingUp() then
+    return 'catchup', session.slow.catchLine
+      or 'SAFETY CAR - catch up to the car ahead, no overtaking.'
+  end
   if session.caution then
     return 'caution', session.slow.holdLine
       or 'CAUTION - hold position, no overtaking. Places are frozen.'
@@ -2450,6 +2459,10 @@ function slow.refresh()
     or 'Hold position, no overtaking - places are frozen'
   slow.holdLine = warn and ('CAUTION - hold position at ' .. text .. ', no overtaking. Places are frozen.')
     or 'CAUTION - hold position, no overtaking. Places are frozen.'
+  -- The safety car, not in the pack yet (slow.catchingUp): free until then.
+  slow.catchSub = 'Catch up to the car ahead, no overtaking: held at ' .. text .. ' once you reach it'
+  slow.catchLine = 'SAFETY CAR - catch up to the car ahead, no overtaking. You are held at '
+    .. text .. ' once you reach it.'
 end
 
 -- The HUD line for SLOW DOWN: the speed that is holding the car.
@@ -2468,11 +2481,24 @@ end
 
 -- Held to the caution speed now: the pace lap, or a caution once our place has
 -- locked. Racing back is racing. A red outranks it: the field is stopped.
+-- Behind the safety car, a locked car only once it is in the pack.
 function slow.applies()
   if not session.cautionSpeed.warn or session.phase ~= 'racing' then return false end
   if session.spectatorLock or isBystander or session.myStatus ~= 'racing' then return false end
   if session.raceFlag == 'red' then return false end
-  return session.pacing or (session.caution and session.cautionLocked)
+  if session.pacing then return true end
+  if not (session.caution and session.cautionLocked) then return false end
+  return not session.cautionSpeed.leader or session.inPack
+end
+
+-- Behind the safety car, locked and not in the pack: driving up to the car
+-- ahead, free of the speed until the server has us there.
+function slow.catchingUp()
+  if not (session.cautionSpeed.warn and session.cautionSpeed.leader) then return false end
+  if session.phase ~= 'racing' or session.pacing then return false end
+  if session.spectatorLock or isBystander or session.myStatus ~= 'racing' then return false end
+  if session.raceFlag == 'red' then return false end
+  return session.caution and session.cautionLocked and not session.inPack
 end
 
 -- Held to the pit lane speed now: in the pit lane (pit.lane, which is only
@@ -9700,13 +9726,16 @@ local function onServerUpdate(rawData)
   -- Our caution place has locked: cautionDown is set at the lock (0 on the lead
   -- lap). Read before the notices below, which tell a car still racing back.
   local wasLocked = session.cautionLocked
+  local wasInPack = session.inPack
   session.cautionLocked = false
+  session.inPack = false
   do
     local me = session.caution and localServerId()
     if me and type(data.drivers) == 'table' then
       for _, d in ipairs(data.drivers) do
         if tonumber(d.id) == me then
           session.cautionLocked = d.cautionDown ~= nil
+          session.inPack = d.inPack == true
           break
         end
       end
@@ -9749,8 +9778,9 @@ local function onServerUpdate(rawData)
       cs.unit = r.unit == 'kmh' and 'kmh' or 'mph'
       cs.warn = r.warn == true
       cs.limiter = r.limiter == true
+      cs.leader = r.leader == true
     else
-      cs.v, cs.unit, cs.warn, cs.limiter = 50, 'mph', false, false
+      cs.v, cs.unit, cs.warn, cs.limiter, cs.leader = 50, 'mph', false, false, false
     end
     local ps, p = session.pitSpeed, data.pitSpeed
     if type(p) == 'table' and tonumber(p.v) then
@@ -9813,16 +9843,25 @@ local function onServerUpdate(rawData)
   -- Our own crossing locked our place after the leader's: from here we are
   -- held to the speed. First, so a restart called on the same push is the
   -- notice left on screen.
+  -- Behind the safety car, locked and not caught up: the lock frees us to
+  -- close up instead.
+  local holdSub = session.slow.catchingUp() and session.slow.catchSub or session.slow.holdSub
   if session.caution and wasCaution and session.cautionLocked and not wasLocked
       and not underRed and session.myStatus == 'racing' then
-    pushNotice('flag', 'PLACE LOCKED', { sub = session.slow.holdSub, color = 'yellow' })
+    pushNotice('flag', 'PLACE LOCKED', { sub = holdSub, color = 'yellow' })
+  elseif session.caution and wasLocked and session.cautionLocked and session.inPack ~= wasInPack
+      and session.cautionSpeed.leader and session.cautionSpeed.warn
+      and not underRed and session.myStatus == 'racing' then
+    -- Into the pack, held from here; out of it (fallen back), free to close up.
+    pushNotice('flag', session.inPack and 'CAUGHT UP' or 'CATCH UP',
+      { sub = session.inPack and session.slow.holdSub or session.slow.catchSub, color = 'yellow' })
   end
   if session.caution and not wasCaution then
     -- Official on the leader's crossing: a car behind it is still racing back.
     pushNotice('flag', underRed and 'CAUTION CALLED UNDER THE RED' or 'CAUTION',
       { sub = underRed and 'Stay stopped. Positions are frozen where you stand'
           or session.slow.racingBack() and 'The leader has taken the line. Race back: your place locks as you complete this lap'
-          or session.slow.holdSub, color = 'yellow' })
+          or holdSub, color = 'yellow' })
   elseif session.restartPending and not wasRestart then
     -- The green is coming, at the line.
     pushNotice('flag', 'RESTART THIS LAP',
@@ -10114,6 +10153,7 @@ local function onServerUpdate(rawData)
     data.mySpeedText  = sw.text
     data.myUnits      = sw.imperial == false and 'kmh' or (sw.imperial and 'mph' or nil)
     data.myRacingBack = sw.racingBack() or nil
+    data.myCatchUp    = sw.catchingUp() or nil
     data.mySlow = sw.over and { speed = sw.speedText(sw.mps), limit = sw.short } or nil
     data.myPitSpeedText = sw.pitText
     -- The speed limiter holding our car: what holds it ('pit', 'pace',
@@ -11234,6 +11274,13 @@ end
 function M.setCautionSpeedLimiter(on)
   if inMultiplayer() then
     TriggerServerEvent('RM_SetCautionSpeed', jsonEncode({ limiter = on == true }))
+  end
+end
+
+-- The safety car: only the leader held at first, the rest once caught up.
+function M.setCautionSpeedLeader(on)
+  if inMultiplayer() then
+    TriggerServerEvent('RM_SetCautionSpeed', jsonEncode({ leader = on == true }))
   end
 end
 

@@ -252,8 +252,11 @@
     <!-- Official is not locked: a car behind the leader is still racing back. -->
     <span class="rm-pace-badge" ng-if="cautionPending || myRacingBack"
           title="The yellow is out and the field is racing back to the line. Positions lock as you complete this lap, on the lap the leader is on.">CAUTION &middot; RACE BACK TO THE LINE</span>
-    <span class="rm-pace-badge" ng-if="caution &amp;&amp; !restartPending &amp;&amp; !myRacingBack"
+    <span class="rm-pace-badge" ng-if="caution &amp;&amp; !restartPending &amp;&amp; !myRacingBack &amp;&amp; !myCatchUp"
           title="{{ cautionFrozenTitle() }}">CAUTION &middot; POSITIONS FROZEN<b ng-if="cautionLaps"> &middot; LAP {{ cautionLaps }}</b></span>
+    <!-- Behind the safety car, locked and not caught up: free until then. -->
+    <span class="rm-pace-badge" ng-if="caution &amp;&amp; !restartPending &amp;&amp; myCatchUp"
+          title="Safety car: only the cars that have caught up are held to the caution speed. Close up to the car ahead, no overtaking: your limiter comes on once you reach it.">SAFETY CAR &middot; CATCH UP TO THE CAR AHEAD</span>
     <span class="rm-restart-badge" ng-if="caution &amp;&amp; restartPending &amp;&amp; !greenReady"
           title="A restart is called: GET READY comes as the restart leader nears the line, then the green at a random point before it.">RESTART THIS LAP &middot; GREEN ON THE RUN IN</span>
     <!-- ONE BADGE FOR THE WHOLE FORMATION LAP: what it is, what to do, and that
@@ -2010,6 +2013,24 @@
       </span>
       <span class="rm-setting-val" ng-if="cautionSpeed.warn &amp;&amp; !cautionSpeed.limiter">
         Told to slow down, not slowed
+      </span>
+    </span>
+    <!-- THE SAFETY CAR: only the leader held at first, every other car once it
+         has caught the car ahead (the server's pack). Needs the warning on. -->
+    <span class="rm-setting" title="Like a safety car: under a caution only the leader is held to the caution speed at first, so the field can close up. Every other car is held once it has caught the car ahead.">
+      <label>Safety car</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': cautionSpeed.leader &amp;&amp; cautionSpeed.warn}"
+              ng-click="toggleCautionSpeedLeader()"
+              ng-disabled="!isAdmin || !cautionSpeed.warn"
+              title="On: the leader is held first and each car joins the pack as it catches the car ahead. Off: every car is held once its place locks. The pace lap holds everyone either way.">
+        {{ cautionSpeed.leader ? '&#10003; Leader paces' : 'Whole field' }}
+      </button>
+      <span class="rm-setting-val" ng-if="!cautionSpeed.warn">Needs the warning on</span>
+      <span class="rm-setting-val" ng-if="cautionSpeed.warn &amp;&amp; cautionSpeed.leader">
+        The leader is held first; each car once it catches the car ahead
+      </span>
+      <span class="rm-setting-val" ng-if="cautionSpeed.warn &amp;&amp; !cautionSpeed.leader">
+        Every car is held once its place locks
       </span>
     </span>
       </div>
@@ -5501,8 +5522,11 @@
     <!-- Official is not locked: a car behind the leader is still racing back. -->
     <span class="rm-pace-badge" ng-if="cautionPending || myRacingBack"
           title="The yellow is out and the field is racing back to the line. Positions lock as you complete this lap, on the lap the leader is on.">CAUTION &middot; RACE BACK TO THE LINE</span>
-    <span class="rm-pace-badge" ng-if="caution &amp;&amp; !restartPending &amp;&amp; !myRacingBack"
+    <span class="rm-pace-badge" ng-if="caution &amp;&amp; !restartPending &amp;&amp; !myRacingBack &amp;&amp; !myCatchUp"
           title="{{ cautionFrozenTitle() }}">CAUTION &middot; POSITIONS FROZEN<b ng-if="cautionLaps"> &middot; LAP {{ cautionLaps }}</b></span>
+    <!-- Behind the safety car, locked and not caught up: free until then. -->
+    <span class="rm-pace-badge" ng-if="caution &amp;&amp; !restartPending &amp;&amp; myCatchUp"
+          title="Safety car: only the cars that have caught up are held to the caution speed. Close up to the car ahead, no overtaking: your limiter comes on once you reach it.">SAFETY CAR &middot; CATCH UP TO THE CAR AHEAD</span>
     <span class="rm-restart-badge" ng-if="caution &amp;&amp; restartPending &amp;&amp; !greenReady"
           title="A restart is called: GET READY comes as the restart leader nears the line, then the green at a random point before it.">RESTART THIS LAP &middot; GREEN ON THE RUN IN</span>
     <!-- ONE BADGE FOR THE WHOLE FORMATION LAP: what it is, what to do, and that
