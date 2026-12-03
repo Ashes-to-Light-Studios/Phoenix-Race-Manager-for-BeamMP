@@ -6193,7 +6193,8 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
               : (s.cautionSpeed.limiter ? 'held at ' : 'warned over ') + s.mySpeedText);
             if (s.lapsBack) { p.push('laps back'); } else if (s.luckyDog) { p.push('free pass'); }
             if (s.blueFlags) { p.push('blue flags'); }
-            if (s.cautionLastLaps > 0) { p.push('no caution finish'); }
+            if (s.gwcAttempts > 0) { p.push('green-white-checkered, ' + plural(s.gwcAttempts, 'restart')); }
+            else if (s.cautionLastLaps > 0) { p.push('no caution finish'); }
             break;
           case 'joker':
             if (!s.jokerEnabled) { p.push(s.jokerGates ? 'Off' : 'Off: no Joker Route on this track'); break; }
