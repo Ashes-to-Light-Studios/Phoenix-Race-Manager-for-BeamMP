@@ -92,8 +92,13 @@ angular.module('beamng.apps')
         jumpSecs: 5,
         // The caution speed, in this admin's units.
         cautionSpeed: 50,
+        // The pit lane speed, the same way, and the stall radius in metres.
+        pitSpeed: 40,
+        pitLaneRadius: 15,
         // No finish under caution: caution laps in the last N do not count.
-        cautionLastLaps: 0
+        cautionLastLaps: 0,
+        // Green-white-checkered: restarts allowed (0 off).
+        gwcAttempts: 0
       };
 
       // ----------------------------------------------------------------
@@ -164,10 +169,17 @@ angular.module('beamng.apps')
       $scope.blueFlags = true;
       // THE CAUTION SPEED as set, this driver's units ('mph'/'kmh', null
       // unknown), the speed in them, and SLOW DOWN ({ speed, limit }) while over.
-      $scope.cautionSpeed = { v: 50, unit: 'mph', warn: true };
+      $scope.cautionSpeed = { v: 50, unit: 'mph', warn: true, limiter: false };
       $scope.myUnits = null;
       $scope.mySpeedText = '50 MPH (80 KM/H)';
       $scope.mySlow = null;
+      // THE PIT LANE SPEED as set, the speed in this driver's units, the
+      // layout's pit lane ('gates', 'stalls' or null), and the limiter holding
+      // our car ({ kind, limit, ok }) or null.
+      $scope.pitSpeed = { v: 40, unit: 'mph', limiter: false, radius: 15 };
+      $scope.myPitSpeedText = '40 MPH (64 KM/H)';
+      $scope.pitLaneMode = null;
+      $scope.myLimiter = null;
       $scope.myRacingBack = false;
       $scope.cautionLucky = null;
       // How a caution freezes the order: 'line' (race back to it) or 'call'
@@ -180,6 +192,9 @@ angular.module('beamng.apps')
       // No finish under caution (0 off), and laps added to the race under way.
       $scope.cautionLastLaps = 0;
       $scope.extraLaps = 0;
+      // Green-white-checkered: restarts allowed (0 off), and taken this race.
+      $scope.gwcAttempts = 0;
+      $scope.gwcTried = 0;
       $scope.heatDraw = 'quali';
       // Module 6: the heat program.
       $scope.heatCount = 0;
@@ -513,8 +528,9 @@ angular.module('beamng.apps')
       // ----------------------------------------------------------------
       // One panel at a time (.rm-root is overflow:hidden), in ONE tab row; `mode`
       // is derived from the tab. A WHITELIST: an unknown tab falls back to Race,
-      // so a new tab is TWO edits, the button and this.
-      var TABS = { race: true, quali: true, grid: true, track: true, garage: true,
+      // so a new tab is TWO edits, the button and this. Qualifying and Grid are
+      // groups in Race now; a remembered 'quali' or 'grid' opens Race.
+      var TABS = { race: true, track: true, garage: true,
                    cup: true, teams: true, derby: true, drag: true, admin: true };
       var DEFAULT_TAB = 'race';
 
@@ -539,7 +555,7 @@ angular.module('beamng.apps')
       // 'records', 'feed', 'cup', 'garage', 'maps'); menu.group is the open dropdown. Not
       // remembered: the board is what to come back to.
       $scope.menu = { open: null, group: null };
-      var TAB_TITLES = { race: 'Race rules', quali: 'Qualifying', grid: 'Grid and heats',
+      var TAB_TITLES = { race: 'Race rules',
                          track: 'Track', garage: 'Garage List', cup: 'Cup', teams: 'Teams and numbers',
                          derby: 'Demo Derby', drag: 'Drag racing', admin: 'Admin' };
       var PANEL_TITLES = { practice: 'Practice', records: 'Lap records',
@@ -566,10 +582,6 @@ angular.module('beamng.apps')
       };
       $scope.menuIsTab = function (tab) {
         return $scope.menu.open === 'tab' && $scope.adminTab === tab;
-      };
-      $scope.menuInRaceGroup = function () {
-        var t = $scope.adminTab;
-        return $scope.menu.open === 'tab' && (t === 'race' || t === 'quali' || t === 'grid');
       };
       $scope.menuTitle = function () {
         return $scope.menu.open === 'tab' ? (TAB_TITLES[$scope.adminTab] || '')
@@ -1624,7 +1636,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // Three separately deployed pieces, and BeamNG caches UI files: a stale
       // app.js just ignores a call, silently. Bump with main.lua, raceManager.lua
       // and app.json's "version" (wiring_test).
-      var APP_BUILD = '0.31.2';
+      var APP_BUILD = '0.32.0';
       $scope.appBuild    = APP_BUILD;
       $scope.clientBuild = null;   // from the client bridge (RaceManagerRoute)
       $scope.serverBuild = null;   // from the server broadcast (RaceManagerUpdate)
@@ -2661,13 +2673,34 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           $scope.myRacingBack = data.myRacingBack === true;
           if (data.cautionSpeed && typeof data.cautionSpeed.v === 'number') {
             var csp = data.cautionSpeed;
-            $scope.cautionSpeed = { v: csp.v, unit: csp.unit === 'kmh' ? 'kmh' : 'mph', warn: csp.warn === true };
+            $scope.cautionSpeed = { v: csp.v, unit: csp.unit === 'kmh' ? 'kmh' : 'mph', warn: csp.warn === true,
+              limiter: csp.limiter === true };
             var shown = speedIn(csp.v, $scope.cautionSpeed.unit, $scope.cautionSpeedUnit());
             if (shown !== cautionSpeedShown) {
               cautionSpeedShown = shown;
               $scope.settingsUi.cautionSpeed = shown;
             }
           }
+          // The pit lane speed the same way; an older server sends none.
+          if (data.pitSpeed && typeof data.pitSpeed.v === 'number') {
+            var psp = data.pitSpeed;
+            $scope.pitSpeed = { v: psp.v, unit: psp.unit === 'kmh' ? 'kmh' : 'mph',
+              limiter: psp.limiter === true, radius: typeof psp.radius === 'number' ? psp.radius : 15 };
+            var pshown = speedIn(psp.v, $scope.pitSpeed.unit, $scope.pitSpeedUnit());
+            if (pshown !== pitSpeedShown) {
+              pitSpeedShown = pshown;
+              $scope.settingsUi.pitSpeed = pshown;
+            }
+            if ($scope.pitSpeed.radius !== pitRadiusShown) {
+              pitRadiusShown = $scope.pitSpeed.radius;
+              $scope.settingsUi.pitLaneRadius = pitRadiusShown;
+            }
+          } else {
+            $scope.pitSpeed.limiter = false;
+          }
+          if (typeof data.myPitSpeedText === 'string') { $scope.myPitSpeedText = data.myPitSpeedText; }
+          $scope.pitLaneMode = (data.pitLaneMode === 'gates' || data.pitLaneMode === 'stalls') ? data.pitLaneMode : null;
+          $scope.myLimiter = data.myLimiter || null;
           // THROUGH toArray: nil while there are none, {} if Lua sends it empty.
           $scope.cautionPasses = toArray(data.cautionPasses);
           // Re-seeded only when the server's value MOVED, so typing survives.
@@ -2692,6 +2725,13 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             }
             $scope.cautionLastLaps = data.cautionLastLaps;
           }
+          if (typeof data.gwcAttempts === 'number') {
+            if ($scope.gwcAttempts !== data.gwcAttempts) {
+              $scope.settingsUi.gwcAttempts = data.gwcAttempts;
+            }
+            $scope.gwcAttempts = data.gwcAttempts;
+          }
+          $scope.gwcTried = data.gwcTried || 0;
           $scope.heatDraw = data.heatDraw || 'quali';
           // Does the loaded track have other lanes at all? Decides whether the
           // leaderboard shows a Line column - on an ordinary circuit it is a
@@ -5602,6 +5642,15 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         if (v < 0 || v > 50) { return; }
         bngApi.engineLua('raceManager.setCautionLastLaps(' + v + ')');
       };
+      // Green-white-checkered: restarts allowed, 0 off. Applied as typed.
+      $scope.applyGwcAttempts = function () {
+        var v = Number($scope.settingsUi.gwcAttempts);
+        if ($scope.settingsUi.gwcAttempts === null || $scope.settingsUi.gwcAttempts === undefined
+            || !isFinite(v)) { return; }
+        v = Math.round(v);
+        if (v < 0 || v > 10) { return; }
+        bngApi.engineLua('raceManager.setGwcAttempts(' + v + ')');
+      };
       // Race control's +1 / -1 lap: a lap race running, the flag not out.
       $scope.canAdjustLaps = function () {
         return $scope.isAdmin && $scope.phase === 'racing' && $scope.sessionKind !== 'quali'
@@ -5612,6 +5661,36 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       };
       $scope.toggleCautionSpeedWarn = function () {
         bngApi.engineLua('raceManager.setCautionSpeedWarn(' + (!$scope.cautionSpeed.warn) + ')');
+      };
+      $scope.toggleCautionSpeedLimiter = function () {
+        bngApi.engineLua('raceManager.setCautionSpeedLimiter(' + (!$scope.cautionSpeed.limiter) + ')');
+      };
+      // THE PIT LANE SPEED, the same way as the caution speed: this admin's
+      // units, applied as typed, blank or out of range mid-edit.
+      var pitSpeedShown = null, pitRadiusShown = null;
+      $scope.pitSpeedUnit = function () {
+        return $scope.myUnits || $scope.pitSpeed.unit;
+      };
+      $scope.applyPitSpeed = function () {
+        var v = Number($scope.settingsUi.pitSpeed);
+        if ($scope.settingsUi.pitSpeed === null || $scope.settingsUi.pitSpeed === undefined
+            || !isFinite(v)) { return; }
+        v = Math.round(v);
+        if (v < 10 || v > 200) { return; }
+        pitSpeedShown = v;
+        bngApi.engineLua('raceManager.setPitSpeed(' + v + ', ' + luaStr($scope.pitSpeedUnit()) + ')');
+      };
+      $scope.applyPitLaneRadius = function () {
+        var v = Number($scope.settingsUi.pitLaneRadius);
+        if ($scope.settingsUi.pitLaneRadius === null || $scope.settingsUi.pitLaneRadius === undefined
+            || !isFinite(v)) { return; }
+        v = Math.round(v);
+        if (v < 5 || v > 100) { return; }
+        pitRadiusShown = v;
+        bngApi.engineLua('raceManager.setPitLaneRadius(' + v + ')');
+      };
+      $scope.togglePitSpeedLimiter = function () {
+        bngApi.engineLua('raceManager.setPitSpeedLimiter(' + (!$scope.pitSpeed.limiter) + ')');
       };
       // The free pass rule, for the next caution called.
       $scope.toggleLuckyDog = function () {
@@ -6065,6 +6144,150 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         if (!($scope.finishTimer > 0)) { return 'waits for every car'; }
         return 'closes ' + $scope.finishTimer + 's after ' + $scope.finishAfter
           + ($scope.finishAfter === 1 ? ' car is' : ' cars are') + ' home';
+      };
+
+      // FOLDING GROUPS in the Race and Admin tabs, each folding to a line that
+      // sums it up. Which are open is remembered. A folded group still shows
+      // what needs attention inside it (foldWarn), which the fold would hide.
+      var FOLDS = { quali: true, grid: true, distance: true, penalties: true, start: true, pits: true,
+                    caution: true, joker: true, access: true, map: true, online: true, results: true,
+                    drivers: true };
+      var foldsOpen = loadPref('folds', null);
+      if (!foldsOpen || typeof foldsOpen !== 'object') { foldsOpen = { grid: true, distance: true, drivers: true }; }
+      var GRID_ORDER_WORDS = { quali: 'Quali order', reverse: 'Reverse quali', random: 'Random order',
+                               custom: 'Custom order', points: 'Points order', pointsrev: 'Reverse points',
+                               heats: 'From the heats' };
+      $scope.foldOpen = function (key) { return foldsOpen[key] === true; };
+      $scope.toggleFold = function (key) {
+        if (!FOLDS[key]) { return; }
+        foldsOpen[key] = !foldsOpen[key];
+        savePref('folds', foldsOpen);
+      };
+      $scope.foldSummary = function (key) {
+        var s = $scope, p = [];
+        switch (key) {
+          case 'quali':
+            p.push(s.qualiLimitLabel());
+            p.push(s.ghostQuali ? 'ghosts on' : 'no ghosts');
+            p.push(s.qualiFromPits ? 'from the pit stalls' : 'from the grid');
+            break;
+          case 'grid':
+            p.push(GRID_ORDER_WORDS[s.gridMode] || 'Quali order');
+            if (s.heatCount && s.heatsDrawn) {
+              p.push(plural(s.heatCount, 'heat') + ', next up ' + (s.heatCurrent ? 'Heat ' + s.heatCurrent : 'the feature'));
+            } else if (s.heatCount) { p.push(plural(s.heatCount, 'heat')); }
+            p.push('ready check ' + (s.readyCheck ? 'on' : 'off'));
+            p.push(plural(s.startSlots, 'start position'));
+            break;
+          case 'distance':
+            p.push(s.raceLimitLabel(), s.finishRuleLabel());
+            break;
+          case 'penalties':
+            p.push('Resets ' + s.resetRuleLabel() + (s.resetMode === 'checkpoint' ? ', last checkpoint' : ', in place'));
+            p.push(!s.cpSkipEnabled ? 'checkpoint skips off'
+              : 'skips: ' + ({ lift: 'lift', liftAndTime: 'lift + time' }[s.cpSkipType] || 'time'));
+            p.push('black flag +' + s.bf.seconds + 's within ' + plural(s.bf.laps, 'lap'));
+            break;
+          case 'start':
+            if (s.paceLap && !s.pointToPoint) { p.push('Pace lap'); }
+            else if (s.freeStart) {
+              p.push('Free start, jump: ' + (s.jumpStart.mode === 'joker' ? 'double joker' : '+' + s.jumpStart.seconds + 's'));
+            } else { p.push('Held to the green'); }
+            p.push(s.raceFromPits ? 'from the pit stalls' : 'from the grid');
+            break;
+          case 'pits':
+            var r = s.pitStopRule.required;
+            p.push(r > 0 ? plural(r, 'stop') + ' required' : 'No required stops');
+            if (s.pitStopRule.wrongStall > 0) { p.push('wrong stall +' + s.pitStopRule.wrongStall + 's'); }
+            p.push(s.pitSpeed.limiter ? 'pit lane ' + s.myPitSpeedText : 'no pit lane limit');
+            break;
+          case 'caution':
+            p.push(s.cautionMode === 'call' ? 'Freeze at the call' : 'Race back to the line');
+            p.push(!s.cautionSpeed.warn ? 'no speed warning'
+              : (s.cautionSpeed.limiter ? 'held at ' : 'warned over ') + s.mySpeedText);
+            if (s.lapsBack) { p.push('laps back'); } else if (s.luckyDog) { p.push('free pass'); }
+            if (s.blueFlags) { p.push('blue flags'); }
+            if (s.gwcAttempts > 0) { p.push('green-white-checkered, ' + plural(s.gwcAttempts, 'restart')); }
+            else if (s.cautionLastLaps > 0) { p.push('no caution finish'); }
+            break;
+          case 'joker':
+            if (!s.jokerEnabled) { p.push(s.jokerGates ? 'Off' : 'Off: no Joker Route on this track'); break; }
+            p.push('On, ' + plural(s.jokerGates, 'gate'));
+            p.push('extra run: ' + (s.jokerExtra.mode === 'dsq' ? 'disqualified' : '+' + s.jokerExtra.seconds + 's'));
+            p.push('lap 1 ' + (s.jokerLap1 ? 'open' : 'closed'));
+            break;
+          case 'access':
+            if (!s.isFullAdmin()) { p.push('Passwords, clearing results and deleting layouts need the admin password'); break; }
+            p.push(plural(s.adminAccounts.length, 'admin') + ' and ' + plural(s.modAccounts.length, 'moderator')
+              + ' signed in by account');
+            break;
+          case 'map':
+            p.push(s.mapsCurrentLabel());
+            p.push(s.maps.voting ? 'votes open, pass at ' + s.maps.votePercent + '%' : 'votes locked');
+            break;
+          case 'online':
+            if (s.onlineFeatures) { p.push(s.onlineFeatures.on ? 'Online' : 'Offline'); }
+            if (s.prmUpdate) {
+              p.push('v' + s.prmUpdate.current
+                + (s.updateAvailable() ? ', v' + s.prmUpdate.latest + ' available' : ''));
+            } else { p.push('app ' + s.appBuild); }
+            break;
+          case 'results':
+            var rs = s.resultsSave;
+            if (rs) {
+              p.push(rs.server && rs.admins ? 'Saved on the server and admins\' PCs'
+                : rs.server ? 'Saved on the server' : rs.admins ? 'Saved on admins\' PCs' : 'Results not saved');
+            }
+            var dc = s.prmDiscord;
+            if (dc && dc.online !== false && dc.configured) {
+              var kinds = [];
+              [['race', 'races'], ['quali', 'qualifying'], ['derby', 'derbies'], ['drag', 'drag']]
+                .forEach(function (k) { if (s.discordOn(k[0])) { kinds.push(k[1]); } });
+              p.push(kinds.length ? 'Discord posts ' + kinds.join(', ') : 'Discord posts nothing');
+            } else if (dc) { p.push('Discord off'); }
+            break;
+          case 'drivers':
+            var named = 0;
+            s.everyDriver.forEach(function (r) { if (r.alias) { named++; } });
+            p.push(plural(s.everyDriver.length, 'driver') + ' connected, ' + named + ' named');
+            p.push(plural(s.cup.roster.length, 'driver') + ' on the roster');
+            p.push('nametags ' + (s.nametags ? 'on' : 'off'));
+            break;
+        }
+        return p.join(' · ');
+      };
+      // Rules: only those armed that will not run. "No stalls on this layout"
+      // alone is not one: it shows on every track without stalls. Admin: what
+      // is under way or failed, whose Stop or Retry is inside the fold.
+      $scope.foldWarn = function (key) {
+        var s = $scope, noStalls = !s.pitRoute.length, u = s.prmUpdate, dc = s.prmDiscord;
+        switch (key) {
+          case 'quali':
+            return s.qualiFromPits && noStalls ? 'no pit stalls' : '';
+          case 'grid':
+            if (!s.startSlots) { return 'no start positions placed'; }
+            if (s.entrants > s.startSlots) { return s.entrants + ' entered, ' + plural(s.startSlots, 'start position'); }
+            return s.heatCount > 1 && !s.heatsDrawn ? 'heats not drawn' : '';
+          case 'penalties':
+            return s.cpSkipPitNoStalls() || s.cpSkipLiftNoStalls() ? 'needs pit stalls' : '';
+          case 'start':
+            return s.raceFromPits && noStalls ? 'no pit stalls' : '';
+          case 'pits':
+            return s.pitStopRule.required > 0 && noStalls ? 'no pit stalls: stops not enforced' : '';
+          case 'map':
+            if (s.maps.vote) { return 'vote running'; }
+            if (s.maps.phase === 'staged') { return 'restart the server to load it'; }
+            if (s.maps.phase && s.maps.phase !== 'idle') { return 'switching map'; }
+            return s.maps.error ? 'map switch failed' : '';
+          case 'online':
+            if (!s.buildsMatch()) { return 'build mismatch'; }
+            if (s.uploadReady()) { return 'update ready to install'; }
+            if (u && u.phase && u.phase !== 'idle') { return 'updating'; }
+            return u && u.error ? 'update failed' : '';
+          case 'results':
+            return dc && (dc.error || (dc.last && !dc.last.ok)) ? 'Discord post failed' : '';
+        }
+        return '';
       };
       // The session clock: a lap race counts UP, a timed race DOWN while racing;
       // a finished race shows elapsed. Elapsed is from the green (a pace lap reads
@@ -6737,10 +6960,42 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         function px(p) { return ox + (p.x - minX) * scale; }
         function py(p) { return H - (oy + (p.y - minY) * scale); }
 
+        // A recorded line with its corners rounded, as the Track Map draws it
+        // (trackmap.lua smoothWith): each cut from up to 10 m before to 10 m after.
+        function trace(pts, closed) {
+          var n = pts.length;
+          if (closed && n > 2 && Math.abs(pts[n - 1].x - pts[0].x) + Math.abs(pts[n - 1].y - pts[0].y) <= 0.05) { n--; }
+          if (n < 3) {
+            ctx.moveTo(px(pts[0]), py(pts[0]));
+            for (var a = 1; a < n; a++) { ctx.lineTo(px(pts[a]), py(pts[a])); }
+            return;
+          }
+          function at(i) { return pts[(i + n) % n]; }
+          function len(p, q) { return Math.sqrt((q.x - p.x) * (q.x - p.x) + (q.y - p.y) * (q.y - p.y)); }
+          function toward(p, q, r) {
+            var l = len(p, q) || 1;
+            return { x: p.x + (q.x - p.x) / l * r, y: p.y + (q.y - p.y) / l * r };
+          }
+          function corner(i, first) {
+            var v = at(i), b = at(i - 1), f = at(i + 1);
+            var r = Math.min(10, len(b, v) / 2, len(v, f) / 2);
+            var s = toward(v, b, r), e = toward(v, f, r);
+            if (first) { ctx.moveTo(px(s), py(s)); } else { ctx.lineTo(px(s), py(s)); }
+            ctx.quadraticCurveTo(px(v), py(v), px(e), py(e));
+          }
+          if (closed) {
+            for (var c = 0; c < n; c++) { corner(c, c === 0); }
+            ctx.closePath();
+          } else {
+            ctx.moveTo(px(pts[0]), py(pts[0]));
+            for (var k = 1; k < n - 1; k++) { corner(k, false); }
+            ctx.lineTo(px(pts[n - 1]), py(pts[n - 1]));
+          }
+        }
+
         extraRoads.forEach(function (pts) {
           ctx.beginPath();
-          ctx.moveTo(px(pts[0]), py(pts[0]));
-          for (var xi = 1; xi < pts.length; xi++) { ctx.lineTo(px(pts[xi]), py(pts[xi])); }
+          trace(pts, false);
           ctx.strokeStyle = 'rgba(232, 234, 237, 0.4)';
           ctx.lineWidth = 2;
           ctx.lineJoin = 'round';
@@ -6748,9 +7003,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         });
         if (road.length > 1) {
           ctx.beginPath();
-          ctx.moveTo(px(road[0]), py(road[0]));
-          for (var ri = 1; ri < road.length; ri++) { ctx.lineTo(px(road[ri]), py(road[ri])); }
-          if (!layout.pointToPoint) { ctx.closePath(); }
+          trace(road, !layout.pointToPoint);
           ctx.strokeStyle = 'rgba(232, 234, 237, 0.75)';
           ctx.lineWidth = 3;
           ctx.lineJoin = 'round';

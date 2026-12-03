@@ -237,6 +237,7 @@ wired('setLuckyDog',        'toggleLuckyDog',     'Free pass')
 wired('setLapsBack',        'toggleLapsBack',     'Laps back')
 wired('setBlueFlags',       'toggleBlueFlags',    'Blue flags')
 wired('setCautionLastLaps', 'applyCautionLastLaps', 'No finish under caution')
+wired('setGwcAttempts',     'applyGwcAttempts',   'Green-white-checkered')
 wired('adjustLaps',         'adjustLaps',         'Race control +1 / -1 lap')
 wired('setOnlineFeatures',  'setOnlineFeatures',  'Online features')
 wired('setHeats',           'applyHeats',         'Heat program')
@@ -2799,7 +2800,14 @@ do
     for _ in html:gmatch("menuTab%('" .. tab .. "'%)") do count = count + 1 end
     expect(count == 1, 'the ' .. tab .. ' tab has exactly one menu entry (found ' .. count .. ')')
   end
-  expect(n == 10, 'checked every admin tab (found ' .. n .. ')')
+  -- 8: Qualifying and Grid are groups in the Race tab, not tabs.
+  expect(n == 8, 'checked every admin tab (found ' .. n .. ')')
+  expect(js:find("var TABS = {[^}]*quali") == nil and js:find("var TABS = {[^}]*grid") == nil,
+    'Qualifying and Grid are not tabs: a remembered one opens Race')
+  for _, key in ipairs({ 'quali', 'grid' }) do
+    expect(html:find("toggleFold('" .. key .. "')", 1, true) ~= nil,
+      'the Race tab has a ' .. key .. ' group')
+  end
   expect(js:find("var editing = $scope.isAdmin && !$scope.broadcastMode() && $scope.menu.open === 'tab';", 1, true) ~= nil,
     'the in-world editor is on only while its panel is open, not while its tab is remembered')
   -- Hidden while a panel is open: the board and the controls, and nothing else.

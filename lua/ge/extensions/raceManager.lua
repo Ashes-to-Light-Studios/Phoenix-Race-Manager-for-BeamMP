@@ -180,6 +180,25 @@ local TUNE = {
   SLOW_EVERY        = 0.1,
   SLOW_SLACK        = 0.9,
   SLOW_CONFIRM      = 0.5,
+  -- THE SPEED LIMITER (session.limiter): BeamNG's own, in the car's vehicle
+  -- controller. Put on again this often while wanted (a reset, a pit stop's
+  -- repair and a reloaded car all take it off), and set this many m/s under
+  -- the limit (1 MPH), so the car settles at the number, not just over it.
+  LIMIT_EVERY       = 0.25,
+  LIMIT_UNDER       = 0.45,
+  -- THE PIT LANE (pit.lane). Leaving is read on a gate this many metres wider
+  -- each side (and taller), so a car that squeezes past the end of the exit
+  -- gate is still out: turning the limiter off is never the dangerous mistake.
+  -- Entering is read on the gate as placed.
+  PIT_LANE_SLACK    = 10,
+  -- A car this far from every pit gate and stall is not in the pit lane,
+  -- whatever it crossed: the exit missed altogether.
+  PIT_LANE_FAR      = 400,
+  -- Near a stall: height either way, for the stall radius.
+  PIT_LANE_DZ       = 5,
+  -- A session gridded in the stalls starts in the pit lane: a car this close
+  -- to a stall at the start is in it without crossing the entry.
+  PIT_LANE_SEED     = 15,
   -- A black flag reported served: a row cleared within this is that serve,
   -- not race control withdrawing it.
   BLACK_ACK_WAIT    = 5.0,
@@ -260,7 +279,7 @@ local TUNE = {
 
 -- Build stamp, pushed to the UI. Must match the server plugin and app.js -- see
 -- the note in main.lua for why a mismatch is otherwise invisible.
-local RM_BUILD = '0.31.2'
+local RM_BUILD = '0.32.0'
 
 -- ---------------------------------------------------------------------------
 -- State
@@ -322,11 +341,26 @@ local session = {
   -- set in, and whether a car over it is warned. `slow` is the warning (see
   -- session.slow.update); `imperial` is the driver's own Units option, nil
   -- until read.
-  cautionSpeed = { v = 50, unit = 'mph', warn = true },
+  -- `limiter`: hold a car at it with the speed limiter too, where it is warned.
+  cautionSpeed = { v = 50, unit = 'mph', warn = true, limiter = false },
+  -- THE PIT LANE SPEED (RM_Update pitSpeed): the same, from the pit entry to
+  -- the pit exit; `limiter` off is no pit lane speed at all. `radius`: a layout
+  -- without both gates has its pit lane within this many metres of a stall.
+  pitSpeed = { v = 40, unit = 'mph', limiter = false, radius = 15 },
   slow = {
     over = false, mps = 0, due = 0, overFor = 0, imperial = nil,
     -- Built when the speed or the units change, never per frame.
     text = '50 MPH (80 KM/H)', paceLine = nil,
+    -- What holds the car now ('caution', 'pace' or 'pit', nil free) and the
+    -- limit it holds it to in m/s (slow.held).
+    kind = nil, limit = nil,
+  },
+  -- THE SPEED LIMITER being held on our car (session.limiter.update): the car
+  -- it is on, the m/s it was set to, what holds it, the next re-assert, and
+  -- what the car said when asked (true has one, false has none, nil unknown).
+  limiter = {
+    vehId = nil, mps = nil, kind = nil, due = 0,
+    supported = nil, toldNone = nil,
   },
   -- CHECKPOINT SKIPS. The rules, mirrored from RM_Update (cpSkip): detection
   -- runs only while `enabled`, and looks `maxGates` gates past the armed one.
@@ -369,6 +403,9 @@ local session = {
   -- Laps added to the race under way: caution laps that did not count, and
   -- race control's +1 / -1 (the server's race.extraLaps).
   extraLaps    = 0,
+  -- The leader's next crossing cannot finish the race (a caution under a
+  -- finish rule): no white or checkered on the approach.
+  flagsHeld    = false,
   -- Which heat we were drawn into (nil: none). Compared with heatCurrent to
   -- explain why our car is intangible during somebody else's heat.
   myHeat       = nil,
@@ -777,6 +814,11 @@ local pit = {
   -- driver's (pit.wrongExtra).
   stall = nil,
   wrong = 0,
+  -- THE PIT LANE, for its speed (pit.laneUpdate). In from crossing a pit entry
+  -- to crossing a pit exit; a layout without both is in within the stall
+  -- radius instead. `known`: settled for this car and session (false re-reads
+  -- it); `prev`: last frame's position, nil after a jump (no crossing read).
+  lane = { inside = false, known = false, mode = nil, veh = nil, prev = nil },
 }
 
 -- The list THIS session's grid slot indexes: the pit stalls when the server
@@ -1668,9 +1710,7 @@ local function stickyUpdate(dt)
   if key == 'slow' then
     if sticky.due > 0 then return end
     sticky.due = sticky.REFRESH
-    local sw = session.slow
-    hudMessage('flag', (session.pacing and sw.pacingLine or sw.cautionLine)
-      or 'SLOW DOWN', sticky.REFRESH + 2)
+    hudMessage('flag', session.slow.line(), sticky.REFRESH + 2)
     return
   end
   if sticky.left <= 0 or lapsShown > sticky.LAPS then return end
@@ -1686,6 +1726,8 @@ local function resetLapTracking()
   session.localLap     = 1
   timingReset()
   session.prevPos      = nil
+  -- The pit lane is read afresh: a field gridded in the stalls starts in it.
+  pit.laneForget()
   -- The flag latches go with the session.
   flags.whiteLap      = nil
   flags.checkeredLap  = nil
@@ -2336,10 +2378,12 @@ function session.lift.hudText()
 end
 
 -- ---------------------------------------------------------------------------
--- THE CAUTION SPEED WARNING
+-- THE SPEED WARNING (the caution speed and the pit lane speed)
 -- ---------------------------------------------------------------------------
--- A car held to the caution speed and over it is told to slow down: on the HUD,
--- the panel and the Lights app. Told, never slowed: nothing here touches the car.
+-- A car held to a speed and over it is told to slow down: on the HUD, the panel
+-- and the Lights app. Held: the pace lap, a caution once its place has locked,
+-- or the pit lane. Told here; slowed by the speed limiter (session.limiter),
+-- where the admin has it on and the car has one.
 -- A do block: the file is near Lua's 200-local limit.
 do
 local slow = session.slow
@@ -2357,34 +2401,47 @@ end
 
 -- The speed in m/s, `per` the unit's m/s.
 local SLOW_PER = { mph = 0.44704, kmh = 1 / 3.6 }
-function slow.limitMps()
-  local cs = session.cautionSpeed
-  return cs.v * (SLOW_PER[cs.unit] or SLOW_PER.mph)
-end
+local function toMps(sp) return sp.v * (SLOW_PER[sp.unit] or SLOW_PER.mph) end
+function slow.limitMps() return toMps(session.cautionSpeed) end
+function slow.pitMps() return toMps(session.pitSpeed) end
 
--- `mps` in the driver's unit: '68 MPH'. Units unknown, the unit it was set in.
-function slow.speedText(mps)
+-- `mps` in the driver's unit: '68 MPH'. Units unknown, the unit `unit` names
+-- (the caution speed's by default).
+function slow.speedText(mps, unit)
   local imp = slow.imperial
-  if imp == nil then imp = session.cautionSpeed.unit ~= 'kmh' end
+  if imp == nil then imp = (unit or session.cautionSpeed.unit) ~= 'kmh' end
   if imp then return string.format('%d MPH', math.floor(mps / SLOW_PER.mph + 0.5)) end
   return string.format('%d KM/H', math.floor(mps / SLOW_PER.kmh + 0.5))
+end
+
+-- A set speed in the driver's units, then with the other beside it:
+-- '50 MPH', '50 MPH (80 KM/H)'.
+local function speedPair(sp)
+  local mps = toMps(sp)
+  local mine = slow.speedText(mps, sp.unit)
+  local imp = slow.imperial
+  if imp == nil then imp = sp.unit ~= 'kmh' end
+  local other = imp and string.format('%d KM/H', math.floor(mps / SLOW_PER.kmh + 0.5))
+    or string.format('%d MPH', math.floor(mps / SLOW_PER.mph + 0.5))
+  return mine, mine .. ' (' .. other .. ')'
 end
 
 -- After every broadcast: the driver's units, and the lines built from them.
 -- Built here so nothing per frame allocates.
 function slow.refresh()
   slow.imperial = slow.readUnits()
-  local mps = slow.limitMps()
-  local mine = slow.speedText(mps)
-  -- The other unit second.
-  local imp = slow.imperial
-  if imp == nil then imp = session.cautionSpeed.unit ~= 'kmh' end
-  local other = imp and string.format('%d KM/H', math.floor(mps / SLOW_PER.kmh + 0.5))
-    or string.format('%d MPH', math.floor(mps / SLOW_PER.mph + 0.5))
-  local text = mine .. ' (' .. other .. ')'
+  local pitMine, pitText = speedPair(session.pitSpeed)
+  if pitText ~= slow.pitText then
+    slow.pitShort, slow.pitText = pitMine, pitText
+    slow.pitLine = 'SLOW DOWN: the pit lane speed is ' .. pitText .. '.'
+  end
+  local mine, text = speedPair(session.cautionSpeed)
+  -- The limit in the panel and the Lights app: the one holding the car.
+  slow.cautionShort = mine
+  slow.short = slow.kind == 'pit' and slow.pitShort or mine
   local warn = session.cautionSpeed.warn
   if text == slow.text and warn == slow.builtWarn and slow.paceLine then return end
-  slow.text, slow.short, slow.builtWarn = text, mine, warn
+  slow.text, slow.builtWarn = text, warn
   slow.paceLine = 'PACE LAP - hold position, ' .. text .. '. GET READY comes before the green.'
   slow.cautionLine = 'SLOW DOWN: the caution speed is ' .. text .. '.'
   slow.pacingLine = 'SLOW DOWN: the pace lap speed is ' .. text .. '.'
@@ -2393,6 +2450,12 @@ function slow.refresh()
     or 'Hold position, no overtaking - places are frozen'
   slow.holdLine = warn and ('CAUTION - hold position at ' .. text .. ', no overtaking. Places are frozen.')
     or 'CAUTION - hold position, no overtaking. Places are frozen.'
+end
+
+-- The HUD line for SLOW DOWN: the speed that is holding the car.
+function slow.line()
+  if slow.kind == 'pit' then return slow.pitLine end
+  return (slow.kind == 'pace' and slow.pacingLine or slow.cautionLine) or 'SLOW DOWN'
 end
 
 -- Still racing back to the line: the caution is called, or official with our
@@ -2412,11 +2475,35 @@ function slow.applies()
   return session.pacing or (session.caution and session.cautionLocked)
 end
 
-function slow.update(dt)
-  if not slow.applies() then
-    slow.over, slow.overFor, slow.due = false, 0, 0
-    return
+-- Held to the pit lane speed now: in the pit lane (pit.lane, which is only
+-- ever in where stalls work: a session or practice, never a spectator).
+function slow.pitApplies()
+  return session.pitSpeed.limiter == true and pit.lane.inside == true
+end
+
+-- The limit this car is held to now in m/s, and what holds it ('pit', 'pace'
+-- or 'caution'), or nil. In the pit lane under a caution, the lower one.
+function slow.held()
+  local mps, kind = nil, nil
+  if slow.applies() then
+    mps, kind = slow.limitMps(), session.pacing and 'pace' or 'caution'
   end
+  if slow.pitApplies() then
+    local p = slow.pitMps()
+    if not mps or p < mps then mps, kind = p, 'pit' end
+  end
+  return mps, kind
+end
+
+function slow.update(dt)
+  local limit, kind = slow.held()
+  if kind ~= slow.kind then
+    -- A different speed is a different warning: it is earned again.
+    slow.kind, slow.over, slow.overFor, slow.due = kind, false, 0, 0
+    slow.short = kind == 'pit' and slow.pitShort or slow.cautionShort
+  end
+  slow.limit = limit
+  if not limit then return end
   slow.due = slow.due - dt
   if slow.due > 0 then return end
   slow.due = TUNE.SLOW_EVERY
@@ -2427,7 +2514,6 @@ function slow.update(dt)
   if not ok or not v then return end
   local x, y, z = tonumber(v.x) or 0, tonumber(v.y) or 0, tonumber(v.z) or 0
   slow.mps = math.sqrt(x * x + y * y + z * z)
-  local limit = slow.limitMps()
   if slow.over then
     if slow.mps <= limit then slow.over, slow.overFor = false, 0 end
   elseif slow.mps > limit + TUNE.SLOW_SLACK then
@@ -2565,6 +2651,8 @@ local function whiteFlagWatch()
   if session.phase ~= 'racing' or session.spectatorLock or isBystander then return end
   -- Driving at the S/F line: the last checkpoint IS the line.
   if session.armedWp ~= #track.route or #track.route == 0 then return end
+  -- The server extends the race at this crossing: the flag would be a lie.
+  if session.flagsHeld then return end
 
   -- Which flag on this approach: white before the last lap, checkered before
   -- the finish, one watcher so they agree on the line. A sprint has no white.
@@ -4769,6 +4857,248 @@ function pit.update(dt)
   end
 end
 
+-- ---------------------------------------------------------------------------
+-- THE PIT LANE AND THE SPEED LIMITER
+-- ---------------------------------------------------------------------------
+-- The pit lane runs from crossing a pit entry gate to crossing a pit exit
+-- gate. A layout without both has it within the stall radius instead
+-- (session.pitSpeed.radius): a lane right beside the track wants the gates,
+-- or the radius reaches the track too. A do block: the file is near Lua's
+-- 200-local limit.
+do
+local lane = pit.lane
+
+-- 'gates' (an entry and an exit), 'stalls' (the radius round them), or nil:
+-- no pit lane on this layout.
+function pit.laneMode()
+  if #track.pitEntry > 0 and #track.pitExit > 0 then return 'gates' end
+  if #track.pitRoute > 0 then return 'stalls' end
+  return nil
+end
+
+-- Within `r` metres of a stall, across the ground (PIT_LANE_DZ up or down).
+function pit.nearStall(pos, r)
+  local r2 = r * r
+  for _, wp in ipairs(track.pitRoute) do
+    local dx, dy = pos.x - wp.x, pos.y - wp.y
+    if dx * dx + dy * dy <= r2 and math.abs(pos.z - (wp.z or pos.z)) <= TUNE.PIT_LANE_DZ then
+      return true
+    end
+  end
+  return false
+end
+
+local function anyWithin(list, pos, r2)
+  for _, wp in ipairs(list) do
+    local dx, dy = pos.x - wp.x, pos.y - wp.y
+    if dx * dx + dy * dy <= r2 then return true end
+  end
+  return false
+end
+
+-- Through `wp` this frame: (crossed, backwards). `wide`: the gate grown by
+-- PIT_LANE_SLACK, for the crossings that take a car OUT of the lane.
+local function crossing(wp, prev, cur, wide)
+  local w, h, d = gateDims(wp)
+  if wide then
+    local k = TUNE.PIT_LANE_SLACK
+    w, h, d = w + 2 * k, h + k, d + k
+  end
+  return rectCrossesGate(wp, prev, cur, w, h, d)
+end
+
+-- In or out of the lane through its gates, the way each gate faces (the way
+-- the car was driven through it when it was placed). Backwards through the
+-- entry is out; backwards through the exit is in.
+local function throughGates(prev, cur, inside)
+  for _, wp in ipairs(track.pitEntry) do
+    local c, back = crossing(wp, prev, cur, false)
+    if c and not back then inside = true end
+    c, back = crossing(wp, prev, cur, true)
+    if c and back then inside = false end
+  end
+  for _, wp in ipairs(track.pitExit) do
+    local c, back = crossing(wp, prev, cur, true)
+    if c and not back then inside = false end
+    c, back = crossing(wp, prev, cur, false)
+    if c and back then inside = true end
+  end
+  return inside
+end
+
+-- Told on the way in and out: the speed, and that the limiter holds it.
+local function told(inside)
+  local slow = session.slow
+  if inside then
+    pushNotice('pit', 'PIT LANE', { sub = 'limiter on, ' .. (slow.pitText or ''), color = 'amber' })
+  else
+    pushNotice('pit', 'PIT EXIT', { sub = 'limiter off', color = 'green' })
+  end
+end
+
+-- Every frame, before the warning and the limiter read it. Only where stalls
+-- work (a session or practice), only with the pit lane speed on, and only on
+-- a layout that has a pit lane; anywhere else it is out and forgotten.
+function pit.laneUpdate()
+  local mode = pit.laneMode()
+  local veh, pos = nil, nil
+  if mode and session.pitSpeed.limiter and pit.live() then veh, pos = sampledVehicle() end
+  if not pos then
+    lane.inside, lane.known, lane.prev, lane.mode = false, false, nil, mode
+    return
+  end
+  local id = vehicleId(veh)
+  -- Another car, or the layout changed under it: read afresh.
+  if mode ~= lane.mode or id ~= lane.veh then lane.known, lane.prev = false, nil end
+  lane.mode, lane.veh = mode, id
+  local was = lane.inside
+  if mode == 'stalls' then
+    -- A few metres more to leave than to arrive, so a car on the edge does not
+    -- flicker in and out.
+    lane.inside = pit.nearStall(pos, session.pitSpeed.radius + (was and 5 or 0))
+  elseif not lane.known then
+    -- A field gridded in the stalls starts in the pit lane; anybody else is
+    -- in once they cross an entry.
+    lane.inside = (session.gridFromPits and sessionRunning()
+      and pit.nearStall(pos, TUNE.PIT_LANE_SEED)) or false
+  elseif lane.prev then
+    lane.inside = throughGates(lane.prev, pos, was)
+    -- The exit missed altogether: nowhere near the pits is not in them.
+    if lane.inside then
+      local r2 = TUNE.PIT_LANE_FAR * TUNE.PIT_LANE_FAR
+      if not (anyWithin(track.pitEntry, pos, r2) or anyWithin(track.pitExit, pos, r2)
+          or anyWithin(track.pitRoute, pos, r2)) then
+        lane.inside = false
+      end
+    end
+  end
+  -- Told only on a change seen while driving, not on the first read.
+  if lane.known and lane.inside ~= was then told(lane.inside) end
+  lane.known = true
+  -- In place, as checkGates does: a steady frame allocates nothing.
+  local pp = lane.prev
+  if pp then
+    pp.x, pp.y, pp.z = pos.x, pos.y, pos.z
+  else
+    lane.prev = { x = pos.x, y = pos.y, z = pos.z }
+  end
+end
+
+-- A session starting: the lane is read afresh (gridded in the stalls or not).
+function pit.laneForget()
+  lane.inside, lane.known, lane.prev = false, false, nil
+end
+
+-- THE SPEED LIMITER. BeamNG v0.40's vehicle controller has a temporary top
+-- speed limit: a PID on the throttle against wheel speed, the one a factory
+-- limiter uses, so any input device and either gearbox mode is held the same
+-- way. It only takes throttle away: it never brakes, so a car arriving fast
+-- coasts down to it. A car's reset takes it off, so it is put on again every
+-- LIMIT_EVERY while wanted.
+local lim = session.limiter
+
+-- Run in the vehicle VM. Guarded down to the functions: a car whose main
+-- controller is not BeamNG's (some mods), or an older game, has none, and the
+-- car says which. `rm` names: tests/scope_test.lua scans these strings as code.
+-- Level-one long strings: tests/garage_test.lua lifts the first level-two one
+-- out of this file.
+lim.ON = [=[
+pcall(function ()
+  local rmC = controller and controller.mainController
+  local rmHas = rmC and rmC.setTopSpeedLimitTemporary and rmC.setTopSpeedLimitTemporaryActive
+  if rmHas then
+    rmC.setTopSpeedLimitTemporary(%.3f)
+    rmC.setTopSpeedLimitTemporaryActive(true)
+  end
+  obj:queueGameEngineLua('raceManager.onLimiterAck(' .. tostring(obj:getID()) .. ',' .. (rmHas and 'true' or 'false') .. ')')
+end)
+]=]
+lim.OFF = [=[
+pcall(function ()
+  local rmC = controller and controller.mainController
+  if rmC and rmC.setTopSpeedLimitTemporaryActive then rmC.setTopSpeedLimitTemporaryActive(false) end
+end)
+]=]
+
+local function send(vehId, mps, veh)
+  if not veh then
+    local ok, v = pcall(getObjectByID, vehId)
+    veh = ok and v or nil
+  end
+  if not veh then return end
+  pcall(veh.queueLuaCommand, veh, mps and string.format(lim.ON, mps) or lim.OFF)
+end
+
+-- The limit this car is held to by its limiter in m/s, and what holds it, or
+-- nil. The warning's own rule (slow.applies, slow.pitApplies), where the admin
+-- has the limiter on for it; in the pit lane under a caution, the lower. Set
+-- LIMIT_UNDER below the number so the car settles at it, not just over.
+function lim.wanted()
+  local slow = session.slow
+  local mps, kind = nil, nil
+  if session.cautionSpeed.limiter and slow.applies() then
+    mps, kind = slow.limitMps(), session.pacing and 'pace' or 'caution'
+  end
+  if slow.pitApplies() then
+    local p = slow.pitMps()
+    if not mps or p < mps then mps, kind = p, 'pit' end
+  end
+  if not mps then return nil end
+  return math.max(mps - TUNE.LIMIT_UNDER, 1), kind
+end
+
+-- Off on the car it is on, now.
+function lim.off()
+  if lim.vehId == nil then return end
+  send(lim.vehId, nil)
+  lim.vehId, lim.mps, lim.kind, lim.due, lim.supported = nil, nil, nil, 0, nil
+end
+
+function lim.update(dt)
+  local mps, kind = lim.wanted()
+  local veh = mps and ownVehicle() or nil
+  local id = veh and vehicleId(veh) or nil
+  -- Not wanted any more, or on another car than ours now.
+  if lim.vehId ~= nil and lim.vehId ~= id then lim.off() end
+  if not id then return end
+  lim.kind = kind
+  lim.due = lim.due - dt
+  if id == lim.vehId and mps == lim.mps and lim.due > 0 then return end
+  lim.due = TUNE.LIMIT_EVERY
+  lim.vehId, lim.mps = id, mps
+  send(id, mps, veh)
+end
+
+-- Our car reset (a repair, a pit stop's service, a recovery): the reload took
+-- the limiter off with everything else. On again this frame, not in a quarter
+-- of a second.
+function lim.onReset(vehId)
+  if vehId ~= nil and vehId == lim.vehId then lim.due = 0 end
+end
+
+-- A car gone takes its limiter with it: nothing to switch off.
+function lim.forget(vehId)
+  if vehId ~= nil and vehId == lim.vehId then
+    lim.vehId, lim.mps, lim.kind, lim.due, lim.supported = nil, nil, nil, 0, nil
+  end
+end
+
+-- The car's answer: it has a limiter (true) or none (false). Told once per car
+-- that has none: the warning is all it gets.
+function M.onLimiterAck(vehId, has)
+  vehId = tonumber(vehId)
+  if vehId == nil or vehId ~= lim.vehId then return end
+  lim.supported = has == true
+  if not lim.supported and lim.toldNone ~= vehId then
+    lim.toldNone = vehId
+    pushNotice('pit', 'NO SPEED LIMITER ON THIS CAR',
+      { sub = 'hold ' .. ((lim.kind == 'pit' and session.slow.pitShort or session.slow.cautionShort) or 'the speed')
+        .. ' yourself', color = 'amber' })
+    log('W', 'raceManager', 'Speed limiter: this car has none (vehicle ' .. tostring(vehId) .. ')')
+  end
+end
+end
+
 -- Age out both reset-side timers.
 local function resetGuardUpdate(dt)
   local st = block.selfTeleport
@@ -5118,6 +5448,10 @@ function M.onVehicleResetted(vehId)
   -- the last checkpoint, our own restore), and that segment can cut through
   -- gates: no checkpoint skip is read from it.
   branch.skipQuiet()
+  -- Nor a pit lane crossing. And the reset reloaded the car's VM, which took
+  -- the speed limiter off: on again now (a pit stop's repair is one of these).
+  pit.lane.prev = nil
+  session.limiter.onReset(vehId)
   -- Our own teleport's echo: never counted, blocked or reported.
   if isSelfTeleportEcho() then
     -- ...but it reloaded the VM and dropped the freeze: put a wanted hold back
@@ -5191,6 +5525,9 @@ function M.onVehicleResetted(vehId)
   -- the first gate it falls back to in place).
   if session.resetMode == 'checkpoint' and session.phase == 'racing' and lastGate and not session.gridFrozen then
     relocateToGate(lastGate)
+    -- Moved to a checkpoint, on the track: out of the pit lane (with no gates,
+    -- the stall radius reads it again on the next frame).
+    pit.lane.inside = false
   elseif sessionRunning() and not session.gridFrozen then
     -- BOTH RESET KEYS MEAN THE SAME THING: the recovery key's teleport to a
     -- spawn point is undone. Measured against prevPos (snapshot.pos is up to
@@ -5315,6 +5652,7 @@ end
 function M.onVehicleDestroyed(vehId)
   if vehId == nil then return end
   if ownCar.id == vehId then ownCar.id = nil end
+  session.limiter.forget(vehId)
   ghost.veh[vehId]     = nil
   ghost.applied[vehId] = nil
   ghost.left[vehId]    = nil
@@ -7017,6 +7355,7 @@ do
     pitExit = function () return track.pitExit end,
     pitRoute = function () return track.pitRoute end,
     joker = function () return track.jokerRoute end,
+    jokerOn = function () return session.jokerEnabled == true end,
     branchesAt = function (i) return branch.bySlot[i] end,
     branches = function () return branch.list end,
     rows = function () return session.drivers end,
@@ -7123,8 +7462,9 @@ function M.onUpdate(dt)
   stickyUpdate(dt)          -- conditions held on the HUD: pace lap, caution, restart
   joinRequestUpdate(dt)     -- deferred state request after joining a server
   checkGates()
+  pit.laneUpdate()          -- in or out of the pit lane, for its speed
   session.lift.update(dt)   -- a lift-off penalty being served (checkpoint skips)
-  session.slow.update(dt)   -- over the caution speed: one check unless held to it
+  session.slow.update(dt)   -- over the caution or pit lane speed: one check unless held
   lapTimerUpdate(dt)        -- live lap clock for this driver's own HUD
   whiteFlagWatch()          -- the last-lap flag, waved on the approach
   reportProgress(dt)        -- live position telemetry (distance to next gate)
@@ -7135,6 +7475,7 @@ function M.onUpdate(dt)
   holdUpdate(dt)            -- grid hold: verify it is holding, report position
   hold.jumpUpdate()         -- a free start: a roll off before GO is a jump
   pit.update(dt)            -- pit stalls: hold, repair in place, release
+  session.limiter.update(dt) -- the speed limiter on our car: on, off, or put back
   snapshotUpdate(dt)        -- Module 1: rolling "last good position"
   snapshot.faceUpdate(dt)   -- Module 1: turn a reset car once the reset settles
   resetGuardUpdate(dt)      -- Module 1: teleport-echo window + notice throttle
@@ -9355,6 +9696,7 @@ local function onServerUpdate(rawData)
   session.caution = data.caution == true
   session.cautionPending = data.cautionPending == true
   session.restartPending = data.restartPending == true
+  session.flagsHeld = data.flagsHeld == true
   -- Our caution place has locked: cautionDown is set at the lock (0 on the lead
   -- lap). Read before the notices below, which tell a car still racing back.
   local wasLocked = session.cautionLocked
@@ -9399,14 +9741,25 @@ local function onServerUpdate(rawData)
   end
   if type(data.cautionLaps) == 'number' then session.cautionLaps = data.cautionLaps end
   -- The caution speed. An older server sends none: the old 50 MPH, no warning.
+  -- Nor a limiter, nor a pit lane speed.
   do
     local cs, r = session.cautionSpeed, data.cautionSpeed
     if type(r) == 'table' and tonumber(r.v) then
       cs.v    = tonumber(r.v)
       cs.unit = r.unit == 'kmh' and 'kmh' or 'mph'
       cs.warn = r.warn == true
+      cs.limiter = r.limiter == true
     else
-      cs.v, cs.unit, cs.warn = 50, 'mph', false
+      cs.v, cs.unit, cs.warn, cs.limiter = 50, 'mph', false, false
+    end
+    local ps, p = session.pitSpeed, data.pitSpeed
+    if type(p) == 'table' and tonumber(p.v) then
+      ps.v       = tonumber(p.v)
+      ps.unit    = p.unit == 'kmh' and 'kmh' or 'mph'
+      ps.limiter = p.limiter == true
+      ps.radius  = math.max(tonumber(p.radius) or 15, 1)
+    else
+      ps.limiter = false
     end
     session.slow.refresh()
   end
@@ -9762,6 +10115,17 @@ local function onServerUpdate(rawData)
     data.myUnits      = sw.imperial == false and 'kmh' or (sw.imperial and 'mph' or nil)
     data.myRacingBack = sw.racingBack() or nil
     data.mySlow = sw.over and { speed = sw.speedText(sw.mps), limit = sw.short } or nil
+    data.myPitSpeedText = sw.pitText
+    -- The speed limiter holding our car: what holds it ('pit', 'pace',
+    -- 'caution'), the number, and whether the car has one (false: none, so
+    -- the driver holds it; nil: not answered yet).
+    local lim = session.limiter
+    data.myLimiter = lim.vehId and {
+      kind = lim.kind, ok = lim.supported,
+      limit = lim.kind == 'pit' and sw.pitShort or sw.cautionShort,
+    } or nil
+    -- Which pit lane the loaded layout has: 'gates', 'stalls' or nil.
+    data.pitLaneMode = pit.laneMode()
   end
   guihooks.trigger('RaceManagerUpdate', data)
   if M.lightsSync then M.lightsSync() end
@@ -10866,10 +11230,49 @@ function M.setCautionSpeedWarn(on)
   end
 end
 
+-- Hold a car at the caution speed with its speed limiter, or only warn it.
+function M.setCautionSpeedLimiter(on)
+  if inMultiplayer() then
+    TriggerServerEvent('RM_SetCautionSpeed', jsonEncode({ limiter = on == true }))
+  end
+end
+
+-- The pit lane speed, in the admin's own units ('mph' or 'kmh').
+function M.setPitSpeed(speed, unit)
+  speed = tonumber(speed)
+  if not speed or (unit ~= 'mph' and unit ~= 'kmh') then return end
+  if inMultiplayer() then
+    TriggerServerEvent('RM_SetPitSpeed', jsonEncode({ speed = speed, unit = unit }))
+  end
+end
+
+-- The pit lane speed on (held by the limiter) or off (no pit lane speed).
+function M.setPitSpeedLimiter(on)
+  if inMultiplayer() then
+    TriggerServerEvent('RM_SetPitSpeed', jsonEncode({ limiter = on == true }))
+  end
+end
+
+-- With no pit entry and exit: the pit lane is within `metres` of a stall.
+function M.setPitLaneRadius(metres)
+  metres = tonumber(metres)
+  if not metres then return end
+  if inMultiplayer() then
+    TriggerServerEvent('RM_SetPitSpeed', jsonEncode({ radius = metres }))
+  end
+end
+
 -- No finish under caution: caution laps in the last `laps` do not count (0 off).
 function M.setCautionLastLaps(laps)
   if inMultiplayer() then
     TriggerServerEvent('RM_SetCautionLastLaps', jsonEncode({ laps = tonumber(laps) or 0 }))
+  end
+end
+
+-- Green-white-checkered: restarts a race that would end under caution gets (0 off).
+function M.setGwcAttempts(attempts)
+  if inMultiplayer() then
+    TriggerServerEvent('RM_SetGwcAttempts', jsonEncode({ attempts = tonumber(attempts) or 0 }))
   end
 end
 
@@ -11300,6 +11703,12 @@ local function resetToIdle(reason)
   spectate.setInputsBlocked(false)
   spectate.setGrabberBlocked(false)
   holdWanted = nil               -- nothing is meant to be held any more
+  -- Nor slowed: the speed limiter comes off our car, and the pit lane is
+  -- forgotten (the next server says whether it has a pit lane speed).
+  session.limiter.off()
+  pit.laneForget()
+  session.pitSpeed.limiter = false
+  session.cautionSpeed.limiter = false
   session.maxResets       = -1
   session.resetsUsed      = 0
   session.resetMode       = 'inplace'
@@ -11332,6 +11741,7 @@ local function resetToIdle(reason)
   session.heatCurrent     = 0
   session.heatLaps        = 0
   session.extraLaps       = 0
+  session.flagsHeld       = false
   session.myHeat          = nil
   track.pitRoute        = {}
   pit.active      = false

@@ -46,7 +46,7 @@ one so the headless tests exercise the real file format).
 | `mapNames.json` | Display names for maps, by level name | Renaming each map back |
 | `update/last.json` | The last in-game update: from, to, when, by whom, and the `_attic` folder holding the old files | The next update |
 | `discord.json` | The Discord webhook and which results it posts | Removing the webhook |
-| `rules.json` | The race rules in force (Race, Quali and Grid tabs), the `config.json` defaults they were written against, and the saved rulesets | Deleting a ruleset; Server defaults puts the rules back |
+| `rules.json` | The race rules in force (the Race tab), the `config.json` defaults they were written against, and the saved rulesets | Deleting a ruleset; Server defaults puts the rules back |
 | `Lap Records/<map>.json` | Each driver's best lap per saved layout on that map | Clear Board, or deleting the file |
 
 `roster.json` and `cup.json` are deliberately **not** under `results/`: Clear

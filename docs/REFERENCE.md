@@ -536,12 +536,79 @@ where your car is, not on which gates you have crossed, so nothing hides a stall
 from a driver on the way to one, whatever shape the pit lane is. On the far side
 of the track the lane is not drawn at all.
 
-**In** and **Out** are optional signs. They do not show or hide anything. The
+**In** and **Out** are optional signs. They do not show or hide anything, but
+together they mark the pit lane for its [speed limit](#pit-lane-speed-limit). The
 **Pit In** gate carries a large white **P** across its face and no text, and is
 drawn all race so drivers can see where the pits are (a player can hide it for
 themselves, see [Seeing the checkpoints](#seeing-the-checkpoints)). The exit gate is labeled
 **PIT OUT** and is drawn within 200 m, like the stalls. The editor still labels
 both, numbered.
+
+#### Pit lane speed limit
+
+**Pit lane speed** in the Race settings holds every car to a speed from the pit
+entry to the pit exit: 40 MPH as shipped, 10 to 200, typed in your own units
+like the [caution speed](#caution-speed). It is **off** as shipped: switch on
+**Limiter** beside it. Off, the pit lane has no speed at all. (Off by default
+because a layout without a Pit In and a Pit Out falls back to a radius round
+the stalls, below, which can reach a track that runs past them.)
+
+**It is enforced, not just asked for.** Each driver's game switches on the car's
+own **speed limiter**, the one BeamNG v0.40 builds into its vehicle controller
+(the same one a factory top-speed limit uses). It cuts the throttle at the
+speed, whatever the driver presses, on a keyboard, a pad or a wheel, in either
+gearbox mode. The limiter is set a touch under the number, so the car settles at
+it rather than just over.
+
+- **It never brakes.** A car that crosses the entry too fast coasts down to the
+  speed, and is told **SLOW DOWN** until it gets there: the
+  `SLOW DOWN · 55 MPH · LIMIT 40 MPH` badge, the HUD line
+  *SLOW DOWN: the pit lane speed is 40 MPH (64 KM/H).* and the **SLOW DOWN**
+  light on Race Lights (PRM). Brake for the pit entry as you would for a
+  corner.
+- **Where the pit lane is.**
+  - **With a Pit In and a Pit Out** (the [In and Out](#mandatory-pit-stops)
+    gates), the limiter goes on as the car crosses Pit In and comes off as it
+    crosses Pit Out. A lane with more than one way in or out works the same.
+    Each gate is read the way it faces (the way it was driven through when it
+    was placed), so backing out through Pit In is out of the pit lane again.
+    Leaving is read generously: a car that squeezes past the end of the Pit
+    Out gate is still out, and a car more than 400 m from every pit gate and
+    stall is out whatever it crossed.
+  - **Without both gates**, the pit lane is anywhere within a radius of a
+    stall: 15 m as shipped, 5 to 100, set beside the speed. It goes on inside
+    the radius and comes off 5 m outside it. **If the track runs past the
+    stalls closer than that, the radius reaches the track too** and slows cars
+    that are not pitting: keep it small, or place a Pit In and a Pit Out. The
+    panel says which the loaded layout uses.
+  - With no gates and no stalls, the layout has no pit lane.
+- **It stays on through a stop.** A pit stop repairs the car, and a repair (like
+  any reset) reloads the car and takes its limiter off. The mod puts it back on
+  the next frame, and again every quarter second while the car is in the pit
+  lane, so it holds through the stop, through one serving
+  [penalty seconds](#serving-penalty-seconds-in-the-pits) or a
+  [black flag](#black-flags), through a driver's own reset in the lane, and on
+  the way out after the stop.
+- **A field gridded in the stalls** ([Starting from the pit
+  stalls](#starting-from-the-pit-stalls)) starts in the pit lane: limited from
+  the green until Pit Out.
+- **Told on the way in and out**: *PIT LANE: limiter on, 40 MPH (64 KM/H)* and
+  *PIT EXIT: limiter off*. The driver bar carries **PIT LIMITER · 40 MPH** while
+  it holds the car.
+- **A car with no limiter** (a mod car whose controller is not BeamNG's, or a
+  game older than v0.40) is told *NO SPEED LIMITER ON THIS CAR: hold 40 MPH
+  yourself*, the driver bar says **NO LIMITER**, and it is warned like any
+  other car.
+- **In a session or practice**, wherever the [stalls](#pit-stalls) work. Not
+  for a spectator, a finished driver or a bystander.
+- **Never locked**: it scores nothing. Kept with the other race rules and in
+  rulesets. To make it the server's default, set `"pitSpeed": 40`,
+  `"pitSpeedUnit": "mph"` (or `"kmh"`), `"pitSpeedLimiter": true` (`false` as
+  shipped) and
+  `"pitLaneRadius": 15` in `Resources/Server/PhoenixRM Server/Data/config.json`.
+
+Under a caution the pit lane keeps its own speed when it is the lower one; see
+[Caution speed](#caution-speed).
 
 #### Placing the starting grid
 
@@ -1408,7 +1475,7 @@ to one a second.
 
 ### Checkpoint skips (track cuts)
 
-**Checkpoint skips** (admin only, under **Race ▾ → Rules**, beside **Max
+**Checkpoint skips** (admin only, under **Race → Resets and penalties**, beside **Max
 resets** and **Reset mode**) is off as shipped. Off, a
 driver who cuts the track and crosses a checkpoint ahead of the one they are
 due (CP 1 straight to CP 3) gets nothing for it: the car stays armed on the gate
@@ -1616,7 +1683,7 @@ window when **Unserved** is **Black flag**. Black flags are for races only.
 | Stop (s) | `blackFlagSeconds` | `10` | 0-120: seconds held on top of the usual 5 s stop. `0` is the usual stop alone |
 | within (laps) | `blackFlagLaps` | `3` | 1-20: laps to make the stop in |
 
-They are under **Race ▾ → Rules**, locked once a session starts like every rule,
+They are under **Race → Resets and penalties**, locked once a session starts like every rule,
 and kept in [rulesets](#rulesets).
 
 **Serving it.** Stop in a stall as usual. The car is held for the usual 5 s, plus
@@ -1744,7 +1811,7 @@ and offered again rather than scored as everybody failing to turn up.
 A driver who joins during a derby Form Up is added to the field with a Ready
 button, the same as joining while a race grid is called.
 
-**Ready check: On / Off** in the Grid settings, and `readyCheck` in
+**Ready check: On / Off** under **Race → Grid and heats**, and `readyCheck` in
 `config.json`. One switch for all three modes. Off places everyone at once, the
 old way. It applies from the next grid, form-up or pass.
 
@@ -1807,7 +1874,7 @@ layout always gives the server the coordinates.
 
 #### Free starts and jump starts
 
-Switch **Free start** on under **Race ▾ → Rules** and the grid is held only
+Switch **Free start** on under **Race → Start** and the grid is held only
 until the countdown begins. At the first number every car is let go: hold it on
 the brakes, bring the revs up, and go on the green. Launches now differ, so
 there are good starts and bad ones.
@@ -2050,11 +2117,12 @@ Under **Race back to the line**, press **Caution** while a race is running and:
 6. **Restart** is *called*, and the green falls somewhere on the leader's run to
    the line. It can be waved off until it does.
 
-**The freeze is the feature, and it is the only half of a caution this mod can
-enforce.** The server has no physics access: it cannot slow a car, close a gap or
-line a field up behind the leader. What it *can* do is stop positions changing
-&mdash; which is exactly what a real caution does to the timing sheet, and is a
-scoring rule rather than a movement one.
+**The freeze is the feature.** The server has no physics access: it cannot close
+a gap or line a field up behind the leader. What it *can* do is stop positions
+changing &mdash; which is exactly what a real caution does to the timing sheet,
+and is a scoring rule rather than a movement one. The speed is held by each
+car's own speed limiter, which each driver's game switches on (see
+[Caution speed](#caution-speed)).
 
 **Why it is raced back to rather than snapshot at the button.** A snapshot scores
 the field at a moment nobody on track can see, and hands a place to whoever
@@ -2153,14 +2221,27 @@ as shipped.
   **SLOW DOWN** light on Race Lights (PRM), and the HUD line. It comes on 2 MPH
   over, held for half a second, and goes off at the speed itself, so a car
   riding the number does not flicker.
-- **It is a warning, and polices nothing.** The server cannot slow a car, and
-  nobody is penalised or reported for speed. A red flag outranks it (the field
-  is stopped), and so does the green that ends the caution.
-- **Warn off**, the pace lap still says the speed and nobody is warned. A
-  caution then says no speed at all.
+- **The limiter holds it.** With **Caution limiter** on (as shipped), every car
+  held to the speed has its own speed limiter switched on at it by its
+  driver's game, the same one as the [pit lane](#pit-lane-speed-limit): the
+  throttle is cut there, whatever the driver presses. It goes on exactly when
+  the warning would (the pace lap from the release; a caution once the car's
+  place locks, so a car still racing back is not slowed) and comes off at the
+  green. It never brakes: a car going faster when its place locks coasts down,
+  warned until it is there. A car with no limiter is told so and warned.
+  **Warning only** tells cars to slow down and slows nobody. The caution call
+  in chat adds *Speed limiters hold it.* while they do.
+- **On the pace lap the limiter holds every car**, the cars at the back too: a
+  gap to the car ahead closes only as fast as the speed allows.
+- **In the pit lane under a caution**, the lower of the two speeds holds.
+- **Nobody is penalised or reported for speed.** A red flag outranks it (the
+  field is stopped), and so does the green that ends the caution.
+- **Warn off**, the pace lap still says the speed and nobody is warned or
+  limited. A caution then says no speed at all. The limiter needs the warning.
 - **Never locked**, a caution included: it scores nothing. It is kept with the
   other race rules. To make it the server's default, set `"cautionSpeed": 50`,
-  `"cautionSpeedUnit": "mph"` (or `"kmh"`) and `"cautionSpeedWarn": true` in
+  `"cautionSpeedUnit": "mph"` (or `"kmh"`), `"cautionSpeedWarn": true` and
+  `"cautionSpeedLimiter": true` in
   `Resources/Server/PhoenixRM Server/Data/config.json`.
 
 #### The free pass ("lucky dog")
@@ -2252,6 +2333,37 @@ With N at 10, a 50 lap race with a caution out for laps 46 to 48 runs to 53,
 and laps 49 to 53 plus 41 to 45 are its last 10 green laps. A caution called on
 the last lap still ends the race at the line: the field races back to it (or is
 frozen at the call), and that lap was green until the call.
+
+Under caution, with the rule on, no car is shown the white or checkered flag
+on the approach to the line: the leader's crossing will not end the race, so
+the flag would be wrong. When the restart's green falls on the run to the line,
+the leader's crossing is still a lap under caution; a green called with the
+**Green** flag button mid-lap is not.
+
+#### Green-white-checkered
+
+**Green-white-checkered** in Race settings (and `gwcAttempts` in `config.json`,
+0 as shipped: off) takes a number of attempts, 1 to 10. While it is on it
+replaces No caution finish.
+
+- **Under caution the race is kept two laps longer than the lap the leader is
+  on.** A green at the end of that lap leaves one green lap, the white flag,
+  then the checkered. Each lap run under caution near the end adds a lap, and
+  chat says the new distance.
+- **A green that leaves only those two laps, in a race the rule has extended,
+  uses an attempt.** Chat says which attempt, and when it is the last.
+- **A caution before the leader takes the white** extends the race again, for
+  another attempt.
+- **A caution called on the last lap**, after the white, ends the race at the
+  line as before: raced back to it, or frozen at the call.
+- **With every attempt used**, the next caution does not extend the race: it
+  can end under caution, and the white and checkered wave under the yellow.
+
+With 2 attempts, a 10 lap race with a caution out from lap 8 and the green at
+the end of lap 10 runs to 12 laps. A caution on lap 11 sends it to 14 with the
+second attempt; a caution after that green ends it under caution at 14. The results
+file says how many laps green-white-checkered added and how many restarts it
+used.
 
 A lap race running, race control can also change its distance by hand: **+1
 lap** and **&minus;1 lap** beside the caution buttons (and on the [race control
@@ -2684,7 +2796,7 @@ Run the night as several short **heats** and then a **feature**, with the heat
 results setting the feature grid &mdash; the format most oval and dirt leagues
 actually run.
 
-Set it up in the **Grid** tab:
+Set it up under **Race → Grid and heats**:
 
 1. **Heats** &mdash; how many the night is split into. 0 turns the program off.
 2. **Transfer** &mdash; how many drivers get out of each heat. They start the
@@ -2899,7 +3011,7 @@ never there, and not told why until the results file is written. The toggle is
 grayed out until gates are placed, the server refuses it if asked anyway, and
 loading a track without a joker route switches it back off.
 
-Switch **Joker lap** to **✓ Enabled** under **Race ▾ → Rules** and the rule is
+Switch **Joker lap** to **✓ Enabled** under **Race → Joker lap** and the rule is
 enforced:
 
 - The joker route must be completed **exactly once per race**, or twice after
@@ -3396,8 +3508,8 @@ Two consequences worth knowing:
 
 ### Rulesets
 
-**The rules in force survive a restart.** Every rule in the Race, Quali and
-Grid tabs is written to `Data/rules.json` as it changes and put back when the
+**The rules in force survive a restart.** Every rule in the Race tab
+is written to `Data/rules.json` as it changes and put back when the
 server starts. A map switch to a map the server did not have loaded used to
 restart it on `config.json`'s rules.
 
@@ -3423,7 +3535,7 @@ sprint, then a heat program, then an endurance recalls each in one click. The
 
 - **Save** stores the rules in force under the name you type. A name already
   kept (in any case) says **Update** and replaces that set.
-- Pick a set, then **Load**: every rule in Race, Quali and Grid is replaced and
+- Pick a set, then **Load**: every rule in the Race tab is replaced and
   the field is told in chat. Refused while a session is running, as each rule's
   own switch is. A set that arms the joker lap or the pace lap leaves it off on
   a track that cannot run it, and says so.
@@ -4201,9 +4313,9 @@ whenever the shape changes:
 | `layout` | The loaded layout's name, or `null`. |
 | `recorded` | `true` for a lap recorded with [Record Map](#track-map-prm); `false` when the shape is the layout's gates joined in order. |
 | `closed` | `true` for a circuit (join the last point to the first); `false` for a point-to-point stage. |
-| `points` | The shape, flat: `[x1, y1, x2, y2, ...]`, world meters to a tenth. North is `+y`, so a screen draws `-y` downwards. `[]` with no track loaded. |
-| `line` | The start/finish line (a stage's finish): `x`, `y`, where a recorded lap passes the gate, and `hx`, `hy`, the lap's direction there (a unit vector, the way cars cross it), so a tick drawn across the road at that point sits square on it; without a recorded lap, the gate as placed. `width` is the gate's, in meters. `null` with no track. |
-| `paths` | The extra routes, a list, `[]` with none. Each has `kind` (`pit`, `joker` or `branch`), `points` (flat, as above, never closed: only where the route leaves the lap, its ends on the lap), `recorded` (`false`: sketched from its gates until someone drives it) and, for a branch, `slot` (the checkpoint it is another way through) and `alt` (which of that checkpoint's branch gates, from 1); `null` otherwise. Draw them under the lap. |
+| `points` | The shape, flat: `[x1, y1, x2, y2, ...]`, world meters to a tenth. North is `+y`, so a screen draws `-y` downwards. A recorded lap comes with its corners already rounded, ready to draw as straight lines. `[]` with no track loaded. |
+| `line` | The start/finish line (a stage's finish): `x`, `y`, where the drawn lap crosses the gate, and `hx`, `hy`, the gate's own facing (a unit vector, the way cars cross it), so a tick drawn across that facing lies along the gate. Without a recorded lap, the gate as placed. `width` is the gate's, in meters. `null` with no track. |
+| `paths` | The extra routes, a list, `[]` with none. No joker while the joker is switched off. Each has `kind` (`pit`, `joker` or `branch`), `points` (flat, as above, never closed: only where the route leaves the lap, its ends on the lap), `recorded` (`false`: sketched from its gates until someone drives it) and, for a branch, `slot` (the checkpoint it is another way through) and `alt` (which of that checkpoint's branch gates, from 1); `null` otherwise. Draw them under the lap. |
 
 **`/cars.json`**, and `event: cars` on `/stream?map=1` five times a second:
 
@@ -4561,7 +4673,7 @@ these were collapsed sections.
 
 | Item | Who | What it opens |
 |---|---|---|
-| **Race ▾** | admins | **Rules** (race length, resets, pace lap, joker), **Qualifying**, **Grid and heats** |
+| **Race** | admins | Every race rule, in groups that fold to a one-line summary: **Qualifying**, **Grid and heats**, **Distance**, **Resets and penalties**, **Start**, **Pits**, **Cautions and flags**, **Joker lap** |
 | **Layouts ▾** | admins | Every saved track, strip and arena on this map; click one to load it (see [Picking a track or an arena](#picking-a-track-or-an-arena)) |
 | **Track** | admins | Saved layouts, the checkpoint editor, the starting-grid builder and practice approval |
 | **Garage** | everyone | Admins: the Garage List. Drivers: the cars they may run, with Take and + New |
@@ -4743,7 +4855,9 @@ An optional fourth app in the same mod: the loaded track from above, north up,
 with every car on it. Add **Track Map (PRM)** from the game's HUD Apps list
 (under **Racing**) and place and size it like any other app. Your car is
 orange; the others carry their team color, and their place while a session
-runs (their car number otherwise). The orange tick is the start/finish line.
+runs (their car number otherwise). The orange tick is the start/finish gate,
+at its own angle, where the lap crosses it. The joker is drawn only while it
+is switched on for the race.
 The same map is on the broadcast feed as [`?view=map`](#the-overlay).
 
 **The shape.** A layout's gates joined in order is a rough outline: a hairpin
@@ -4764,7 +4878,8 @@ shape, and its pit lane, joker and branches their own lines:
 | A branch | Through the branch gate instead of its checkpoint. | You cross the next checkpoint |
 
 Each route is thinned to its corners, sent to the server and kept in the
-layout the moment it is finished, and everyone on the server gets it at once,
+layout the moment it is finished (a lap's two ends, a few meters apart across
+the line, are eased together first), and everyone on the server gets it at once,
 without their lap being touched, even mid-race. An extra route is recorded from
 the checkpoint before it to the one after it, but drawn only where it leaves
 the lap (more than 8 m off it, and always between its own gates), starting and
@@ -4775,7 +4890,8 @@ fix only the pit lane, press Record Map, drive the pit lane, and press Stop.
 A reset, a teleport or a change of car throws away whatever is half driven;
 drive it again. Taking an extra route mid-lap starts the lap over at the next
 pass of the line, because that lap was not the checkpoints alone, and so does
-missing a checkpoint. Drive the racing line: each route is where you drove.
+missing a checkpoint. Drive the racing line: each route is where you drove. The map draws each
+corner of it rounded, over up to 10 m either side.
 
 Until a route is recorded it is sketched from its gates, fainter, and joined
 to the lap within 50 m: the pit lane from its entry to its exit (not through

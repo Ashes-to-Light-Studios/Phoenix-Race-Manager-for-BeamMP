@@ -241,7 +241,14 @@
     <!-- SLOW DOWN: this car is over the caution speed (pace lap, or its caution
          place has locked). Speed off the 3 Hz push. -->
     <span class="rm-slow-badge" ng-if="mySlow"
-          title="You are over the caution speed. Slow down: it is {{ mySpeedText }}.">SLOW DOWN &middot; {{ mySlow.speed }} &middot; LIMIT {{ mySlow.limit }}</span>
+          title="You are over the speed you are held to. Slow down: it is {{ mySlow.limit }}.">SLOW DOWN &middot; {{ mySlow.speed }} &middot; LIMIT {{ mySlow.limit }}</span>
+    <!-- THE SPEED LIMITER holding this car: the pit lane, or the caution or
+         pace lap speed. A car with no limiter (ok false) is told to hold the
+         speed itself. -->
+    <span class="rm-limiter-badge" ng-if="myLimiter &amp;&amp; myLimiter.ok !== false"
+          title="Your car's speed limiter is holding you to {{ myLimiter.limit }}. It cuts the throttle and never brakes: arrive fast and you coast down to it.">{{ myLimiter.kind === 'pit' ? 'PIT LIMITER' : 'LIMITER' }} &middot; {{ myLimiter.limit }}</span>
+    <span class="rm-limiter-badge rm-limiter-none" ng-if="myLimiter &amp;&amp; myLimiter.ok === false"
+          title="This car has no speed limiter the mod can switch on: hold {{ myLimiter.limit }} yourself.">{{ myLimiter.kind === 'pit' ? 'PIT LANE' : 'LIMIT' }} &middot; HOLD {{ myLimiter.limit }} &middot; NO LIMITER</span>
     <!-- Official is not locked: a car behind the leader is still racing back. -->
     <span class="rm-pace-badge" ng-if="cautionPending || myRacingBack"
           title="The yellow is out and the field is racing back to the line. Positions lock as you complete this lap, on the lap the leader is on.">CAUTION &middot; RACE BACK TO THE LINE</span>
@@ -1109,20 +1116,10 @@
        the panel being closed. The underline marks the mode. Stacking is by CSS
        `order` (see "Stacking" in the stylesheet), not by where things sit here. -->
   <div class="rm-menubar" ng-if="!minimalMode() && !broadcastMode()">
-    <span class="rm-menu-group" ng-if="isAdmin">
-      <button class="rm-btn rm-btn-mini"
-              ng-class="{'rm-admin-tab-active': menuInRaceGroup(), 'rm-menu-mode': isMode('race')}"
-              ng-click="menuToggleGroup('race')"
-              title="Race distance and rules, qualifying, and how the grid is filled">Race &#9662;</button>
-      <div class="rm-menu-drop" ng-if="menu.group === 'race'">
-        <div class="rm-menu-option" ng-class="{'rm-layout-option-active': menuIsTab('race')}"
-             ng-click="menuTab('race')">Rules: distance, resets, pace lap, joker</div>
-        <div class="rm-menu-option" ng-class="{'rm-layout-option-active': menuIsTab('quali')}"
-             ng-click="menuTab('quali')">Qualifying</div>
-        <div class="rm-menu-option" ng-class="{'rm-layout-option-active': menuIsTab('grid')}"
-             ng-click="menuTab('grid')">Grid and heats</div>
-      </div>
-    </span>
+    <button class="rm-btn rm-btn-mini" ng-if="isAdmin"
+            ng-class="{'rm-admin-tab-active': menuIsTab('race'), 'rm-menu-mode': isMode('race')}"
+            ng-click="menuTab('race')"
+            title="Race rules: qualifying, the grid and heats, distance, the start, pits, cautions and the joker">Race</button>
     <!-- LAYOUTS: a dropdown, not a panel. A panel would hide the board and cost
          a click on every race; this opens no editor, so a load never swaps the
          race visuals for the authoring ones. A row loads for everyone and puts
@@ -1222,7 +1219,7 @@
   <div class="rm-admin-body" ng-if="isAdmin && !broadcastMode() && menuShowing() && menu.open === 'tab'">
 
   <!-- ================= Race settings ================= -->
-  <div class="rm-settings" ng-if="isAdminTab('race')">
+  <div class="rm-settings rm-settings-folds" ng-if="isAdminTab('race')">
     <!-- Laps mean nothing on a sprint stage, so the field says so rather than
          sitting there accepting a number that will be ignored. The setting is
          kept, not clamped, so switching a circuit layout back in restores it.
@@ -1240,10 +1237,10 @@
          TIMED IS "10 MINUTES + 1 LAP": when the clock expires nothing changes
          yet. The final lap begins when the LEADER next takes the line, and
          everyone still running finishes at the end of it. -->
-    <!-- SAVED RULESETS: every rule in Race, Quali and Grid under one name.
+    <!-- SAVED RULESETS: every rule on this page under one name.
          Chips, not a <select>: CEF draws no OS popup over the game. Pick, then
          Load, so one stray click cannot replace the rules. -->
-    <span class="rm-setting rm-setting-wrap rm-rulesets" title="Every rule in the Race, Quali and Grid tabs, saved under a name.">
+    <span class="rm-setting rm-setting-wrap rm-rulesets" title="Every rule on this page, saved under a name.">
       <label>Rulesets</label>
       <span class="rm-setting-sub rm-ruleset-chips">
         <button class="rm-btn rm-btn-mini rm-ruleset-default"
@@ -1257,7 +1254,7 @@
       <span class="rm-setting-sub">
         <button class="rm-btn rm-btn-mini" ng-click="loadRuleset()"
                 ng-disabled="!rulesetPicked() || !canSetRules()"
-                title="Replace every rule in Race, Quali and Grid with this one.">Load</button>
+                title="Replace every rule on this page with this one.">Load</button>
         <!-- ADMIN ONLY, like a garage set: nothing puts a deleted one back. -->
         <button class="rm-btn rm-btn-mini" ng-if="isFullAdmin()" ng-click="deleteRuleset()"
                 ng-disabled="!rulesetUi.selected">Delete</button>
@@ -1271,6 +1268,228 @@
       </span>
       <span class="rm-setting-val" ng-if="!rulesets.active &amp;&amp; !rulesets.atDefaults">In force: not saved as a ruleset</span>
     </span>
+    <!-- THE RULES IN FOLDING GROUPS. Folded, a group's head sums it up in one
+         line. The rows keep their own indent inside the group divs. -->
+    <!-- QUALIFYING AND THE GRID were tabs of their own behind a Race dropdown.
+         Here, the page holds every rule a ruleset saves, in the order of a
+         race night. Next up (the heat) is touched between races, so Grid
+         and heats starts open. -->
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('quali')">
+        <span class="rm-fold-caret">{{ foldOpen('quali') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Qualifying</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('quali')">{{ foldSummary('quali') }}</span>
+        <span class="rm-fold-warn" ng-if="!foldOpen('quali') &amp;&amp; foldWarn('quali')">{{ foldWarn('quali') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('quali')">
+    <span class="rm-setting" title="Rivals stop being obstacles in qualifying, so traffic can't ruin a lap.">
+      <label>Ghost quali</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': ghostQuali}"
+              ng-click="toggleGhostQuali()">
+        {{ ghostQuali ? '✓ Enabled' : 'Disabled' }}
+      </button>
+    </span>
+    <!-- START FROM THE PIT STALLS. The server decides at the grid whether the
+         stalls can take the field (a stall each, and the pit start's first
+         checkpoint running between none of them) and says so in chat if not. -->
+    <span class="rm-setting" title="Line qualifying up in the pit stalls instead of on the grid: stall 1 is P1, or each car in its assigned stall. Uses the track grid if there are fewer stalls than drivers.">
+      <label>Start in pits</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': qualiFromPits}"
+              ng-click="togglePitStart('quali')"
+              ng-disabled="!canSetRules() || (!qualiFromPits &amp;&amp; !pitRoute.length)">
+        {{ qualiFromPits ? '✓ Enabled' : 'Disabled' }}
+      </button>
+      <span ng-if="qualiFromPits">
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': pitStartOrder('quali') === 'grid'}"
+                ng-click="setPitStartOrder('quali', 'grid')" ng-disabled="!canSetRules()"
+                title="Stall 1 is P1, stall 2 is P2, and so on.">Grid order</button>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': pitStartOrder('quali') === 'assigned'}"
+                ng-click="setPitStartOrder('quali', 'assigned')" ng-disabled="!canSetRules()"
+                title="Each car in its own stall (the Teams panel). A car with none, or whose team stall a teammate has, takes the first free one.">Assigned</button>
+      </span>
+      <span class="rm-setting-val" ng-if="qualiFromPits &amp;&amp; pitStartOrder('quali') === 'grid'">Stall 1 is P1</span>
+      <span class="rm-setting-val" ng-if="qualiFromPits &amp;&amp; pitStartOrder('quali') === 'assigned'">Each car in its own stall</span>
+      <span class="rm-setting-warn" ng-if="!pitRoute.length">No pit stalls on this layout.</span>
+    </span>
+    <!-- A qualifying session is run to a LAP ALLOWANCE or to a CLOCK, not both.
+         The server takes both numbers and treats 0 as unlimited, so both at
+         once is a state it can hold - and two boxes side by side is how it gets
+         armed by accident. Pick one; the other is sent as 0. -->
+    <span class="rm-setting" title="Run qualifying to a lap count or to a clock. 0 means unlimited.">
+      <label>Quali length</label>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': isQualiLimitMode('laps')}"
+              ng-click="setQualiLimitMode('laps')" ng-disabled="phase === 'qualifying'"
+              title="A fixed number of timed laps each. The session closes when nobody has laps left.">Laps</button>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': isQualiLimitMode('timed')}"
+              ng-click="setQualiLimitMode('timed')" ng-disabled="phase === 'qualifying'"
+              title="Runs to a clock. At the flag everyone still out runs a final lap.">Timed</button>
+
+      <span class="rm-setting-sub" ng-if="isQualiLimitMode('laps')"
+            title="Timed laps each driver gets, 0 = unlimited. The out lap is extra: set 3 and they get an out lap plus 3 flying laps.">
+        <label>Laps</label>
+        <input type="number" class="rm-width-num" min="0" max="99" step="1" ng-model="settingsUi.qualiLaps"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyQualiLimits()"
+               ng-disabled="phase === 'qualifying'">
+      </span>
+      <span class="rm-setting-sub" ng-if="isQualiLimitMode('timed')"
+            title="Minutes the session runs, 0 = no limit. At the flag everyone still out finishes the lap they are on.">
+        <label>Minutes</label>
+        <input type="number" class="rm-width-num" min="0" max="120" step="1" ng-model="settingsUi.qualiMins"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyQualiLimits()"
+               ng-disabled="phase === 'qualifying'">
+      </span>
+      <span class="rm-setting-val">{{ qualiLimitLabel() }}</span>
+    </span>
+      </div>
+    </div>
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('grid')">
+        <span class="rm-fold-caret">{{ foldOpen('grid') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Grid and heats</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('grid')">{{ foldSummary('grid') }}</span>
+        <span class="rm-fold-warn" ng-if="!foldOpen('grid') &amp;&amp; foldWarn('grid')">{{ foldWarn('grid') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('grid')">
+    <!-- Module 6: heats and transfers.
+
+         With the grid order and not a group of its own, because that is what
+         a heat program is: a way of deciding the feature grid. Everything here
+         answers "who is on the track when I press Generate Grid". -->
+    <span class="rm-setting" title="Run the night as heats, then a feature. The heat results set the feature grid.">
+      <label>Heats</label>
+      <input type="number" class="rm-width-num" min="0" max="12" step="1" ng-model="settingsUi.heats"
+             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+             ng-change="applyHeats()"
+             ng-disabled="!canSetRules()"
+             title="How many heats the night is split into. 0 turns the program off.">
+      <span class="rm-setting-sub" ng-if="heatCount">
+        <label>Transfer</label>
+        <input type="number" class="rm-width-num" min="0" max="99" step="1" ng-model="settingsUi.transfer"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyHeats()"
+               ng-disabled="!canSetRules()"
+               title="Drivers transferring out of each heat. They start the feature ahead of everyone who did not.">
+      </span>
+      <!-- A HEAT'S OWN DISTANCE. Heats are short and features are long, and one
+           shared lap box meant retyping the number between every session of the
+           night -- a thing to forget once and run the feature over eight laps.
+           0 means "the same as the race", which is how the box says it is not
+           being used. -->
+      <span class="rm-setting-sub" ng-if="heatCount">
+        <label>Heat laps</label>
+        <input type="number" class="rm-width-num" min="0" max="500" step="1" ng-model="settingsUi.heatLaps"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyHeats()"
+               ng-disabled="!canSetRules()"
+               title="Laps a heat runs. 0 runs the heats over the race distance.">
+      </span>
+      <!-- WHAT THE DRAW IS SEEDED ON, which is a different question from the
+           grid order above: this decides which HEAT a driver is in, not where
+           they start in it. Qualifying is the right answer whenever qualifying
+           was run -- the draw exists to spread the quick drivers evenly and has
+           to know who they are -- and the other two are for a night with no
+           qualifying behind it. -->
+      <span class="rm-setting-sub" ng-if="heatCount > 1"
+            title="What the serpentine draw is seeded on. It decides which heat a driver is in, not where they start in it.">
+        <label>Seed</label>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': heatDraw === 'quali'}"
+                ng-click="setHeatDraw('quali')" ng-disabled="!canSetRules()"
+                title="Qualifying times, fastest first.">Quali</button>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': heatDraw === 'random'}"
+                ng-click="setHeatDraw('random')" ng-disabled="!canSetRules()"
+                title="A shuffle, for a night with no qualifying behind it.">Random</button>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': heatDraw === 'points'}"
+                ng-click="setHeatDraw('points')" ng-disabled="!canSetRules()"
+                title="Championship standings, leader first. Refused if nobody has scored yet.">Points</button>
+      </span>
+      <button class="rm-btn rm-btn-mini" ng-click="drawHeats()"
+              ng-if="heatCount > 1"
+              ng-disabled="!canSetRules()"
+              title="Split the field into heats, serpentine off the seed above, so every heat gets a comparable spread.">{{ heatsDrawn ? 'Redraw' : 'Draw heats' }}</button>
+      <span class="rm-setting-val">{{ heatLabel() }}</span>
+    </span>
+    <!-- WHICH SESSION IS NEXT, and it decides who ends up on the track. The one
+         control here an admin touches between every race of the night. -->
+    <span class="rm-setting" ng-if="heatCount &amp;&amp; heatsDrawn"
+          title="Which session Generate Grid will form. A heat grids only that heat; the feature grids everyone.">
+      <label>Next up</label>
+      <button class="rm-btn rm-btn-mini" ng-repeat="h in heatList()"
+              ng-class="{'rm-btn-toggle-on': heatCurrent === h}"
+              ng-click="setHeatCurrent(h)"
+              ng-disabled="!canSetRules()">Heat {{ h }}</button>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': heatCurrent === 0}"
+              ng-click="setHeatCurrent(0)"
+              ng-disabled="!canSetRules()"
+              title="The feature: the whole field, gridded by the transfers.">Feature</button>
+    </span>
+    <span class="rm-setting-warn" ng-if="heatCount > 1 &amp;&amp; !heatsDrawn">
+      Heats are set but the field is not drawn: press Draw heats, or Generate Grid will form the whole field.
+    </span>
+    <span class="rm-setting" title="How the starting grid is filled when you press Generate Grid.">
+      <label>Grid order</label>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': gridMode === 'quali'}"
+              ng-click="setGridMode('quali')"
+              ng-disabled="!canSetRules()"
+              title="Fastest qualifier on pole. Drivers with no time line up at the back.">Quali</button>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': gridMode === 'reverse'}"
+              ng-click="setGridMode('reverse')"
+              ng-disabled="!canSetRules()"
+              title="Slowest qualifier on pole, fastest at the back. Drivers with no time still start last.">Reverse</button>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': gridMode === 'random'}"
+              ng-click="setGridMode('random')"
+              ng-disabled="!canSetRules()"
+              title="A random draw, for a race with no qualifying behind it.">Random</button>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': gridMode === 'custom'}"
+              ng-click="setGridMode('custom')"
+              ng-disabled="!canSetRules()"
+              title="Type a slot number in the Start column. Everyone else falls in behind by quali time.">Custom</button>
+      <!-- Only offered once there is a program behind it: with no heats run,
+           nobody has a heat position and the mode reads as doing nothing. -->
+      <!-- THE SEASON AS A GRID. Offered whether or not a cup is running: a
+           league that has one wants it every week, and with none behind it the
+           server sorts everybody as unscored, which is join order and visibly
+           does nothing rather than silently doing something else. -->
+      <button class="rm-btn rm-btn-mini"
+              ng-class="{'rm-btn-toggle-on': gridMode === 'points'}"
+              ng-click="setGridMode('points')"
+              ng-disabled="!canSetRules()"
+              title="Championship order: the points leader takes pole. Drivers with no cup entry line up at the back.">Points</button>
+      <button class="rm-btn rm-btn-mini"
+              ng-class="{'rm-btn-toggle-on': gridMode === 'pointsrev'}"
+              ng-click="setGridMode('pointsrev')"
+              ng-disabled="!canSetRules()"
+              title="Championship order reversed: the points leader starts last of the drivers who have scored. Drivers with no cup entry still line up at the back.">Points rev</button>
+      <button class="rm-btn rm-btn-mini" ng-if="heatCount"
+              ng-class="{'rm-btn-toggle-on': gridMode === 'heats'}"
+              ng-click="setGridMode('heats')"
+              ng-disabled="!canSetRules()"
+              title="The feature grid from the heat results: winners on the front row, then the seconds, interleaved by heat.">Heats</button>
+      <span class="rm-setting-val">{{ startSlots }} start position{{ startSlots === 1 ? '' : 's' }}</span>
+    </span>
+    <span class="rm-setting" title="On: forming a grid, forming up a derby and staging a drag pass call the drivers, and each presses Ready to be put in place. Off: everyone is placed at once.">
+      <label>Ready check</label>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': readyCheck}"
+              ng-click="setReadyCheck(true)" ng-disabled="!canSetRules()">On</button>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': !readyCheck}"
+              ng-click="setReadyCheck(false)" ng-disabled="!canSetRules()">Off</button>
+    </span>
+    <span class="rm-setting-warn" ng-if="startSlots > 0 && entrants > startSlots">
+      ⚠ {{ entrants }} entered but only {{ startSlots }} start positions placed
+    </span>
+    <span class="rm-setting-warn" ng-if="!startSlots">
+      ⚠ No start positions placed: open the Race Editor's Start Grid tab
+    </span>
+      </div>
+    </div>
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('distance')">
+        <span class="rm-fold-caret">{{ foldOpen('distance') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Distance</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('distance')">{{ foldSummary('distance') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('distance')">
     <span class="rm-setting" title="Race distance: a lap count, or a clock plus one lap.">
       <label>Race length</label>
       <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': isRaceLimitMode('laps')}"
@@ -1325,6 +1544,16 @@
       </span>
       <span class="rm-setting-val">{{ finishRuleLabel() }}</span>
     </span>
+      </div>
+    </div>
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('penalties')">
+        <span class="rm-fold-caret">{{ foldOpen('penalties') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Resets and penalties</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('penalties')">{{ foldSummary('penalties') }}</span>
+        <span class="rm-fold-warn" ng-if="!foldOpen('penalties') &amp;&amp; foldWarn('penalties')">{{ foldWarn('penalties') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('penalties')">
     <!-- Module 1: vehicle reset ruleset -->
     <span class="rm-setting" title="Resets per driver. 0 = none, -1 = unlimited. Past the allowance the car is put back where it was, no penalty.">
       <label>Max resets</label>
@@ -1464,6 +1693,16 @@
         No saved layout with pit stalls is loaded, so no black flag can be raised.
       </span>
     </span>
+      </div>
+    </div>
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('start')">
+        <span class="rm-fold-caret">{{ foldOpen('start') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Start</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('start')">{{ foldSummary('start') }}</span>
+        <span class="rm-fold-warn" ng-if="!foldOpen('start') &amp;&amp; foldWarn('start')">{{ foldWarn('start') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('start')">
     <!-- Module 5: the pace lap -->
     <span class="rm-setting" title="Start the race behind a pace car: the field is released under yellow, forms up, and the green falls as the P1 starter returns to the line.">
       <label>Pace lap</label>
@@ -1533,6 +1772,16 @@
       <span class="rm-setting-val" ng-if="raceFromPits &amp;&amp; pitStartOrder('race') === 'assigned'">Each car in its own stall &middot; lap 1 is an untimed out lap</span>
       <span class="rm-setting-warn" ng-if="!pitRoute.length">No pit stalls on this layout.</span>
     </span>
+      </div>
+    </div>
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('pits')">
+        <span class="rm-fold-caret">{{ foldOpen('pits') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Pits</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('pits')">{{ foldSummary('pits') }}</span>
+        <span class="rm-fold-warn" ng-if="!foldOpen('pits') &amp;&amp; foldWarn('pits')">{{ foldWarn('pits') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('pits')">
     <!-- MANDATORY PIT STOPS. One per lap counts; a finisher short of them is
          disqualified or given seconds per missing stop. Needs stalls, like
          Required serving: with none it does not run. -->
@@ -1577,6 +1826,48 @@
       <span class="rm-setting-val" ng-if="pitStopRule.wrongStall > 0">Added to a stop in another driver's assigned stall (Teams panel)</span>
       <span class="rm-setting-val" ng-if="!(pitStopRule.wrongStall > 0)">Off: every stall is the usual stop</span>
     </span>
+    <!-- THE PIT LANE SPEED: from the pit entry to the pit exit, held by the
+         same limiter. Without both gates the pit lane is the stall radius.
+         Typed in this admin's units, like the caution speed. -->
+    <span class="rm-setting" title="The pit lane speed limit, held by each car's own speed limiter from the pit entry to the pit exit.">
+      <label>Pit lane speed</label>
+      <input type="number" class="rm-width-num" min="10" max="200" step="1" ng-model="settingsUi.pitSpeed"
+             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+             ng-change="applyPitSpeed()"
+             ng-disabled="!isAdmin">
+      <span>{{ pitSpeedUnit() === 'kmh' ? 'KM/H' : 'MPH' }}</span>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': pitSpeed.limiter}"
+              ng-click="togglePitSpeedLimiter()"
+              ng-disabled="!isAdmin"
+              title="On: every car is held at the pit lane speed from the pit entry to the pit exit. Off: the pit lane has no speed limit.">
+        {{ pitSpeed.limiter ? '&#10003; Limiter' : 'Off' }}
+      </button>
+      <span class="rm-setting-val" ng-if="pitSpeed.limiter &amp;&amp; pitLaneMode === 'gates'">
+        {{ myPitSpeedText }} from Pit In to Pit Out
+      </span>
+      <span class="rm-setting-val" ng-if="pitSpeed.limiter &amp;&amp; pitLaneMode === 'stalls'">
+        {{ myPitSpeedText }} within
+        <input type="number" class="rm-width-num" min="5" max="100" step="1" ng-model="settingsUi.pitLaneRadius"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyPitLaneRadius()"
+               ng-disabled="!isAdmin"
+               title="This layout has no Pit In and Pit Out gates, so the pit lane is anywhere this close to a stall. Keep it small if the track runs past the stalls, or place the gates.">
+        m of a stall: no Pit In and Pit Out on this layout
+      </span>
+      <span class="rm-setting-val" ng-if="pitSpeed.limiter &amp;&amp; !pitLaneMode">
+        {{ myPitSpeedText }} &middot; this layout has no pit lane
+      </span>
+      <span class="rm-setting-val" ng-if="!pitSpeed.limiter">No pit lane speed limit</span>
+    </span>
+      </div>
+    </div>
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('caution')">
+        <span class="rm-fold-caret">{{ foldOpen('caution') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Cautions and flags</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('caution')">{{ foldSummary('caution') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('caution')">
     <!-- THE FREE PASS. Not idle-locked, unlike the pace lap above it: this one
          changes nothing until a yellow is actually called, and a marshal
          deciding mid-race that an incident does or does not deserve one is
@@ -1652,13 +1943,31 @@
       <input type="number" class="rm-width-num" min="0" max="50" step="1" ng-model="settingsUi.cautionLastLaps"
              ng-model-options="{ debounce: { default: 500, blur: 0 } }"
              ng-change="applyCautionLastLaps()"
-             ng-disabled="!isAdmin">
+             ng-disabled="!isAdmin || gwcAttempts > 0">
       <span>laps</span>
-      <span class="rm-setting-val" ng-if="cautionLastLaps > 0">
+      <span class="rm-setting-val" ng-if="gwcAttempts > 0">
+        Green-white-checkered is on and replaces this
+      </span>
+      <span class="rm-setting-val" ng-if="!(gwcAttempts > 0) &amp;&amp; cautionLastLaps > 0">
         Caution laps in the last {{ cautionLastLaps }} do not count: the race goes a lap further for each
       </span>
-      <span class="rm-setting-val" ng-if="!(cautionLastLaps > 0)">
+      <span class="rm-setting-val" ng-if="!(gwcAttempts > 0) &amp;&amp; !(cautionLastLaps > 0)">
         Off: every caution lap counts, so a race can end under yellow
+      </span>
+    </span>
+    <!-- GREEN-WHITE-CHECKERED. Not locked, like the rule above it replaces. -->
+    <span class="rm-setting" title="A race that would end under caution goes on: after the restart, one green lap, the white flag, then the checkered. A caution before the white is another attempt; after the last attempt the race can end under caution. 0 turns it off.">
+      <label>Green-white-checkered</label>
+      <input type="number" class="rm-width-num" min="0" max="10" step="1" ng-model="settingsUi.gwcAttempts"
+             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+             ng-change="applyGwcAttempts()"
+             ng-disabled="!isAdmin">
+      <span>attempts</span>
+      <span class="rm-setting-val" ng-if="gwcAttempts > 0">
+        Up to {{ gwcAttempts }} restart{{ gwcAttempts === 1 ? '' : 's' }} for a green finish, then it can end under caution<span ng-if="gwcTried">. Used this race: {{ gwcTried }}</span>
+      </span>
+      <span class="rm-setting-val" ng-if="!(gwcAttempts > 0)">
+        Off
       </span>
     </span>
     <!-- THE CAUTION SPEED. Typed in this admin's units (BeamNG's Units option);
@@ -1684,6 +1993,34 @@
         {{ mySpeedText }} on the pace lap &middot; no SLOW DOWN warning
       </span>
     </span>
+    <!-- THE CAUTION SPEED LIMITER: each car's own (BeamNG's vehicle
+         controller), switched on by its driver's game wherever the warning
+         holds it. Only with the warning on. -->
+    <span class="rm-setting" title="Hold every car at the caution speed with its own speed limiter, wherever it is warned: the pace lap, and a caution once its place locks.">
+      <label>Caution limiter</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': cautionSpeed.limiter &amp;&amp; cautionSpeed.warn}"
+              ng-click="toggleCautionSpeedLimiter()"
+              ng-disabled="!isAdmin || !cautionSpeed.warn"
+              title="The limiter cuts the throttle at the caution speed. It never brakes, so a car going faster coasts down to it.">
+        {{ cautionSpeed.limiter ? '&#10003; Limiter' : 'Warning only' }}
+      </button>
+      <span class="rm-setting-val" ng-if="!cautionSpeed.warn">Needs the warning on</span>
+      <span class="rm-setting-val" ng-if="cautionSpeed.warn &amp;&amp; cautionSpeed.limiter">
+        Cars are held at {{ mySpeedText }}: the throttle is cut there
+      </span>
+      <span class="rm-setting-val" ng-if="cautionSpeed.warn &amp;&amp; !cautionSpeed.limiter">
+        Told to slow down, not slowed
+      </span>
+    </span>
+      </div>
+    </div>
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('joker')">
+        <span class="rm-fold-caret">{{ foldOpen('joker') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Joker lap</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('joker')">{{ foldSummary('joker') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('joker')">
     <!-- Module 2: rallycross joker lap -->
     <span class="rm-setting" title="Every finisher must take the Joker Route, never on lap 1, or they are disqualified.">
       <label>Joker lap</label>
@@ -1730,209 +2067,8 @@
               ng-click="!jokerLap1 &amp;&amp; toggleJokerLap1()" ng-disabled="!canSetRules()"
               title="Lap 1 counts like any other.">Open</button>
     </span>
-  </div>
-
-  <!-- ================= Qualifying ========================================
-       Its own tab. These used to sit in Grid, under a heading that named the
-       thing they FEED rather than the thing they configure, so an admin looking
-       for the qualifying length went to Race first and Grid second. Heats and
-       grid order stay next door because both answer "who lines up where",
-       which is a different question from "how does qualifying run". -->
-  <div class="rm-settings" ng-if="isAdminTab('quali')">
-    <span class="rm-setting" title="Rivals stop being obstacles in qualifying, so traffic can't ruin a lap.">
-      <label>Ghost quali</label>
-      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': ghostQuali}"
-              ng-click="toggleGhostQuali()">
-        {{ ghostQuali ? '✓ Enabled' : 'Disabled' }}
-      </button>
-    </span>
-    <!-- START FROM THE PIT STALLS. The server decides at the grid whether the
-         stalls can take the field (a stall each, and the pit start's first
-         checkpoint running between none of them) and says so in chat if not. -->
-    <span class="rm-setting" title="Line qualifying up in the pit stalls instead of on the grid: stall 1 is P1, or each car in its assigned stall. Uses the track grid if there are fewer stalls than drivers.">
-      <label>Start in pits</label>
-      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': qualiFromPits}"
-              ng-click="togglePitStart('quali')"
-              ng-disabled="!canSetRules() || (!qualiFromPits &amp;&amp; !pitRoute.length)">
-        {{ qualiFromPits ? '✓ Enabled' : 'Disabled' }}
-      </button>
-      <span ng-if="qualiFromPits">
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': pitStartOrder('quali') === 'grid'}"
-                ng-click="setPitStartOrder('quali', 'grid')" ng-disabled="!canSetRules()"
-                title="Stall 1 is P1, stall 2 is P2, and so on.">Grid order</button>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': pitStartOrder('quali') === 'assigned'}"
-                ng-click="setPitStartOrder('quali', 'assigned')" ng-disabled="!canSetRules()"
-                title="Each car in its own stall (the Teams panel). A car with none, or whose team stall a teammate has, takes the first free one.">Assigned</button>
-      </span>
-      <span class="rm-setting-val" ng-if="qualiFromPits &amp;&amp; pitStartOrder('quali') === 'grid'">Stall 1 is P1</span>
-      <span class="rm-setting-val" ng-if="qualiFromPits &amp;&amp; pitStartOrder('quali') === 'assigned'">Each car in its own stall</span>
-      <span class="rm-setting-warn" ng-if="!pitRoute.length">No pit stalls on this layout.</span>
-    </span>
-    <!-- A qualifying session is run to a LAP ALLOWANCE or to a CLOCK, not both.
-         The server takes both numbers and treats 0 as unlimited, so both at
-         once is a state it can hold - and two boxes side by side is how it gets
-         armed by accident. Pick one; the other is sent as 0. -->
-    <span class="rm-setting" title="Run qualifying to a lap count or to a clock. 0 means unlimited.">
-      <label>Quali length</label>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': isQualiLimitMode('laps')}"
-              ng-click="setQualiLimitMode('laps')" ng-disabled="phase === 'qualifying'"
-              title="A fixed number of timed laps each. The session closes when nobody has laps left.">Laps</button>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': isQualiLimitMode('timed')}"
-              ng-click="setQualiLimitMode('timed')" ng-disabled="phase === 'qualifying'"
-              title="Runs to a clock. At the flag everyone still out runs a final lap.">Timed</button>
-
-      <span class="rm-setting-sub" ng-if="isQualiLimitMode('laps')"
-            title="Timed laps each driver gets, 0 = unlimited. The out lap is extra: set 3 and they get an out lap plus 3 flying laps.">
-        <label>Laps</label>
-        <input type="number" class="rm-width-num" min="0" max="99" step="1" ng-model="settingsUi.qualiLaps"
-               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
-               ng-change="applyQualiLimits()"
-               ng-disabled="phase === 'qualifying'">
-      </span>
-      <span class="rm-setting-sub" ng-if="isQualiLimitMode('timed')"
-            title="Minutes the session runs, 0 = no limit. At the flag everyone still out finishes the lap they are on.">
-        <label>Minutes</label>
-        <input type="number" class="rm-width-num" min="0" max="120" step="1" ng-model="settingsUi.qualiMins"
-               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
-               ng-change="applyQualiLimits()"
-               ng-disabled="phase === 'qualifying'">
-      </span>
-      <span class="rm-setting-val">{{ qualiLimitLabel() }}</span>
-    </span>
-  </div>
-
-  <!-- ================= Grid: heats and starting order ==================== -->
-  <div class="rm-settings" ng-if="isAdminTab('grid')">
-    <!-- Module 6: heats and transfers.
-
-         Placed in the GRID tab and not a tab of its own, because that is what a
-         heat program is: a way of deciding the feature grid. Everything here
-         answers "who is on the track when I press Generate Grid", which is the
-         question the rest of this panel answers too. -->
-    <span class="rm-setting" title="Run the night as heats, then a feature. The heat results set the feature grid.">
-      <label>Heats</label>
-      <input type="number" class="rm-width-num" min="0" max="12" step="1" ng-model="settingsUi.heats"
-             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
-             ng-change="applyHeats()"
-             ng-disabled="!canSetRules()"
-             title="How many heats the night is split into. 0 turns the program off.">
-      <span class="rm-setting-sub" ng-if="heatCount">
-        <label>Transfer</label>
-        <input type="number" class="rm-width-num" min="0" max="99" step="1" ng-model="settingsUi.transfer"
-               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
-               ng-change="applyHeats()"
-               ng-disabled="!canSetRules()"
-               title="Drivers transferring out of each heat. They start the feature ahead of everyone who did not.">
-      </span>
-      <!-- A HEAT'S OWN DISTANCE. Heats are short and features are long, and one
-           shared lap box meant retyping the number between every session of the
-           night -- a thing to forget once and run the feature over eight laps.
-           0 means "the same as the race", which is how the box says it is not
-           being used. -->
-      <span class="rm-setting-sub" ng-if="heatCount">
-        <label>Heat laps</label>
-        <input type="number" class="rm-width-num" min="0" max="500" step="1" ng-model="settingsUi.heatLaps"
-               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
-               ng-change="applyHeats()"
-               ng-disabled="!canSetRules()"
-               title="Laps a heat runs. 0 runs the heats over the race distance.">
-      </span>
-      <!-- WHAT THE DRAW IS SEEDED ON, which is a different question from the
-           grid order above: this decides which HEAT a driver is in, not where
-           they start in it. Qualifying is the right answer whenever qualifying
-           was run -- the draw exists to spread the quick drivers evenly and has
-           to know who they are -- and the other two are for a night with no
-           qualifying behind it. -->
-      <span class="rm-setting-sub" ng-if="heatCount > 1"
-            title="What the serpentine draw is seeded on. It decides which heat a driver is in, not where they start in it.">
-        <label>Seed</label>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': heatDraw === 'quali'}"
-                ng-click="setHeatDraw('quali')" ng-disabled="!canSetRules()"
-                title="Qualifying times, fastest first.">Quali</button>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': heatDraw === 'random'}"
-                ng-click="setHeatDraw('random')" ng-disabled="!canSetRules()"
-                title="A shuffle, for a night with no qualifying behind it.">Random</button>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': heatDraw === 'points'}"
-                ng-click="setHeatDraw('points')" ng-disabled="!canSetRules()"
-                title="Championship standings, leader first. Refused if nobody has scored yet.">Points</button>
-      </span>
-      <button class="rm-btn rm-btn-mini" ng-click="drawHeats()"
-              ng-if="heatCount > 1"
-              ng-disabled="!canSetRules()"
-              title="Split the field into heats, serpentine off the seed above, so every heat gets a comparable spread.">{{ heatsDrawn ? 'Redraw' : 'Draw heats' }}</button>
-      <span class="rm-setting-val">{{ heatLabel() }}</span>
-    </span>
-    <!-- WHICH SESSION IS NEXT, and it decides who ends up on the track. The one
-         control here an admin touches between every race of the night. -->
-    <span class="rm-setting" ng-if="heatCount &amp;&amp; heatsDrawn"
-          title="Which session Generate Grid will form. A heat grids only that heat; the feature grids everyone.">
-      <label>Next up</label>
-      <button class="rm-btn rm-btn-mini" ng-repeat="h in heatList()"
-              ng-class="{'rm-btn-toggle-on': heatCurrent === h}"
-              ng-click="setHeatCurrent(h)"
-              ng-disabled="!canSetRules()">Heat {{ h }}</button>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': heatCurrent === 0}"
-              ng-click="setHeatCurrent(0)"
-              ng-disabled="!canSetRules()"
-              title="The feature: the whole field, gridded by the transfers.">Feature</button>
-    </span>
-    <span class="rm-setting-warn" ng-if="heatCount > 1 &amp;&amp; !heatsDrawn">
-      Heats are set but the field is not drawn: press Draw heats, or Generate Grid will form the whole field.
-    </span>
-    <span class="rm-setting" title="How the starting grid is filled when you press Generate Grid.">
-      <label>Grid order</label>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': gridMode === 'quali'}"
-              ng-click="setGridMode('quali')"
-              ng-disabled="!canSetRules()"
-              title="Fastest qualifier on pole. Drivers with no time line up at the back.">Quali</button>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': gridMode === 'reverse'}"
-              ng-click="setGridMode('reverse')"
-              ng-disabled="!canSetRules()"
-              title="Slowest qualifier on pole, fastest at the back. Drivers with no time still start last.">Reverse</button>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': gridMode === 'random'}"
-              ng-click="setGridMode('random')"
-              ng-disabled="!canSetRules()"
-              title="A random draw, for a race with no qualifying behind it.">Random</button>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': gridMode === 'custom'}"
-              ng-click="setGridMode('custom')"
-              ng-disabled="!canSetRules()"
-              title="Type a slot number in the Start column. Everyone else falls in behind by quali time.">Custom</button>
-      <!-- Only offered once there is a program behind it: with no heats run,
-           nobody has a heat position and the mode reads as doing nothing. -->
-      <!-- THE SEASON AS A GRID. Offered whether or not a cup is running: a
-           league that has one wants it every week, and with none behind it the
-           server sorts everybody as unscored, which is join order and visibly
-           does nothing rather than silently doing something else. -->
-      <button class="rm-btn rm-btn-mini"
-              ng-class="{'rm-btn-toggle-on': gridMode === 'points'}"
-              ng-click="setGridMode('points')"
-              ng-disabled="!canSetRules()"
-              title="Championship order: the points leader takes pole. Drivers with no cup entry line up at the back.">Points</button>
-      <button class="rm-btn rm-btn-mini"
-              ng-class="{'rm-btn-toggle-on': gridMode === 'pointsrev'}"
-              ng-click="setGridMode('pointsrev')"
-              ng-disabled="!canSetRules()"
-              title="Championship order reversed: the points leader starts last of the drivers who have scored. Drivers with no cup entry still line up at the back.">Points rev</button>
-      <button class="rm-btn rm-btn-mini" ng-if="heatCount"
-              ng-class="{'rm-btn-toggle-on': gridMode === 'heats'}"
-              ng-click="setGridMode('heats')"
-              ng-disabled="!canSetRules()"
-              title="The feature grid from the heat results: winners on the front row, then the seconds, interleaved by heat.">Heats</button>
-      <span class="rm-setting-val">{{ startSlots }} start position{{ startSlots === 1 ? '' : 's' }}</span>
-    </span>
-    <span class="rm-setting" title="On: forming a grid, forming up a derby and staging a drag pass call the drivers, and each presses Ready to be put in place. Off: everyone is placed at once.">
-      <label>Ready check</label>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': readyCheck}"
-              ng-click="setReadyCheck(true)" ng-disabled="!canSetRules()">On</button>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': !readyCheck}"
-              ng-click="setReadyCheck(false)" ng-disabled="!canSetRules()">Off</button>
-    </span>
-    <span class="rm-setting-warn" ng-if="startSlots > 0 && entrants > startSlots">
-      ⚠ {{ entrants }} entered but only {{ startSlots }} start positions placed
-    </span>
-    <span class="rm-setting-warn" ng-if="!startSlots">
-      ⚠ No start positions placed: open the Race Editor's Start Grid tab
-    </span>
+      </div>
+    </div>
   </div>
 
   <!-- ================= Cup / series points ===============================
@@ -4175,6 +4311,21 @@
 
   <!-- ================= Admin housekeeping ================================= -->
   <div class="rm-adminbar-panel" ng-if="isAdminTab('admin')">
+    <div class="rm-adminbar">
+      <span class="rm-adminbar-label">Session</span>
+      <button class="rm-btn rm-btn-mini" ng-click="logout()"
+              title="Log out and return to spectator view">Log out</button>
+      <span class="rm-layouts-hint">
+        Admin rights are dropped on disconnect as well.
+      </span>
+    </div>
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('access')">
+        <span class="rm-fold-caret">{{ foldOpen('access') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Access</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('access')">{{ foldSummary('access') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('access')">
     <!-- WHAT A MODERATOR SEES INSTEAD OF THE PASSWORD ROWS. A panel that simply
          omits three controls reads as a panel that is broken; one sentence is
          the difference between "this is missing" and "this is not yours". -->
@@ -4265,6 +4416,16 @@
       </span>
     </div>
 
+      </div>
+    </div>
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('map')">
+        <span class="rm-fold-caret">{{ foldOpen('map') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Map</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('map')">{{ foldSummary('map') }}</span>
+        <span class="rm-fold-warn" ng-if="!foldOpen('map') &amp;&amp; foldWarn('map')">{{ foldWarn('map') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('map')">
     <!-- MAP. Either tier: a switch is undone by switching back. It disconnects
          everyone and restarts the server, so it asks first. A custom menu,
          not a native <select>: CEF never draws an OS popup over the game. -->
@@ -4365,6 +4526,16 @@
       <span class="rm-layouts-hint">% of everyone connected voting yes. Not voting counts as no.</span>
     </div>
 
+      </div>
+    </div>
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('online')">
+        <span class="rm-fold-caret">{{ foldOpen('online') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Online and updates</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('online')">{{ foldSummary('online') }}</span>
+        <span class="rm-fold-warn" ng-if="!foldOpen('online') &amp;&amp; foldWarn('online')">{{ foldWarn('online') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('online')">
     <!-- ONLINE FEATURES: does the server go online by itself (update checks,
          Update and restart, Discord posts). Off as shipped. Turning it ON asks
          first and says why: on one game host going online cut the server off
@@ -4517,6 +4688,33 @@
       <span class="rm-layouts-hint" ng-if="prmUpdate.url">Release page: {{ prmUpdate.url }}</span>
     </div>
 
+    <!-- ===== Build stamps =====
+         The three pieces deploy separately and BeamNG caches UI files, so one
+         can be older than the others. A stale app.js makes buttons do nothing
+         at all, silently - this row is how you see that in one glance. -->
+    <div class="rm-adminbar">
+      <span class="rm-adminbar-label">Build</span>
+      <span class="rm-build" ng-class="{'rm-build-bad': !buildsMatch()}">
+        app {{ appBuild }}
+        · client {{ clientBuild || '-' }}
+        · server {{ serverBuild || '-' }}
+      </span>
+      <span class="rm-setting-warn" ng-if="!buildsMatch()">
+        ⚠ Mismatch: a stale piece will make controls do nothing. Update all
+        three and clear the BeamNG cache.
+      </span>
+    </div>
+
+      </div>
+    </div>
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('results')">
+        <span class="rm-fold-caret">{{ foldOpen('results') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Results and Discord</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('results')">{{ foldSummary('results') }}</span>
+        <span class="rm-fold-warn" ng-if="!foldOpen('results') &amp;&amp; foldWarn('results')">{{ foldWarn('results') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('results')">
     <!-- DISCORD. An optional add-on (server/RaceManager/discord.lua): no row
          on a server without it. The URL is typed into a password field and
          never sent back, so a streamed panel does not leak it. -->
@@ -4649,32 +4847,15 @@
         Results deletes only the copies on this PC.
       </span>
     </div>
-    <div class="rm-adminbar">
-      <span class="rm-adminbar-label">Session</span>
-      <button class="rm-btn rm-btn-mini" ng-click="logout()"
-              title="Log out and return to spectator view">Log out</button>
-      <span class="rm-layouts-hint">
-        Admin rights are dropped on disconnect as well.
-      </span>
+      </div>
     </div>
-
-    <!-- ===== Build stamps =====
-         The three pieces deploy separately and BeamNG caches UI files, so one
-         can be older than the others. A stale app.js makes buttons do nothing
-         at all, silently - this row is how you see that in one glance. -->
-    <div class="rm-adminbar">
-      <span class="rm-adminbar-label">Build</span>
-      <span class="rm-build" ng-class="{'rm-build-bad': !buildsMatch()}">
-        app {{ appBuild }}
-        · client {{ clientBuild || '-' }}
-        · server {{ serverBuild || '-' }}
-      </span>
-      <span class="rm-setting-warn" ng-if="!buildsMatch()">
-        ⚠ Mismatch: a stale piece will make controls do nothing. Update all
-        three and clear the BeamNG cache.
-      </span>
-    </div>
-
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('drivers')">
+        <span class="rm-fold-caret">{{ foldOpen('drivers') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Drivers</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('drivers')">{{ foldSummary('drivers') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('drivers')">
     <!-- ===== Display names ===== -->
     <!-- Readable names over the top of BeamMP's random guest numbers. Display
          only: every table still keys on the driver's session id, and the timing
@@ -4775,6 +4956,8 @@
         in use is refused. Names are saved to the roster. A player logged in to
         BeamMP gets theirs back on every join; a guest must be assigned again
         after a reconnect.
+      </div>
+    </div>
       </div>
     </div>
   </div>
@@ -5307,7 +5490,14 @@
     <!-- SLOW DOWN: this car is over the caution speed (pace lap, or its caution
          place has locked). Speed off the 3 Hz push. -->
     <span class="rm-slow-badge" ng-if="mySlow"
-          title="You are over the caution speed. Slow down: it is {{ mySpeedText }}.">SLOW DOWN &middot; {{ mySlow.speed }} &middot; LIMIT {{ mySlow.limit }}</span>
+          title="You are over the speed you are held to. Slow down: it is {{ mySlow.limit }}.">SLOW DOWN &middot; {{ mySlow.speed }} &middot; LIMIT {{ mySlow.limit }}</span>
+    <!-- THE SPEED LIMITER holding this car: the pit lane, or the caution or
+         pace lap speed. A car with no limiter (ok false) is told to hold the
+         speed itself. -->
+    <span class="rm-limiter-badge" ng-if="myLimiter &amp;&amp; myLimiter.ok !== false"
+          title="Your car's speed limiter is holding you to {{ myLimiter.limit }}. It cuts the throttle and never brakes: arrive fast and you coast down to it.">{{ myLimiter.kind === 'pit' ? 'PIT LIMITER' : 'LIMITER' }} &middot; {{ myLimiter.limit }}</span>
+    <span class="rm-limiter-badge rm-limiter-none" ng-if="myLimiter &amp;&amp; myLimiter.ok === false"
+          title="This car has no speed limiter the mod can switch on: hold {{ myLimiter.limit }} yourself.">{{ myLimiter.kind === 'pit' ? 'PIT LANE' : 'LIMIT' }} &middot; HOLD {{ myLimiter.limit }} &middot; NO LIMITER</span>
     <!-- Official is not locked: a car behind the leader is still racing back. -->
     <span class="rm-pace-badge" ng-if="cautionPending || myRacingBack"
           title="The yellow is out and the field is racing back to the line. Positions lock as you complete this lap, on the lap the leader is on.">CAUTION &middot; RACE BACK TO THE LINE</span>
@@ -6628,6 +6818,59 @@
   .rm-ruleset-chips { flex-wrap: wrap; gap: 4px; }
   .rm-ruleset-default { font-style: italic; }
   .rm-ruleset-save .rm-layout-name { flex: 0 1 150px; }
+  /* Folding groups, Race and Admin tabs: each a full-width line, stacked tight. */
+  .rm-settings.rm-settings-folds { row-gap: 0; }
+  .rm-fold { flex-basis: 100%; min-width: 0; }
+  .rm-fold-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 5px 2px;
+    background: none;
+    border: 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    color: #e8eaed;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .rm-fold-head:hover { background: rgba(255, 255, 255, 0.05); }
+  .rm-fold-caret { flex: none; width: 12px; font-size: 13px; line-height: 1; color: var(--rm-muted, #9aa0a6); }
+  .rm-fold-name {
+    flex: none;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: #ffb380;
+  }
+  /* One line, cut short: the open group has the whole of it. */
+  .rm-fold-sum {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 10px;
+    color: var(--rm-muted, #9aa0a6);
+  }
+  .rm-fold-warn { flex: none; font-size: 10px; color: #fdd663; }
+  .rm-fold-body {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    padding: 2px 0 8px 18px;
+  }
+  /* Admin: bars that carry their own padding and rule, stacked. */
+  .rm-adminbar-panel .rm-fold-head {
+    padding: 6px 10px;
+    border-top: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  .rm-adminbar-panel .rm-fold-body { display: block; padding: 0 0 0 14px; }
 
   /* Checkpoint editor */
   .rm-editor {
@@ -6830,6 +7073,22 @@
     letter-spacing: 0.4px;
     background: #fbbc05;
     color: #1a1a1a;
+  }
+  /* THE LIMITER, ON: a statement about the car, not an order, so outlined.
+     With no limiter on the car it is an order again: amber. */
+  .rm-limiter-badge {
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    background: rgba(255, 178, 36, 0.12);
+    color: #ffb224;
+    border: 1px solid rgba(255, 178, 36, 0.6);
+  }
+  .rm-limiter-badge.rm-limiter-none {
+    background: rgba(251, 188, 5, 0.22);
+    color: #fdd663;
   }
   /* The pit group: stalls, in and out are one feature, boxed so they do not
      read as three peers of Branch and Marker. */
@@ -8602,6 +8861,7 @@
   .rm-driverbar .rm-restart-badge,
   .rm-driverbar .rm-ready-badge,
   .rm-driverbar .rm-slow-badge,
+  .rm-driverbar .rm-limiter-badge,
   .rm-driverbar .rm-waiting,
   .rm-driverbar .rm-driverbar-act,
   .rm-driverbar .rm-driverbar-btn,
