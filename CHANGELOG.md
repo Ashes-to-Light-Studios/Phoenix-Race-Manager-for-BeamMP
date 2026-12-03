@@ -38,12 +38,23 @@ tag, the packaged zip, and the build stamp the app shows - see the note in
   off at the green. In the pit lane under a caution, the lower speed holds.
   **Caution limiter** in Race settings (on as shipped) switches it back to a
   warning only.
+- **Safety car.** Under a caution only the leader is held to the caution
+  speed at first, so the pack can close up, and each car is held once it has
+  caught the car ahead (within 50 m along the route). A car still catching up
+  is not warned or limited and is told **SAFETY CAR · CATCH UP TO THE CAR
+  AHEAD**, then **CAUGHT UP** as it is held. A car that drops 150 m back (a pit
+  stop, a spin) is let go to close up again, and if the leader pits, the car
+  that goes by paces the field. Off as shipped: **Safety car** in Race
+  settings, which needs the caution speed warning on. See
+  [Caution speed](docs/REFERENCE.md#caution-speed).
 - **PIT LIMITER · 40 MPH** on the driver bar while a limiter holds the car, and
   *PIT LANE* / *PIT EXIT* notices on the way in and out. A car with no limiter
   (a mod car with its own controller, or a game older than v0.40) is told to
   hold the speed itself and is warned as before.
-- `config.json` keys `cautionSpeedLimiter`, `pitSpeed`, `pitSpeedUnit`,
-  `pitSpeedLimiter` and `pitLaneRadius`, kept in `Data/rules.json` and rulesets.
+- `config.json` keys `cautionSpeedLimiter`, `cautionSpeedLeader`, `pitSpeed`,
+  `pitSpeedUnit`, `pitSpeedLimiter` and `pitLaneRadius`, kept in
+  `Data/rules.json` and rulesets, and `cautionPackGap` (the safety car's gap in
+  metres, 50).
 
 #### Changed
 

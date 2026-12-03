@@ -94,6 +94,11 @@ local CFG = {
   cautionSpeedUnit = 'mph',
   cautionSpeedWarn = true,
   cautionSpeedLimiter = true,
+  -- cautionSpeedLeader: a safety car. Only the leader is held at first; every
+  -- other car once it has caught the car ahead, within cautionPackGap metres
+  -- along the route (race.packWatch). Off: every car from its lock.
+  cautionSpeedLeader = false,
+  cautionPackGap     = 50,
   -- THE PIT LANE SPEED: from the pit entry to the pit exit, held by the same
   -- limiter, in the unit it was set in. pitSpeedLimiter off (as shipped): the
   -- pit lane has no speed. Off by default because a layout without both a pit
@@ -309,6 +314,7 @@ local race = {
   cautionSpeedUnit = CFG.cautionSpeedUnit,
   cautionSpeedWarn = CFG.cautionSpeedWarn,
   cautionSpeedLimiter = CFG.cautionSpeedLimiter,
+  cautionSpeedLeader  = CFG.cautionSpeedLeader,
   -- The pit lane speed and its limiter (CFG.pitSpeed). Never locked either.
   pitSpeed        = CFG.pitSpeed,
   pitSpeedUnit    = CFG.pitSpeedUnit,
@@ -540,6 +546,8 @@ local function thawOrder()
     rec.tailSeen, rec.tailBehind = nil, nil
     -- The pass watch belongs to the caution too (race.checkCautionPasses).
     rec.ucSeen, rec.ucPass, rec.ucPassed = nil, nil, nil
+    -- And the safety car's pack (race.packWatch).
+    rec.inPack = nil
   end
 end
 -- Authoritative reset ghosts, [playerID] = { startedAt, duration } on
@@ -1503,8 +1511,9 @@ local DRIVER_WIRE_FIELDS = {
   -- Joker runs owed, nil unless a jump start made it 2 (each client reads its own).
   'jokerDue',
   -- Laps down at the caution, and the cars this one passed under it and has
-  -- not given back (names, or nil).
-  'cautionDown', 'ucPassed',
+  -- not given back (names, or nil). inPack: held behind the safety car
+  -- (race.packWatch), nil otherwise.
+  'cautionDown', 'ucPassed', 'inPack',
   -- Laps back under the caution: owed until the car is at the tail, the car it
   -- must drop behind until then (OUT OF POSITION), and laps credited once there.
   'lapsOwed', 'tailBehind', 'cautionCredited',
@@ -1742,6 +1751,9 @@ local function broadcastState(targetPid)
   -- Every rule setter ends here, so a changed rule is written to
   -- Data/rules.json here (rules.lua).
   if race.rulesSync then race.rulesSync() end
+  -- The safety car's pack, on the reports this push carries. Here, not on the
+  -- tick: the leader's lock pushes at once and must hold it at once.
+  if race.packWatch then race.packWatch() end
   -- The Garage List goes out on RM_Garage when it changes. KEPT, OFF:
   -- race.garageOnUpdate = true puts it on every push for a pre-RM_Garage client.
   local garageInfo = race.garageOnUpdate and garageSnapshot and garageSnapshot() or {}
@@ -1822,8 +1834,10 @@ local function broadcastState(targetPid)
     -- No white or checkered: the leader's next crossing cannot finish the race.
     flagsHeld    = race.flagsHeld() or nil,
     -- The caution speed as set; each client converts it to its driver's units.
+    -- `leader`: the safety car, each car held once its row is inPack.
     cautionSpeed = { v = race.cautionSpeed, unit = race.cautionSpeedUnit,
-      warn = race.cautionSpeedWarn, limiter = race.cautionSpeedLimiter },
+      warn = race.cautionSpeedWarn, limiter = race.cautionSpeedLimiter,
+      leader = race.cautionSpeedLeader },
     -- The pit lane speed the same way, with the stall radius a layout with no
     -- pit entry and exit falls back to.
     pitSpeed = { v = race.pitSpeed, unit = race.pitSpeedUnit,
@@ -5071,18 +5085,22 @@ end
 -- The caution chat's speed sentence, or '' with the warning off.
 function race.cautionSpeedLine()
   if not race.cautionSpeedWarn then return '' end
-  return ' Caution speed ' .. race.cautionSpeedText() .. '.'
+  return ' Caution speed ' .. race.cautionSpeedText()
+    .. (race.cautionSpeedLeader
+      and ': SAFETY CAR, the leader is held to it, and every other car once it has caught the car ahead.'
+      or '.')
     .. (race.cautionSpeedLimiter and ' Speed limiters hold it.' or '')
 end
 
 -- The caution speed and its warning. { speed, unit } sets the number in the
--- admin's own units; { warn } the warning. Never locked, a caution included:
--- it scores nothing.
+-- admin's own units; { warn } the warning; { limiter } the limiter; { leader }
+-- the safety car. Never locked, a caution included: it scores nothing.
 function RM_onSetCautionSpeed(pid, rawData)
   local data = adminPayload(pid, rawData)
   if not data then return end
   if type(data.warn) == 'boolean' then race.cautionSpeedWarn = data.warn end
   if type(data.limiter) == 'boolean' then race.cautionSpeedLimiter = data.limiter end
+  if type(data.leader) == 'boolean' then race.cautionSpeedLeader = data.leader end
   local v = tonumber(data.speed)
   if v and v == v and (data.unit == 'mph' or data.unit == 'kmh') then
     race.cautionSpeed     = math.min(math.max(math.floor(v + 0.5), 10), 200)
@@ -5091,7 +5109,8 @@ function RM_onSetCautionSpeed(pid, rawData)
   broadcastState()
   print('[RaceManager] Caution speed ' .. race.cautionSpeedText() .. ', warning '
     .. (race.cautionSpeedWarn and 'on' or 'off') .. ', limiter '
-    .. (race.cautionSpeedLimiter and 'on' or 'off') .. ' (set by '
+    .. (race.cautionSpeedLimiter and 'on' or 'off') .. ', safety car '
+    .. (race.cautionSpeedLeader and 'on' or 'off') .. ' (set by '
     .. tostring(MP.GetPlayerName(pid) or pid) .. ')')
 end
 
@@ -5939,6 +5958,123 @@ function race.aheadOnRoad(a, b, margin, bLaps)
   local da, db = a.distNext, b.distNext
   if not (da and db) then return nil end
   return da + margin < db
+end
+
+-- The loaded route as legs, for the pack: each leg's length, gate centre to
+-- gate centre in a straight line, and the metres to the start of each. Leg 1
+-- starts at the line (the last gate) on a circuit, at the first grid slot on a
+-- sprint. Built once per loaded layout; nil with none to measure.
+function race.routeGeometry()
+  local l = race.layout
+  if type(l) ~= 'table' or type(l.checkpoints) ~= 'table' then return nil end
+  local geo = race.routeGeo
+  if geo and geo.layout == l then return geo end
+  local cps, n = l.checkpoints, #l.checkpoints
+  if n < 2 then return nil end
+  local function xyzOf(p)
+    if type(p) ~= 'table' then return nil end
+    local x, y = tonumber(p.x), tonumber(p.y)
+    if not (x and y) then return nil end
+    return x, y, tonumber(p.z) or 0
+  end
+  local seg, cum = {}, { [0] = 0 }
+  for i = 1, n do
+    local from = cps[i - 1]
+    if i == 1 then
+      from = race.pointToPoint and (type(l.startPositions) == 'table' and l.startPositions[1]) or cps[n]
+    end
+    local ax, ay, az = xyzOf(from)
+    local bx, by, bz = xyzOf(cps[i])
+    local d = 0
+    if ax and bx then
+      d = math.sqrt((bx - ax) ^ 2 + (by - ay) ^ 2 + (bz - az) ^ 2)
+    end
+    seg[i], cum[i] = d, cum[i - 1] + d
+  end
+  if cum[n] <= 0 then return nil end
+  geo = { layout = l, n = n, seg = seg, cum = cum, total = cum[n], circuit = not race.pointToPoint }
+  race.routeGeo = geo
+  return geo
+end
+
+-- Metres `rec` has come along the route: whole laps, the legs cleared on this
+-- one, and the part of the next driven (its length less the distance left to
+-- the gate it reported). A curved leg reads short, the same for every car on
+-- it, so two cars close together are measured close to right.
+function race.routeAt(rec, geo)
+  local c = math.floor(tonumber(rec.cpCleared) or 0)
+  if c < 0 then c = 0 elseif c > geo.n - 1 then c = geo.n - 1 end
+  local leg = geo.seg[c + 1]
+  local into = leg - (tonumber(rec.distNext) or leg)
+  if into < 0 then into = 0 elseif into > leg then into = leg end
+  return progress.lapsDone(rec) * geo.total + geo.cum[c] + into
+end
+
+-- THE SAFETY CAR (cautionSpeedLeader). Only the leader is held to the caution
+-- speed at first; every other locked car is held once it has caught the pack,
+-- so the field closes up behind the leader. rec.inPack goes out on the row and
+-- each client holds its own car on it.
+--   * THE FRONT CAR PACES: the locked lead-lap car furthest round. That is the
+--     frozen leader until it pits or spins and is driven past; then it is the
+--     car that went by, so a stop under yellow never lets the field run free.
+--   * ROUND THE ROAD from there: a car within cautionPackGap metres of the
+--     pack car ahead of it joins, and leaves at three times that (a pit stop,
+--     a spin), so it can drive up again. The first car that has not caught up
+--     ends the pack: the cars behind it follow it up the road, not held short
+--     of it while it closes.
+-- Judged on the last progress reports, a third of a second old: a car arriving
+-- fast is held a few metres late, and the limiter only cuts the throttle.
+-- With no route to measure (an unsaved one) every locked car is held, as with
+-- the switch off.
+function race.packWatch()
+  local on = race.caution and race.cautionSpeedLeader and race.cautionSpeedWarn
+  local field = {}
+  for _, rec in pairs(players) do
+    if on and onTrack(rec) and rec.cautionPos then
+      field[#field + 1] = rec
+    elseif rec.inPack then
+      rec.inPack = nil
+    end
+  end
+  if #field == 0 then return end
+  local geo = race.routeGeometry()
+  if not geo then
+    for _, rec in ipairs(field) do rec.inPack = true end
+    return
+  end
+  local along, lead = {}, nil
+  for _, rec in ipairs(field) do
+    along[rec] = race.routeAt(rec, geo)
+    if not lead then
+      lead = rec
+    else
+      local dr, dl = rec.cautionDown or 0, lead.cautionDown or 0
+      if dr < dl or (dr == dl and along[rec] > along[lead]) then lead = rec end
+    end
+  end
+  -- Metres behind the front car on the road. On a circuit a lapped car right
+  -- behind it is right behind it; on a sprint nobody is ahead of it.
+  local back = {}
+  for _, rec in ipairs(field) do
+    local d = along[lead] - along[rec]
+    if geo.circuit then d = d % geo.total elseif d < 0 then d = 0 end
+    back[rec] = rec == lead and -1 or d
+  end
+  table.sort(field, function (a, b)
+    if back[a] ~= back[b] then return back[a] < back[b] end
+    return a.cautionPos < b.cautionPos
+  end)
+  local gap, prev, open = CFG.cautionPackGap, 0, true
+  for i, rec in ipairs(field) do
+    local d = math.max(back[rec], 0)
+    if i == 1 then
+      rec.inPack = true
+    elseif open and d - prev <= (rec.inPack and gap * 3 or gap) then
+      rec.inPack, prev = true, d
+    else
+      rec.inPack, open = nil, false
+    end
+  end
 end
 
 -- THE PASS WATCH. Under a caution the board holds the frozen order whatever
@@ -8075,6 +8211,8 @@ local function applyConfigTable(data)
   str('cautionSpeedUnit', { mph = true, kmh = true })
   bool('cautionSpeedWarn')
   bool('cautionSpeedLimiter')
+  bool('cautionSpeedLeader')
+  num('cautionPackGap', 10, 500)
   num('pitSpeed', 10, 200)
   str('pitSpeedUnit', { mph = true, kmh = true })
   bool('pitSpeedLimiter')
@@ -8217,6 +8355,8 @@ local function configFileText()
     cautionSpeedUnit = CFG.cautionSpeedUnit,
     cautionSpeedWarn = CFG.cautionSpeedWarn,
     cautionSpeedLimiter = CFG.cautionSpeedLimiter,
+    cautionSpeedLeader  = CFG.cautionSpeedLeader,
+    cautionPackGap      = CFG.cautionPackGap,
     pitSpeed         = CFG.pitSpeed,
     pitSpeedUnit     = CFG.pitSpeedUnit,
     pitSpeedLimiter  = CFG.pitSpeedLimiter,
@@ -8305,6 +8445,7 @@ local function applyConfigToRace()
   race.cautionSpeedUnit = CFG.cautionSpeedUnit
   race.cautionSpeedWarn = CFG.cautionSpeedWarn
   race.cautionSpeedLimiter = CFG.cautionSpeedLimiter
+  race.cautionSpeedLeader  = CFG.cautionSpeedLeader
   race.pitSpeed         = math.floor(CFG.pitSpeed + 0.5)
   race.pitSpeedUnit     = CFG.pitSpeedUnit
   race.pitSpeedLimiter  = CFG.pitSpeedLimiter
