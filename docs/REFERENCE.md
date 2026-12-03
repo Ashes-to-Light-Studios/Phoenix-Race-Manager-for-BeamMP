@@ -1702,7 +1702,7 @@ its race time: the flag's seconds plus 5.
 **It needs stalls.** With no saved layout with pit stalls loaded, race control's
 Black flag button is off and says why, and an unserved lift is the seconds.
 
-**What the driver sees.** A black `BLACK FLAG` flash saying what to do, by when
+**What the driver sees.** A black `BLACK FLAG` band saying what to do, by when
 and why, the same line on the HUD until the flag is served or withdrawn, a black
 flag in the header, `BLACK FLAG` in the driver bar, and black lamps in
 [Race Lights (PRM)](#race-lights-prm). The board shows `BLACK` beside the name,

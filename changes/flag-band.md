@@ -1,0 +1,9 @@
+#### Changed
+
+- **Flags no longer flash the whole HUD.** A flag used to cover the Race
+  Manager panel and blink it twice a second, and the checkered flag hid the
+  board and your lap time just as you crossed the line. Flags now come up as a
+  band above the board, with a waving flag in the flag's colors (a real
+  checkerboard for the checkered) and the instruction beside it. The board,
+  the header and your lap time stay in view. A fastest lap and running out of
+  resets use the same band, without the flag.

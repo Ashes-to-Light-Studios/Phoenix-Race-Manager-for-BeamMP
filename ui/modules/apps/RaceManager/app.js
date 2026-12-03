@@ -3386,17 +3386,18 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // the primary channel (no chat app), read at speed.
       var NOTICE_DEFAULT = { rank: 0, flash: false, ms: 9000, color: 'gray' };
       var NOTICE_STYLE = {
-        // Flags outrank everything and flash in their own color. REPLACE: only
-        // the latest flag is true.
+        // Flags outrank everything and get the flag band in their own color
+        // (`flash`: the band with the waving flag, not the panel). REPLACE:
+        // only the latest flag is true.
         flag:     { rank: 40, flash: true,  ms: 4500, replace: true },
         // Being removed from the session, or having a car refused, is the other
         // class a driver cannot afford to miss.
         spectate: { rank: 30, flash: false, ms: 9000 },
         vehicle:  { rank: 30, flash: false, ms: 9000 },
         session:  { rank: 20, flash: false, ms: 9000 },
-        // Out of resets flashes, amber (about one car, not the session).
+        // Out of resets gets the band, amber (about one car, not the session).
         resetsout: { rank: 25, flash: true, ms: 4500, color: 'amber' },
-        // A flash: the strip was nearly invisible over the road on a driver's
+        // The band: the strip was nearly invisible over the road on a driver's
         // panel.
         fastest:  { rank: 10, flash: true,  ms: 4500, color: 'gold' },
         // Pit steps REPLACE each other (only the latest is true); above the
