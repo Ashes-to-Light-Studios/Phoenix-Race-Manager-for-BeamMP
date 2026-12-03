@@ -20,18 +20,19 @@ name: Post to Discord
 # DISCORD_WEBHOOK_URL. While the releases secret is unset, releases are posted
 # with everything else rather than nowhere.
 #
-# pull_request_target, not pull_request: a pull request from a fork gets no
-# secrets under pull_request, so it could not post. This is safe here because
-# nothing from the pull request is checked out or run -- the checkout below is
-# the base branch, and the event is only ever read as data by jq.
+# pull_request, not pull_request_target: GitHub blocks pull_request_target on
+# public repositories by default, and the run fails at startup with no jobs.
+# A pull request from a fork gets no secrets here, so it is not posted (the run
+# says so and stays green). Pull requests from this repo's branches post.
 #
-# Every trigger here runs the copy of this file on main, so a change starts
-# working when it is merged. NO PUSH TRIGGER: a push runs the copy on the
-# branch pushed, so a branch made before push was dropped still runs this on
-# its own pushes. It posts nothing: the script is always main's, and main's
-# ignores pushes.
+# A pull request runs this file as merged into main; issues and releases run
+# main's copy. The script is always main's: the checkout below is the default
+# branch, and the event is only ever read as data by jq. NO PUSH TRIGGER: a
+# push runs the copy on the branch pushed, so a branch made before push was
+# dropped still runs this on its own pushes. It posts nothing, because main's
+# script ignores pushes.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, closed, ready_for_review]
   issues:
     types: [opened, reopened, closed]
