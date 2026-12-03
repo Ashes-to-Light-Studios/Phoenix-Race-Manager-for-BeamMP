@@ -1229,7 +1229,7 @@
   <div class="rm-admin-body" ng-if="isAdmin && !broadcastMode() && menuShowing() && menu.open === 'tab'">
 
   <!-- ================= Race settings ================= -->
-  <div class="rm-settings" ng-if="isAdminTab('race')">
+  <div class="rm-settings rm-settings-folds" ng-if="isAdminTab('race')">
     <!-- Laps mean nothing on a sprint stage, so the field says so rather than
          sitting there accepting a number that will be ignored. The setting is
          kept, not clamped, so switching a circuit layout back in restores it.
@@ -1278,6 +1278,15 @@
       </span>
       <span class="rm-setting-val" ng-if="!rulesets.active &amp;&amp; !rulesets.atDefaults">In force: not saved as a ruleset</span>
     </span>
+    <!-- THE RULES IN FOLDING GROUPS. Folded, a group's head sums it up in one
+         line. The rows keep their own indent inside the group divs. -->
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('distance')">
+        <span class="rm-fold-caret">{{ foldOpen('distance') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Distance</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('distance')">{{ foldSummary('distance') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('distance')">
     <span class="rm-setting" title="Race distance: a lap count, or a clock plus one lap.">
       <label>Race length</label>
       <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': isRaceLimitMode('laps')}"
@@ -1332,6 +1341,16 @@
       </span>
       <span class="rm-setting-val">{{ finishRuleLabel() }}</span>
     </span>
+      </div>
+    </div>
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('penalties')">
+        <span class="rm-fold-caret">{{ foldOpen('penalties') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Resets and penalties</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('penalties')">{{ foldSummary('penalties') }}</span>
+        <span class="rm-fold-warn" ng-if="!foldOpen('penalties') &amp;&amp; foldWarn('penalties')">{{ foldWarn('penalties') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('penalties')">
     <!-- Module 1: vehicle reset ruleset -->
     <span class="rm-setting" title="Resets per driver. 0 = none, -1 = unlimited. Past the allowance the car is put back where it was, no penalty.">
       <label>Max resets</label>
@@ -1471,6 +1490,16 @@
         No saved layout with pit stalls is loaded, so no black flag can be raised.
       </span>
     </span>
+      </div>
+    </div>
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('start')">
+        <span class="rm-fold-caret">{{ foldOpen('start') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Start</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('start')">{{ foldSummary('start') }}</span>
+        <span class="rm-fold-warn" ng-if="!foldOpen('start') &amp;&amp; foldWarn('start')">{{ foldWarn('start') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('start')">
     <!-- Module 5: the pace lap -->
     <span class="rm-setting" title="Start the race behind a pace car: the field is released under yellow, forms up, and the green falls as the P1 starter returns to the line.">
       <label>Pace lap</label>
@@ -1540,6 +1569,16 @@
       <span class="rm-setting-val" ng-if="raceFromPits &amp;&amp; pitStartOrder('race') === 'assigned'">Each car in its own stall &middot; lap 1 is an untimed out lap</span>
       <span class="rm-setting-warn" ng-if="!pitRoute.length">No pit stalls on this layout.</span>
     </span>
+      </div>
+    </div>
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('pits')">
+        <span class="rm-fold-caret">{{ foldOpen('pits') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Pits</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('pits')">{{ foldSummary('pits') }}</span>
+        <span class="rm-fold-warn" ng-if="!foldOpen('pits') &amp;&amp; foldWarn('pits')">{{ foldWarn('pits') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('pits')">
     <!-- MANDATORY PIT STOPS. One per lap counts; a finisher short of them is
          disqualified or given seconds per missing stop. Needs stalls, like
          Required serving: with none it does not run. -->
@@ -1584,6 +1623,48 @@
       <span class="rm-setting-val" ng-if="pitStopRule.wrongStall > 0">Added to a stop in another driver's assigned stall (Teams panel)</span>
       <span class="rm-setting-val" ng-if="!(pitStopRule.wrongStall > 0)">Off: every stall is the usual stop</span>
     </span>
+    <!-- THE PIT LANE SPEED: from the pit entry to the pit exit, held by the
+         same limiter. Without both gates the pit lane is the stall radius.
+         Typed in this admin's units, like the caution speed. -->
+    <span class="rm-setting" title="The pit lane speed limit, held by each car's own speed limiter from the pit entry to the pit exit.">
+      <label>Pit lane speed</label>
+      <input type="number" class="rm-width-num" min="10" max="200" step="1" ng-model="settingsUi.pitSpeed"
+             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+             ng-change="applyPitSpeed()"
+             ng-disabled="!isAdmin">
+      <span>{{ pitSpeedUnit() === 'kmh' ? 'KM/H' : 'MPH' }}</span>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': pitSpeed.limiter}"
+              ng-click="togglePitSpeedLimiter()"
+              ng-disabled="!isAdmin"
+              title="On: every car is held at the pit lane speed from the pit entry to the pit exit. Off: the pit lane has no speed limit.">
+        {{ pitSpeed.limiter ? '&#10003; Limiter' : 'Off' }}
+      </button>
+      <span class="rm-setting-val" ng-if="pitSpeed.limiter &amp;&amp; pitLaneMode === 'gates'">
+        {{ myPitSpeedText }} from Pit In to Pit Out
+      </span>
+      <span class="rm-setting-val" ng-if="pitSpeed.limiter &amp;&amp; pitLaneMode === 'stalls'">
+        {{ myPitSpeedText }} within
+        <input type="number" class="rm-width-num" min="5" max="100" step="1" ng-model="settingsUi.pitLaneRadius"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyPitLaneRadius()"
+               ng-disabled="!isAdmin"
+               title="This layout has no Pit In and Pit Out gates, so the pit lane is anywhere this close to a stall. Keep it small if the track runs past the stalls, or place the gates.">
+        m of a stall: no Pit In and Pit Out on this layout
+      </span>
+      <span class="rm-setting-val" ng-if="pitSpeed.limiter &amp;&amp; !pitLaneMode">
+        {{ myPitSpeedText }} &middot; this layout has no pit lane
+      </span>
+      <span class="rm-setting-val" ng-if="!pitSpeed.limiter">No pit lane speed limit</span>
+    </span>
+      </div>
+    </div>
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('caution')">
+        <span class="rm-fold-caret">{{ foldOpen('caution') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Cautions and flags</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('caution')">{{ foldSummary('caution') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('caution')">
     <!-- THE FREE PASS. Not idle-locked, unlike the pace lap above it: this one
          changes nothing until a yellow is actually called, and a marshal
          deciding mid-race that an incident does or does not deserve one is
@@ -1710,39 +1791,15 @@
         Told to slow down, not slowed
       </span>
     </span>
-    <!-- THE PIT LANE SPEED: from the pit entry to the pit exit, held by the
-         same limiter. Without both gates the pit lane is the stall radius.
-         Typed in this admin's units, like the caution speed. -->
-    <span class="rm-setting" title="The pit lane speed limit, held by each car's own speed limiter from the pit entry to the pit exit.">
-      <label>Pit lane speed</label>
-      <input type="number" class="rm-width-num" min="10" max="200" step="1" ng-model="settingsUi.pitSpeed"
-             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
-             ng-change="applyPitSpeed()"
-             ng-disabled="!isAdmin">
-      <span>{{ pitSpeedUnit() === 'kmh' ? 'KM/H' : 'MPH' }}</span>
-      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': pitSpeed.limiter}"
-              ng-click="togglePitSpeedLimiter()"
-              ng-disabled="!isAdmin"
-              title="On: every car is held at the pit lane speed from the pit entry to the pit exit. Off: the pit lane has no speed limit.">
-        {{ pitSpeed.limiter ? '&#10003; Limiter' : 'Off' }}
+      </div>
+    </div>
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('joker')">
+        <span class="rm-fold-caret">{{ foldOpen('joker') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Joker lap</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('joker')">{{ foldSummary('joker') }}</span>
       </button>
-      <span class="rm-setting-val" ng-if="pitSpeed.limiter &amp;&amp; pitLaneMode === 'gates'">
-        {{ myPitSpeedText }} from Pit In to Pit Out
-      </span>
-      <span class="rm-setting-val" ng-if="pitSpeed.limiter &amp;&amp; pitLaneMode === 'stalls'">
-        {{ myPitSpeedText }} within
-        <input type="number" class="rm-width-num" min="5" max="100" step="1" ng-model="settingsUi.pitLaneRadius"
-               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
-               ng-change="applyPitLaneRadius()"
-               ng-disabled="!isAdmin"
-               title="This layout has no Pit In and Pit Out gates, so the pit lane is anywhere this close to a stall. Keep it small if the track runs past the stalls, or place the gates.">
-        m of a stall: no Pit In and Pit Out on this layout
-      </span>
-      <span class="rm-setting-val" ng-if="pitSpeed.limiter &amp;&amp; !pitLaneMode">
-        {{ myPitSpeedText }} &middot; this layout has no pit lane
-      </span>
-      <span class="rm-setting-val" ng-if="!pitSpeed.limiter">No pit lane speed limit</span>
-    </span>
+      <div class="rm-fold-body" ng-if="foldOpen('joker')">
     <!-- Module 2: rallycross joker lap -->
     <span class="rm-setting" title="Every finisher must take the Joker Route, never on lap 1, or they are disqualified.">
       <label>Joker lap</label>
@@ -1789,6 +1846,8 @@
               ng-click="!jokerLap1 &amp;&amp; toggleJokerLap1()" ng-disabled="!canSetRules()"
               title="Lap 1 counts like any other.">Open</button>
     </span>
+      </div>
+    </div>
   </div>
 
   <!-- ================= Qualifying ========================================
@@ -4234,6 +4293,21 @@
 
   <!-- ================= Admin housekeeping ================================= -->
   <div class="rm-adminbar-panel" ng-if="isAdminTab('admin')">
+    <div class="rm-adminbar">
+      <span class="rm-adminbar-label">Session</span>
+      <button class="rm-btn rm-btn-mini" ng-click="logout()"
+              title="Log out and return to spectator view">Log out</button>
+      <span class="rm-layouts-hint">
+        Admin rights are dropped on disconnect as well.
+      </span>
+    </div>
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('access')">
+        <span class="rm-fold-caret">{{ foldOpen('access') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Access</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('access')">{{ foldSummary('access') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('access')">
     <!-- WHAT A MODERATOR SEES INSTEAD OF THE PASSWORD ROWS. A panel that simply
          omits three controls reads as a panel that is broken; one sentence is
          the difference between "this is missing" and "this is not yours". -->
@@ -4324,6 +4398,16 @@
       </span>
     </div>
 
+      </div>
+    </div>
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('map')">
+        <span class="rm-fold-caret">{{ foldOpen('map') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Map</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('map')">{{ foldSummary('map') }}</span>
+        <span class="rm-fold-warn" ng-if="!foldOpen('map') &amp;&amp; foldWarn('map')">{{ foldWarn('map') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('map')">
     <!-- MAP. Either tier: a switch is undone by switching back. It disconnects
          everyone and restarts the server, so it asks first. A custom menu,
          not a native <select>: CEF never draws an OS popup over the game. -->
@@ -4424,6 +4508,16 @@
       <span class="rm-layouts-hint">% of everyone connected voting yes. Not voting counts as no.</span>
     </div>
 
+      </div>
+    </div>
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('online')">
+        <span class="rm-fold-caret">{{ foldOpen('online') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Online and updates</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('online')">{{ foldSummary('online') }}</span>
+        <span class="rm-fold-warn" ng-if="!foldOpen('online') &amp;&amp; foldWarn('online')">{{ foldWarn('online') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('online')">
     <!-- ONLINE FEATURES: does the server go online by itself (update checks,
          Update and restart, Discord posts). Off as shipped. Turning it ON asks
          first and says why: on one game host going online cut the server off
@@ -4576,6 +4670,33 @@
       <span class="rm-layouts-hint" ng-if="prmUpdate.url">Release page: {{ prmUpdate.url }}</span>
     </div>
 
+    <!-- ===== Build stamps =====
+         The three pieces deploy separately and BeamNG caches UI files, so one
+         can be older than the others. A stale app.js makes buttons do nothing
+         at all, silently - this row is how you see that in one glance. -->
+    <div class="rm-adminbar">
+      <span class="rm-adminbar-label">Build</span>
+      <span class="rm-build" ng-class="{'rm-build-bad': !buildsMatch()}">
+        app {{ appBuild }}
+        · client {{ clientBuild || '-' }}
+        · server {{ serverBuild || '-' }}
+      </span>
+      <span class="rm-setting-warn" ng-if="!buildsMatch()">
+        ⚠ Mismatch: a stale piece will make controls do nothing. Update all
+        three and clear the BeamNG cache.
+      </span>
+    </div>
+
+      </div>
+    </div>
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('results')">
+        <span class="rm-fold-caret">{{ foldOpen('results') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Results and Discord</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('results')">{{ foldSummary('results') }}</span>
+        <span class="rm-fold-warn" ng-if="!foldOpen('results') &amp;&amp; foldWarn('results')">{{ foldWarn('results') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('results')">
     <!-- DISCORD. An optional add-on (server/RaceManager/discord.lua): no row
          on a server without it. The URL is typed into a password field and
          never sent back, so a streamed panel does not leak it. -->
@@ -4708,32 +4829,15 @@
         Results deletes only the copies on this PC.
       </span>
     </div>
-    <div class="rm-adminbar">
-      <span class="rm-adminbar-label">Session</span>
-      <button class="rm-btn rm-btn-mini" ng-click="logout()"
-              title="Log out and return to spectator view">Log out</button>
-      <span class="rm-layouts-hint">
-        Admin rights are dropped on disconnect as well.
-      </span>
+      </div>
     </div>
-
-    <!-- ===== Build stamps =====
-         The three pieces deploy separately and BeamNG caches UI files, so one
-         can be older than the others. A stale app.js makes buttons do nothing
-         at all, silently - this row is how you see that in one glance. -->
-    <div class="rm-adminbar">
-      <span class="rm-adminbar-label">Build</span>
-      <span class="rm-build" ng-class="{'rm-build-bad': !buildsMatch()}">
-        app {{ appBuild }}
-        · client {{ clientBuild || '-' }}
-        · server {{ serverBuild || '-' }}
-      </span>
-      <span class="rm-setting-warn" ng-if="!buildsMatch()">
-        ⚠ Mismatch: a stale piece will make controls do nothing. Update all
-        three and clear the BeamNG cache.
-      </span>
-    </div>
-
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('drivers')">
+        <span class="rm-fold-caret">{{ foldOpen('drivers') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Drivers</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('drivers')">{{ foldSummary('drivers') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('drivers')">
     <!-- ===== Display names ===== -->
     <!-- Readable names over the top of BeamMP's random guest numbers. Display
          only: every table still keys on the driver's session id, and the timing
@@ -4834,6 +4938,8 @@
         in use is refused. Names are saved to the roster. A player logged in to
         BeamMP gets theirs back on every join; a guest must be assigned again
         after a reconnect.
+      </div>
+    </div>
       </div>
     </div>
   </div>
@@ -6694,6 +6800,59 @@
   .rm-ruleset-chips { flex-wrap: wrap; gap: 4px; }
   .rm-ruleset-default { font-style: italic; }
   .rm-ruleset-save .rm-layout-name { flex: 0 1 150px; }
+  /* Folding groups, Race and Admin tabs: each a full-width line, stacked tight. */
+  .rm-settings.rm-settings-folds { row-gap: 0; }
+  .rm-fold { flex-basis: 100%; min-width: 0; }
+  .rm-fold-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 5px 2px;
+    background: none;
+    border: 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    color: #e8eaed;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .rm-fold-head:hover { background: rgba(255, 255, 255, 0.05); }
+  .rm-fold-caret { flex: none; width: 12px; font-size: 13px; line-height: 1; color: var(--rm-muted, #9aa0a6); }
+  .rm-fold-name {
+    flex: none;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: #ffb380;
+  }
+  /* One line, cut short: the open group has the whole of it. */
+  .rm-fold-sum {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 10px;
+    color: var(--rm-muted, #9aa0a6);
+  }
+  .rm-fold-warn { flex: none; font-size: 10px; color: #fdd663; }
+  .rm-fold-body {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    padding: 2px 0 8px 18px;
+  }
+  /* Admin: bars that carry their own padding and rule, stacked. */
+  .rm-adminbar-panel .rm-fold-head {
+    padding: 6px 10px;
+    border-top: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  .rm-adminbar-panel .rm-fold-body { display: block; padding: 0 0 0 14px; }
 
   /* Checkpoint editor */
   .rm-editor {

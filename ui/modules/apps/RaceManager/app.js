@@ -6127,6 +6127,126 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         return 'closes ' + $scope.finishTimer + 's after ' + $scope.finishAfter
           + ($scope.finishAfter === 1 ? ' car is' : ' cars are') + ' home';
       };
+
+      // FOLDING GROUPS in the Race and Admin tabs, each folding to a line that
+      // sums it up. Which are open is remembered. A folded group still shows
+      // what needs attention inside it (foldWarn), which the fold would hide.
+      var FOLDS = { distance: true, penalties: true, start: true, pits: true, caution: true,
+                    joker: true, access: true, map: true, online: true, results: true, drivers: true };
+      var foldsOpen = loadPref('folds', null);
+      if (!foldsOpen || typeof foldsOpen !== 'object') { foldsOpen = { distance: true, drivers: true }; }
+      $scope.foldOpen = function (key) { return foldsOpen[key] === true; };
+      $scope.toggleFold = function (key) {
+        if (!FOLDS[key]) { return; }
+        foldsOpen[key] = !foldsOpen[key];
+        savePref('folds', foldsOpen);
+      };
+      $scope.foldSummary = function (key) {
+        var s = $scope, p = [];
+        switch (key) {
+          case 'distance':
+            p.push(s.raceLimitLabel(), s.finishRuleLabel());
+            break;
+          case 'penalties':
+            p.push('Resets ' + s.resetRuleLabel() + (s.resetMode === 'checkpoint' ? ', last checkpoint' : ', in place'));
+            p.push(!s.cpSkipEnabled ? 'checkpoint skips off'
+              : 'skips: ' + ({ lift: 'lift', liftAndTime: 'lift + time' }[s.cpSkipType] || 'time'));
+            p.push('black flag +' + s.bf.seconds + 's within ' + plural(s.bf.laps, 'lap'));
+            break;
+          case 'start':
+            if (s.paceLap && !s.pointToPoint) { p.push('Pace lap'); }
+            else if (s.freeStart) {
+              p.push('Free start, jump: ' + (s.jumpStart.mode === 'joker' ? 'double joker' : '+' + s.jumpStart.seconds + 's'));
+            } else { p.push('Held to the green'); }
+            p.push(s.raceFromPits ? 'from the pit stalls' : 'from the grid');
+            break;
+          case 'pits':
+            var r = s.pitStopRule.required;
+            p.push(r > 0 ? plural(r, 'stop') + ' required' : 'No required stops');
+            if (s.pitStopRule.wrongStall > 0) { p.push('wrong stall +' + s.pitStopRule.wrongStall + 's'); }
+            p.push(s.pitSpeed.limiter ? 'pit lane ' + s.myPitSpeedText : 'no pit lane limit');
+            break;
+          case 'caution':
+            p.push(s.cautionMode === 'call' ? 'Freeze at the call' : 'Race back to the line');
+            p.push(!s.cautionSpeed.warn ? 'no speed warning'
+              : (s.cautionSpeed.limiter ? 'held at ' : 'warned over ') + s.mySpeedText);
+            if (s.lapsBack) { p.push('laps back'); } else if (s.luckyDog) { p.push('free pass'); }
+            if (s.blueFlags) { p.push('blue flags'); }
+            if (s.cautionLastLaps > 0) { p.push('no caution finish'); }
+            break;
+          case 'joker':
+            if (!s.jokerEnabled) { p.push(s.jokerGates ? 'Off' : 'Off: no Joker Route on this track'); break; }
+            p.push('On, ' + plural(s.jokerGates, 'gate'));
+            p.push('extra run: ' + (s.jokerExtra.mode === 'dsq' ? 'disqualified' : '+' + s.jokerExtra.seconds + 's'));
+            p.push('lap 1 ' + (s.jokerLap1 ? 'open' : 'closed'));
+            break;
+          case 'access':
+            if (!s.isFullAdmin()) { p.push('Passwords, clearing results and deleting layouts need the admin password'); break; }
+            p.push(plural(s.adminAccounts.length, 'admin') + ' and ' + plural(s.modAccounts.length, 'moderator')
+              + ' signed in by account');
+            break;
+          case 'map':
+            p.push(s.mapsCurrentLabel());
+            p.push(s.maps.voting ? 'votes open, pass at ' + s.maps.votePercent + '%' : 'votes locked');
+            break;
+          case 'online':
+            if (s.onlineFeatures) { p.push(s.onlineFeatures.on ? 'Online' : 'Offline'); }
+            if (s.prmUpdate) {
+              p.push('v' + s.prmUpdate.current
+                + (s.updateAvailable() ? ', v' + s.prmUpdate.latest + ' available' : ''));
+            } else { p.push('app ' + s.appBuild); }
+            break;
+          case 'results':
+            var rs = s.resultsSave;
+            if (rs) {
+              p.push(rs.server && rs.admins ? 'Saved on the server and admins\' PCs'
+                : rs.server ? 'Saved on the server' : rs.admins ? 'Saved on admins\' PCs' : 'Results not saved');
+            }
+            var dc = s.prmDiscord;
+            if (dc && dc.online !== false && dc.configured) {
+              var kinds = [];
+              [['race', 'races'], ['quali', 'qualifying'], ['derby', 'derbies'], ['drag', 'drag']]
+                .forEach(function (k) { if (s.discordOn(k[0])) { kinds.push(k[1]); } });
+              p.push(kinds.length ? 'Discord posts ' + kinds.join(', ') : 'Discord posts nothing');
+            } else if (dc) { p.push('Discord off'); }
+            break;
+          case 'drivers':
+            var named = 0;
+            s.everyDriver.forEach(function (r) { if (r.alias) { named++; } });
+            p.push(plural(s.everyDriver.length, 'driver') + ' connected, ' + named + ' named');
+            p.push(plural(s.cup.roster.length, 'driver') + ' on the roster');
+            p.push('nametags ' + (s.nametags ? 'on' : 'off'));
+            break;
+        }
+        return p.join(' · ');
+      };
+      // Rules: only those armed that will not run. "No stalls on this layout"
+      // alone is not one: it shows on every track without stalls. Admin: what
+      // is under way or failed, whose Stop or Retry is inside the fold.
+      $scope.foldWarn = function (key) {
+        var s = $scope, noStalls = !s.pitRoute.length, u = s.prmUpdate, dc = s.prmDiscord;
+        switch (key) {
+          case 'penalties':
+            return s.cpSkipPitNoStalls() || s.cpSkipLiftNoStalls() ? 'needs pit stalls' : '';
+          case 'start':
+            return s.raceFromPits && noStalls ? 'no pit stalls' : '';
+          case 'pits':
+            return s.pitStopRule.required > 0 && noStalls ? 'no pit stalls: stops not enforced' : '';
+          case 'map':
+            if (s.maps.vote) { return 'vote running'; }
+            if (s.maps.phase === 'staged') { return 'restart the server to load it'; }
+            if (s.maps.phase && s.maps.phase !== 'idle') { return 'switching map'; }
+            return s.maps.error ? 'map switch failed' : '';
+          case 'online':
+            if (!s.buildsMatch()) { return 'build mismatch'; }
+            if (s.uploadReady()) { return 'update ready to install'; }
+            if (u && u.phase && u.phase !== 'idle') { return 'updating'; }
+            return u && u.error ? 'update failed' : '';
+          case 'results':
+            return dc && (dc.error || (dc.last && !dc.last.ok)) ? 'Discord post failed' : '';
+        }
+        return '';
+      };
       // The session clock: a lap race counts UP, a timed race DOWN while racing;
       // a finished race shows elapsed. Elapsed is from the green (a pace lap reads
       // 0:00, a red flag holds it); raceTime is an older server's fallback.
