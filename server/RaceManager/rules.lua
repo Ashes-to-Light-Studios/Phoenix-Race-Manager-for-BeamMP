@@ -79,6 +79,7 @@ local SPEC = {
   { 'pitSpeedLimiter', 'bool' },
   { 'pitLaneRadius', 'int', 5, 100 },
   { 'cautionLastLaps', 'int', 0, 50 },
+  { 'gwcAttempts', 'int', 0, 10 },
   { 'jokerEnabled', 'bool', default = false },
   { 'jokerExtra', { time = true, dsq = true } },
   { 'jokerExtraSeconds', 'half', 0, 300 },

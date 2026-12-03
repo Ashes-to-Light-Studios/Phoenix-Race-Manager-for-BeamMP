@@ -107,6 +107,11 @@ local CFG = {
   -- the last cautionLastLaps laps does not count, and the race goes a lap
   -- further for each, so it ends green. 0 is off, as shipped.
   cautionLastLaps  = 0,
+  -- GREEN-WHITE-CHECKERED: a caution that would end the race goes on until a
+  -- restart leaves a green lap and a white flag lap, at most gwcAttempts times.
+  -- After the last, the race can end under caution. 0 is off; while on it
+  -- replaces cautionLastLaps.
+  gwcAttempts      = 0,
   -- Laps a heat runs; 0 is the race's distance.
   heatLaps      = 0,
 
@@ -318,6 +323,17 @@ local race = {
   cautionLastLaps  = CFG.cautionLastLaps,
   extraLaps        = 0,
   extraCaution     = 0,
+  -- Green-white-checkered (CFG.gwcAttempts): restarts it may take, restarts
+  -- taken this race, and the laps it added (inside extraLaps).
+  gwcAttempts      = CFG.gwcAttempts,
+  gwcTried         = 0,
+  extraGwc         = 0,
+  -- The leader's lap when the caution was called: green until the call, so its
+  -- crossing never counts as a lap under it.
+  cautionCalledOn  = nil,
+  -- The lap restartWatch dropped the green on, short of the line, until the
+  -- leader completes it: a lap under caution, as at the line.
+  restartLap       = nil,
   -- ---------------------------------------------------------------------
   -- CHECKPOINT SKIPS: the live rules (CFG holds the boot defaults). Locked
   -- while a session is under way (RM_onSetCheckpointSkip). The look-ahead
@@ -1800,6 +1816,11 @@ local function broadcastState(targetPid)
     -- No finish under caution (0 off), and laps added to this race's distance.
     cautionLastLaps = race.cautionLastLaps,
     extraLaps    = race.extraLaps ~= 0 and race.extraLaps or nil,
+    -- Green-white-checkered: restarts allowed (0 off), and taken this race.
+    gwcAttempts  = race.gwcAttempts,
+    gwcTried     = race.gwcTried > 0 and race.gwcTried or nil,
+    -- No white or checkered: the leader's next crossing cannot finish the race.
+    flagsHeld    = race.flagsHeld() or nil,
     -- The caution speed as set; each client converts it to its driver's units.
     cautionSpeed = { v = race.cautionSpeed, unit = race.cautionSpeedUnit,
       warn = race.cautionSpeedWarn, limiter = race.cautionSpeedLimiter },
@@ -2711,10 +2732,14 @@ local function buildResultsText(cupRound)
     #final))
   -- A distance that moved during the race, and why.
   if (race.extraLaps or 0) ~= 0 then
-    local byControl = race.extraLaps - race.extraCaution
+    local byControl = race.extraLaps - race.extraCaution - race.extraGwc
     local why = {}
     if race.extraCaution > 0 then
       why[#why + 1] = string.format('+%d for caution laps in the last %d', race.extraCaution, race.cautionLastLaps)
+    end
+    if race.extraGwc > 0 then
+      why[#why + 1] = string.format('+%d for green-white-checkered (%d restart%s)', race.extraGwc,
+        race.gwcTried, race.gwcTried == 1 and '' or 's')
     end
     if byControl ~= 0 then why[#why + 1] = string.format('%+d by race control', byControl) end
     add(' Distance changed during the race: ' .. table.concat(why, ', '))
@@ -3278,6 +3303,7 @@ local function finishSession(reason)
   -- ...and neither pending call outlives it.
   race.cautionPending = false
   race.restartPending = false
+  race.restartLap     = nil
   race.cautionLucky   = nil
   thawOrder()
   race.finalLap     = false
@@ -4857,6 +4883,20 @@ function RM_onSetCautionLastLaps(pid, rawData)
     .. ' (set by ' .. tostring(MP.GetPlayerName(pid) or pid) .. ')')
 end
 
+-- Green-white-checkered: the restarts a race that would end under caution gets,
+-- 0 off. Not idle-locked either: a marshal may decide mid-race.
+function RM_onSetGwcAttempts(pid, rawData)
+  local data = adminPayload(pid, rawData)
+  if not data then return end
+  local n = tonumber(data.attempts)
+  if not n or n ~= n then return end
+  race.gwcAttempts = math.min(math.max(math.floor(n), 0), 10)
+  broadcastState()
+  print('[RaceManager] Green-white-checkered: ' .. (race.gwcAttempts > 0
+    and (race.gwcAttempts .. ' attempt' .. (race.gwcAttempts == 1 and '' or 's')) or 'off')
+    .. ' (set by ' .. tostring(MP.GetPlayerName(pid) or pid) .. ')')
+end
+
 -- The race's lap target in crossings (the pace lap on top): nil for
 -- qualifying, a timed race or a sprint.
 function race.liveLapTarget()
@@ -4868,6 +4908,8 @@ end
 -- cautionLastLaps laps it does not count: the race goes a lap further, so the
 -- leader never takes the flag under yellow.
 function race.cautionLapNotCounted(completed)
+  -- Green-white-checkered replaces this rule while it is on.
+  if (race.gwcAttempts or 0) > 0 then return end
   local n = race.cautionLastLaps or 0
   local target = race.liveLapTarget()
   if n <= 0 or not target or completed <= target - n then return end
@@ -4878,6 +4920,63 @@ function race.cautionLapNotCounted(completed)
   MP.SendChatMessage(-1, string.format('[RaceManager] Caution lap not counted (last %d laps): '
     .. 'the race is now %d laps.', n, distance))
   print(string.format('[RaceManager] Caution lap on lap %d not counted: distance now %d laps', completed, distance))
+end
+
+-- Green-white-checkered is on with a restart left.
+function race.gwcLive()
+  return race.gwcAttempts > 0 and race.gwcTried < race.gwcAttempts
+end
+
+-- GREEN-WHITE-CHECKERED. Under caution the distance stays two laps past `lap`,
+-- the lap the leader is running, so a green at the end of it leaves a green lap
+-- and a white flag lap. A caution called on the last lap still ends the race.
+function race.gwcStretch(lap)
+  if race.gwcAttempts <= 0 or not race.caution or race.flagOut then return end
+  local target = race.liveLapTarget()
+  if not target or (race.cautionCalledOn or lap) >= target or lap + 2 <= target then return end
+  if not race.gwcLive() then
+    if not race.gwcSaidOut then
+      race.gwcSaidOut = true
+      MP.SendChatMessage(-1, string.format('[RaceManager] Green-white-checkered: all %d attempt%s '
+        .. 'used, so the race is not extended. It can end under this caution.',
+        race.gwcAttempts, race.gwcAttempts == 1 and '' or 's'))
+    end
+    return
+  end
+  local add = math.min(lap + 2 - target, CFG.maxTotalLaps - raceDistance())
+  if add <= 0 then return end
+  race.extraLaps = race.extraLaps + add
+  race.extraGwc  = race.extraGwc + add
+  local distance = raceDistance()
+  MP.SendChatMessage(-1, string.format('[RaceManager] GREEN-WHITE-CHECKERED: the race is now %d laps. '
+    .. 'After the restart: a green lap, the white flag, the checkered (attempt %d of %d).',
+    distance, race.gwcTried + 1, race.gwcAttempts))
+  print(string.format('[RaceManager] Green-white-checkered: leader on lap %d under caution, distance now %d laps',
+    lap, distance))
+end
+
+-- A green that leaves only a green lap and the white flag lap, in a race the
+-- rule has stretched, uses an attempt. The chat sentence, or ''.
+function race.gwcAttempt(lap)
+  if not lap or not race.gwcLive() or race.extraGwc <= 0 then return '' end
+  local target = race.liveLapTarget()
+  if not target or target - lap > 2 then return '' end
+  race.gwcTried = race.gwcTried + 1
+  print(string.format('[RaceManager] Green-white-checkered attempt %d of %d', race.gwcTried, race.gwcAttempts))
+  return string.format(' GREEN-WHITE-CHECKERED, attempt %d of %d: the white flag is next time by.%s',
+    race.gwcTried, race.gwcAttempts, race.gwcTried >= race.gwcAttempts
+      and ' Last attempt: a caution now can end the race under yellow.' or '')
+end
+
+-- TRUE WHILE THE LEADER'S NEXT CROSSING CANNOT FINISH THE RACE: a finish rule
+-- turns a lap under caution into one more. Clients wave no white or checkered.
+-- restartLap: the green can fall short of the line on a lap still under caution.
+function race.flagsHeld()
+  if race.flagOut or not (race.caution or race.cautionPending or race.restartLap) then return false end
+  local target = race.liveLapTarget()
+  if not target or (race.cautionCalledOn or 0) >= target then return false end
+  if race.gwcAttempts > 0 then return race.gwcLive() end
+  return race.cautionLastLaps > 0
 end
 
 -- Race control's +1 / -1 lap, while a lap race runs. Never to a lap the leader
@@ -5127,6 +5226,8 @@ local function releaseField(pacing)
   race.cautionCount = 0
   race.cautionLapsTotal = 0
   race.extraLaps, race.extraCaution = 0, 0
+  race.extraGwc, race.gwcTried, race.gwcSaidOut = 0, 0, nil
+  race.restartLap, race.cautionCalledOn = nil, nil
   race.cautionRulesUsed = {}
   race.cautionPasses    = {}
   race.stewardLog       = {}
@@ -5811,6 +5912,7 @@ function race.freezeAtCall(who, underRed)
       .. 'not count, and race control is told.%s By %s.', race.cautionSpeedLine(), tostring(who)))
   print(string.format('[RaceManager] CAUTION #%d called by %s at %.1fs: frozen at the call',
     race.cautionCount, tostring(who), race.time))
+  if leader then race.gwcStretch(leader.currentLap or 0) end
   -- The whole field is locked, so the free pass (or laps back) is decided now.
   awardLapCredits('field frozen at the call')
   broadcastState()
@@ -5948,14 +6050,17 @@ local function restartRace(why)
         .. 'passing under caution (lap %d).', p.passer, p.passed, p.lap))
     end
   end
+  -- Off the frozen board, before it thaws.
+  local lead = cautionLeader()
+  local gwc = race.gwcAttempt(lead and lead.currentLap)
   race.caution        = false
   race.cautionPending = false
   race.restartPending = false
   race.flag           = 'green'
   thawOrder()
   MP.SendChatMessage(-1, string.format(
-    '[RaceManager] GREEN FLAG - RESTART! Racing resumes after %d lap%s under caution.',
-    race.cautionLaps, race.cautionLaps == 1 and '' or 's'))
+    '[RaceManager] GREEN FLAG - RESTART! Racing resumes after %d lap%s under caution.%s',
+    race.cautionLaps, race.cautionLaps == 1 and '' or 's', gwc))
   print(string.format('[RaceManager] RESTART at %.1fs after %d caution lap(s): %s',
     race.time, race.cautionLaps, why or 'called by an admin'))
   broadcastState()
@@ -5973,7 +6078,11 @@ local function restartWatch()
   if not leader or not leader.distNext then return end
   if (leader.cpCleared or 0) < race.slotCount - 1 then return end
   if race.greenApproach(leader) then
-    restartRace(string.format('%s is %.1fm from the line', leader.name, leader.distNext))
+    local lap = leader.currentLap
+    -- Short of the line, so the leader's crossing is still a lap under caution.
+    if restartRace(string.format('%s is %.1fm from the line', leader.name, leader.distNext)) then
+      race.restartLap = lap
+    end
   end
 end
 
@@ -6002,6 +6111,8 @@ function RM_onCaution(pid)
       .. 'Restart when the track is clear.')
     return
   end
+  local lead = cautionLeader()
+  race.cautionCalledOn = lead and lead.currentLap or nil
   race.restartPending = false
   race.cautionLucky   = nil
   -- CALLED UNDER A RED, THE RED STAYS. It used to be overwritten with the
@@ -6233,6 +6344,8 @@ function RM_onResetLeaderboard(pid)
   race.cautionCount = 0
   race.cautionLapsTotal = 0
   race.extraLaps, race.extraCaution = 0, 0
+  race.extraGwc, race.gwcTried, race.gwcSaidOut = 0, 0, nil
+  race.restartLap, race.cautionCalledOn = nil, nil
   race.cautionRulesUsed = {}
   race.cautionPasses    = {}
   race.stewardLog       = {}
@@ -6407,13 +6520,16 @@ function RM_onLap(pid, rawData)
     -- A lap under caution counts toward the distance, counted off the LEADER's
     -- crossing, BEFORE the promotion below (the crossing that makes a caution
     -- official is not a lap under it).
-    if race.caution then
-      race.cautionLaps = race.cautionLaps + 1
+    -- So is the lap restartWatch greened short of the line.
+    if race.caution or race.restartLap == completed then
+      if race.caution then race.cautionLaps = race.cautionLaps + 1 end
       race.cautionLapsTotal = race.cautionLapsTotal + 1
-      print(string.format('[RaceManager] Caution lap %d (leader %s on lap %d)',
-        race.cautionLaps, rec.name, completed))
-      race.cautionLapNotCounted(completed)
+      print(string.format('[RaceManager] Caution lap %d (leader %s on lap %d)%s',
+        race.cautionLaps, rec.name, completed, race.caution and '' or ', the restart lap'))
+      -- Green until the call (freeze at the call): not a lap under it.
+      if completed ~= race.cautionCalledOn then race.cautionLapNotCounted(completed) end
     end
+    if race.restartLap and completed >= race.restartLap then race.restartLap = nil end
     -- The leader makes the caution official on this lap; everyone else locks as
     -- they complete the same lap.
     if race.cautionPending then
@@ -6450,6 +6566,8 @@ function RM_onLap(pid, rawData)
   if race.restartPending and race.flag ~= 'red' and rec == cautionLeader() then
     restartRace(string.format('%s took the line (distance watch did not fire)', rec.name))
   end
+  -- Still under caution: the leader runs the next lap under it.
+  if ledThisLap and race.caution then race.gwcStretch(completed + 1) end
 
   -- New lap: the old lap's telemetry must not rank this driver.
   progress.clear(rec)
@@ -7951,6 +8069,7 @@ local function applyConfigTable(data)
   bool('blueFlags')
   num('blueFlagRearm', 0, 120)
   num('cautionLastLaps', 0, 50)
+  num('gwcAttempts', 0, 10)
   str('cautionMode', { line = true, call = true })
   num('cautionSpeed', 10, 200)
   str('cautionSpeedUnit', { mph = true, kmh = true })
@@ -8103,6 +8222,7 @@ local function configFileText()
     pitSpeedLimiter  = CFG.pitSpeedLimiter,
     pitLaneRadius    = CFG.pitLaneRadius,
     cautionLastLaps  = CFG.cautionLastLaps,
+    gwcAttempts      = CFG.gwcAttempts,
     heatLaps       = CFG.heatLaps,
     enableCheckpointSkipPenalty   = CFG.enableCheckpointSkipPenalty,
     checkpointSkipWarningsAllowed = CFG.checkpointSkipWarningsAllowed,
@@ -8190,6 +8310,7 @@ local function applyConfigToRace()
   race.pitSpeedLimiter  = CFG.pitSpeedLimiter
   race.pitLaneRadius    = math.floor(CFG.pitLaneRadius + 0.5)
   race.cautionLastLaps  = math.floor(CFG.cautionLastLaps)
+  race.gwcAttempts      = math.floor(CFG.gwcAttempts)
   race.heatLaps       = CFG.heatLaps
   race.enableCheckpointSkipPenalty   = CFG.enableCheckpointSkipPenalty
   race.checkpointSkipWarningsAllowed = CFG.checkpointSkipWarningsAllowed
@@ -12745,6 +12866,7 @@ function onInit()
   MP.RegisterEvent('RM_SetLuckyDog',      'RM_onSetLuckyDog')    -- the free pass rule
   MP.RegisterEvent('RM_SetBlueFlags',     'RM_onSetBlueFlags')   -- blue flags on or off
   MP.RegisterEvent('RM_SetCautionLastLaps', 'RM_onSetCautionLastLaps') -- no finish under caution
+  MP.RegisterEvent('RM_SetGwcAttempts',   'RM_onSetGwcAttempts')  -- green-white-checkered
   MP.RegisterEvent('RM_AdjustLaps',       'RM_onAdjustLaps')      -- race control's +1 / -1 lap
   MP.RegisterEvent('RM_SetLapsBack',      'RM_onSetLapsBack')    -- every lapped car's laps back
   MP.RegisterEvent('RM_SetCautionMode',   'RM_onSetCautionMode') -- race back, or freeze at the call

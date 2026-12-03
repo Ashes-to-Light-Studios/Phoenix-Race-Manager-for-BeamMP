@@ -403,6 +403,9 @@ local session = {
   -- Laps added to the race under way: caution laps that did not count, and
   -- race control's +1 / -1 (the server's race.extraLaps).
   extraLaps    = 0,
+  -- The leader's next crossing cannot finish the race (a caution under a
+  -- finish rule): no white or checkered on the approach.
+  flagsHeld    = false,
   -- Which heat we were drawn into (nil: none). Compared with heatCurrent to
   -- explain why our car is intangible during somebody else's heat.
   myHeat       = nil,
@@ -2648,6 +2651,8 @@ local function whiteFlagWatch()
   if session.phase ~= 'racing' or session.spectatorLock or isBystander then return end
   -- Driving at the S/F line: the last checkpoint IS the line.
   if session.armedWp ~= #track.route or #track.route == 0 then return end
+  -- The server extends the race at this crossing: the flag would be a lie.
+  if session.flagsHeld then return end
 
   -- Which flag on this approach: white before the last lap, checkered before
   -- the finish, one watcher so they agree on the line. A sprint has no white.
@@ -9691,6 +9696,7 @@ local function onServerUpdate(rawData)
   session.caution = data.caution == true
   session.cautionPending = data.cautionPending == true
   session.restartPending = data.restartPending == true
+  session.flagsHeld = data.flagsHeld == true
   -- Our caution place has locked: cautionDown is set at the lock (0 on the lead
   -- lap). Read before the notices below, which tell a car still racing back.
   local wasLocked = session.cautionLocked
@@ -11263,6 +11269,13 @@ function M.setCautionLastLaps(laps)
   end
 end
 
+-- Green-white-checkered: restarts a race that would end under caution gets (0 off).
+function M.setGwcAttempts(attempts)
+  if inMultiplayer() then
+    TriggerServerEvent('RM_SetGwcAttempts', jsonEncode({ attempts = tonumber(attempts) or 0 }))
+  end
+end
+
 -- Race control: add (+) or take off (-) laps from the race under way.
 function M.adjustLaps(laps)
   if inMultiplayer() then
@@ -11728,6 +11741,7 @@ local function resetToIdle(reason)
   session.heatCurrent     = 0
   session.heatLaps        = 0
   session.extraLaps       = 0
+  session.flagsHeld       = false
   session.myHeat          = nil
   track.pitRoute        = {}
   pit.active      = false
