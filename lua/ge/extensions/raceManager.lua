@@ -279,7 +279,7 @@ local TUNE = {
 
 -- Build stamp, pushed to the UI. Must match the server plugin and app.js -- see
 -- the note in main.lua for why a mismatch is otherwise invisible.
-local RM_BUILD = '0.32.0'
+local RM_BUILD = '0.32.1'
 
 -- ---------------------------------------------------------------------------
 -- State
@@ -11281,6 +11281,16 @@ end
 function M.setCautionSpeedLeader(on)
   if inMultiplayer() then
     TriggerServerEvent('RM_SetCautionSpeed', jsonEncode({ leader = on == true }))
+  end
+end
+
+-- The safety car's catch distance: metres behind the car ahead that count as
+-- caught up.
+function M.setCautionCatchGap(metres)
+  metres = tonumber(metres)
+  if not metres then return end
+  if inMultiplayer() then
+    TriggerServerEvent('RM_SetCautionSpeed', jsonEncode({ gap = metres }))
   end
 end
 

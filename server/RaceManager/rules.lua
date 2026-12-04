@@ -75,6 +75,7 @@ local SPEC = {
   { 'cautionSpeedWarn', 'bool' },
   { 'cautionSpeedLimiter', 'bool' },
   { 'cautionSpeedLeader', 'bool' },
+  { 'cautionCatchGap', 'int', 10, 200 },
   { 'pitSpeed', 'int', 10, 200 },
   { 'pitSpeedUnit', { mph = true, kmh = true } },
   { 'pitSpeedLimiter', 'bool' },

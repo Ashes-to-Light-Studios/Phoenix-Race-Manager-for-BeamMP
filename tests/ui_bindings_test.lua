@@ -437,7 +437,7 @@ do
   -- panels they went looking for. A countdown nobody can see is a race start
   -- nobody can see.
   for _, keep in ipairs({ 'rm-countdown', 'rm-vehicle-error', 'rm-notice',
-                          'rm-derby-warning', 'rm-spectator-bar' }) do
+                          'rm-flagband', 'rm-spectator-bar' }) do
     expect(rule ~= nil and rule:find(':not(.' .. keep .. ')', 1, true) ~= nil,
       '.' .. keep .. ' must survive a collapse: it is an alert, not a panel')
   end
@@ -1549,17 +1549,17 @@ do
   for colour in client:gmatch("color = '([%a]+)'") do colours[colour] = true end
   expect(next(colours) ~= nil, 'found notice colours in the client extension')
   for colour in pairs(colours) do
-    expect(html:find('rm%-flash%-' .. colour) ~= nil,
+    expect(html:find('rm%-flagband%-' .. colour) ~= nil,
       'the client pushes a "' .. colour .. '" notice but the stylesheet has no '
-        .. 'rm-flash-' .. colour .. ', so it renders with no background')
+        .. 'rm-flagband-' .. colour .. ', so it renders with no flag color')
   end
   -- The server's flag notices name a color too, as notifyField's 4th argument.
   local server = readFile('server/RaceManager/main.lua')
   local n = 0
   for colour in server:gmatch("notifyField%('flag',.-, '(%a+)'%)") do
     n = n + 1
-    expect(html:find('rm%-flash%-' .. colour) ~= nil,
-      'the server sends a "' .. colour .. '" flag but there is no rm-flash-' .. colour)
+    expect(html:find('rm%-flagband%-' .. colour) ~= nil,
+      'the server sends a "' .. colour .. '" flag but there is no rm-flagband-' .. colour)
   end
   expect(n >= 3, 'found the server flag notice colors, got ' .. n)
 end
@@ -1569,6 +1569,66 @@ end
 -- READY and GREEN FLAG looked identical for months.
 expect(js:find("data.sub, data.color", 1, true) ~= nil,
   'the notice handler passes the color the client chose')
+
+-- A FLAG IS A BAND, NOT THE WHOLE PANEL. The flags were a full-panel overlay
+-- that blinked twice a second: every flag flashed the entire HUD, and the
+-- checkered one covered the board and the lap time as a driver crossed the
+-- line. The band sits in the stack with the notices and only its flag moves.
+do
+  local band = html:match('\n  %.rm%-flagband {(.-)}')
+  expect(band ~= nil, 'found the .rm-flagband rule')
+  expect(band and not band:find('position:%s*absolute'),
+    'the flag band is in the flow, not laid over the panel')
+  expect(band and not band:find('infinite', 1, true),
+    'the flag band itself does not blink: only the flag waves')
+  expect(html:find('%.rm%-root > %.rm%-flagband,') ~= nil,
+    'the flag band is stacked with the notices, above the board')
+  expect(html:find('%.rm%-minimal %.rm%-flagband,') ~= nil,
+    'on a driver\'s panel the band is the board\'s width, like the notices')
+  local markup = html:match('<div class="rm%-flagband".-\n  </div>')
+  expect(markup ~= nil, 'found the flag band markup')
+  expect(markup and markup:find("band.kind === 'flag'", 1, true) ~= nil
+    and markup:find('rm-wflag-cloth', 1, true) ~= nil,
+    'a flag notice carries the waving flag')
+  local strips = 0
+  for _ in (markup or ''):gmatch('class="rm%-wflag%-s"') do strips = strips + 1 end
+  expect(strips == 10, 'the cloth is ten strips, got ' .. strips)
+  expect(not html:find('class="rm-flash"', 1, true),
+    'nothing draws the old full-panel flash')
+  -- The derby's OUT OF BOUNDS / VEHICLE STOPPED countdown is the same band.
+  local derby = html:match('<div class="rm%-flagband rm%-derby%-band".-\n  </div>')
+  expect(derby ~= nil and derby:find('ng-if="derbyBand"', 1, true) ~= nil,
+    'the derby warning is a flag band')
+  expect(derby and derby:find('rm-wflag-cloth', 1, true) ~= nil
+    and derby:find('derbyBand.remaining', 1, true) ~= nil,
+    'with the waving flag and its live countdown')
+  expect(not html:find('rm-derby-warning', 1, true),
+    'nothing draws the old full-panel derby overlay')
+
+  -- THE BAND FOLDS, it does not pop. It is in the flow, so appearing and
+  -- vanishing at full height jumped the board 43px each way. Both bands draw
+  -- from a held copy that wears rm-flagband-out while BAND_OUT_MS runs, because
+  -- ng-if removes at once with $animate off in the game.
+  expect(markup and markup:find('ng-if="band"', 1, true) ~= nil
+    and markup:find('rm-flagband-out', 1, true) ~= nil
+    and derby and derby:find('rm-flagband-out', 1, true) ~= nil,
+    'both flag bands fold shut before ng-if drops them')
+  expect(js:find('var BAND_OUT_MS', 1, true) ~= nil
+    and js:find("$scope.$watch('derbyWarning', bandHold(", 1, true) ~= nil,
+    'the controller holds a band while it folds')
+  expect(band and band:find('interpolate%-size:%s*allow%-keywords') ~= nil
+    and band:find('transition%-property:[^;]*height') ~= nil
+    and html:find('@starting-style {\n    .rm-flagband {', 1, true) ~= nil,
+    'the band opens and shuts on its height')
+
+  -- The ripple runs from the pole OUT to the fly: the delay grows with --i.
+  -- calc(var(--i) * -0.11s) shrank it, and the wave ran in to the pole.
+  local strip = html:match('\n  %.rm%-wflag%-s {(.-)}')
+  expect(strip and strip:find('animation-delay: calc(var(--i) * 0.11s - 1.1s)', 1, true) ~= nil,
+    'each strip is a beat behind the one nearer the pole')
+  expect(not html:find('rm-wflag-wave-near', 1, true),
+    'one wave whose swing grows strip by strip, not three tiers with seams')
+end
 
 -- NOTHING MOVES BEFORE THE GREEN. GET READY flashed the panel, blinked amber in
 -- Race Lights, beeped, and wore a green badge, and drivers jumped the start on
@@ -1774,7 +1834,8 @@ end
 -- This asserts the LIST is complete rather than that one entry exists: patching
 -- them one at a time is exactly what let the second one through.
 -- GROUPED SELECTORS COUNT TOO, and reading only the line with the brace on it
--- is how one goes missing. `.rm-flash` and `.rm-derby-warning` share a rule now:
+-- is how one goes missing. `.rm-flash` and `.rm-derby-warning` shared a rule
+-- once (both have since become a band in the stack, .rm-flagband):
 --
 --     .rm-flash,
 --     .rm-derby-warning {
@@ -1810,7 +1871,9 @@ do
     end
   end
 end
-expect(#overlays >= 3, 'found the full-window overlays, grouped selectors '
+-- One since the flags and the derby's warning became a band in the stack: the
+-- start lights.
+expect(#overlays >= 1, 'found the full-window overlays, grouped selectors '
   .. 'included (got ' .. #overlays .. ': ' .. table.concat(overlays, ', ') .. ')')
 
 for _, cls in ipairs(overlays) do
@@ -1818,7 +1881,7 @@ for _, cls in ipairs(overlays) do
   -- silently matches nothing and the guard passes by never looking.
   local safe = cls:gsub('%-', '%%-')
   -- BOUNDED, or a longer class name satisfies the guard for a shorter one.
-  -- `.rm-minimal .rm-flash-title` contains `.rm-minimal .rm-flash`, so an
+  -- `.rm-minimal .rm-flash-title` contained `.rm-minimal .rm-flash`, so an
   -- unbounded find reported the flash overlay as confined on the strength of a
   -- font-size rule for its caption, while the overlay itself was not in the
   -- list at all. The class has to be followed by something that cannot continue
@@ -2331,7 +2394,7 @@ for attr in html:gmatch('class="([^"]*)"') do
 end
 for attr in html:gmatch("'(rm%-[%w%-]+)'%s*:") do worn[attr] = true end   -- ng-class keys
 for attr in html:gmatch("'(rm%-[%w%-]+)'") do worn[attr] = true end       -- ng-class values
--- CLASSES BUILT AT RUNTIME. ng-class="'rm-flash-' + notice.color" wears a
+-- CLASSES BUILT AT RUNTIME. ng-class="'rm-flagband-' + notice.color" wears a
 -- class whose name exists nowhere in this file, so a purely literal search
 -- reports it as dead weight and fails on a rule that is very much in use. Any
 -- prefix the markup concatenates onto marks everything sharing it as worn --
@@ -2353,10 +2416,11 @@ for cls in html:gmatch('%.(rm%-[%w%-]+)%s*{[^}]-animation:[^}]-infinite') do
     'the infinitely animated class ' .. cls .. ' is worn by an element')
 end
 -- A loop over nothing passes silently, which for a guard is the same as not
--- having one. Three forever-animations exist by design: the derby-live badge,
--- the out-of-bounds warning, and the checkered flash -- whose squares SWAP
--- rather than fading, because the shared fade takes black and white to gray.
-expect(animated == 3, 'every infinite animation was found and checked, got '
+-- having one. Two forever-animations exist by design: the derby-live badge and
+-- the strips of the flag band's waving flag. The checkered flash and the
+-- derby's out-of-bounds overlay, which used to make four, blinked the whole
+-- panel.
+expect(animated == 2, 'every infinite animation was found and checked, got '
   .. animated)
 
 -- ---------------------------------------------------------------------------

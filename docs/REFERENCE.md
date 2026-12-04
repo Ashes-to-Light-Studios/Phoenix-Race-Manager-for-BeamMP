@@ -1702,7 +1702,7 @@ its race time: the flag's seconds plus 5.
 **It needs stalls.** With no saved layout with pit stalls loaded, race control's
 Black flag button is off and says why, and an unserved lift is the seconds.
 
-**What the driver sees.** A black `BLACK FLAG` flash saying what to do, by when
+**What the driver sees.** A black `BLACK FLAG` band saying what to do, by when
 and why, the same line on the HUD until the flag is served or withdrawn, a black
 flag in the header, `BLACK FLAG` in the driver bar, and black lamps in
 [Race Lights (PRM)](#race-lights-prm). The board shows `BLACK` beside the name,
@@ -2237,17 +2237,18 @@ as shipped.
 - **Safety car** (off as shipped; **Safety car** in Race settings, **Leader
   paces**, needs Warn on). Under a caution only the leader is held to the speed
   at first, so the field can close up, and every other car is held once it has
-  caught the car ahead: within 50 m of it along the route. A car still catching
-  up is neither warned nor limited, and is shown **SAFETY CAR · CATCH UP TO THE
-  CAR AHEAD**; it gets a **CAUGHT UP** notice as it is held. A car that drops
-  150 m back (a pit stop, a spin) is let go to close up again, and the cars
-  behind it follow it up rather than being held short of it. If the leader
-  pits and the field goes by, the car at the front on the road paces it. The
-  gap is measured from the position reports, a third of a second old, so a car
-  arriving fast is held a few metres late. With no saved layout loaded there is
-  no route to measure along, and every locked car is held as usual. The pace
-  lap holds everyone either way. `"cautionPackGap": 50` in config.json sets
-  the gap in metres (10 to 500); letting go is at three times it.
+  caught the car ahead: within 20 m of it along the route, set in the box
+  beside the switch (10 to 200). A car still catching up is neither warned nor
+  limited, and is shown **SAFETY CAR · CATCH UP TO THE CAR AHEAD**; it gets a
+  **CAUGHT UP** notice as it is held. A car that drops three times that far
+  back (a pit stop, a spin) is let go to close up again, and the cars behind it
+  follow it up rather than being held short of it. If the leader pits and the
+  field goes by, the car at the front on the road paces it. The gap is measured
+  from the position reports, a third of a second old, so a car arriving fast is
+  held a few metres late. With no saved layout loaded there is no route to
+  measure along: every locked car is held as usual, and race control is told
+  so. The pace lap holds everyone either way. `"cautionCatchGap": 20` in
+  config.json sets the server's default.
 - **Nobody is penalised or reported for speed.** A red flag outranks it (the
   field is stopped), and so does the green that ends the caution.
 - **Warn off**, the pace lap still says the speed and nobody is warned or
@@ -2255,7 +2256,8 @@ as shipped.
 - **Never locked**, a caution included: it scores nothing. It is kept with the
   other race rules. To make it the server's default, set `"cautionSpeed": 50`,
   `"cautionSpeedUnit": "mph"` (or `"kmh"`), `"cautionSpeedWarn": true`,
-  `"cautionSpeedLimiter": true` and `"cautionSpeedLeader": false` in
+  `"cautionSpeedLimiter": true`, `"cautionSpeedLeader": false` and
+  `"cautionCatchGap": 20` in
   `Resources/Server/PhoenixRM Server/Data/config.json`.
 
 #### The free pass ("lucky dog")
@@ -5907,9 +5909,9 @@ derby mode, and derby controls are not shown anywhere else - see
 5. Once the lights go out each client polices **itself**, checking its own
    vehicle against the arena polygon (ray-casting point-in-polygon) and its own
    speed:
-   - Leaving the arena flashes **OUT OF BOUNDS! RETURN IN X.Xs** - return in
+   - Leaving the arena brings up **OUT OF BOUNDS! RETURN IN X.Xs** - return in
      time or you're **Disqualified**.
-   - Sitting still flashes **VEHICLE STOPPED! DEMOLISHED IN X.Xs** - get
+   - Sitting still brings up **VEHICLE STOPPED! DEMOLISHED IN X.Xs** - get
      moving or you're **Demolished**. Disconnecting counts as Disqualified.
    - **In DM mode with Lives above 1**, the stopped timer spends a life instead of
      ending your derby: you go back to the slot you started from and keep

@@ -2027,7 +2027,13 @@
       </button>
       <span class="rm-setting-val" ng-if="!cautionSpeed.warn">Needs the warning on</span>
       <span class="rm-setting-val" ng-if="cautionSpeed.warn &amp;&amp; cautionSpeed.leader">
-        The leader is held first; each car once it catches the car ahead
+        The leader is held first; each car once it is within
+        <input type="number" class="rm-width-num" min="10" max="200" step="1" ng-model="settingsUi.cautionCatchGap"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyCautionCatchGap()"
+               ng-disabled="!isAdmin"
+               title="How close behind the car ahead counts as caught up, along the track. A car that drops three times this far back is let go to close up again.">
+        m of the car ahead
       </span>
       <span class="rm-setting-val" ng-if="cautionSpeed.warn &amp;&amp; !cautionSpeed.leader">
         Every car is held once its place locks
@@ -5226,14 +5232,24 @@
 
   </div><!-- /.rm-admin-body -->
 
-  <!-- ================= Derby warning overlays (hidden by default) ========= -->
-  <div class="rm-derby-warning rm-derby-warning-oob" ng-if="derbyWarning && derbyWarning.type === 'oob'">
-    <div class="rm-derby-warning-title">OUT OF BOUNDS!</div>
-    <div class="rm-derby-warning-timer">RETURN IN {{ derbyWarning.remaining.toFixed(1) }}s</div>
-  </div>
-  <div class="rm-derby-warning rm-derby-warning-stop" ng-if="derbyWarning && derbyWarning.type === 'stopped'">
-    <div class="rm-derby-warning-title">VEHICLE STOPPED!</div>
-    <div class="rm-derby-warning-timer">DEMOLISHED IN {{ derbyWarning.remaining.toFixed(1) }}s</div>
+  <!-- ================= Derby warning (hidden by default) =================
+       OUT OF BOUNDS and VEHICLE STOPPED, with the live countdown to being put
+       out. THE FLAG BAND, like a flag: this was a full-panel overlay blinking
+       twice a second, which blacked out the board for as long as a car sat
+       stuck against a wall. Red for out of bounds, amber for stopped. -->
+  <!-- derbyBand, not derbyWarning: the held copy, so the band folds shut after
+       the countdown clears (see BAND_OUT_MS). -->
+  <div class="rm-flagband rm-derby-band"
+       ng-class="(derbyBand.type === 'oob' ? 'rm-flagband-red' : 'rm-flagband-amber') + (derbyBandOut ? ' rm-flagband-out' : '')"
+       ng-if="derbyBand">
+    <span class="rm-wflag" aria-hidden="true">
+      <i class="rm-wflag-pole"></i>
+      <span class="rm-wflag-cloth"><i class="rm-wflag-s" style="--i:0"></i><i class="rm-wflag-s" style="--i:1"></i><i class="rm-wflag-s" style="--i:2"></i><i class="rm-wflag-s" style="--i:3"></i><i class="rm-wflag-s" style="--i:4"></i><i class="rm-wflag-s" style="--i:5"></i><i class="rm-wflag-s" style="--i:6"></i><i class="rm-wflag-s" style="--i:7"></i><i class="rm-wflag-s" style="--i:8"></i><i class="rm-wflag-s" style="--i:9"></i></span>
+    </span>
+    <span class="rm-flagband-text">
+      <span class="rm-flagband-title">{{ derbyBand.type === 'oob' ? 'OUT OF BOUNDS!' : 'VEHICLE STOPPED!' }}</span>
+      <span class="rm-flagband-sub rm-derby-band-timer">{{ derbyBand.type === 'oob' ? 'RETURN IN' : 'DEMOLISHED IN' }} {{ derbyBand.remaining.toFixed(1) }}s</span>
+    </span>
   </div>
 
 
@@ -5327,14 +5343,32 @@
   <div class="rm-notice" ng-class="'rm-notice-' + notice.kind"
        ng-if="notice && !notice.flash">{{ notice.msg }}</div>
 
-  <!-- ...and the full-panel flash for the ones that cannot be missed. Same
-       queue, same timer, same ranking: only the presentation differs, decided
-       per kind in NOTICE_STYLE. Nothing opts in yet, so this draws nothing
-       until a later change flips a kind over. -->
-  <div class="rm-flash" ng-class="'rm-flash-' + (notice.color || 'gray')"
-       ng-if="notice && notice.flash">
-    <div class="rm-flash-title">{{ notice.msg }}</div>
-    <div class="rm-flash-sub" ng-if="notice.sub">{{ notice.sub }}</div>
+  <!-- ...and the FLAG BAND for the ones that cannot be missed. Same queue, same
+       timer, same ranking: only the presentation differs, decided per kind in
+       NOTICE_STYLE.
+
+       A BAND IN THE STACK, NOT AN OVERLAY. This used to cover the whole panel
+       and blink it twice a second, so every flag flashed the entire HUD, and
+       the checkered one hid the board and the lap time at the one moment a
+       driver looks at them: crossing the line. It sits with the notices now,
+       above the board, and the only thing that moves is the flag.
+
+       The cloth is ten strips, each riding the same wave a beat behind the one
+       before, so the flag ripples from the pole out. A flag notice gets the
+       flag; the other kinds (fastest lap, out of resets) get the band alone.
+
+       `band` is the flash notice, held a moment after it ends so the band can
+       fold shut (see BAND_OUT_MS). -->
+  <div class="rm-flagband" ng-class="'rm-flagband-' + (band.color || 'gray') + (bandOut ? ' rm-flagband-out' : '')"
+       ng-if="band">
+    <span class="rm-wflag" ng-if="band.kind === 'flag'" aria-hidden="true">
+      <i class="rm-wflag-pole"></i>
+      <span class="rm-wflag-cloth"><i class="rm-wflag-s" style="--i:0"></i><i class="rm-wflag-s" style="--i:1"></i><i class="rm-wflag-s" style="--i:2"></i><i class="rm-wflag-s" style="--i:3"></i><i class="rm-wflag-s" style="--i:4"></i><i class="rm-wflag-s" style="--i:5"></i><i class="rm-wflag-s" style="--i:6"></i><i class="rm-wflag-s" style="--i:7"></i><i class="rm-wflag-s" style="--i:8"></i><i class="rm-wflag-s" style="--i:9"></i></span>
+    </span>
+    <span class="rm-flagband-text">
+      <span class="rm-flagband-title">{{ band.msg }}</span>
+      <span class="rm-flagband-sub" ng-if="band.sub">{{ band.sub }}</span>
+    </span>
   </div>
 
   <!-- Pit stop: this driver is held in a stall while the car is repaired. -->
@@ -6683,6 +6717,7 @@
   .rm-root > .rm-spectator-bar,
   .rm-root > .rm-vehicle-error,
   .rm-root > .rm-notice,
+  .rm-root > .rm-flagband,
   .rm-root > .rm-pit,
   .rm-root > .rm-ghost { order: 2; }
   .rm-root > .rm-pop-head { order: 3; }
@@ -8035,7 +8070,7 @@
      driver went looking for, they are the app telling them something is
      happening to them right now. Collapsing hides what you browse, never what
      finds you. */
-  .rm-collapsed > *:not(.rm-header):not(.rm-driverbar):not(.rm-broadcast-board):not(.rm-countdown):not(.rm-flash):not(.rm-derby-warning):not(.rm-vehicle-error):not(.rm-notice):not(.rm-spectator-bar):not(.rm-pit):not(.rm-ghost) {
+  .rm-collapsed > *:not(.rm-header):not(.rm-driverbar):not(.rm-broadcast-board):not(.rm-countdown):not(.rm-flagband):not(.rm-vehicle-error):not(.rm-notice):not(.rm-spectator-bar):not(.rm-pit):not(.rm-ghost) {
     display: none !important;
   }
   /* The dragged HEIGHT belongs to the expanded panel: collapsed, the root is
@@ -8628,6 +8663,7 @@
      is about is a third of that reads as two different apps. Same measured
      width, same one-way dependency. */
   .rm-minimal .rm-notice,
+  .rm-minimal .rm-flagband,
   .rm-minimal .rm-login,
   .rm-minimal .rm-spectator-bar,
   .rm-minimal .rm-vehicle-error,
@@ -8650,9 +8686,7 @@
      screen. Patching them one at a time is what let that happen: anything new
      that covers the window belongs in this selector list, not in a rule of its
      own. */
-  .rm-minimal .rm-countdown,
-  .rm-minimal .rm-flash,
-  .rm-minimal .rm-derby-warning {
+  .rm-minimal .rm-countdown {
     right: auto;
     bottom: auto;
     width: var(--rm-lb-width, 100%);
@@ -9141,143 +9175,182 @@
   .rm-derby-row-out td { opacity: 0.45; }
   .rm-derby-row-winner td { background: rgba(251, 188, 5, 0.08); }
 
-  /* Full-window flashing warning overlays (hidden unless a countdown runs) */
-  /* THE FULL-PANEL FLASH, as one thing.
+  /* THE FLAG BAND: a flag, a fastest lap, running out of resets, and the
+     derby's OUT OF BOUNDS and VEHICLE STOPPED countdowns.
+     A band in the stack above the board (order 2, with the notices), a waving
+     flag at its left, the words beside it. Nothing covers the board and nothing
+     blinks: the band eases in once and the flag is the only thing that keeps
+     moving, which is enough to catch the eye without taking the panel away.
 
-     The derby's OUT OF BOUNDS warning was the only overlay shaped like this and
-     everything else that wanted one grew its own. It is the right presentation
-     for anything a driver has to register without reading: it covers the panel,
-     it blinks, and the word is large enough to catch peripherally.
+     Its own near-opaque background: on a driver's panel the root is
+     transparent, so a band without one is words over the road. The flag's
+     color is the left edge, a wash behind the flag, and the cloth itself, all
+     from one custom property set per color below. */
+  .rm-flagband {
+    --rm-fb: #9aa0a6;
+    --rm-fb-wash: rgba(154, 160, 166, 0.2);
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    padding: 4px 10px 4px 6px;
+    background:
+      linear-gradient(90deg, var(--rm-fb-wash) 0, rgba(15, 17, 22, 0) 150px),
+      rgba(15, 17, 22, 0.9);
+    border-left: 4px solid var(--rm-fb);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    pointer-events: none;
+    /* FOLDS OPEN AND SHUT. The band is in the flow, so appearing at full height
+       dropped the board 43px in one frame and vanishing jumped it back.
+       Transitions, not keyframes: a band raised again mid-fold reverses from
+       where it is instead of restarting from shut. Height to and from auto
+       needs interpolate-size, the opening needs @starting-style (CEF 150 has
+       both). Hidden overflow clips the half-open band; flex-shrink 0 because
+       hidden overflow lets a full panel squash it. */
+    interpolate-size: allow-keywords;
+    overflow: hidden;
+    flex-shrink: 0;
+    transition-property: height, padding-top, padding-bottom, border-bottom-width, opacity;
+    transition-duration: 0.22s;
+    transition-timing-function: ease-out;
+  }
+  @starting-style {
+    .rm-flagband { height: 0; padding-top: 0; padding-bottom: 0; border-bottom-width: 0; opacity: 0; }
+  }
+  /* Set by the controller for BAND_OUT_MS before ng-if drops the band: $animate
+     is off in the game, so this is the only leave there is. Shorter than
+     BAND_OUT_MS so it ends shut, not mid-fold. */
+  .rm-flagband.rm-flagband-out {
+    height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-bottom-width: 0;
+    opacity: 0;
+    transition-duration: 0.18s;
+    transition-timing-function: ease-in;
+  }
+  /* The Lights app's lamp colors, so a flag on this panel and the lamp in that
+     one are visibly the same thing. Every color a notice can carry has one: the
+     UI test reads them out of the Lua. */
+  .rm-flagband-green  { --rm-fb: #18d24b; --rm-fb-wash: rgba(24, 210, 75, 0.24); }
+  .rm-flagband-yellow { --rm-fb: #ffd60a; --rm-fb-wash: rgba(255, 214, 10, 0.24); }
+  .rm-flagband-red    { --rm-fb: #ff2b1c; --rm-fb-wash: rgba(255, 43, 28, 0.26); }
+  .rm-flagband-white  { --rm-fb: #f5f5f5; --rm-fb-wash: rgba(245, 245, 245, 0.18); }
+  .rm-flagband-blue   { --rm-fb: #2f7dff; --rm-fb-wash: rgba(47, 125, 255, 0.26); }
+  .rm-flagband-amber  { --rm-fb: #ff8a00; --rm-fb-wash: rgba(255, 138, 0, 0.24); }
+  .rm-flagband-gold   { --rm-fb: #ffc400; --rm-fb-wash: rgba(255, 196, 0, 0.22); }
+  .rm-flagband-gray   { --rm-fb: #9aa0a6; --rm-fb-wash: rgba(154, 160, 166, 0.2); }
+  /* Black on a dark band: the cloth stays black and gets a white rim, as the
+     Lights app's lamps do, and the edge goes white so it is there at all. */
+  .rm-flagband-black  { --rm-fb: #000000; --rm-fb-wash: rgba(255, 255, 255, 0.1); border-left-color: #ffffff; }
+  .rm-flagband-checkered { --rm-fb: #f2f2f2; --rm-fb-wash: rgba(242, 242, 242, 0.16); }
 
-     Two consumers now, and .rm-derby-warning stays a NAME rather than becoming
-     .rm-flash in the markup: it carries a live countdown that updates every
-     frame and is not a queued notification at all. Sharing the look is right;
-     sharing the plumbing would be wrong.
-
-     ANY NEW OVERLAY BELONGS IN THE .rm-minimal LIST TOO. These are inset:0
-     against the root, and on a driver's panel the root is the whole HUD app
-     window - so an overlay that skips that rule flashes across the entire
-     windscreen instead of across the leaderboard. That is exactly how the derby
-     warning shipped broken for non-admins once already. */
-  .rm-flash,
-  .rm-derby-warning {
-    position: absolute;
-    inset: 0;
-    z-index: 6;
+  .rm-flagband-text {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 6px;
-    pointer-events: none;
-    text-align: center;
-    animation: rm-derby-flash 0.5s step-end infinite;
+    gap: 1px;
+    min-width: 0;
   }
-  .rm-derby-warning-oob  { background: rgba(180, 15, 15, 0.55); }
-  .rm-derby-warning-stop { background: rgba(190, 110, 0, 0.55); }
+  .rm-flagband-title {
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: 1.5px;
+    line-height: 1.15;
+    color: #ffffff;
+  }
+  .rm-flagband-sub {
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 1.25;
+    color: #d5d8dc;
+  }
+  /* A narrow driver's panel gets the same words at a size that fits it. */
+  .rm-minimal .rm-flagband-title { font-size: 13px; letter-spacing: 1px; }
+  .rm-minimal .rm-flagband-sub   { font-size: 10px; }
 
-  /* Flash colors. Opaque enough to read against a bright sky and a dark tunnel
-     alike, which the 16%-alpha notice strip never was on a driver's panel: the
-     root goes transparent in minimal mode, so a wash that faint had nothing
-     behind it but the road going past. */
-  /* Each with a rim in the Lights app's lamp color, so a flag on this panel
-     and the lamp in that one are visibly the same thing. */
-  .rm-flash-red    { background: rgba(180, 15, 15, 0.55); box-shadow: inset 0 0 0 3px #ff2b1c; }
-  .rm-flash-yellow { background: rgba(190, 150, 0, 0.55); box-shadow: inset 0 0 0 3px #ffd60a; }
-  .rm-flash-green  { background: rgba(20, 130, 55, 0.55); box-shadow: inset 0 0 0 3px #18d24b; }
-  .rm-flash-white  { background: rgba(235, 235, 235, 0.5); box-shadow: inset 0 0 0 3px #f5f5f5; }
-  .rm-flash-gold   { background: rgba(150, 110, 0, 0.6); }
-  .rm-flash-blue   { background: rgba(20, 70, 165, 0.6); box-shadow: inset 0 0 0 3px #2f7dff; }
-  /* Black on a dark panel needs its white rim, as the Lights app's lamps do. */
-  .rm-flash-black  { background: rgba(0, 0, 0, 0.82); box-shadow: inset 0 0 0 3px #ffffff; }
-  .rm-flash-amber  { background: rgba(175, 85, 0, 0.6); box-shadow: inset 0 0 0 3px #ff8a00; }
-  .rm-flash-gray   { background: rgba(40, 44, 52, 0.72); }
-  /* An actual checkered flag rather than a word on a gray wash. Two offset
-     gradients make the squares; the dark base underneath keeps the text legible
-     where a square happens to be white. 18px reads as a flag at a glance and
-     does not turn into gray mush on a driver's narrow panel. */
-  /* A REAL CHECKERBOARD, and it stays black and white.
-     Two things were wrong with the first attempt. The 45deg two-gradient recipe
-     draws DIAMONDS rather than squares -- it is the standard trick and it is the
-     standard trick for a diagonal check. And the base .rm-flash animation fades
-     opacity to 0.35 every half second, which over a dark panel is precisely how
-     black and white average out to the gray that was reported.
-     One conic gradient gives four true squares per tile, and the animation is
-     overridden below so the flag waves instead of fading. */
-  .rm-flash-checkered {
+  /* THE WAVING FLAG. A pole and a cloth of ten 4px strips. Every strip rides
+     the same wave, each a beat behind the one nearer the pole, so the ripple
+     runs out to the fly. Brightness rides with the height, which is what makes
+     it read as cloth rather than a jiggling box.
+     The background is positioned per strip as well, so a checkered cloth is one
+     board cut into strips rather than ten boards side by side.
+     Each strip is a pixel wider than its step and overlaps the next, so a scaled
+     HUD never shows a hairline between two of them. */
+  .rm-wflag {
+    position: relative;
+    flex: none;
+    width: 46px;
+    height: 34px;
+  }
+  .rm-wflag-pole {
+    position: absolute;
+    left: 2px;
+    top: 1px;
+    bottom: 0;
+    width: 2px;
+    border-radius: 1px;
+    background: linear-gradient(90deg, #e3e5e8, #80858d);
+  }
+  .rm-wflag-cloth {
+    position: absolute;
+    left: 4px;
+    top: 3px;
+    width: 40px;
+    height: 26px;
+    display: flex;
+  }
+  .rm-wflag-s {
+    flex: none;
+    width: 5px;
+    margin-right: -1px;
+    height: 100%;
+    background-color: var(--rm-fb);
+    background-position: calc(var(--i) * -4px) 0;
+    /* Held at the pole: swing and shading grow strip by strip, from a tenth at
+       the pole to the full 2.2px at the fly. Three tiers of keyframes put a kink
+       in the cloth at two seams. */
+    --wf-k: calc((var(--i) + 1) / 10);
+    animation: rm-wflag-wave 0.9s ease-in-out infinite alternate;
+    /* All negative, or the strips start late and jump in. The pole strip is the
+       furthest along, so the crest leaves the pole first; delay falling with
+       --i ran the wave from the fly in to the pole. */
+    animation-delay: calc(var(--i) * 0.11s - 1.1s);
+  }
+  @keyframes rm-wflag-wave {
+    from { transform: translateY(calc(var(--wf-k) * -2.2px)); filter: brightness(calc(1 + var(--wf-k) * 0.18)); }
+    to   { transform: translateY(calc(var(--wf-k) * 2.2px));  filter: brightness(calc(1 - var(--wf-k) * 0.28)); }
+  }
+  /* A REAL CHECKERBOARD, and it stays black and white. One conic gradient
+     gives four true squares per tile (the 45deg two-gradient recipe draws
+     diamonds), 6.5px squares: four rows down the cloth, six across. */
+  .rm-flagband-checkered .rm-wflag-s {
     background-color: #f2f2f2;
     background-image: conic-gradient(
       #14161a 0deg 90deg, #f2f2f2 90deg 180deg,
       #14161a 180deg 270deg, #f2f2f2 270deg 360deg);
-    background-size: 44px 44px;
-    /* Squares SWAP rather than the whole panel dimming. Reads as a flag being
-       waved, and never spends half its life gray. steps(1) keeps the edges hard;
-       a smooth slide would smear into gray again on a moving panel. */
-    animation: rm-checker-wave 0.45s steps(1) infinite;
+    background-size: 13px 13px;
   }
-  @keyframes rm-checker-wave {
-    0%, 100% { background-position: 0 0; }
-    50%      { background-position: 22px 0; }
+  .rm-flagband-black .rm-wflag-s {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 -1px 0 rgba(255, 255, 255, 0.85);
   }
-  /* The text sits over both black and white squares, so it carries its own
-     plate rather than relying on a shadow that only works over one of them. */
-  .rm-flash-checkered .rm-flash-title,
-  .rm-flash-checkered .rm-flash-sub {
-    background: rgba(12, 14, 18, 0.88);
-    border-radius: 3px;
-    padding: 3px 14px;
+  .rm-flagband-black .rm-wflag-s:last-child {
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 -1px 0 rgba(255, 255, 255, 0.85),
+                inset -1px 0 0 rgba(255, 255, 255, 0.85);
   }
-  .rm-flash-checkered .rm-flash-title { color: #ffffff; text-shadow: none; }
-  .rm-flash-checkered .rm-flash-sub   { color: #ffe082; text-shadow: none; }
-  /* A driver's panel is narrower, so the squares come down with it: 44px checks
-     on a 300px panel are three squares across and read as stripes. */
-  .rm-minimal .rm-flash-checkered {
-    background-size: 28px 28px;
-    animation-name: rm-checker-wave-sm;
+  /* A driver who has asked the system for less motion gets the band and a
+     still flag. */
+  @media (prefers-reduced-motion: reduce) {
+    .rm-flagband { transition: none; }
+    .rm-wflag-s { animation: none; }
   }
-  @keyframes rm-checker-wave-sm {
-    0%, 100% { background-position: 0 0; }
-    50%      { background-position: 14px 0; }
-  }
-  .rm-flash-title {
-    font-size: 30px;
+  /* The derby's countdown: the number that matters, in figures that do not
+     shuffle sideways as they tick. */
+  .rm-derby-band-timer {
+    font-size: 13px;
     font-weight: 800;
-    letter-spacing: 2px;
-    color: #ffffff;
-    text-shadow: 0 0 16px rgba(0, 0, 0, 0.85);
-    padding: 0 8px;
-  }
-  /* The white flag is the one that cannot take white text. */
-  .rm-flash-white .rm-flash-title { color: #14161a; text-shadow: none; }
-  .rm-flash-white .rm-flash-sub   { color: #2b2f36; text-shadow: none; }
-  .rm-flash-sub {
-    font-size: 15px;
-    font-weight: 700;
-    color: #ffe082;
-    text-shadow: 0 0 12px rgba(0, 0, 0, 0.8);
-    padding: 0 8px;
-  }
-  /* A narrow driver's panel gets the same words at a size that fits it. */
-  .rm-minimal .rm-flash-title { font-size: 22px; letter-spacing: 1px; }
-  .rm-minimal .rm-flash-sub   { font-size: 12px; }
-  .rm-derby-warning-title {
-    font-size: 30px;
-    font-weight: 800;
-    letter-spacing: 2px;
-    color: #ffffff;
-    text-shadow: 0 0 16px rgba(0, 0, 0, 0.8);
-  }
-  .rm-derby-warning-timer {
-    font-size: 20px;
-    font-weight: 700;
     color: #ffe082;
     font-variant-numeric: tabular-nums;
-    text-shadow: 0 0 12px rgba(0, 0, 0, 0.8);
   }
-  @keyframes rm-derby-flash {
-    0%, 100% { opacity: 1; }
-    50%      { opacity: 0.35; }
-  }
+  .rm-minimal .rm-derby-band-timer { font-size: 12px; }
   @keyframes rm-derby-blink {
     0%, 100% { opacity: 1; }
     50%      { opacity: 0.3; }
