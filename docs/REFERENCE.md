@@ -5439,8 +5439,10 @@ server: a post goes online the same way the update check that got a server cut
 off did (see [Game hosts](#game-hosts)).
 
 **Setting it up.** In Discord, open the channel's settings: **Integrations**,
-**Webhooks**, **New Webhook**, then **Copy Webhook URL**. The name and picture
-you give the webhook there are what the posts show. In the game, log in as the
+**Webhooks**, **New Webhook**, then **Copy Webhook URL**. Posts show
+**Phoenix Race Manager** and its logo, whatever the webhook is called; to show
+the webhook's own name and picture instead, set `"useWebhookName": true` in
+`Data/discord.json` (below). In the game, log in as the
 admin, open the **Admin** panel and press **Set webhook** on the **Discord**
 row, paste the URL and **Save**. **Send test** posts a short message to check it
 works. To post into a thread or a forum post, add `?thread_id=<the thread's id>`
@@ -5480,11 +5482,14 @@ can be edited by hand; a change applies to the next post:
 {
   "attach": true,
   "post": {"derby": true, "drag": true, "quali": false, "race": true},
+  "useWebhookName": false,
   "webhook": "https://discord.com/api/webhooks/<id>/<token>"
 }
 ```
 
-An empty `webhook` is off. While the file does not parse nothing is posted, the
+An empty `webhook` is off. `useWebhookName` is only in the file, not on the
+panel: `false` posts as Phoenix Race Manager, `true` as the webhook's own name
+and picture from Discord. While the file does not parse nothing is posted, the
 row says so, and the panel will not write over it.
 
 **What it needs.** `curl` (part of Windows 10 1803 and later; on Linux, install

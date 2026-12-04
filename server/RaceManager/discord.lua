@@ -40,6 +40,13 @@ M.paths = { root = '', data = 'Resources/Server/PhoenixRM Server/Data' }
 -- Process calls, as a table so the tests can stand in for them.
 M.sys = { popen = io.popen, execute = os.execute }
 
+-- Every post carries this name and avatar, so it does not show the webhook's
+-- own (Discord names a new one "Captain Hook"). useWebhookName in discord.json
+-- leaves them out. The avatar must be a public URL, and Discord caches it by
+-- URL: a new picture needs a new file name, not a replaced file.
+M.NAME   = 'Phoenix Race Manager'
+M.AVATAR = 'https://phoenixracemanager.com/favicon.png'
+
 M.KINDS = { 'race', 'quali', 'derby', 'drag' }
 local DEFAULT_POST = { race = true, quali = false, derby = true, drag = true }
 
@@ -187,7 +194,7 @@ end
 local warnedText = nil
 
 function M.config()
-  local cfg = { post = {}, attach = true }
+  local cfg = { post = {}, attach = true, useWebhookName = false }
   for k, v in pairs(DEFAULT_POST) do cfg.post[k] = v end
   local text = readFile(at(cfgPath()))
   if not text then return cfg, true end
@@ -214,13 +221,15 @@ function M.config()
     end
   end
   if type(data.attach) == 'boolean' then cfg.attach = data.attach end
+  if type(data.useWebhookName) == 'boolean' then cfg.useWebhookName = data.useWebhookName end
   return cfg, true
 end
 
 local function save(cfg)
   host.makeDirectory(at(M.paths.data))
   local status = host.writeFile(at(cfgPath()), host.jsonStringify({
-    webhook = cfg.webhook or '', post = cfg.post, attach = cfg.attach }))
+    webhook = cfg.webhook or '', post = cfg.post, attach = cfg.attach,
+    useWebhookName = cfg.useWebhookName }))
   return status ~= nil and status ~= false
 end
 
@@ -484,12 +493,13 @@ local function attachment(data)
   return { name = name, data = text }
 end
 
-local function payload(built, file)
+local function payload(built, file, cfg)
   local p = {
     embeds = { built.embed },
     -- A driver called @everyone pings nobody.
     allowed_mentions = { parse = {} },
   }
+  if not cfg.useWebhookName then p.username, p.avatar_url = M.NAME, M.AVATAR end
   if file then p.attachments = { { id = 0, filename = file.name } } end
   return host.jsonStringify(p)
 end
@@ -765,7 +775,7 @@ function M.post(kind, data)
   data.attached = file ~= nil
   local built = M.build[kind](data)
   if not built then return false end
-  return M.enqueue({ kind = kind, what = built.what, file = file, body = payload(built, file) })
+  return M.enqueue({ kind = kind, what = built.what, file = file, body = payload(built, file, cfg) })
 end
 
 -- ---------------------------------------------------------------------------
@@ -852,7 +862,7 @@ function M.test(pid)
   local cfg = M.config()
   if not cfg.webhook then return refuse(pid, 'Set a webhook first.') end
   local built = M.build.test({ post = cfg.post, who = MP.GetPlayerName(pid) })
-  M.enqueue({ kind = 'test', what = built.what, body = payload(built), notify = pid })
+  M.enqueue({ kind = 'test', what = built.what, body = payload(built, nil, cfg), notify = pid })
 end
 
 -- Either tier: it sends what already failed to send, nothing new.

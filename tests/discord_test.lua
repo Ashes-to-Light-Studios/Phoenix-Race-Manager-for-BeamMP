@@ -257,8 +257,8 @@ check(read(CFG_FILE) == nil and (lastNotice(0) or ''):find('not a Discord webhoo
   'something else is refused, and the admin is told why')
 RM_onDiscordSet(0, '{"webhook":"' .. HOOK .. '"}')
 local saved = host.jsonParse(read(CFG_FILE) or '{}')
-check(saved.webhook == HOOK and saved.post.race == true and saved.attach == true,
-  'saved to Data/discord.json with the defaults')
+check(saved.webhook == HOOK and saved.post.race == true and saved.attach == true
+  and saved.useWebhookName == false, 'saved to Data/discord.json with the defaults')
 st = lastState(0).prmDiscord
 check(st.configured and st.hint == '\u{2026}8899', 'the panel shows it set')
 st = lastState(3).prmDiscord
@@ -290,6 +290,9 @@ check(e.title == 'Race results', 'titled Race results')
 check(type(body.allowed_mentions) == 'table' and #body.allowed_mentions.parse == 0
   and (read(JOB .. '/payload.json') or ''):find('"parse": []', 1, true),
   'no name can ping anybody')
+check(body.username == 'Phoenix Race Manager'
+  and body.avatar_url == 'https://phoenixracemanager.com/favicon.png',
+  'posted under PRM\'s name and logo, not the webhook\'s')
 check(body.attachments and body.attachments[1].id == 0
   and body.attachments[1].filename:match('^results_.*%.txt$'), 'the results file is attached')
 local attached = body.attachments and read(JOB .. '/' .. body.attachments[1].filename) or ''
@@ -488,6 +491,21 @@ check(body.embeds and body.embeds[1].title == 'Phoenix Race Manager is connected
 answer(0, '401', '{"message": "Invalid Webhook Token"}')
 check(lastNotice(0) and lastNotice(0):find('webhook token', 1, true) and discord.failed == nil,
   'a failed test is told to whoever sent it, and is not kept for Retry')
+
+-- useWebhookName, set by hand: Discord shows the webhook's own name and avatar.
+saved = host.jsonParse(read(CFG_FILE) or '{}')
+saved.useWebhookName = true
+write(CFG_FILE, host.jsonStringify(saved))
+RM_onDiscordTest(0)
+RM_DiscordTick()
+body = host.jsonParse(read(JOB .. '/payload.json') or '{}')
+check(body.embeds and body.username == nil and body.avatar_url == nil,
+  'useWebhookName sends no name or avatar')
+answer(0, '204', '')
+RM_onDiscordSet(0, '{"post":{"quali":true}}')
+saved = host.jsonParse(read(CFG_FILE) or '{}')
+check(saved.useWebhookName == true and saved.post.quali == true, 'a toggle from the panel keeps it')
+RM_onDiscordSet(0, '{"post":{"quali":false}}')
 
 runRace()
 check(#discord.queue == 1, 'a post is waiting')
