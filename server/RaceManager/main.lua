@@ -1665,7 +1665,7 @@ local RM_PROTOCOL = 2
 --   tools/deploy.py                      RELEASE_NAME
 --
 -- tests/wiring_test.lua fails if they disagree.
-local RM_BUILD = '0.32.1'
+local RM_BUILD = '0.32.2'
 
 -- The ghost roster on the wire: absolute END times on race.time, so a late
 -- client works out a shorter remainder, never a longer one.
@@ -1897,6 +1897,8 @@ local function broadcastState(targetPid)
     ghosts       = ghostRoster(),
     ghostFinished = finishedRoster(),
     ghostPractice = race.practiceRoster(),
+    -- The Auto practice switch (practice.lua); nil without the module.
+    autoPractice  = race.practiceAutoOn and race.practiceAutoOn(),
     -- Qualifying rules and clock.
     ghostQuali     = race.ghostQuali,
     -- Start from the pit stalls: the two switches, and the grid in force.
@@ -1990,6 +1992,8 @@ local function broadcastState(targetPid)
     drivers      = buildDrivers(),
   })
   MP.TriggerClientEvent(targetPid or -1, 'RM_Update', payload)
+  -- Auto practice follows the phase this push carried (practice.lua).
+  if race.practiceSync then race.practiceSync() end
 end
 
 -- Out of the session (finished, DNF, derby eliminated). `source` scopes the lock
@@ -7804,7 +7808,11 @@ function RM_onRequestState(pid, rawData)
     local ok, data = pcall(Util.JsonDecode, rawData)
     haveTrack = ok and type(data) == 'table' and data.haveTrack == true
   end
-  if not haveTrack then race.sendLayoutTo(pid) end
+  if not haveTrack then
+    race.sendLayoutTo(pid)
+    -- ...and timing on it, after the track it is checked against.
+    if race.practiceOffer then race.practiceOffer(pid) end
+  end
   -- ...and the Garage List (not on the state push).
   if race.garagePush then race.garagePush(pid) end
 end
@@ -9035,6 +9043,8 @@ end
 function RM_onClearTrackState(pid)
   if not requireAuth(pid) then return end
   clearTrackState('requested by ' .. (MP.GetPlayerName(pid) or pid))
+  -- Cleared on purpose: a restart does not bring it back.
+  if race.practiceRemember then race.practiceRemember(nil) end
   sendLayoutList(-1)
 end
 
@@ -9049,6 +9059,7 @@ function RM_onClearEverything(pid)
   end
   local who = MP.GetPlayerName(pid) or pid
   clearTrackState('cleared by ' .. who)
+  if race.practiceRemember then race.practiceRemember(nil) end
   sendLayoutList(-1)
   -- An empty boundary and start grid; the derby's settings are left alone, and
   -- each handler refuses on its own during a running derby.
@@ -9594,6 +9605,7 @@ function RM_onDeleteLayout(pid, rawData)
          and tostring(race.layout.name):lower() == gone:lower() then
         race.layout = nil
         clearTrackState('deleted the loaded layout "' .. gone .. '"')
+        if race.practiceRemember then race.practiceRemember(nil) end
       end
       local msg = string.format('[RaceManager] Layout "%s" deleted on %s by %s',
         gone, map, MP.GetPlayerName(pid) or pid)
@@ -9604,6 +9616,45 @@ function RM_onDeleteLayout(pid, rawData)
     end
   end
   print(string.format('[RaceManager] Delete failed: no layout "%s" for map %s', data.name, map))
+end
+
+-- The PUBLIC load: the server's raced track, broadcast to everybody. Also the
+-- boot restore (practice.lua). Purge first, so no gate of the previous layout
+-- survives.
+function race.loadPublic(l)
+  clearTrackState('loading layout "' .. l.name .. '"')
+  -- The saved grid is the session's grid, and the hold is judged against it.
+  race.startSlots = (type(l.startPositions) == 'table') and #l.startPositions or 0
+  race.startPositions = (type(l.startPositions) == 'table') and l.startPositions or {}
+  race.pointToPoint = l.pointToPoint == true
+  race.dragStrip    = race.pointToPoint and l.drag == true
+  -- Branch gates and the grid's relation to the line arrive with the track.
+  race.branches    = (type(l.branches) == 'table') and l.branches or {}
+  race.gridOffLine = l.gridOffLine == true
+  race.slotCount   = #l.checkpoints
+  -- The joker follows the loaded track (no route would disqualify the field).
+  race.jokerGates  = (type(l.joker) == 'table') and #l.joker or 0
+  if race.jokerGates == 0 and race.jokerEnabled then
+    race.jokerEnabled = false
+    MP.SendChatMessage(-1, '[RaceManager] Joker lap switched off: "' .. l.name
+      .. '" has no Joker Route.')
+    print('[RaceManager] Joker lap auto-disabled: the loaded track has no joker gates')
+  end
+  -- ...and the pace lap on a sprint stage (as RM_onSetPointToPoint).
+  if race.pointToPoint and race.paceLap then
+    race.paceLap = false
+    MP.SendChatMessage(-1, '[RaceManager] Pace lap switched off: "' .. l.name
+      .. '" is a sprint stage, driven once, with no lap to form up on.')
+    print('[RaceManager] Pace lap auto-disabled: the loaded track is point-to-point')
+  end
+  race.layout = l
+  if race.practiceRemember then race.practiceRemember(l.name) end
+  print(string.format('[RaceManager] Broadcasting RM_ApplyLayout: "%s", %d checkpoint(s), %d start position(s), width %s',
+    l.name, #l.checkpoints, race.startSlots, tostring(l.width)))
+  MP.TriggerClientEvent(-1, 'RM_ApplyLayout', Util.JsonEncode(l))
+  -- And the panel: all of the above is session state, and RM_Tick does not
+  -- push while waiting (the "click Load Layout twice" bug).
+  broadcastState()
 end
 
 -- Load a saved layout, in one of three senses:
@@ -9682,39 +9733,7 @@ function RM_onLoadLayout(pid, rawData)
         return
       end
 
-      -- PUBLIC LOAD. Purge first, so no gate of the previous layout survives.
-      clearTrackState('loading layout "' .. l.name .. '"')
-      -- The saved grid is the session's grid, and the hold is judged against it.
-      race.startSlots = (type(l.startPositions) == 'table') and #l.startPositions or 0
-      race.startPositions = (type(l.startPositions) == 'table') and l.startPositions or {}
-      race.pointToPoint = l.pointToPoint == true
-      race.dragStrip    = race.pointToPoint and l.drag == true
-      -- Branch gates and the grid's relation to the line arrive with the track.
-      race.branches    = (type(l.branches) == 'table') and l.branches or {}
-      race.gridOffLine = l.gridOffLine == true
-      race.slotCount   = #l.checkpoints
-      -- The joker follows the loaded track (no route would disqualify the field).
-      race.jokerGates  = (type(l.joker) == 'table') and #l.joker or 0
-      if race.jokerGates == 0 and race.jokerEnabled then
-        race.jokerEnabled = false
-        MP.SendChatMessage(-1, '[RaceManager] Joker lap switched off: "' .. l.name
-          .. '" has no Joker Route.')
-        print('[RaceManager] Joker lap auto-disabled: the loaded track has no joker gates')
-      end
-      -- ...and the pace lap on a sprint stage (as RM_onSetPointToPoint).
-      if race.pointToPoint and race.paceLap then
-        race.paceLap = false
-        MP.SendChatMessage(-1, '[RaceManager] Pace lap switched off: "' .. l.name
-          .. '" is a sprint stage, driven once, with no lap to form up on.')
-        print('[RaceManager] Pace lap auto-disabled: the loaded track is point-to-point')
-      end
-      race.layout = l
-      print(string.format('[RaceManager] Broadcasting RM_ApplyLayout: "%s", %d checkpoint(s), %d start position(s), width %s',
-        l.name, #l.checkpoints, race.startSlots, tostring(l.width)))
-      MP.TriggerClientEvent(-1, 'RM_ApplyLayout', Util.JsonEncode(l))
-      -- And the panel: all of the above is session state, and RM_Tick does not
-      -- push while waiting (the "click Load Layout twice" bug).
-      broadcastState()
+      race.loadPublic(l)
       local msg = string.format('[RaceManager] Layout "%s" loaded on %s by %s (%d gates, %d start positions)',
         l.name, map, MP.GetPlayerName(pid) or pid, #l.checkpoints, race.startSlots)
       MP.SendChatMessage(-1, msg)
@@ -10758,6 +10777,8 @@ end
         race.pointToPoint, race.dragStrip = false, false
         if derbyMod and derbyMod.clearArena then derbyMod.clearArena(why) end
         broadcastState()
+        -- The track the new map was last on (practice.lua).
+        if race.practiceRestore then race.practiceRestore() end
       end,
     })
     race.mapsWarm = mod.warm
@@ -10971,6 +10992,41 @@ end)()
     ensureDir = ensureLayoutsDir,
   })
   race.looksWarm = mod.warm
+end)()
+
+-- ===========================================================================
+-- AUTO PRACTICE: everyone timed on the loaded track between sessions, and that
+-- track kept over a restart (practice.lua). onInit reads Data/practice.json.
+-- ===========================================================================
+;(function ()
+  local ok, mod = pcall(require, 'practice')
+  if not (ok and type(mod) == 'table') then
+    print('[RaceManager] practice.lua did not load, so auto practice is off: ' .. tostring(mod))
+    return
+  end
+  mod.init({
+    race = race, DATA_DIR = DATA_DIR,
+    jsonParse = jsonParse, jsonStringify = jsonStringify, writeFile = writeLayoutFile,
+    ensureDir = ensureLayoutsDir,
+    adminPayload = adminPayload,
+    broadcast = function () broadcastState() end,
+    currentMap = getCurrentMap,
+    idle = function ()
+      return race.phase == 'waiting' and not race.derbyUnderWay() and not race.dragUnderWay()
+    end,
+    findLayout = function (name)
+      for _, l in ipairs(layoutsForCurrentMap()) do
+        if l.name:lower() == name:lower() then return l end
+      end
+    end,
+    loadPublic = function (l) race.loadPublic(l) end,
+  })
+  race.practiceSync     = mod.sync
+  race.practiceOffer    = mod.offer
+  race.practiceRemember = mod.remember
+  race.practiceRestore  = mod.restore
+  race.practiceWarm     = mod.warm
+  race.practiceAutoOn   = function () return mod.on end
 end)()
 
 -- ===========================================================================
@@ -13047,6 +13103,7 @@ function onInit()
   MP.RegisterEvent('RM_SetLayoutPractice','RM_onSetLayoutPractice')
   MP.RegisterEvent('RM_PracticeEnd',      'RM_onPracticeEnd')
   MP.RegisterEvent('RM_PracticeGhost',    'RM_onPracticeGhost')
+  MP.RegisterEvent('RM_SetAutoPractice',  'RM_onSetAutoPractice')
   MP.RegisterEvent('RM_SaveLayout',       'RM_onSaveLayout')
   MP.RegisterEvent('RM_SaveOutline',      'RM_onSaveOutline')
   MP.RegisterEvent('RM_ExportLayouts',    'RM_onExportLayouts')
@@ -13169,6 +13226,7 @@ function onInit()
   -- Boot clean: a client connected across a reload drops its stale gates.
   clearTrackState('server startup')
   getLayouts()       -- warm the layout cache so saved tracks survive the restart visibly
+  if race.practiceWarm then race.practiceWarm() end  -- and the track it was on
   getGarage()        -- and the approved vehicle list (Module 4)
   derbyMod.getDerbyLayouts()  -- and the saved derby arenas
   rosterWarm()       -- and the display names an admin has already assigned

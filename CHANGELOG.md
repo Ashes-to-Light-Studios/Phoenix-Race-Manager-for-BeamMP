@@ -8,6 +8,18 @@ tag, the packaged zip, and the build stamp the app shows - see the note in
 
 <!-- New entries go in changes/<topic>.md, not here (changes/README.md). -->
 
+## 0.32.2 - Auto practice
+
+#### Added
+
+- **Auto practice.** Between sessions every driver is timed on the server's
+  loaded track without pressing Start Practice, from the first time they cross
+  the line. It is solid, with no pit stops and nothing scored, and stops when
+  a grid forms. Drivers can still pick any track open for practice. On by
+  default; admins switch it at the bottom of the Practice panel. While it is
+  on, the server loads the track it was on again after a restart or a map
+  switch. See [Auto practice](docs/REFERENCE.md#auto-practice).
+
 ## 0.32.1 - Waving flag band, safety car catch distance
 
 #### Changed

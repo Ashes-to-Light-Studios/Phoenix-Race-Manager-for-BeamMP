@@ -279,7 +279,7 @@ local TUNE = {
 
 -- Build stamp, pushed to the UI. Must match the server plugin and app.js -- see
 -- the note in main.lua for why a mismatch is otherwise invisible.
-local RM_BUILD = '0.32.1'
+local RM_BUILD = '0.32.2'
 
 -- ---------------------------------------------------------------------------
 -- State
@@ -847,8 +847,14 @@ local localTime    = 0
 --   complete  the lap target was reached; the panel keeps the laps up
 --   drag      a drag strip: solo passes (drag.lua), not laps. Kept through
 --             `complete` so the panel still says passes
+--   auto      started by the server on its loaded track (practice.autoMessage):
+--             solid, no pit stalls, no lap target, nothing told back
+--   outLap    auto only: the line is armed and no clock runs until it is
+--             crossed, since the car can be anywhere on the map
+--   run       counts starts, so the panel empties its laps on a new run
 local practice = { on = false, layout = nil, lapTarget = 0, lapsDone = 0,
-                   ghost = true, complete = false, drag = false }
+                   ghost = true, complete = false, drag = false,
+                   auto = false, outLap = false, run = 0 }
 
 -- SELF-TIMING: this driver's lap and sector deltas, entirely local: a delta to
 -- your own previous lap needs no server and no other car.
@@ -1414,8 +1420,11 @@ local function pushRouteState()
     practiceLayout = practice.layout,
     practiceLaps   = practice.lapTarget,
     practiceDone   = practice.lapsDone,
-    practiceLeft   = (practice.on and practice.lapTarget > 0)
+    practiceLeft   = (practice.on and not practice.auto and practice.lapTarget > 0)
                      and math.max(0, practice.lapTarget - practice.lapsDone) or nil,
+    practiceAuto     = practice.on and practice.auto,
+    practiceOutLap   = practice.on and practice.outLap,
+    practiceRun      = practice.run,
     practiceGhost    = practice.ghost,
     practiceComplete = practice.complete,
     practiceDrag     = practice.drag and (practice.on or practice.complete),
@@ -1784,7 +1793,10 @@ end
 -- Purge every route table and reset lap tracking. Gates are redrawn from the
 -- tables every frame, so emptying them removes them from the world.
 local function clearTrackState(reason)
+  -- Auto practice times the track the server named: it goes with the track.
+  if practice.auto then practice.stop('auto') end
   track.appliedRaw   = nil
+  track.name         = nil
   track.route        = {}
   track.jokerRoute   = {}
   -- The pit lane too, or it rides into the next track and the next save.
@@ -1848,8 +1860,10 @@ end
 -- Is this driver on the given-away out lap? Worked out locally: the server's
 -- row lags up to a third of a second, which would say NOT TIMED after the line.
 -- qualiOutLap is the server's rule for races too (grid off the line); the
--- name stayed. A finished driver is never on an out lap.
+-- name stayed. A finished driver is never on an out lap. In practice, only
+-- auto practice has one: the drive to the line.
 local function onOutLap()
+  if practice.on then return practice.outLap end
   return qualiOutLap and sessionRunning() and session.localLap <= 1 and not session.spectatorLock
 end
 
@@ -1870,16 +1884,24 @@ local function onLapCompleted()
 
   -- ONE report for every lap, out lap included: the server decides what it
   -- scores, and needs the crossing either way.
-  -- A PRACTICE LAP IS ANNOUNCED AND NEVER REPORTED, and has no out lap.
+  -- A PRACTICE LAP IS ANNOUNCED AND NEVER REPORTED. Its only out lap is auto
+  -- practice's drive to the line.
   if practice.on then
+    session.lapStart = localTime
+    timing.sectors = {}
+    -- Auto practice's first line crossing starts the clock and is no lap.
+    if practice.outLap then
+      practice.outLap = false
+      guihooks.trigger('RaceManagerLapDone', { outLap = true, lap = 1 })
+      return
+    end
     practice.lapsDone = practice.lapsDone + 1
     announceLap(practice.lapsDone)
     log('I', 'raceManager', string.format('Practice lap %d: %.3fs',
       practice.lapsDone, lapTime))
-    session.lapStart = localTime
-    timing.sectors = {}
-    -- Reaching the target ends the run; the panel keeps the laps up.
-    if practice.lapTarget > 0 and practice.lapsDone >= practice.lapTarget then
+    -- Reaching the target ends the run; the panel keeps the laps up. Auto
+    -- practice has none: it was never asked for.
+    if not practice.auto and practice.lapTarget > 0 and practice.lapsDone >= practice.lapTarget then
       practice.stop('complete')
     end
     return
@@ -2195,6 +2217,9 @@ local function checkGates()
         crossed, backwards, skipped = true, false, j - session.armedWp
       end
     end
+    -- Auto practice's clock starts on the line driven the right way only, or a
+    -- car crossing it backwards would be timed from there.
+    if crossed and backwards and practice.outLap then crossed = false end
     -- The reset guard counts frames as well as time: a long frame must not
     -- outrun it.
     if session.skipQuietFrames > 0 then session.skipQuietFrames = session.skipQuietFrames - 1 end
@@ -2641,7 +2666,10 @@ local lapTimerArmed  = false     -- was the clock running on the previous tick?
 local function lapTimerUpdate(dt)
   -- Runs in any session from GO and in free practice (the app draws sectors
   -- inside the lap-time block, so without a clock they only showed at the line).
-  local running = (sessionRunning() and not isBystander) or (practice.on and not practice.drag)
+  -- Not on auto practice's drive to the line: a driver parked between sessions
+  -- would carry a clock for nothing.
+  local running = (sessionRunning() and not isBystander)
+    or (practice.on and not practice.drag and not practice.outLap)
   if not running then
     -- Tell the UI once, so it drops the readout rather than freezing it.
     if lapTimerArmed then
@@ -4648,11 +4676,13 @@ function pit.release(reason)
 end
 
 -- Stalls work in a session and in practice. Practice is local: no ghost, no report.
+-- Not in auto practice: everyone is in it, and a car parked in a stall between
+-- sessions is not making a stop.
 function pit.live()
   if session.spectatorLock then return false end
   -- A bystander parking in a stall is not making a stop: no hold, no repair.
   if isBystander and sessionRunning() then return false end
-  return sessionRunning() or practice.on
+  return sessionRunning() or (practice.on and not practice.auto)
 end
 
 -- Penalty seconds a stop starting now serves: our row's, in a race, while the
@@ -6866,7 +6896,8 @@ end
 
 function ghost.practiceSync(list)
   if type(list) == 'table' then ghost.practiceList = list end
-  local own = (practice.on and practice.ghost) and ownVehicle() or nil
+  -- Auto practice is solid: it would ghost the whole server between sessions.
+  local own = (practice.on and practice.ghost and not practice.auto) and ownVehicle() or nil
   local ownId = own and vehicleId(own) or nil
   if ghost.practiceOwn and ghost.practiceOwn ~= ownId then
     ghost.practiceCar(ghost.practiceOwn, false)
@@ -9512,7 +9543,8 @@ function M.setPracticeGhost(on)
   on = on ~= false
   if practice.ghost == on then return end
   practice.ghost = on
-  if practice.on then
+  -- Kept for the next Start Practice: auto practice is always solid.
+  if practice.on and not practice.auto then
     ghost.practiceSync()
     if inMultiplayer() then
       TriggerServerEvent('RM_PracticeGhost', jsonEncode({ on = on }))
@@ -9533,19 +9565,27 @@ function practice.stop(why)
     return
   end
   local done = practice.lapsDone
+  local wasAuto = practice.auto
   practice.on = false
+  practice.auto, practice.outLap = false, false
   practice.complete = why == 'complete'
   if not practice.complete then practice.lapsDone = 0 end
   drag.soloStop()
   timingReset()
   ghost.practiceSync()
-  if why ~= 'idle' and inMultiplayer() then
+  -- The server keeps no record of an auto run, so there is nothing to end.
+  if why ~= 'idle' and not wasAuto and inMultiplayer() then
     TriggerServerEvent('RM_PracticeEnd', '')
   end
   if why == 'complete' then
     local unit = practice.drag and 'pass' or 'lap'
     pushNotice('session', 'PRACTICE COMPLETE: ' .. done .. ' '
       .. unit .. (done == 1 and '' or (practice.drag and 'es' or 's')))
+  elseif wasAuto then
+    -- Quiet unless the driver asked: it ends with every session and track.
+    if why == 'driver' then
+      pushNotice('session', 'Practice ended: timing starts again after the next session')
+    end
   elseif why == 'session' or why == 'derby' or why == 'drag' then
     pushNotice('session', 'Practice ended: a '
       .. (why == 'drag' and 'drag pass' or why) .. ' is starting')
@@ -9578,15 +9618,54 @@ function M.practiceNextPass()
   if practice.on and practice.drag then drag.soloStage() end
 end
 
+-- Admin: auto practice on or off for the whole server (server practice.lua).
+function M.setAutoPractice(on)
+  if not inMultiplayer() then return end
+  TriggerServerEvent('RM_SetAutoPractice', jsonEncode({ on = on == true }))
+end
+
+-- AUTO PRACTICE, offered by the server while it is idle on a circuit. Never
+-- over a run the driver started or one the lap target finished, nor on a track
+-- other than the one named: an editor holding work, or a practice track kept
+-- after End Practice.
+function practice.autoMessage(data)
+  if data.on ~= true then
+    if practice.on and practice.auto then practice.stop('auto') end
+    return
+  end
+  if practice.complete then return end
+  if practice.on and not (practice.auto and practice.layout ~= data.layout) then return end
+  if session.phase ~= 'waiting' or track.pointToPoint or #track.route == 0 then return end
+  if track.name ~= data.layout or edit.holdsBuffer() then return end
+  practice.on, practice.auto, practice.outLap = true, true, true
+  practice.run      = practice.run + 1
+  practice.layout   = data.layout
+  practice.lapsDone = 0
+  practice.drag     = false
+  session.localLap  = 1
+  session.lapStart  = localTime
+  -- The line, not CP 1: the car can be anywhere, and the drive there is no lap.
+  session.armedWp   = #track.route
+  timingReset()
+  log('I', 'raceManager', 'Auto practice on "' .. tostring(data.layout) .. '": timed from the line')
+  pushRouteState()
+end
+
 -- The server has put this client on a practice track.
 local function onPractice(rawData)
   -- rawData: every DISPATCH handler decodes the wire string itself (a table
   -- argument failed the type check and practice never switched on).
   local ok, data = pcall(jsonDecode, rawData)
   if not ok or type(data) ~= 'table' then return end
+  if data.auto == true then
+    practice.autoMessage(data)
+    return
+  end
   -- A new run, or the end of one: the last solo pass is not carried over.
   drag.soloStop()
   practice.on     = data.on == true
+  practice.auto, practice.outLap = false, false
+  practice.run    = practice.run + 1
   practice.layout = data.layout
   practice.lapsDone = 0
   practice.complete = false
@@ -9918,8 +9997,9 @@ local function onServerUpdate(rawData)
     pushNotice('session', 'FINAL LAP: finish lap ' .. session.lastLapNum .. ' to take the flag.')
   end
   -- Race entry + qualifying rules. The type is the PUBLIC track's: a practice
-  -- track came from a targeted load and keeps its own.
-  if not practice.on then
+  -- track came from a targeted load and keeps its own. Auto practice is on the
+  -- public track.
+  if not practice.on or practice.auto then
     if type(data.pointToPoint) == 'boolean' then track.pointToPoint = data.pointToPoint end
     if type(data.dragStrip) == 'boolean' then track.dragStrip = data.dragStrip end
   end
@@ -10607,6 +10687,8 @@ local function onApplyLayout(rawData)
     return
   end
 
+  -- clearTrackState ends an auto practice; on the same track it starts over below.
+  local autoOn = practice.auto and practice.layout or nil
   clearTrackState('applying layout "' .. tostring(data.name) .. '"')
   track.route      = cps
   track.jokerRoute = jokerCps
@@ -10638,10 +10720,12 @@ local function onApplyLayout(rawData)
   track.dragStrip        = track.pointToPoint and data.drag == true
   resetLapTracking()
   track.appliedRaw = rawData
+  track.name = data.name
   M.trackMapLayout(data)
   -- The baseline for drift, stamped AFTER the whole apply.
   edit.stamp   = edit.fingerprint()
   edit.refused = nil
+  if autoOn and autoOn == data.name then practice.autoMessage({ on = true, layout = autoOn }) end
   editorMsg('Loaded layout "' .. tostring(data.name) .. '" ('
     .. (track.dragStrip and 'drag strip, ' or track.pointToPoint and 'point to point, ' or '')
     .. #track.route .. ' gates'

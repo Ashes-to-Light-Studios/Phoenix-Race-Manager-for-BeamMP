@@ -4750,6 +4750,36 @@ reported or saved: your laps are listed in the panel, the best in gold.
   and released, as in a race.
 - **End Practice** stops timing. The track stays drawn.
 
+### Auto practice
+
+**Between sessions every driver is timed on the loaded track without pressing
+anything.** On by default; an admin switches it with **Auto practice: ON** at the
+bottom of the Practice panel. The track is the one the server is on (tagged
+**LOADED** in the Layouts menu), whether or not it is open for practice.
+
+- **Timed from the line.** Nobody is moved: a driver can be anywhere on the map,
+  so the clock starts the first time they cross the line the right way, and the
+  HUD says **OUT LAP DONE, TIMING**. Until then no lap clock shows.
+- **Lighter than Start Practice.** Solid (the Ghost switch is kept for Start
+  Practice), no pit stops or pit lane limiter, so a car parked in a stall
+  between sessions is left alone, and no lap target.
+- **Other layouts on the map.** Each driver can still pick any track open for
+  practice and press **Start Practice**, which replaces auto practice for them
+  only. Practice tracks are per driver, so two layouts of one map can be
+  practised at the same time.
+- **When it starts and stops.** It starts when a session ends, when a track is
+  loaded, when a driver joins and when the switch is turned on. It stops when a
+  grid forms, a derby forms up or a drag pass is staged, and when the track is
+  cleared. **End Practice** stops it for you until the next of those.
+- **The panel** stays out of the way until you have a lap to show, then lists
+  your laps as practice does.
+- **Circuits only.** A sprint stage or a drag strip has no line to lap: use
+  Start Practice on one.
+- **The loaded track is kept over a restart.** While auto practice is on, the
+  server loads the track each map was last on again at boot and on a map switch,
+  so there is something to time. Clearing the track, or deleting its layout,
+  forgets it. Kept in `Data/practice.json` with the switch.
+
 ## Race Lights (PRM)
 
 An optional second app in the same mod: the start lights, the flags and the drag tree in a

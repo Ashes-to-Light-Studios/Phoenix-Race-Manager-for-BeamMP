@@ -48,6 +48,7 @@ one so the headless tests exercise the real file format).
 | `discord.json` | The Discord webhook and which results it posts | Removing the webhook |
 | `rules.json` | The race rules in force (the Race tab), the `config.json` defaults they were written against, and the saved rulesets | Deleting a ruleset; Server defaults puts the rules back |
 | `Lap Records/<map>.json` | Each driver's best lap per saved layout on that map | Clear Board, or deleting the file |
+| `practice.json` | The Auto practice switch, and the layout last loaded on each map, loaded again at boot while the switch is on | Clearing the track, or deleting its layout |
 
 `roster.json` and `cup.json` are deliberately **not** under `results/`: Clear
 Results Cache deletes every `.txt` it finds there, and a championship that
@@ -55,18 +56,18 @@ routine housekeeping can destroy is not persistent in any sense that matters.
 
 ## Modules inside the server plugin
 
-Eleven parts of the plugin are self-contained: **Demo Derby**, **drag racing**,
+Twelve parts of the plugin are self-contained: **Demo Derby**, **drag racing**,
 **map switching**, **lap records**, **updates**, **Discord**, **teams and car
-numbers**, **race rules and rulesets**, **saved overlay looks**, the **driver
-roster** and the **cup**.
+numbers**, **race rules and rulesets**, **saved overlay looks**, **auto
+practice**, the **driver roster** and the **cup**.
 Each has its own state tables, its own `RM_*` event namespace and its own
 broadcast channel (teams and rules excepted: see below), and none of them is
 reachable from the racing state machine except through a handful of named
 functions declared at the top of the file.
 
-The first nine are separate FILES (`derby.lua`, `drag.lua`, `maps.lua`,
+The first ten are separate FILES (`derby.lua`, `drag.lua`, `maps.lua`,
 `records.lua`, `update.lua`, `discord.lua`, `teams.lua`, `rules.lua`,
-`looks.lua`) required as siblings; the other two are `do ... end` blocks inside
+`looks.lua`, `practice.lua`) required as siblings; the other two are `do ... end` blocks inside
 `main.lua`.
 Same isolation either way, reached two different ways for the same reason:
 Lua's 200-local ceiling.
@@ -74,10 +75,10 @@ Lua's 200-local ceiling.
 **BeamMP runs every `.lua` in the plugin folder on its own**, alphabetically,
 before `main.lua` requires any of them. `derby.lua` and `drag.lua` sort before
 `main.lua`, so the copy `main.lua` initialises is the one whose global handlers
-win. `maps.lua`, `records.lua`, `rules.lua`, `teams.lua` and `update.lua` sort
-after, so they define nothing global at file scope: their `RM_Map*`,
-`RM_Records*`, `RM_Rules`, `RM_TeamsSet` and `RM_Update*` handlers are installed
-by `init()`, and each one's test checks that loading the file alone defines
+win. `maps.lua`, `practice.lua`, `records.lua`, `rules.lua`, `teams.lua` and
+`update.lua` sort after, so they define nothing global at file scope: their
+`RM_Map*`, `RM_SetAutoPractice`, `RM_Records*`, `RM_Rules`, `RM_TeamsSet` and
+`RM_Update*` handlers are installed by `init()`, and each one's test checks that loading the file alone defines
 nothing. A new module must do the same unless its name sorts before `main`;
 `looks.lua` sorts before and does the same anyway (`RM_Looks` from `init()`).
 
