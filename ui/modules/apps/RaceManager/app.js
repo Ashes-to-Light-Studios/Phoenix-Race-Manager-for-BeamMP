@@ -1640,7 +1640,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // Three separately deployed pieces, and BeamNG caches UI files: a stale
       // app.js just ignores a call, silently. Bump with main.lua, raceManager.lua
       // and app.json's "version" (wiring_test).
-      var APP_BUILD = '0.32.1';
+      var APP_BUILD = '0.32.2';
       $scope.appBuild    = APP_BUILD;
       $scope.clientBuild = null;   // from the client bridge (RaceManagerRoute)
       $scope.serverBuild = null;   // from the server broadcast (RaceManagerUpdate)
@@ -2770,6 +2770,8 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           // and resets fields are: only when the server's value actually moved,
           // so an edit in progress is never yanked out from under the admin.
           $scope.ghostQuali = !!data.ghostQuali;
+          // The Auto practice switch; null from a server without it.
+          $scope.autoPractice = (typeof data.autoPractice === 'boolean') ? data.autoPractice : null;
           $scope.qualiFromPits = !!data.qualiFromPits;
           $scope.raceFromPits = !!data.raceFromPits;
           $scope.qualiPitOrder = data.qualiPitOrder === 'assigned' ? 'assigned' : 'grid';
@@ -2950,12 +2952,18 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           // until Close or a new start.
           var wasPractice = $scope.practice;
           var wasLayout   = $scope.practiceLayout;
+          var wasRun      = $scope.practiceRun;
           $scope.practice       = data.practice === true;
           $scope.practiceLayout = data.practiceLayout || null;
           $scope.practiceComplete = data.practiceComplete === true;
+          // Started by the server on its track, and still driving to the line.
+          $scope.practiceAuto   = data.practiceAuto === true;
+          $scope.practiceOutLap = data.practiceOutLap === true;
+          $scope.practiceRun    = data.practiceRun || 0;
           // A drag strip: passes, not laps.
           $scope.practiceDrag   = data.practiceDrag === true;
-          var freshRun = $scope.practice && (!wasPractice || $scope.practiceLayout !== wasLayout);
+          var freshRun = $scope.practice && (!wasPractice || $scope.practiceLayout !== wasLayout
+            || $scope.practiceRun !== wasRun);
           var leftRun  = !$scope.practice && !$scope.practiceComplete;
           if ((freshRun || leftRun) && ($scope.practiceLaps.length || $scope.practiceBest !== null)) {
             $scope.practiceLaps = [];
@@ -6703,6 +6711,10 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       $scope.practiceLeft   = null;
       $scope.practiceComplete = false;
       $scope.practiceDrag   = false;
+      $scope.practiceAuto   = false;
+      $scope.practiceOutLap = false;
+      $scope.practiceRun    = 0;
+      $scope.autoPractice   = null;
       $scope.practiceUi = { selected: '', laps: 0 };
       // The laps run in THIS practice session, newest first, and the best of
       // them. Cleared whenever practice starts or stops: a time set on one track
@@ -6723,6 +6735,16 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // a button that is going to be refused should not look available.
       $scope.canPractice = function () {
         return $scope.phase === 'waiting' && !$scope.derbyActive();
+      };
+      // The panel with the menu shut. Auto practice runs for everyone between
+      // sessions, so it shows once there is a lap to show, not before.
+      $scope.practiceInline = function () {
+        if ($scope.practiceComplete) { return true; }
+        return $scope.practice && (!$scope.practiceAuto || $scope.practiceLaps.length > 0);
+      };
+      // Admin: auto practice for the whole server.
+      $scope.toggleAutoPractice = function () {
+        bngApi.engineLua('raceManager.setAutoPractice(' + ($scope.autoPractice ? 'false' : 'true') + ')');
       };
       $scope.practiceDropdownOpen = false;
       $scope.togglePracticeDropdown = function () {
