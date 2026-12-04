@@ -3496,6 +3496,47 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // Reachable from the rest of the controller, and the only way in.
       $scope.pushNotice = noticePush;
 
+      // THE FLAG BAND FOLDS SHUT before it goes. ng-if drops an element at once
+      // ($animate is off in the game), and the band is in the flow, so the board
+      // jumped up its height. A hold keeps the last value for BAND_OUT_MS with
+      // `out` set (.rm-flagband-out folds it), then lets go. A new value inside
+      // that window takes the band straight back.
+      var BAND_OUT_MS = 200;
+      function bandHold(apply) {
+        var held = null;
+        var timer = null;
+        return function (v) {
+          if (v) {
+            if (timer) { clearTimeout(timer); timer = null; }
+            held = v;
+            apply(v, false);
+            return;
+          }
+          if (!held || timer) { return; }
+          apply(held, true);
+          timer = setTimeout(function () {
+            $scope.$evalAsync(function () {
+              timer = null;
+              held = null;
+              apply(null, false);
+            });
+          }, BAND_OUT_MS);
+        };
+      }
+      $scope.band = null;
+      $scope.bandOut = false;
+      $scope.$watch(function () {
+        return $scope.notice && $scope.notice.flash ? $scope.notice : null;
+      }, bandHold(function (v, out) { $scope.band = v; $scope.bandOut = out; }));
+      // The derby's warning band, from derbyWarning. A new object every frame
+      // while it runs, which the hold takes as one band that is still up.
+      $scope.derbyBand = null;
+      $scope.derbyBandOut = false;
+      $scope.$watch('derbyWarning', bandHold(function (v, out) {
+        $scope.derbyBand = v;
+        $scope.derbyBandOut = out;
+      }));
+
       $scope.$on('RaceManagerNotice', function (event, data) {
         if (!data || !data.msg) { return; }
         $scope.$evalAsync(function () {

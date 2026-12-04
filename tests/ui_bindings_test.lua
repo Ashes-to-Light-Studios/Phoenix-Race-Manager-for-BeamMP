@@ -1587,7 +1587,7 @@ do
     'on a driver\'s panel the band is the board\'s width, like the notices')
   local markup = html:match('<div class="rm%-flagband".-\n  </div>')
   expect(markup ~= nil, 'found the flag band markup')
-  expect(markup and markup:find("notice.kind === 'flag'", 1, true) ~= nil
+  expect(markup and markup:find("band.kind === 'flag'", 1, true) ~= nil
     and markup:find('rm-wflag-cloth', 1, true) ~= nil,
     'a flag notice carries the waving flag')
   local strips = 0
@@ -1597,13 +1597,37 @@ do
     'nothing draws the old full-panel flash')
   -- The derby's OUT OF BOUNDS / VEHICLE STOPPED countdown is the same band.
   local derby = html:match('<div class="rm%-flagband rm%-derby%-band".-\n  </div>')
-  expect(derby ~= nil and derby:find('ng-if="derbyWarning"', 1, true) ~= nil,
+  expect(derby ~= nil and derby:find('ng-if="derbyBand"', 1, true) ~= nil,
     'the derby warning is a flag band')
   expect(derby and derby:find('rm-wflag-cloth', 1, true) ~= nil
-    and derby:find('derbyWarning.remaining', 1, true) ~= nil,
+    and derby:find('derbyBand.remaining', 1, true) ~= nil,
     'with the waving flag and its live countdown')
   expect(not html:find('rm-derby-warning', 1, true),
     'nothing draws the old full-panel derby overlay')
+
+  -- THE BAND FOLDS, it does not pop. It is in the flow, so appearing and
+  -- vanishing at full height jumped the board 43px each way. Both bands draw
+  -- from a held copy that wears rm-flagband-out while BAND_OUT_MS runs, because
+  -- ng-if removes at once with $animate off in the game.
+  expect(markup and markup:find('ng-if="band"', 1, true) ~= nil
+    and markup:find('rm-flagband-out', 1, true) ~= nil
+    and derby and derby:find('rm-flagband-out', 1, true) ~= nil,
+    'both flag bands fold shut before ng-if drops them')
+  expect(js:find('var BAND_OUT_MS', 1, true) ~= nil
+    and js:find("$scope.$watch('derbyWarning', bandHold(", 1, true) ~= nil,
+    'the controller holds a band while it folds')
+  expect(band and band:find('interpolate%-size:%s*allow%-keywords') ~= nil
+    and band:find('transition%-property:[^;]*height') ~= nil
+    and html:find('@starting-style {\n    .rm-flagband {', 1, true) ~= nil,
+    'the band opens and shuts on its height')
+
+  -- The ripple runs from the pole OUT to the fly: the delay grows with --i.
+  -- calc(var(--i) * -0.11s) shrank it, and the wave ran in to the pole.
+  local strip = html:match('\n  %.rm%-wflag%-s {(.-)}')
+  expect(strip and strip:find('animation-delay: calc(var(--i) * 0.11s - 1.1s)', 1, true) ~= nil,
+    'each strip is a beat behind the one nearer the pole')
+  expect(not html:find('rm-wflag-wave-near', 1, true),
+    'one wave whose swing grows strip by strip, not three tiers with seams')
 end
 
 -- NOTHING MOVES BEFORE THE GREEN. GET READY flashed the panel, blinked amber in
