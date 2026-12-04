@@ -2027,7 +2027,13 @@
       </button>
       <span class="rm-setting-val" ng-if="!cautionSpeed.warn">Needs the warning on</span>
       <span class="rm-setting-val" ng-if="cautionSpeed.warn &amp;&amp; cautionSpeed.leader">
-        The leader is held first; each car once it catches the car ahead
+        The leader is held first; each car once it is within
+        <input type="number" class="rm-width-num" min="10" max="200" step="1" ng-model="settingsUi.cautionCatchGap"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyCautionCatchGap()"
+               ng-disabled="!isAdmin"
+               title="How close behind the car ahead counts as caught up, along the track. A car that drops three times this far back is let go to close up again.">
+        m of the car ahead
       </span>
       <span class="rm-setting-val" ng-if="cautionSpeed.warn &amp;&amp; !cautionSpeed.leader">
         Every car is held once its place locks

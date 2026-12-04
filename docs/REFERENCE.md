@@ -2237,17 +2237,18 @@ as shipped.
 - **Safety car** (off as shipped; **Safety car** in Race settings, **Leader
   paces**, needs Warn on). Under a caution only the leader is held to the speed
   at first, so the field can close up, and every other car is held once it has
-  caught the car ahead: within 50 m of it along the route. A car still catching
-  up is neither warned nor limited, and is shown **SAFETY CAR · CATCH UP TO THE
-  CAR AHEAD**; it gets a **CAUGHT UP** notice as it is held. A car that drops
-  150 m back (a pit stop, a spin) is let go to close up again, and the cars
-  behind it follow it up rather than being held short of it. If the leader
-  pits and the field goes by, the car at the front on the road paces it. The
-  gap is measured from the position reports, a third of a second old, so a car
-  arriving fast is held a few metres late. With no saved layout loaded there is
-  no route to measure along, and every locked car is held as usual. The pace
-  lap holds everyone either way. `"cautionPackGap": 50` in config.json sets
-  the gap in metres (10 to 500); letting go is at three times it.
+  caught the car ahead: within 20 m of it along the route, set in the box
+  beside the switch (10 to 200). A car still catching up is neither warned nor
+  limited, and is shown **SAFETY CAR · CATCH UP TO THE CAR AHEAD**; it gets a
+  **CAUGHT UP** notice as it is held. A car that drops three times that far
+  back (a pit stop, a spin) is let go to close up again, and the cars behind it
+  follow it up rather than being held short of it. If the leader pits and the
+  field goes by, the car at the front on the road paces it. The gap is measured
+  from the position reports, a third of a second old, so a car arriving fast is
+  held a few metres late. With no saved layout loaded there is no route to
+  measure along: every locked car is held as usual, and race control is told
+  so. The pace lap holds everyone either way. `"cautionCatchGap": 20` in
+  config.json sets the server's default.
 - **Nobody is penalised or reported for speed.** A red flag outranks it (the
   field is stopped), and so does the green that ends the caution.
 - **Warn off**, the pace lap still says the speed and nobody is warned or
@@ -2255,7 +2256,8 @@ as shipped.
 - **Never locked**, a caution included: it scores nothing. It is kept with the
   other race rules. To make it the server's default, set `"cautionSpeed": 50`,
   `"cautionSpeedUnit": "mph"` (or `"kmh"`), `"cautionSpeedWarn": true`,
-  `"cautionSpeedLimiter": true` and `"cautionSpeedLeader": false` in
+  `"cautionSpeedLimiter": true`, `"cautionSpeedLeader": false` and
+  `"cautionCatchGap": 20` in
   `Resources/Server/PhoenixRM Server/Data/config.json`.
 
 #### The free pass ("lucky dog")

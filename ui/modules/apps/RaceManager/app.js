@@ -92,6 +92,8 @@ angular.module('beamng.apps')
         jumpSecs: 5,
         // The caution speed, in this admin's units.
         cautionSpeed: 50,
+        // The safety car's catch distance, metres.
+        cautionCatchGap: 20,
         // The pit lane speed, the same way, and the stall radius in metres.
         pitSpeed: 40,
         pitLaneRadius: 15,
@@ -169,7 +171,7 @@ angular.module('beamng.apps')
       $scope.blueFlags = true;
       // THE CAUTION SPEED as set, this driver's units ('mph'/'kmh', null
       // unknown), the speed in them, and SLOW DOWN ({ speed, limit }) while over.
-      $scope.cautionSpeed = { v: 50, unit: 'mph', warn: true, limiter: false, leader: false };
+      $scope.cautionSpeed = { v: 50, unit: 'mph', warn: true, limiter: false, leader: false, gap: 20 };
       $scope.myUnits = null;
       $scope.mySpeedText = '50 MPH (80 KM/H)';
       $scope.mySlow = null;
@@ -1638,7 +1640,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // Three separately deployed pieces, and BeamNG caches UI files: a stale
       // app.js just ignores a call, silently. Bump with main.lua, raceManager.lua
       // and app.json's "version" (wiring_test).
-      var APP_BUILD = '0.32.0';
+      var APP_BUILD = '0.32.1';
       $scope.appBuild    = APP_BUILD;
       $scope.clientBuild = null;   // from the client bridge (RaceManagerRoute)
       $scope.serverBuild = null;   // from the server broadcast (RaceManagerUpdate)
@@ -2677,7 +2679,12 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           if (data.cautionSpeed && typeof data.cautionSpeed.v === 'number') {
             var csp = data.cautionSpeed;
             $scope.cautionSpeed = { v: csp.v, unit: csp.unit === 'kmh' ? 'kmh' : 'mph', warn: csp.warn === true,
-              limiter: csp.limiter === true, leader: csp.leader === true };
+              limiter: csp.limiter === true, leader: csp.leader === true,
+              gap: typeof csp.gap === 'number' ? csp.gap : 20 };
+            if ($scope.cautionSpeed.gap !== cautionGapShown) {
+              cautionGapShown = $scope.cautionSpeed.gap;
+              $scope.settingsUi.cautionCatchGap = cautionGapShown;
+            }
             var shown = speedIn(csp.v, $scope.cautionSpeed.unit, $scope.cautionSpeedUnit());
             if (shown !== cautionSpeedShown) {
               cautionSpeedShown = shown;
@@ -5659,7 +5666,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       };
       // THE CAUTION SPEED. The box is in this admin's units; units unknown, the
       // unit it was set in. Whole numbers, converted from the unit it was set in.
-      var cautionSpeedShown = null;
+      var cautionSpeedShown = null, cautionGapShown = null;
       function speedIn(v, from, to) {
         if (from === to) { return v; }
         return Math.round(from === 'mph' ? v * 1.609344 : v / 1.609344);
@@ -5712,6 +5719,15 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       };
       $scope.toggleCautionSpeedLeader = function () {
         bngApi.engineLua('raceManager.setCautionSpeedLeader(' + (!$scope.cautionSpeed.leader) + ')');
+      };
+      $scope.applyCautionCatchGap = function () {
+        var v = Number($scope.settingsUi.cautionCatchGap);
+        if ($scope.settingsUi.cautionCatchGap === null || $scope.settingsUi.cautionCatchGap === undefined
+            || !isFinite(v)) { return; }
+        v = Math.round(v);
+        if (v < 10 || v > 200) { return; }
+        cautionGapShown = v;
+        bngApi.engineLua('raceManager.setCautionCatchGap(' + v + ')');
       };
       // THE PIT LANE SPEED, the same way as the caution speed: this admin's
       // units, applied as typed, blank or out of range mid-edit.

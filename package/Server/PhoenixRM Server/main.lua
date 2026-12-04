@@ -95,10 +95,12 @@ local CFG = {
   cautionSpeedWarn = true,
   cautionSpeedLimiter = true,
   -- cautionSpeedLeader: a safety car. Only the leader is held at first; every
-  -- other car once it has caught the car ahead, within cautionPackGap metres
+  -- other car once it has caught the car ahead, within cautionCatchGap metres
   -- along the route (race.packWatch). Off: every car from its lock.
+  -- Not cautionPackGap: that key shipped at 50, which a close field already
+  -- is, and config.json keeps whatever it last wrote.
   cautionSpeedLeader = false,
-  cautionPackGap     = 50,
+  cautionCatchGap    = 20,
   -- THE PIT LANE SPEED: from the pit entry to the pit exit, held by the same
   -- limiter, in the unit it was set in. pitSpeedLimiter off (as shipped): the
   -- pit lane has no speed. Off by default because a layout without both a pit
@@ -315,6 +317,7 @@ local race = {
   cautionSpeedWarn = CFG.cautionSpeedWarn,
   cautionSpeedLimiter = CFG.cautionSpeedLimiter,
   cautionSpeedLeader  = CFG.cautionSpeedLeader,
+  cautionCatchGap     = CFG.cautionCatchGap,
   -- The pit lane speed and its limiter (CFG.pitSpeed). Never locked either.
   pitSpeed        = CFG.pitSpeed,
   pitSpeedUnit    = CFG.pitSpeedUnit,
@@ -1662,7 +1665,7 @@ local RM_PROTOCOL = 2
 --   tools/deploy.py                      RELEASE_NAME
 --
 -- tests/wiring_test.lua fails if they disagree.
-local RM_BUILD = '0.32.0'
+local RM_BUILD = '0.32.1'
 
 -- The ghost roster on the wire: absolute END times on race.time, so a late
 -- client works out a shorter remainder, never a longer one.
@@ -1834,10 +1837,11 @@ local function broadcastState(targetPid)
     -- No white or checkered: the leader's next crossing cannot finish the race.
     flagsHeld    = race.flagsHeld() or nil,
     -- The caution speed as set; each client converts it to its driver's units.
-    -- `leader`: the safety car, each car held once its row is inPack.
+    -- `leader`: the safety car, each car held once its row is inPack; `gap`
+    -- the metres to the car ahead that count as caught up.
     cautionSpeed = { v = race.cautionSpeed, unit = race.cautionSpeedUnit,
       warn = race.cautionSpeedWarn, limiter = race.cautionSpeedLimiter,
-      leader = race.cautionSpeedLeader },
+      leader = race.cautionSpeedLeader, gap = race.cautionCatchGap },
     -- The pit lane speed the same way, with the stall radius a layout with no
     -- pit entry and exit falls back to.
     pitSpeed = { v = race.pitSpeed, unit = race.pitSpeedUnit,
@@ -5094,13 +5098,18 @@ end
 
 -- The caution speed and its warning. { speed, unit } sets the number in the
 -- admin's own units; { warn } the warning; { limiter } the limiter; { leader }
--- the safety car. Never locked, a caution included: it scores nothing.
+-- the safety car; { gap } its catch distance in metres. Never locked, a
+-- caution included: it scores nothing.
 function RM_onSetCautionSpeed(pid, rawData)
   local data = adminPayload(pid, rawData)
   if not data then return end
   if type(data.warn) == 'boolean' then race.cautionSpeedWarn = data.warn end
   if type(data.limiter) == 'boolean' then race.cautionSpeedLimiter = data.limiter end
   if type(data.leader) == 'boolean' then race.cautionSpeedLeader = data.leader end
+  local g = tonumber(data.gap)
+  if g and g == g then
+    race.cautionCatchGap = math.min(math.max(math.floor(g + 0.5), 10), 200)
+  end
   local v = tonumber(data.speed)
   if v and v == v and (data.unit == 'mph' or data.unit == 'kmh') then
     race.cautionSpeed     = math.min(math.max(math.floor(v + 0.5), 10), 200)
@@ -5110,7 +5119,8 @@ function RM_onSetCautionSpeed(pid, rawData)
   print('[RaceManager] Caution speed ' .. race.cautionSpeedText() .. ', warning '
     .. (race.cautionSpeedWarn and 'on' or 'off') .. ', limiter '
     .. (race.cautionSpeedLimiter and 'on' or 'off') .. ', safety car '
-    .. (race.cautionSpeedLeader and 'on' or 'off') .. ' (set by '
+    .. (race.cautionSpeedLeader and ('on, caught up within ' .. race.cautionCatchGap .. ' m') or 'off')
+    .. ' (set by '
     .. tostring(MP.GetPlayerName(pid) or pid) .. ')')
 end
 
@@ -6017,7 +6027,7 @@ end
 --   * THE FRONT CAR PACES: the locked lead-lap car furthest round. That is the
 --     frozen leader until it pits or spins and is driven past; then it is the
 --     car that went by, so a stop under yellow never lets the field run free.
---   * ROUND THE ROAD from there: a car within cautionPackGap metres of the
+--   * ROUND THE ROAD from there: a car within cautionCatchGap metres of the
 --     pack car ahead of it joins, and leaves at three times that (a pit stop,
 --     a spin), so it can drive up again. The first car that has not caught up
 --     ends the pack: the cars behind it follow it up the road, not held short
@@ -6028,6 +6038,7 @@ end
 -- the switch off.
 function race.packWatch()
   local on = race.caution and race.cautionSpeedLeader and race.cautionSpeedWarn
+  if not on then race.packNoRoute = nil end
   local field = {}
   for _, rec in pairs(players) do
     if on and onTrack(rec) and rec.cautionPos then
@@ -6040,6 +6051,13 @@ function race.packWatch()
   local geo = race.routeGeometry()
   if not geo then
     for _, rec in ipairs(field) do rec.inPack = true end
+    -- Otherwise it looks like the switch did nothing. Once per caution.
+    if not race.packNoRoute then
+      race.packNoRoute = true
+      race.tellRaceControl('[RaceManager] Race control: the safety car needs a saved '
+        .. 'layout loaded to measure the gaps along. None is, so every car is held '
+        .. 'as its place locks.')
+    end
     return
   end
   local along, lead = {}, nil
@@ -6064,7 +6082,7 @@ function race.packWatch()
     if back[a] ~= back[b] then return back[a] < back[b] end
     return a.cautionPos < b.cautionPos
   end)
-  local gap, prev, open = CFG.cautionPackGap, 0, true
+  local gap, prev, open = race.cautionCatchGap, 0, true
   for i, rec in ipairs(field) do
     local d = math.max(back[rec], 0)
     if i == 1 then
@@ -8212,7 +8230,7 @@ local function applyConfigTable(data)
   bool('cautionSpeedWarn')
   bool('cautionSpeedLimiter')
   bool('cautionSpeedLeader')
-  num('cautionPackGap', 10, 500)
+  num('cautionCatchGap', 10, 200)
   num('pitSpeed', 10, 200)
   str('pitSpeedUnit', { mph = true, kmh = true })
   bool('pitSpeedLimiter')
@@ -8356,7 +8374,7 @@ local function configFileText()
     cautionSpeedWarn = CFG.cautionSpeedWarn,
     cautionSpeedLimiter = CFG.cautionSpeedLimiter,
     cautionSpeedLeader  = CFG.cautionSpeedLeader,
-    cautionPackGap      = CFG.cautionPackGap,
+    cautionCatchGap     = CFG.cautionCatchGap,
     pitSpeed         = CFG.pitSpeed,
     pitSpeedUnit     = CFG.pitSpeedUnit,
     pitSpeedLimiter  = CFG.pitSpeedLimiter,
@@ -8446,6 +8464,7 @@ local function applyConfigToRace()
   race.cautionSpeedWarn = CFG.cautionSpeedWarn
   race.cautionSpeedLimiter = CFG.cautionSpeedLimiter
   race.cautionSpeedLeader  = CFG.cautionSpeedLeader
+  race.cautionCatchGap     = math.floor(CFG.cautionCatchGap + 0.5)
   race.pitSpeed         = math.floor(CFG.pitSpeed + 0.5)
   race.pitSpeedUnit     = CFG.pitSpeedUnit
   race.pitSpeedLimiter  = CFG.pitSpeedLimiter

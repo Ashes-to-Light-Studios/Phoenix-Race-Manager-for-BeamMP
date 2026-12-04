@@ -8,6 +8,27 @@ tag, the packaged zip, and the build stamp the app shows - see the note in
 
 <!-- New entries go in changes/<topic>.md, not here (changes/README.md). -->
 
+## 0.32.1 - Waving flag band, safety car catch distance
+
+#### Changed
+
+- **Flags no longer flash the whole HUD.** A flag used to cover the Race
+  Manager panel and blink it twice a second, and the checkered flag hid the
+  board and your lap time just as you crossed the line. Flags now come up as a
+  band above the board, with a waving flag in the flag's colors (a real
+  checkerboard for the checkered) and the instruction beside it. The board,
+  the header and your lap time stay in view, and the band slides open and shut
+  so the board eases down and back rather than jumping. A fastest lap and
+  running out of resets use the same band, without the flag. The derby's
+  **OUT OF BOUNDS** and **VEHICLE STOPPED** countdowns are the same band too (a
+  red flag and an amber one), instead of blinking the whole panel for as long
+  as a car is stuck.
+
+#### Fixed
+
+- **The safety car held the whole field at once.** A car counted as caught up within 50 m of the car ahead, and a close field already is, so every car was held as its place locked and nobody closed up. It is 20 m now, and set in Race settings beside the **Safety car** switch (10 to 200 m). The `config.json` key is `cautionCatchGap`: a server that wrote the old `cautionPackGap` of 50 drops it and takes the new default.
+- **Safety car with no saved layout.** It has no route to measure the gaps along, so every locked car is held; race control is now told so instead of the switch seeming to do nothing.
+
 ## 0.32.0 - Pit lane limiter, green-white-checkered, folding rules
 
 #### Added
