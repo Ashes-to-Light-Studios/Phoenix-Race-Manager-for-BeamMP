@@ -5321,6 +5321,12 @@ checks** (10 to 20 is plenty), then **Save**. The tool keeps that setting. It
 restarts the server whenever `ServerConfig.toml` changes, which is exactly what a
 switch does, and the server stays under the tool's control.
 
+The tool can miss a change made just after one of its checks. So while it
+waits, Race Manager changes the config again once per check interval (plus 2
+seconds), by respelling `UpdateReminderTime` as described under updates. It
+waits two intervals plus 15 seconds in all before it restarts the server
+itself.
+
 Race Manager reads the tool's saved settings, so it knows when that check is
 off. It then restarts the server itself instead of waiting, and says so on the
 Map row. That works, but the new server runs in its own console window outside
@@ -5336,7 +5342,10 @@ moved.
 **Started by hand** (double-clicking `BeamMP-Server.exe`): `auto` relaunches. The
 old console window closes and a new one opens on the new map. The helper is
 `Data/relaunch.cmd` (`relaunch.sh` on Linux); it waits up to five minutes for the
-old server to exit and is deleted on the next start.
+old server to exit and stays in `Data/` until the next restart writes over it
+(BeamMP warns about a plugin file deleted while it runs). An old server still exiting
+after about a minute is stopped hard: everyone is off and the files are in by
+then.
 
 **On a game panel** (Pterodactyl, Pelican and the hosts built on them):
 

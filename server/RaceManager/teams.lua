@@ -420,10 +420,6 @@ function M.warm()
   end
   rebuild()
   dirty = true
-  if #doc.teams > 0 or #doc.entries > 0 then
-    print(string.format('[RaceManager] Teams: %d team(s), %d driver(s) with a team or number',
-      #doc.teams, #doc.entries))
-  end
 end
 
 -- The RM_onTeams* global, installed here and not at file scope: see the top.

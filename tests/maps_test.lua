@@ -400,7 +400,12 @@ dropped = {}
 RM_Map_onPlayerAuth()
 maps.warm()
 check(maps.last and maps.last.ok and maps.last.to == 'crandon', 'after the restart the switch reads as done')
-check(not exists(root .. '/Resources/Server/PhoenixRM Server/Data/mapSwitch.json'), 'and the record is cleared')
+-- Marked read, not deleted: BeamMP warns about a watched plugin file that goes.
+local switchRec = maps.host.jsonParse(read(root .. '/Resources/Server/PhoenixRM Server/Data/mapSwitch.json') or 'null')
+check(type(switchRec) == 'table' and switchRec.read == true, 'and the record is kept, marked read')
+maps.last = nil
+maps.warm()
+check(maps.last == nil, 'so the next start does not report the switch again')
 
 -- ---------------------------------------------------------------------------
 -- 8. A failed move puts everything back
@@ -434,6 +439,9 @@ local script = read(root .. '/Resources/Server/PhoenixRM Server/Data/'
   .. (IS_WINDOWS and 'relaunch.cmd' or 'relaunch.sh')) or ''
 check(script:find('4242', 1, true) ~= nil, 'the helper waits on this server\'s PID')
 check(script:find(':30814 ', 1, true) ~= nil, 'and on its UDP port: a new server that cannot bind it shuts down')
+check(script:find(IS_WINDOWS and ('if %n% equ ' .. maps.KILL_AFTER) or ('[ $n -eq ' .. maps.KILL_AFTER .. ' ]'), 1, true) ~= nil
+  and script:find(IS_WINDOWS and 'taskkill.exe /F /PID 4242' or 'kill -9 4242', 1, true) ~= nil,
+  'and stops the old server hard if it is still exiting a minute on')
 if IS_WINDOWS then
   -- `start` hands the old server's sockets to the helper and on to the new
   -- server, which then cannot bind UDP. This was the live failure.
@@ -450,9 +458,9 @@ envBlock = nil
 maps.state = { phase = 'idle' }
 maps.ticking = false
 maps.warm()
-check(not exists(root .. '/Resources/Server/PhoenixRM Server/Data/relaunch.cmd')
-  and not exists(root .. '/Resources/Server/PhoenixRM Server/Data/relaunch.sh'),
-  'the next boot deletes the helper')
+check(exists(root .. '/Resources/Server/PhoenixRM Server/Data/'
+  .. (IS_WINDOWS and 'relaunch.cmd' or 'relaunch.sh')),
+  'the next boot leaves the helper: BeamMP warns about a watched plugin file that goes')
 
 -- ---------------------------------------------------------------------------
 -- 10. Choosing the restart
@@ -463,7 +471,9 @@ do
   check(m == 'relaunch', 'the tool with its config check never saved (off): relaunch')
   tool.mt = { checkRestartCfgTimer = 'True', checkRestartCfgTimerSeconds = '20' }
   local m2, grace = maps.resolveRestart(tool)
-  check(m2 == 'watch' and grace == 35, 'the tool with its check on: watch, and wait its interval plus 15s')
+  check(m2 == 'watch' and grace == 55, 'the tool with its check on: watch, and wait two intervals plus 15s')
+  check(maps.checkEvery(tool) == 20 and maps.checkEvery({ mtconfig = 'True', mt = {} }) == nil
+    and maps.checkEvery({ mt = tool.mt }) == nil, 'the check interval, only when the tool\'s settings were read')
   local m3, grace3 = maps.resolveRestart({ parent = 'BeamMP.Server.Management.Tool.v3.1.exe', mt = {} })
   check(m3 == 'watch' and grace3 == CFG.mapRestartGrace, 'the tool with unreadable settings: watch, for the configured grace')
   CFG.mapRestart = 'exit'
@@ -496,13 +506,25 @@ do
       mt = { checkRestartCfgTimer = 'True', checkRestartCfgTimerSeconds = '10' },
       cwd = 'C:\\BeamNG Server', args = {} }
   end
+  local before = read(root .. '/ServerConfig.toml')
+  write(root .. '/ServerConfig.toml', before .. 'UpdateReminderTime = "30s"\r\n')
+  local function reminder() return read(root .. '/ServerConfig.toml'):match('UpdateReminderTime = "([^"]*)"') end
   RM_onMapSwitch(ADMIN, '{"map":"crandon"}')
   tick(maps.COUNTDOWN + maps.SETTLE)
   check(maps.state.phase == 'restarting' and exited == 0, 'watch: the tool gets its chance first')
-  tick(maps.state.grace - 1)
+  check(maps.state.grace == 35, 'for two of its 10 s checks plus 15 s')
+  -- The tool misses a change written just after a check, so it is made again.
+  tick(11)
+  check(reminder() == '30s', 'the Map line alone for the first interval and 2 s')
+  tick(1)
+  check(reminder() == '30.0s', 'then UpdateReminderTime respelt, for a check that missed the Map line')
+  tick(12)
+  check(reminder() == '30s', 'and again an interval and 2 s later, never twice in one interval')
+  tick(maps.state.left - 1)
   check(exited == 0, 'the whole of it')
   tick(1)
   check(exited == 1 and #spawned == 1, 'then Race Manager restarts the server itself')
+  write(root .. '/ServerConfig.toml', (read(root .. '/ServerConfig.toml'):gsub('UpdateReminderTime = "[^"]*"\r\n', '')))
   maps.state = { phase = 'idle' }
   maps.ticking = false
   maps.warm()
@@ -846,6 +868,13 @@ check(maps.hostRestart and maps.hostRestart.auto == false and maps.hostRestart.s
 check(maps.last and maps.last.ok and maps.last.note and maps.last.note:find('hosting panel', 1, true),
   'and the Map row says to start it from the panel')
 check(readJsonFile(DATA .. '/hostRestart.json') ~= nil, 'remembered for later starts')
+check((readJsonFile(DATA .. '/lastStop.json') or {}).read == true, 'the stop is kept, marked read')
+local reported = maps.hostRestart
+maps.hostRestart = nil
+newProcess('erxmp_bullet')
+maps.warm()
+check(maps.hostRestart and maps.hostRestart.secs == reported.secs,
+  'the next start reads the remembered one, not the stop again')
 
 MP.Set = realSet
 maps.hostingCache = { container = false, panel = false }

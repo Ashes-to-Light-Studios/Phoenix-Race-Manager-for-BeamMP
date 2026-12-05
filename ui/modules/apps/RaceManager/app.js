@@ -7784,11 +7784,12 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         var h = Math.max(panel.minH, resizeFrom.h + (ev.clientY - resizeFrom.y));
         w = Math.min(w, resizeFrom.maxW);
         h = Math.min(h, resizeFrom.maxH);
-        $scope.$evalAsync(function () {
-          panelSize[resizeFrom.name].w = Math.round(w);
-          panelSize[resizeFrom.name].h = Math.round(h);
-          invalidatePanelStyles();
-        });
+        // Sized now, not in the async: the release clears resizeFrom and saves
+        // the size before it runs.
+        var size = panelSize[resizeFrom.name];
+        size.w = Math.round(w);
+        size.h = Math.round(h);
+        $scope.$evalAsync(function () { invalidatePanelStyles(); });
       }
       function onResizeEnd() {
         document.removeEventListener('mousemove', onResizeMove);

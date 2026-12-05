@@ -8742,13 +8742,7 @@ local function loadConfigFromDisk()
     print('[RaceManager] config.json: ' .. table.concat(unknown, ', ')
       .. ' are not settings this plugin has; they do nothing and are not kept')
   end
-  print(string.format('[RaceManager] Settings loaded from config.json (%d value%s): '
-    .. '%d laps, resets %s, countdown %d, ghost %.0f-%.0fs, pace lap %s',
-    n, n == 1 and '' or 's', CFG.totalLaps,
-    CFG.maxResets < 0 and 'unlimited' or tostring(CFG.maxResets),
-    CFG.countdownFrom, CFG.ghostMinSeconds, CFG.ghostMaxSeconds,
-    CFG.paceLap and string.format('on (get ready at %.0fm, green %.0f-%.0fm before the line)',
-      CFG.paceReadyAt, CFG.paceGreenNear, CFG.paceGreenFar) or 'off'))
+  race.configCount = n
   if text ~= configFileText() then
     if saveConfigToDisk() then
       print('[RaceManager] Rewrote ' .. CONFIG_FILE
@@ -8944,9 +8938,7 @@ getLayouts = function ()
   if not layouts then
     local folder = readLayoutFolder()
     if folder then
-      layouts = folder
-      print(string.format('[RaceManager] Loaded %d saved layout(s) from %s/',
-        #layouts, LAYOUTS_TRACKS))
+      layouts = folder   -- counted in onInit's summary line
     else
       -- First boot after the upgrade: split the flat file per map, once.
       layouts = readLegacyLayouts()
@@ -9227,7 +9219,7 @@ end
 
 -- Track purge: drop the layout cache and order every client to clear its gates,
 -- on boot and before a new layout is applied.
-local function clearTrackState(reason)
+local function clearTrackState(reason, quiet)
   layouts = nil
   race.layout = nil
   -- The track's rules go with it, or the old out lap rides onto the next track.
@@ -9238,7 +9230,7 @@ local function clearTrackState(reason)
   MP.TriggerClientEvent(-1, 'RM_ClearTrack', Util.JsonEncode({ reason = reason or 'clear' }))
   -- And the panel: RM_ClearTrack only carries the gates.
   broadcastState()
-  print('[RaceManager] Track state cleared: ' .. (reason or 'clear'))
+  if not quiet then print('[RaceManager] Track state cleared: ' .. (reason or 'clear')) end
 end
 
 -- An explicit full clear (also refreshes everyone's layout list).
@@ -10071,8 +10063,6 @@ local function getGarage()
   if not garageLoaded then
     garageLoaded = true
     loadGarageFromDisk()
-    print('[RaceManager] Garage list: ' .. #garage.list .. ' approved vehicle(s), enforcement '
-      .. (garage.enforce and ('ON (' .. garage.mode .. ')') or 'off'))
   end
   return garage
 end
@@ -11000,6 +10990,7 @@ end
       -- So the tool's config check restarts an update too (maps.lua).
       canNudge        = function () return mod.canNudge() end,
       nudgeConfig     = function () return mod.nudgeConfig() end,
+      renudge         = function (s) return mod.renudge(s) end,
       canStop         = function () return mod.sys.exit ~= nil end,
       -- A game panel (its crash restart has a 60 s throttle), the wait it
       -- needs, and how long the last self-stop was down.
@@ -11173,6 +11164,7 @@ end)()
   race.rulesSync = mod.sync
   race.rulesWire = mod.wire
   race.rulesWarm = mod.warm
+  race.rulesCount = mod.count
 end)()
 
 -- ===========================================================================
@@ -11297,7 +11289,6 @@ end
 local function getRoster()
   if not roster then
     roster = loadRosterFromDisk()
-    print('[RaceManager] Driver roster: ' .. #roster .. ' saved display name(s) from ' .. ROSTER_FILE)
   end
   return roster
 end
@@ -13427,7 +13418,7 @@ function onInit()
   if MP.CancelEventTimer then MP.CancelEventTimer('RM_Tick') end
   MP.CreateEventTimer('RM_Tick', CFG.tickMs)
   -- Boot clean: a client connected across a reload drops its stale gates.
-  clearTrackState('server startup')
+  clearTrackState('server startup', true)
   getLayouts()       -- warm the layout cache so saved tracks survive the restart visibly
   if race.practiceWarm then race.practiceWarm() end  -- and the track it was on
   getGarage()        -- and the approved vehicle list (Module 4)
@@ -13441,6 +13432,17 @@ function onInit()
   if race.teamsWarm then race.teamsWarm() end      -- and the league's teams and numbers
   -- A hot reload forgets every login: listed accounts still connected keep theirs.
   for pid in pairs(onlinePlayers()) do auth.grantAccount(pid) end
+  -- One line for what was read; the loaders print only what needs reading.
+  local got = {}
+  local function some(n, word) got[#got + 1] = n .. ' ' .. word .. (n == 1 and '' or 's') end
+  if race.configCount then some(race.configCount, 'setting') end
+  some(#getLayouts(), 'layout')
+  some(#derbyMod.getDerbyLayouts(), 'derby arena')
+  if race.rulesCount then some(race.rulesCount(), 'saved ruleset') end
+  local g = getGarage()
+  some(#g.list, 'approved vehicle')
+  if g.enforce then got[#got] = got[#got] .. ' (enforced: ' .. tostring(g.mode) .. ')' end
+  some(#rosterWarm(), 'display name')
   print('[RaceManager] Server plugin loaded (build ' .. RM_BUILD
-    .. ', circuit edition, map: ' .. getCurrentMap() .. ')')
+    .. ', circuit edition, map: ' .. getCurrentMap() .. '): ' .. table.concat(got, ', '))
 end
