@@ -94,8 +94,11 @@ expect(bound('settingsUi.qualiMins'), 'Quali time limit input binds settingsUi.q
 -- unlimited, so both at once is a state it can hold, and two boxes side by side
 -- is how it gets armed by accident.
 do
-  expect(html:find("setQualiLimitMode('laps')", 1, true) ~= nil
-    and html:find("setQualiLimitMode('timed')", 1, true) ~= nil,
+  -- A dropdown: the template repeats CHOICES.qualiLimit into setQualiLimitMode.
+  local qchoices = js:match('qualiLimit: %[(.-)%]') or ''
+  expect(html:find('ng-repeat="o in choices.qualiLimit"', 1, true) ~= nil
+    and html:find('setQualiLimitMode(o.v)', 1, true) ~= nil
+    and qchoices:find("v: 'laps'", 1, true) ~= nil and qchoices:find("v: 'timed'", 1, true) ~= nil,
     'the panel offers a Laps / Timed choice for the qualifying session length')
   local gated = {
     laps  = { model = 'settingsUi.qualiLaps', what = 'lap allowance' },
@@ -352,11 +355,19 @@ end
 -- template and the server. M.setGridMode sanitises the mode on the way out, so
 -- a mode missing from that list is rewritten before the server ever sees it --
 -- which is exactly how Reverse shipped as a dead button once already.
+-- The modes are CHOICES.gridMode in app.js, which the dropdown repeats.
+local function gridModesOffered()
+  local modes = {}
+  if html:find('ng-repeat="o in choices.gridMode"', 1, true)
+     and html:find('setGridMode(o.v)', 1, true) then
+    for mode in (js:match('gridMode: %[(.-)%]') or ''):gmatch("v: '([%w_]+)'") do modes[mode] = true end
+  end
+  return modes
+end
 do
   local client = readFile('lua/ge/extensions/raceManager.lua')
-  local modes = {}
-  for mode in html:gmatch("setGridMode%('([%w_]+)'%)") do modes[mode] = true end
-  expect(next(modes) ~= nil, 'found grid order buttons in the template')
+  local modes = gridModesOffered()
+  expect(next(modes) ~= nil, 'found the grid order dropdown in the template')
   for mode in pairs(modes) do
     expect(client:find("'" .. mode .. "'", 1, true) ~= nil,
       'the panel offers the "' .. mode .. '" grid order but M.setGridMode never '
@@ -489,8 +500,7 @@ end
 -- for a mode its validator drops is a dead button: the panel un-highlights the
 -- old mode, the server keeps it, and the next broadcast puts it back.
 do
-  local modes = {}
-  for mode in html:gmatch("setGridMode%('([%w_]+)'%)") do modes[mode] = true end
+  local modes = gridModesOffered()
   expect(modes.quali and modes.reverse and modes.random and modes.custom,
     'the panel offers Quali, Reverse, Random and Custom grid orders')
   local validator = readFile('server/RaceManager/main.lua')

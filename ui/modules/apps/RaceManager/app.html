@@ -1342,14 +1342,18 @@
               ng-disabled="!canSetRules() || (!qualiFromPits &amp;&amp; !pitRoute.length)">
         {{ qualiFromPits ? '✓ Enabled' : 'Disabled' }}
       </button>
-      <span ng-if="qualiFromPits">
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': pitStartOrder('quali') === 'grid'}"
-                ng-click="setPitStartOrder('quali', 'grid')" ng-disabled="!canSetRules()"
-                title="Stall 1 is P1, stall 2 is P2, and so on.">Grid order</button>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': pitStartOrder('quali') === 'assigned'}"
-                ng-click="setPitStartOrder('quali', 'assigned')" ng-disabled="!canSetRules()"
-                title="Each car in its own stall (the Teams panel). A car with none, or whose team stall a teammate has, takes the first free one.">Assigned</button>
-      </span>
+      <div class="rm-layout-dropdown rm-choice" ng-if="qualiFromPits"
+           ng-class="{'rm-layout-dropdown-open': choiceOpen('pitOrderQuali')}">
+        <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('pitOrderQuali')" ng-disabled="!canSetRules()">
+          <span class="rm-layout-trigger-label">{{ choiceWord('pitOrderQuali', pitStartOrder('quali')) }}</span>
+          <span class="rm-layout-caret">&#9662;</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="choiceOpen('pitOrderQuali')">
+          <div class="rm-layout-option" ng-repeat="o in choices.pitOrderQuali" title="{{ o.tip }}"
+               ng-class="{'rm-layout-option-active': o.v === pitStartOrder('quali')}"
+               ng-click="closeChoice(); setPitStartOrder('quali', o.v)">{{ o.t }}</div>
+        </div>
+      </div>
       <span class="rm-setting-val" ng-if="qualiFromPits &amp;&amp; pitStartOrder('quali') === 'grid'">Stall 1 is P1</span>
       <span class="rm-setting-val" ng-if="qualiFromPits &amp;&amp; pitStartOrder('quali') === 'assigned'">Each car in its own stall</span>
       <span class="rm-setting-warn" ng-if="!pitRoute.length">No pit stalls on this layout.</span>
@@ -1360,12 +1364,17 @@
          armed by accident. Pick one; the other is sent as 0. -->
     <span class="rm-setting" title="Run qualifying to a lap count or to a clock. 0 means unlimited.">
       <label>Quali length</label>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': isQualiLimitMode('laps')}"
-              ng-click="setQualiLimitMode('laps')" ng-disabled="phase === 'qualifying'"
-              title="A fixed number of timed laps each. The session closes when nobody has laps left.">Laps</button>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': isQualiLimitMode('timed')}"
-              ng-click="setQualiLimitMode('timed')" ng-disabled="phase === 'qualifying'"
-              title="Runs to a clock. At the flag everyone still out runs a final lap.">Timed</button>
+      <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('qualiLimit')}">
+        <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('qualiLimit')" ng-disabled="phase === 'qualifying'">
+          <span class="rm-layout-trigger-label">{{ choiceWord('qualiLimit', qualiUi.mode) }}</span>
+          <span class="rm-layout-caret">&#9662;</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="choiceOpen('qualiLimit')">
+          <div class="rm-layout-option" ng-repeat="o in choices.qualiLimit" title="{{ o.tip }}"
+               ng-class="{'rm-layout-option-active': isQualiLimitMode(o.v)}"
+               ng-click="closeChoice(); setQualiLimitMode(o.v)">{{ o.t }}</div>
+        </div>
+      </div>
 
       <span class="rm-setting-sub" ng-if="isQualiLimitMode('laps')"
             title="Timed laps each driver gets, 0 = unlimited. The out lap is extra: set 3 and they get an out lap plus 3 flying laps.">
@@ -1437,15 +1446,17 @@
       <span class="rm-setting-sub" ng-if="heatCount > 1"
             title="What the serpentine draw is seeded on. It decides which heat a driver is in, not where they start in it.">
         <label>Seed</label>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': heatDraw === 'quali'}"
-                ng-click="setHeatDraw('quali')" ng-disabled="!canSetRules()"
-                title="Qualifying times, fastest first.">Quali</button>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': heatDraw === 'random'}"
-                ng-click="setHeatDraw('random')" ng-disabled="!canSetRules()"
-                title="A shuffle, for a night with no qualifying behind it.">Random</button>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': heatDraw === 'points'}"
-                ng-click="setHeatDraw('points')" ng-disabled="!canSetRules()"
-                title="Championship standings, leader first. Refused if nobody has scored yet.">Points</button>
+        <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('heatDraw')}">
+          <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('heatDraw')" ng-disabled="!canSetRules()">
+            <span class="rm-layout-trigger-label">{{ choiceWord('heatDraw', heatDraw) }}</span>
+            <span class="rm-layout-caret">&#9662;</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="choiceOpen('heatDraw')">
+            <div class="rm-layout-option" ng-repeat="o in choices.heatDraw" title="{{ o.tip }}"
+                 ng-class="{'rm-layout-option-active': o.v === heatDraw}"
+                 ng-click="closeChoice(); setHeatDraw(o.v)">{{ o.t }}</div>
+          </div>
+        </div>
       </span>
       <button class="rm-btn rm-btn-mini" ng-click="drawHeats()"
               ng-if="heatCount > 1"
@@ -1458,65 +1469,47 @@
     <span class="rm-setting" ng-if="heatCount &amp;&amp; heatsDrawn"
           title="Which session Generate Grid will form. A heat grids only that heat; the feature grids everyone.">
       <label>Next up</label>
-      <button class="rm-btn rm-btn-mini" ng-repeat="h in heatList()"
-              ng-class="{'rm-btn-toggle-on': heatCurrent === h}"
-              ng-click="setHeatCurrent(h)"
-              ng-disabled="!canSetRules()">Heat {{ h }}</button>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': heatCurrent === 0}"
-              ng-click="setHeatCurrent(0)"
-              ng-disabled="!canSetRules()"
-              title="The feature: the whole field, gridded by the transfers.">Feature</button>
+      <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('nextUp')}">
+        <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('nextUp')" ng-disabled="!canSetRules()">
+          <span class="rm-layout-trigger-label">{{ heatCurrent ? 'Heat ' + heatCurrent : 'Feature' }}</span>
+          <span class="rm-layout-caret">&#9662;</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="choiceOpen('nextUp')">
+          <div class="rm-layout-option" ng-repeat="h in heatList()"
+               ng-class="{'rm-layout-option-active': heatCurrent === h}"
+               ng-click="closeChoice(); setHeatCurrent(h)">Heat {{ h }}</div>
+          <div class="rm-layout-option" ng-class="{'rm-layout-option-active': heatCurrent === 0}"
+               ng-click="closeChoice(); setHeatCurrent(0)"
+               title="The feature: the whole field, gridded by the transfers.">Feature</div>
+        </div>
+      </div>
     </span>
     <span class="rm-setting-warn" ng-if="heatCount > 1 &amp;&amp; !heatsDrawn">
       Heats are set but the field is not drawn: press Draw heats, or Generate Grid will form the whole field.
     </span>
     <span class="rm-setting" title="How the starting grid is filled when you press Generate Grid.">
       <label>Grid order</label>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': gridMode === 'quali'}"
-              ng-click="setGridMode('quali')"
-              ng-disabled="!canSetRules()"
-              title="Fastest qualifier on pole. Drivers with no time line up at the back.">Quali</button>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': gridMode === 'reverse'}"
-              ng-click="setGridMode('reverse')"
-              ng-disabled="!canSetRules()"
-              title="Slowest qualifier on pole, fastest at the back. Drivers with no time still start last.">Reverse</button>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': gridMode === 'random'}"
-              ng-click="setGridMode('random')"
-              ng-disabled="!canSetRules()"
-              title="A random draw, for a race with no qualifying behind it.">Random</button>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': gridMode === 'custom'}"
-              ng-click="setGridMode('custom')"
-              ng-disabled="!canSetRules()"
-              title="Type a slot number in the Start column. Everyone else falls in behind by quali time.">Custom</button>
-      <!-- Only offered once there is a program behind it: with no heats run,
-           nobody has a heat position and the mode reads as doing nothing. -->
-      <!-- THE SEASON AS A GRID. Offered whether or not a cup is running: a
-           league that has one wants it every week, and with none behind it the
-           server sorts everybody as unscored, which is join order and visibly
-           does nothing rather than silently doing something else. -->
-      <button class="rm-btn rm-btn-mini"
-              ng-class="{'rm-btn-toggle-on': gridMode === 'points'}"
-              ng-click="setGridMode('points')"
-              ng-disabled="!canSetRules()"
-              title="Championship order: the points leader takes pole. Drivers with no cup entry line up at the back.">Points</button>
-      <button class="rm-btn rm-btn-mini"
-              ng-class="{'rm-btn-toggle-on': gridMode === 'pointsrev'}"
-              ng-click="setGridMode('pointsrev')"
-              ng-disabled="!canSetRules()"
-              title="Championship order reversed: the points leader starts last of the drivers who have scored. Drivers with no cup entry still line up at the back.">Points rev</button>
-      <button class="rm-btn rm-btn-mini" ng-if="heatCount"
-              ng-class="{'rm-btn-toggle-on': gridMode === 'heats'}"
-              ng-click="setGridMode('heats')"
-              ng-disabled="!canSetRules()"
-              title="The feature grid from the heat results: winners on the front row, then the seconds, interleaved by heat.">Heats</button>
+      <!-- From the heats: only with a program behind it, or it reads as doing
+           nothing. Points: offered with no cup running, where it is join order
+           and visibly does nothing rather than silently something else. -->
+      <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('gridMode')}">
+        <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('gridMode')" ng-disabled="!canSetRules()">
+          <span class="rm-layout-trigger-label">{{ choiceWord('gridMode', gridMode) }}</span>
+          <span class="rm-layout-caret">&#9662;</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="choiceOpen('gridMode')">
+          <div class="rm-layout-option" ng-repeat="o in choices.gridMode" title="{{ o.tip }}"
+               ng-if="o.v !== 'heats' || heatCount"
+               ng-class="{'rm-layout-option-active': o.v === gridMode}"
+               ng-click="closeChoice(); setGridMode(o.v)">{{ o.t }}</div>
+        </div>
+      </div>
       <span class="rm-setting-val">{{ startSlots }} start position{{ startSlots === 1 ? '' : 's' }}</span>
     </span>
     <span class="rm-setting" title="On: forming a grid, forming up a derby and staging a drag pass call the drivers, and each presses Ready to be put in place. Off: everyone is placed at once.">
       <label>Ready check</label>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': readyCheck}"
-              ng-click="setReadyCheck(true)" ng-disabled="!canSetRules()">On</button>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': !readyCheck}"
-              ng-click="setReadyCheck(false)" ng-disabled="!canSetRules()">Off</button>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': readyCheck}"
+              ng-click="setReadyCheck(!readyCheck)" ng-disabled="!canSetRules()">{{ readyCheck ? '&#10003; On' : 'Off' }}</button>
     </span>
     <span class="rm-setting-warn" ng-if="startSlots > 0 && entrants > startSlots">
       ⚠ {{ entrants }} entered but only {{ startSlots }} start positions placed
@@ -1535,18 +1528,17 @@
       <div class="rm-fold-body" ng-if="foldOpen('distance')">
     <span class="rm-setting" title="Race distance: a lap count, or a clock plus one lap.">
       <label>Race length</label>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': isRaceLimitMode('laps')}"
-              ng-click="setRaceLimitMode('laps')"
-              ng-disabled="pointToPoint || !canSetRules()"
-              title="A fixed number of laps. The race ends as the last car completes them.">Laps</button>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': isRaceLimitMode('timed')}"
-              ng-click="setRaceLimitMode('timed')"
-              ng-disabled="pointToPoint || !canSetRules()"
-              title="Runs to a clock. The final lap starts when the leader next crosses the line.">Timed</button>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': isRaceLimitMode('endurance')}"
-              ng-click="setRaceLimitMode('endurance')"
-              ng-disabled="pointToPoint || !canSetRules()"
-              title="Both limits: the distance, or the clock plus one lap, whichever comes first.">Endurance</button>
+      <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('raceLimit')}">
+        <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('raceLimit')" ng-disabled="pointToPoint || !canSetRules()">
+          <span class="rm-layout-trigger-label">{{ choiceWord('raceLimit', raceUi.mode) }}</span>
+          <span class="rm-layout-caret">&#9662;</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="choiceOpen('raceLimit')">
+          <div class="rm-layout-option" ng-repeat="o in choices.raceLimit" title="{{ o.tip }}"
+               ng-class="{'rm-layout-option-active': isRaceLimitMode(o.v)}"
+               ng-click="closeChoice(); setRaceLimitMode(o.v)">{{ o.t }}</div>
+        </div>
+      </div>
 
       <span class="rm-setting-sub" ng-if="raceShowLaps()"
             title="Laps the race runs to. In Endurance this is the distance half of the limit.">
@@ -1608,12 +1600,17 @@
     </span>
     <span class="rm-setting" title="Repair in place, or respawn at the last checkpoint crossed.">
       <label>Reset mode</label>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': resetMode === 'inplace'}"
-              ng-click="setResetMode('inplace')"
-              ng-disabled="!canSetRules()">In place</button>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': resetMode === 'checkpoint'}"
-              ng-click="setResetMode('checkpoint')"
-              ng-disabled="!canSetRules()">Last checkpoint</button>
+      <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('resetMode')}">
+        <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('resetMode')" ng-disabled="!canSetRules()">
+          <span class="rm-layout-trigger-label">{{ choiceWord('resetMode', resetMode) }}</span>
+          <span class="rm-layout-caret">&#9662;</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="choiceOpen('resetMode')">
+          <div class="rm-layout-option" ng-repeat="o in choices.resetMode" title="{{ o.tip }}"
+               ng-class="{'rm-layout-option-active': o.v === resetMode}"
+               ng-click="closeChoice(); setResetMode(o.v)">{{ o.t }}</div>
+        </div>
+      </div>
     </span>
     <!-- CHECKPOINT SKIPS (track cuts). Off as shipped: a cut leaves the car
          armed on the gate it missed until it goes back. On, crossing a gate
@@ -1636,18 +1633,17 @@
       </span>
       <span class="rm-setting-sub" title="What a skipped checkpoint costs once the warnings are used up.">
         <label>Penalty</label>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': cpSkipType === 'time'}"
-                ng-click="setCpSkipType('time')"
-                ng-disabled="!canSetRules() || !cpSkipEnabled"
-                title="Seconds added to the driver's race time. Shown on the board, and counted in the final classification.">Time</button>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': cpSkipType === 'lift'}"
-                ng-click="setCpSkipType('lift')"
-                ng-disabled="!canSetRules() || !cpSkipEnabled"
-                title="The driver lifts off the throttle for a few seconds at racing speed, then races on. Not served in time, or still owed at the flag, it becomes the seconds instead.">Lift</button>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': cpSkipType === 'liftAndTime'}"
-                ng-click="setCpSkipType('liftAndTime')"
-                ng-disabled="!canSetRules() || !cpSkipEnabled"
-                title="Both: the seconds at once, and a lift to serve as well (or more seconds).">Lift + time</button>
+        <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('cpSkipType')}">
+          <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('cpSkipType')" ng-disabled="!canSetRules() || !cpSkipEnabled">
+            <span class="rm-layout-trigger-label">{{ choiceWord('cpSkipType', cpSkipType) }}</span>
+            <span class="rm-layout-caret">&#9662;</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="choiceOpen('cpSkipType')">
+            <div class="rm-layout-option" ng-repeat="o in choices.cpSkipType" title="{{ o.tip }}"
+                 ng-class="{'rm-layout-option-active': o.v === cpSkipType}"
+                 ng-click="closeChoice(); setCpSkipType(o.v)">{{ o.t }}</div>
+          </div>
+        </div>
       </span>
       <span class="rm-setting-sub" title="Seconds per penalised skip, and per lift not served.">
         <label>{{ cpSkipSecLabel() }}</label>
@@ -1671,31 +1667,33 @@
       </span>
       <span class="rm-setting-sub" ng-if="cpSkipHasLift()" title="What a lift not served in its window becomes.">
         <label>Unserved</label>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': cpSkipLiftUnserved === 'time'}"
-                ng-click="setCpSkipLiftUnserved('time')"
-                ng-disabled="!canSetRules() || !cpSkipEnabled"
-                title="The seconds go on the race time.">Time</button>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': cpSkipLiftUnserved === 'black'}"
-                ng-click="setCpSkipLiftUnserved('black')"
-                ng-disabled="!canSetRules() || !cpSkipEnabled"
-                title="A black flag: stop in a pit stall, or be disqualified. Needs pit stalls.">Black flag</button>
+        <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('cpSkipLiftUnserved')}">
+          <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('cpSkipLiftUnserved')" ng-disabled="!canSetRules() || !cpSkipEnabled">
+            <span class="rm-layout-trigger-label">{{ choiceWord('cpSkipLiftUnserved', cpSkipLiftUnserved) }}</span>
+            <span class="rm-layout-caret">&#9662;</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="choiceOpen('cpSkipLiftUnserved')">
+            <div class="rm-layout-option" ng-repeat="o in choices.cpSkipLiftUnserved" title="{{ o.tip }}"
+                 ng-class="{'rm-layout-option-active': o.v === cpSkipLiftUnserved}"
+                 ng-click="closeChoice(); setCpSkipLiftUnserved(o.v)">{{ o.t }}</div>
+          </div>
+        </div>
       </span>
       <!-- Penalty SECONDS served in a pit stall. Off as shipped. -->
       <span class="rm-setting-sub" title="Whether penalty seconds can be served by stopping in a pit stall, on top of the usual stop.">
         <label>Serve in pits</label>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': cpSkipPitServe === 'off'}"
-                ng-click="setCpSkipPitServe('off')"
-                ng-disabled="!canSetRules() || !cpSkipEnabled"
-                title="Penalty seconds go on the race time at the flag.">Off</button>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': cpSkipPitServe === 'optional'}"
-                ng-click="setCpSkipPitServe('optional')"
-                ng-disabled="!canSetRules() || !cpSkipEnabled"
-                title="A pit stop holds the car for the seconds owed and clears them. Not served, they go on the race time.">Optional</button>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': cpSkipPitServe === 'required'}"
-                ng-click="setCpSkipPitServe('required')"
-                ng-disabled="!canSetRules() || !cpSkipEnabled"
-                title="The seconds must be served in a pit stop within the laps set, or the driver is disqualified at the flag.">Required</button>
-        <span ng-if="cpSkipPitServe === 'required'">
+        <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('cpSkipPitServe')}">
+          <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('cpSkipPitServe')" ng-disabled="!canSetRules() || !cpSkipEnabled">
+            <span class="rm-layout-trigger-label">{{ choiceWord('cpSkipPitServe', cpSkipPitServe) }}</span>
+            <span class="rm-layout-caret">&#9662;</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="choiceOpen('cpSkipPitServe')">
+            <div class="rm-layout-option" ng-repeat="o in choices.cpSkipPitServe" title="{{ o.tip }}"
+                 ng-class="{'rm-layout-option-active': o.v === cpSkipPitServe}"
+                 ng-click="closeChoice(); setCpSkipPitServe(o.v)">{{ o.t }}</div>
+          </div>
+        </div>
+        <span class="rm-setting-sub" ng-if="cpSkipPitServe === 'required'">
           <label>within (laps)</label>
           <input type="number" class="rm-width-num" min="1" max="20" step="1" ng-model="settingsUi.cpSkipPitLaps"
                  ng-model-options="{ debounce: { default: 500, blur: 0 } }"
@@ -1779,18 +1777,26 @@
     </span>
     <span class="rm-setting" ng-if="freeStart" title="What a driver who rolls off before GO gets.">
       <label>Jump start</label>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': jumpStart.mode === 'time'}"
-              ng-click="setJumpStart('time')" ng-disabled="!canSetRules()"
-              title="The seconds below on the race time.">Time</button>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': jumpStart.mode === 'joker'}"
-              ng-click="setJumpStart('joker')" ng-disabled="!canSetRules()"
-              title="The joker owed twice. Time instead with no joker lap, or too few laps for two.">Double joker</button>
-      <label>+ s</label>
-      <input type="number" class="rm-width-num" min="0" max="60" step="0.5" ng-model="settingsUi.jumpSecs"
-             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
-             ng-change="applyJumpStart()"
-             ng-disabled="!canSetRules()"
-             title="Under Double joker, what applies where two joker runs cannot be taken.">
+      <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('jumpStart')}">
+        <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('jumpStart')" ng-disabled="!canSetRules()">
+          <span class="rm-layout-trigger-label">{{ choiceWord('jumpStart', jumpStart.mode) }}</span>
+          <span class="rm-layout-caret">&#9662;</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="choiceOpen('jumpStart')">
+          <div class="rm-layout-option" ng-repeat="o in choices.jumpStart" title="{{ o.tip }}"
+               ng-class="{'rm-layout-option-active': o.v === jumpStart.mode}"
+               ng-click="closeChoice(); setJumpStart(o.v)">{{ o.t }}</div>
+        </div>
+      </div>
+      <span class="rm-setting-sub">
+        <span class="rm-setting-unit">+</span>
+        <input type="number" class="rm-width-num" min="0" max="60" step="0.5" ng-model="settingsUi.jumpSecs"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyJumpStart()"
+               ng-disabled="!canSetRules()"
+               title="Under Double joker, what applies where two joker runs cannot be taken.">
+        <span class="rm-setting-unit">s</span>
+      </span>
       <span class="rm-setting-val" ng-if="jumpStart.mode === 'joker' &amp;&amp; !jokerEnabled">No joker lap armed: the seconds apply</span>
       <span class="rm-setting-val" ng-if="jumpStart.mode === 'joker' &amp;&amp; jokerEnabled">Pick Time where the joker is the shorter way round</span>
       <span class="rm-setting-val" ng-if="jumpStart.mode === 'time' &amp;&amp; !(jumpStart.seconds > 0)">0: no penalty</span>
@@ -1803,14 +1809,18 @@
               ng-disabled="!canSetRules() || (!raceFromPits &amp;&amp; !pitRoute.length)">
         {{ raceFromPits ? '✓ Enabled' : 'Disabled' }}
       </button>
-      <span ng-if="raceFromPits">
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': pitStartOrder('race') === 'grid'}"
-                ng-click="setPitStartOrder('race', 'grid')" ng-disabled="!canSetRules()"
-                title="Stall 1 is pole, stall 2 is P2, and so on.">Grid order</button>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': pitStartOrder('race') === 'assigned'}"
-                ng-click="setPitStartOrder('race', 'assigned')" ng-disabled="!canSetRules()"
-                title="Each car in its own stall (the Teams panel). A car with none, or whose team stall a teammate has, takes the first free one. Cars leave the pits in stall order, not grid order.">Assigned</button>
-      </span>
+      <div class="rm-layout-dropdown rm-choice" ng-if="raceFromPits"
+           ng-class="{'rm-layout-dropdown-open': choiceOpen('pitOrderRace')}">
+        <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('pitOrderRace')" ng-disabled="!canSetRules()">
+          <span class="rm-layout-trigger-label">{{ choiceWord('pitOrderRace', pitStartOrder('race')) }}</span>
+          <span class="rm-layout-caret">&#9662;</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="choiceOpen('pitOrderRace')">
+          <div class="rm-layout-option" ng-repeat="o in choices.pitOrderRace" title="{{ o.tip }}"
+               ng-class="{'rm-layout-option-active': o.v === pitStartOrder('race')}"
+               ng-click="closeChoice(); setPitStartOrder('race', o.v)">{{ o.t }}</div>
+        </div>
+      </div>
       <span class="rm-setting-val" ng-if="raceFromPits &amp;&amp; pitStartOrder('race') === 'grid'">Stall 1 is pole &middot; lap 1 is an untimed out lap</span>
       <span class="rm-setting-val" ng-if="raceFromPits &amp;&amp; pitStartOrder('race') === 'assigned'">Each car in its own stall &middot; lap 1 is an untimed out lap</span>
       <span class="rm-setting-warn" ng-if="!pitRoute.length">No pit stalls on this layout.</span>
@@ -1834,65 +1844,35 @@
              ng-model-options="{ debounce: { default: 500, blur: 0 } }"
              ng-change="applyPitStopRule()"
              ng-disabled="!canSetRules()">
-      <span ng-if="pitStopRule.required > 0">
+      <span class="rm-setting-sub" ng-if="pitStopRule.required > 0">
         <label>If missed</label>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': pitStopRule.missed === 'dsq'}"
-                ng-click="setPitStopMissed('dsq')" ng-disabled="!canSetRules()"
-                title="A driver who finishes short of the required stops is disqualified at the flag.">Disqualify</button>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': pitStopRule.missed === 'time'}"
-                ng-click="setPitStopMissed('time')" ng-disabled="!canSetRules()"
-                title="A driver who finishes short gets the seconds below added to their race time for each stop missed.">Time</button>
-        <span ng-if="pitStopRule.missed === 'time'">
-          <label>+ s per stop</label>
-          <input type="number" class="rm-width-num" min="1" max="600" step="0.5" ng-model="settingsUi.pitStopSecs"
-                 ng-model-options="{ debounce: { default: 500, blur: 0 } }"
-                 ng-change="applyPitStopRule()"
-                 ng-disabled="!canSetRules()">
-        </span>
+        <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('pitStopMissed')}">
+          <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('pitStopMissed')" ng-disabled="!canSetRules()">
+            <span class="rm-layout-trigger-label">{{ choiceWord('pitStopMissed', pitStopRule.missed) }}</span>
+            <span class="rm-layout-caret">&#9662;</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="choiceOpen('pitStopMissed')">
+            <div class="rm-layout-option" ng-repeat="o in choices.pitStopMissed" title="{{ o.tip }}"
+                 ng-class="{'rm-layout-option-active': o.v === pitStopRule.missed}"
+                 ng-click="closeChoice(); setPitStopMissed(o.v)">{{ o.t }}</div>
+          </div>
+        </div>
+      </span>
+      <span class="rm-setting-sub" ng-if="pitStopRule.required > 0 &amp;&amp; pitStopRule.missed === 'time'">
+        <span class="rm-setting-unit">+</span>
+        <input type="number" class="rm-width-num" min="1" max="600" step="0.5" ng-model="settingsUi.pitStopSecs"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyPitStopRule()"
+               ng-disabled="!canSetRules()">
+        <span class="rm-setting-unit">s per stop</span>
       </span>
       <span class="rm-setting-val" ng-if="pitStopRule.required > 0">One stop counted per lap</span>
       <span class="rm-setting-warn" ng-if="pitStopRule.required > 0 &amp;&amp; !pitRoute.length">
         No pit stalls on this layout: the rule does not run.
       </span>
     </span>
-    <!-- ASSIGNED PIT STALLS (Teams panel): a driver with a stall of their own
-         who stops in another driver's is held this much longer. A stall nobody
-         has is free; a driver with none uses any stall at the normal time. -->
-    <span class="rm-setting" title="A driver with an assigned pit stall (Teams panel) who stops in another driver's stall is held this many seconds longer, in the race and in qualifying. 0 turns it off.">
-      <label>Wrong stall</label>
-      <span>+</span>
-      <input type="number" class="rm-width-num" min="0" max="60" step="0.5" ng-model="settingsUi.pitWrongSecs"
-             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
-             ng-change="applyPitStopRule()"
-             ng-disabled="!canSetRules()">
-      <span>s</span>
-      <span class="rm-setting-val" ng-if="pitStopRule.wrongStall > 0">Added to a stop in another driver's assigned stall (Teams panel)</span>
-      <span class="rm-setting-val" ng-if="!(pitStopRule.wrongStall > 0)">Off: every stall is the usual stop</span>
-    </span>
-    <!-- PIT SERVICES: what each part of a stop costs. Each driver picks what
-         their stop does (Fuel, Tires, Repair) in their own panel or with a key.
-         A reset fixes everything, so a stop pays for what its reset fixed. -->
-    <span class="rm-setting" title="How long a pit stop's repair and each new tire hold the car. A repair is BeamNG's reset, which fixes the whole car, flats included, and so is a tire stop with tire wear off or with a flat. A stop pays for what its reset fixed: the repair on a damaged car, a tire for each flat. 0 makes it free.">
-      <label>Pit repair</label>
-      <input type="number" class="rm-width-num" min="0" max="120" step="0.5" ng-model="settingsUi.pitRepairSecs"
-             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
-             ng-change="applyPitStopRule()"
-             ng-disabled="!canSetRules()">
-      <span>s</span>
-      <label>Tires</label>
-      <input type="number" class="rm-width-num" min="0" max="30" step="0.5" ng-model="settingsUi.pitTireSecs"
-             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
-             ng-change="applyPitStopRule()"
-             ng-disabled="!canSetRules()">
-      <span>s a tire</span>
-      <input type="number" class="rm-width-num" min="0" max="60" step="0.5" ng-model="settingsUi.pitTireSetSecs"
-             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
-             ng-change="applyPitStopRule()"
-             ng-disabled="!canSetRules()">
-      <span>s a set</span>
-      <span class="rm-setting-val">A reset on a damaged car pays the repair; a flat pays its tire</span>
-    </span>
-    <!-- WHAT DRIVERS MAY PIT FOR, and how finely they may change tires. -->
+    <!-- WHAT DRIVERS MAY PIT FOR. Each driver picks what their stop does in
+         their own panel or with a key; Lock strategy takes that away. -->
     <span class="rm-setting" title="The services a driver may pick for a pit stop. One that is off is not done and not offered. Tires with tire wear off are a reset, so they also need Repair on. All off: a stop is a stop and go.">
       <label>Drivers may pit for</label>
       <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': pitStopRule.allowFuel}"
@@ -1908,17 +1888,100 @@
       <span class="rm-setting-val" ng-if="!pitStopRule.allowRepair">No repairs: damage and flats stay on the car</span>
       <span class="rm-setting-val" ng-if="pitStopRule.allowTires &amp;&amp; !pitStopRule.allowRepair &amp;&amp; !tireWear.on">Tires need tire wear or repairs on</span>
     </span>
-    <span class="rm-setting" ng-if="pitStopRule.allowTires &amp;&amp; tireWear.on &amp;&amp; !pitStopRule.lockPlan"
-          title="The smallest tire change a driver may pick. Whole set: all four, the set time. Pairs: all four, or the fronts, rears, lefts or rights. Single tires: any of those or one tire. Less than a whole set is the per-tire time.">
-      <label>Tire changes</label>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-flag-on': pitStopRule.tireChange === 'set'}"
-              ng-click="setTireChange('set')" ng-disabled="!canSetRules()">Whole set</button>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-flag-on': pitStopRule.tireChange === 'pair'}"
-              ng-click="setTireChange('pair')" ng-disabled="!canSetRules()">Pairs</button>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-flag-on': pitStopRule.tireChange === 'single'}"
-              ng-click="setTireChange('single')" ng-disabled="!canSetRules()">Single tires</button>
-      <span class="rm-setting-val">All four {{ pitStopRule.tireSet }}s<span ng-if="pitStopRule.tireChange !== 'set'">, fewer {{ pitStopRule.tires }}s a tire</span></span>
+    <!-- PIT SERVICES: what each part of a stop costs, the tires under Tires.
+         A reset fixes everything, so a stop pays for what its reset fixed. -->
+    <span class="rm-setting" title="How long a pit stop's repair holds the car. A repair is BeamNG's reset, which fixes the whole car, flats included, and so is a tire stop with tire wear off or with a flat. A stop pays for what its reset fixed: the repair on a damaged car, a tire for each flat (Pit tires, under Tires). 0 makes it free.">
+      <label>Pit repair</label>
+      <input type="number" class="rm-width-num" min="0" max="120" step="0.5" ng-model="settingsUi.pitRepairSecs"
+             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+             ng-change="applyPitStopRule()"
+             ng-disabled="!canSetRules()">
+      <span class="rm-setting-unit">s</span>
+      <span class="rm-setting-val">Paid by a reset on a damaged car</span>
     </span>
+    <span class="rm-setting" title="How long a pit stop's fuel holds the car: the first seconds once any fuel goes in, plus the second for a whole tank, less for a part-full one. A car with a nearly full tank is out quicker. Batteries charge the same way.">
+      <label>Pit fuel</label>
+      <span class="rm-setting-sub">
+        <input type="number" class="rm-width-num" min="0" max="60" step="0.5" ng-model="settingsUi.pitFuelSecs"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyPitStopRule()"
+               ng-disabled="!canSetRules()">
+        <span class="rm-setting-unit">s +</span>
+      </span>
+      <span class="rm-setting-sub">
+        <input type="number" class="rm-width-num" min="0" max="300" step="0.5" ng-model="settingsUi.pitFuelTankSecs"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyPitStopRule()"
+               ng-disabled="!canSetRules()">
+        <span class="rm-setting-unit">s a full tank</span>
+      </span>
+      <span class="rm-setting-val">Half a tank: {{ pitFuelHalf() }}s</span>
+    </span>
+    <!-- ASSIGNED PIT STALLS (Teams panel): a driver with a stall of their own
+         who stops in another driver's is held this much longer. A stall nobody
+         has is free; a driver with none uses any stall at the normal time. -->
+    <span class="rm-setting" title="A driver with an assigned pit stall (Teams panel) who stops in another driver's stall is held this many seconds longer, in the race and in qualifying. 0 turns it off.">
+      <label>Wrong stall</label>
+      <span class="rm-setting-sub">
+        <span class="rm-setting-unit">+</span>
+        <input type="number" class="rm-width-num" min="0" max="60" step="0.5" ng-model="settingsUi.pitWrongSecs"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyPitStopRule()"
+               ng-disabled="!canSetRules()">
+        <span class="rm-setting-unit">s</span>
+      </span>
+      <span class="rm-setting-val" ng-if="pitStopRule.wrongStall > 0">Added to a stop in another driver's assigned stall (Teams panel)</span>
+      <span class="rm-setting-val" ng-if="!(pitStopRule.wrongStall > 0)">Off: every stall is the usual stop</span>
+    </span>
+    <!-- THE PIT LANE SPEED: from the pit entry to the pit exit, held by the
+         same limiter. Without both gates the pit lane is the stall radius.
+         Typed in this admin's units, like the caution speed. -->
+    <span class="rm-setting" title="The pit lane speed limit, held by each car's own speed limiter from the pit entry to the pit exit.">
+      <label>Pit lane speed</label>
+      <span class="rm-setting-sub">
+        <input type="number" class="rm-width-num" min="10" max="200" step="1" ng-model="settingsUi.pitSpeed"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyPitSpeed()"
+               ng-disabled="!isAdmin">
+        <span class="rm-setting-unit">{{ pitSpeedUnit() === 'kmh' ? 'KM/H' : 'MPH' }}</span>
+      </span>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': pitSpeed.limiter}"
+              ng-click="togglePitSpeedLimiter()"
+              ng-disabled="!isAdmin"
+              title="On: every car is held at the pit lane speed from the pit entry to the pit exit. Off: the pit lane has no speed limit.">
+        {{ pitSpeed.limiter ? '&#10003; Limiter' : 'Off' }}
+      </button>
+      <span class="rm-setting-sub" ng-if="pitSpeed.limiter &amp;&amp; pitLaneMode === 'stalls'">
+        <label>Within</label>
+        <input type="number" class="rm-width-num" min="5" max="100" step="1" ng-model="settingsUi.pitLaneRadius"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyPitLaneRadius()"
+               ng-disabled="!isAdmin"
+               title="This layout has no Pit In and Pit Out gates, so the pit lane is anywhere this close to a stall. Keep it small if the track runs past the stalls, or place the gates.">
+        <span class="rm-setting-unit">m of a stall</span>
+      </span>
+      <span class="rm-setting-val" ng-if="pitSpeed.limiter &amp;&amp; pitLaneMode === 'gates'">
+        {{ myPitSpeedText }} from Pit In to Pit Out
+      </span>
+      <span class="rm-setting-val" ng-if="pitSpeed.limiter &amp;&amp; pitLaneMode === 'stalls'">
+        {{ myPitSpeedText }} &middot; no Pit In and Pit Out on this layout
+      </span>
+      <span class="rm-setting-val" ng-if="pitSpeed.limiter &amp;&amp; !pitLaneMode">
+        {{ myPitSpeedText }} &middot; this layout has no pit lane
+      </span>
+      <span class="rm-setting-val" ng-if="!pitSpeed.limiter">No pit lane speed limit</span>
+    </span>
+      </div>
+    </div>
+    <!-- TIRES: a group of its own, shut unless opened. The pit tire times
+         apply with wear off too: a flat fixed at a stop pays its tire. -->
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('tires')">
+        <span class="rm-fold-caret">{{ foldOpen('tires') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Tires</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('tires')">{{ foldSummary('tires') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('tires')">
     <!-- TIRE WEAR: every driver's own tires wear as they are worked and lose
          grip, in and out of sessions. Locked during a session, like the pit
          stop rules. -->
@@ -1926,21 +1989,23 @@
       <label>Tire wear</label>
       <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': tireWear.on}"
               ng-click="toggleTireWear()" ng-disabled="!canSetRules()">{{ tireWear.on ? '&#10003; On' : 'Off' }}</button>
-      <span ng-if="tireWear.on">
+      <span class="rm-setting-sub" ng-if="tireWear.on">
         <label>Rate</label>
         <input type="number" class="rm-width-num" min="10" max="1000" step="10" ng-model="settingsUi.tireWearRate"
                ng-model-options="{ debounce: { default: 500, blur: 0 } }"
                ng-change="applyTireWear()"
                ng-disabled="!canSetRules()">
-        <span>%</span>
+        <span class="rm-setting-unit">%</span>
+      </span>
+      <span class="rm-setting-sub" ng-if="tireWear.on">
         <label>Worn grip</label>
         <input type="number" class="rm-width-num" min="50" max="99" step="1" ng-model="settingsUi.tireWearGrip"
                ng-model-options="{ debounce: { default: 500, blur: 0 } }"
                ng-change="applyTireWear()"
                ng-disabled="!canSetRules()">
-        <span>%</span>
+        <span class="rm-setting-unit">%</span>
       </span>
-      <span class="rm-setting-val" ng-if="tireWear.on">Always on, in and out of sessions &middot; each driver picks which tires a stop changes</span>
+      <span class="rm-setting-val" ng-if="tireWear.on">Always on, in and out of sessions</span>
       <span class="rm-setting-val" ng-if="!tireWear.on">Off: tires never wear</span>
     </span>
     <!-- TIRE WARM-UP: cold tires grip less until driven up to heat. -->
@@ -1948,69 +2013,58 @@
       <label>Tire warm-up</label>
       <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': tireWear.warmup}"
               ng-click="toggleTireWarmup()" ng-disabled="!canSetRules()">{{ tireWear.warmup ? '&#10003; On' : 'Off' }}</button>
-      <span ng-if="tireWear.warmup">
+      <span class="rm-setting-sub" ng-if="tireWear.warmup">
         <label>Rate</label>
         <input type="number" class="rm-width-num" min="25" max="400" step="5" ng-model="settingsUi.tireWarmupRate"
                ng-model-options="{ debounce: { default: 500, blur: 0 } }"
                ng-change="applyTireWear()"
                ng-disabled="!canSetRules()">
-        <span>%</span>
+        <span class="rm-setting-unit">%</span>
+      </span>
+      <span class="rm-setting-sub" ng-if="tireWear.warmup">
         <label>Cold grip</label>
         <input type="number" class="rm-width-num" min="50" max="99" step="1" ng-model="settingsUi.tireColdGrip"
                ng-model-options="{ debounce: { default: 500, blur: 0 } }"
                ng-change="applyTireWear()"
                ng-disabled="!canSetRules()">
-        <span>%</span>
+        <span class="rm-setting-unit">%</span>
       </span>
       <span class="rm-setting-val" ng-if="tireWear.warmup">Fresh tires start cold &middot; drivers see each tire's heat</span>
       <span class="rm-setting-val" ng-if="!tireWear.warmup">Off: tires always have full grip when cold</span>
     </span>
-    <span class="rm-setting" title="How long a pit stop's fuel holds the car: the first seconds once any fuel goes in, plus the second for a whole tank, less for a part-full one. A car with a nearly full tank is out quicker. Batteries charge the same way.">
-      <label>Pit fuel</label>
-      <input type="number" class="rm-width-num" min="0" max="60" step="0.5" ng-model="settingsUi.pitFuelSecs"
-             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
-             ng-change="applyPitStopRule()"
-             ng-disabled="!canSetRules()">
-      <span>s +</span>
-      <input type="number" class="rm-width-num" min="0" max="300" step="0.5" ng-model="settingsUi.pitFuelTankSecs"
-             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
-             ng-change="applyPitStopRule()"
-             ng-disabled="!canSetRules()">
-      <span>s a full tank</span>
-      <span class="rm-setting-val">Half a tank: {{ pitFuelHalf() }}s &middot; each driver picks Fuel, Tires and Repair</span>
-    </span>
-    <!-- THE PIT LANE SPEED: from the pit entry to the pit exit, held by the
-         same limiter. Without both gates the pit lane is the stall radius.
-         Typed in this admin's units, like the caution speed. -->
-    <span class="rm-setting" title="The pit lane speed limit, held by each car's own speed limiter from the pit entry to the pit exit.">
-      <label>Pit lane speed</label>
-      <input type="number" class="rm-width-num" min="10" max="200" step="1" ng-model="settingsUi.pitSpeed"
-             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
-             ng-change="applyPitSpeed()"
-             ng-disabled="!isAdmin">
-      <span>{{ pitSpeedUnit() === 'kmh' ? 'KM/H' : 'MPH' }}</span>
-      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': pitSpeed.limiter}"
-              ng-click="togglePitSpeedLimiter()"
-              ng-disabled="!isAdmin"
-              title="On: every car is held at the pit lane speed from the pit entry to the pit exit. Off: the pit lane has no speed limit.">
-        {{ pitSpeed.limiter ? '&#10003; Limiter' : 'Off' }}
-      </button>
-      <span class="rm-setting-val" ng-if="pitSpeed.limiter &amp;&amp; pitLaneMode === 'gates'">
-        {{ myPitSpeedText }} from Pit In to Pit Out
-      </span>
-      <span class="rm-setting-val" ng-if="pitSpeed.limiter &amp;&amp; pitLaneMode === 'stalls'">
-        {{ myPitSpeedText }} within
-        <input type="number" class="rm-width-num" min="5" max="100" step="1" ng-model="settingsUi.pitLaneRadius"
+    <span class="rm-setting" title="How long new tires hold the car at a pit stop: all four take the set time, fewer take the tire time each. With tire wear off a tire stop is all four. A flat fixed at a stop pays one tire. 0 makes them free.">
+      <label>Pit tires</label>
+      <span class="rm-setting-sub">
+        <input type="number" class="rm-width-num" min="0" max="30" step="0.5" ng-model="settingsUi.pitTireSecs"
                ng-model-options="{ debounce: { default: 500, blur: 0 } }"
-               ng-change="applyPitLaneRadius()"
-               ng-disabled="!isAdmin"
-               title="This layout has no Pit In and Pit Out gates, so the pit lane is anywhere this close to a stall. Keep it small if the track runs past the stalls, or place the gates.">
-        m of a stall: no Pit In and Pit Out on this layout
+               ng-change="applyPitStopRule()"
+               ng-disabled="!canSetRules()">
+        <span class="rm-setting-unit">s a tire</span>
       </span>
-      <span class="rm-setting-val" ng-if="pitSpeed.limiter &amp;&amp; !pitLaneMode">
-        {{ myPitSpeedText }} &middot; this layout has no pit lane
+      <span class="rm-setting-sub">
+        <input type="number" class="rm-width-num" min="0" max="60" step="0.5" ng-model="settingsUi.pitTireSetSecs"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyPitStopRule()"
+               ng-disabled="!canSetRules()">
+        <span class="rm-setting-unit">s a set</span>
       </span>
-      <span class="rm-setting-val" ng-if="!pitSpeed.limiter">No pit lane speed limit</span>
+      <span class="rm-setting-val">A flat pays one tire</span>
+    </span>
+    <span class="rm-setting" ng-if="pitStopRule.allowTires &amp;&amp; tireWear.on &amp;&amp; !pitStopRule.lockPlan"
+          title="The smallest tire change a driver may pick. Whole set: all four, the set time. Pairs: all four, or the fronts, rears, lefts or rights. Single tires: any of those or one tire. Less than a whole set is the per-tire time.">
+      <label>Tire changes</label>
+      <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('tireChange')}">
+        <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('tireChange')" ng-disabled="!canSetRules()">
+          <span class="rm-layout-trigger-label">{{ choiceWord('tireChange', pitStopRule.tireChange) }}</span>
+          <span class="rm-layout-caret">&#9662;</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="choiceOpen('tireChange')">
+          <div class="rm-layout-option" ng-repeat="o in choices.tireChange" title="{{ o.tip }}"
+               ng-class="{'rm-layout-option-active': o.v === pitStopRule.tireChange}"
+               ng-click="closeChoice(); setTireChange(o.v)">{{ o.t }}</div>
+        </div>
+      </div>
+      <span class="rm-setting-val">The smallest change a driver may pick</span>
     </span>
       </div>
     </div>
@@ -2075,12 +2129,17 @@
          way and half the other is no order at all. -->
     <span class="rm-setting" title="How a caution freezes the running order.">
       <label>Caution</label>
-      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': cautionMode === 'line'}"
-              ng-click="setCautionMode('line')" ng-disabled="!isAdmin || caution || cautionPending"
-              title="The field races back to the line, and each car's place locks as it completes the leader's lap.">Race back to the line</button>
-      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': cautionMode === 'call'}"
-              ng-click="setCautionMode('call')" ng-disabled="!isAdmin || caution || cautionPending"
-              title="Positions freeze where the field is the moment Caution is pressed. No racing back.">Freeze at the call</button>
+      <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('cautionMode')}">
+        <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('cautionMode')" ng-disabled="!isAdmin || caution || cautionPending">
+          <span class="rm-layout-trigger-label">{{ choiceWord('cautionMode', cautionMode) }}</span>
+          <span class="rm-layout-caret">&#9662;</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="choiceOpen('cautionMode')">
+          <div class="rm-layout-option" ng-repeat="o in choices.cautionMode" title="{{ o.tip }}"
+               ng-class="{'rm-layout-option-active': o.v === cautionMode}"
+               ng-click="closeChoice(); setCautionMode(o.v)">{{ o.t }}</div>
+        </div>
+      </div>
       <span class="rm-setting-val" ng-if="!caution &amp;&amp; !cautionPending">
         Passes under yellow never count, and the driver and race control are told
       </span>
@@ -2219,30 +2278,33 @@
     <!-- A SECOND JOKER RUN: time on the race time at once, or out at the flag. -->
     <span class="rm-setting" ng-if="jokerEnabled" title="What a driver who takes the Joker Route a second time gets.">
       <label>Extra joker</label>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': jokerExtra.mode === 'time'}"
-              ng-click="setJokerExtra('time')" ng-disabled="!canSetRules()"
-              title="Each run after the first adds the seconds below to the race time.">Time</button>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': jokerExtra.mode === 'dsq'}"
-              ng-click="setJokerExtra('dsq')" ng-disabled="!canSetRules()"
-              title="A driver who takes it twice is disqualified at the flag.">Disqualify</button>
-      <span ng-if="jokerExtra.mode === 'time'">
-        <label>+ s each</label>
+      <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('jokerExtra')}">
+        <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('jokerExtra')" ng-disabled="!canSetRules()">
+          <span class="rm-layout-trigger-label">{{ choiceWord('jokerExtra', jokerExtra.mode) }}</span>
+          <span class="rm-layout-caret">&#9662;</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="choiceOpen('jokerExtra')">
+          <div class="rm-layout-option" ng-repeat="o in choices.jokerExtra" title="{{ o.tip }}"
+               ng-class="{'rm-layout-option-active': o.v === jokerExtra.mode}"
+               ng-click="closeChoice(); setJokerExtra(o.v)">{{ o.t }}</div>
+        </div>
+      </div>
+      <span class="rm-setting-sub" ng-if="jokerExtra.mode === 'time'">
+        <span class="rm-setting-unit">+</span>
         <input type="number" class="rm-width-num" min="0" max="300" step="0.5" ng-model="settingsUi.jokerExtraSecs"
                ng-model-options="{ debounce: { default: 500, blur: 0 } }"
                ng-change="applyJokerExtra()"
                ng-disabled="!canSetRules()">
+        <span class="rm-setting-unit">s each</span>
       </span>
       <span class="rm-setting-val" ng-if="jokerExtra.mode === 'time' &amp;&amp; !(jokerExtra.seconds > 0)">0: a second run is not penalised</span>
     </span>
     <!-- LAP 1: closed to the joker as shipped. Never the pace lap. -->
     <span class="rm-setting" ng-if="jokerEnabled" title="Whether the Joker Route may be taken on lap 1.">
       <label>Joker on lap 1</label>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': !jokerLap1}"
-              ng-click="jokerLap1 &amp;&amp; toggleJokerLap1()" ng-disabled="!canSetRules()"
-              title="An attempt on lap 1 is thrown away.">Closed</button>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': jokerLap1}"
-              ng-click="!jokerLap1 &amp;&amp; toggleJokerLap1()" ng-disabled="!canSetRules()"
-              title="Lap 1 counts like any other.">Open</button>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': jokerLap1}"
+              ng-click="toggleJokerLap1()" ng-disabled="!canSetRules()">{{ jokerLap1 ? '&#10003; Open' : 'Closed' }}</button>
+      <span class="rm-setting-val">{{ jokerLap1 ? 'Lap 1 counts like any other' : 'An attempt on lap 1 is thrown away' }}</span>
     </span>
       </div>
     </div>
@@ -3046,15 +3108,17 @@
          builds of the same vehicle are several entries under Parts. -->
     <div class="rm-garage-mode">
       <span class="rm-garage-mode-label">Locks</span>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': garageMode === 'model'}"
-              ng-click="setGarageMode('model')"
-              title="Only the vehicle model is locked. Parts, tuning and paint are the driver's.">Model</button>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': garageMode === 'parts'}"
-              ng-click="setGarageMode('parts')"
-              title="Parts are locked. Tuning and paint are the driver's.">Parts</button>
-      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': garageMode === 'strict'}"
-              ng-click="setGarageMode('strict')"
-              title="Parts and tuning both locked. Paint is still free.">Strict</button>
+      <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('garageMode')}">
+        <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('garageMode')">
+          <span class="rm-layout-trigger-label">{{ choiceWord('garageMode', garageMode) }}</span>
+          <span class="rm-layout-caret">&#9662;</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="choiceOpen('garageMode')">
+          <div class="rm-layout-option" ng-repeat="o in choices.garageMode" title="{{ o.tip }}"
+               ng-class="{'rm-layout-option-active': o.v === garageMode}"
+               ng-click="closeChoice(); setGarageMode(o.v)">{{ o.t }}</div>
+        </div>
+      </div>
       <span class="rm-garage-mode-note">
         {{ garageMode === 'strict'
            ? 'Exact tune must match. Paint free.'
@@ -5182,15 +5246,17 @@
     <div class="rm-derby-settings">
       <span class="rm-setting rm-setting-mode" title="How the ladder narrows. Single elimination sends you home on one loss. Double gives you a losers bracket and a second life. Points runs everybody every round and cuts the bottom of the board between them.">
         <label>Format</label>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': dragUi.format === 'single'}"
-                ng-click="dragSetFormat('single')" ng-disabled="dragLive()"
-                title="One loss and you are out.">Single</button>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': dragUi.format === 'double'}"
-                ng-click="dragSetFormat('double')" ng-disabled="dragLive()"
-                title="Losing once drops you to the losers bracket; losing there is the end of it.">Double</button>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': dragUi.format === 'points'}"
-                ng-click="dragSetFormat('points')" ng-disabled="dragLive()"
-                title="Nobody is knocked out by one pass: score by finishing position and cut the bottom between rounds.">Points</button>
+        <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('dragFormat')}">
+          <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('dragFormat')" ng-disabled="dragLive()">
+            <span class="rm-layout-trigger-label">{{ choiceWord('dragFormat', dragUi.format) }}</span>
+            <span class="rm-layout-caret">&#9662;</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="choiceOpen('dragFormat')">
+            <div class="rm-layout-option" ng-repeat="o in choices.dragFormat" title="{{ o.tip }}"
+                 ng-class="{'rm-layout-option-active': o.v === dragUi.format}"
+                 ng-click="closeChoice(); dragSetFormat(o.v)">{{ o.t }}</div>
+          </div>
+        </div>
       </span>
       <span class="rm-setting" title="Cars on the line at once. Two is a drag race; eight is a shootout. Capped by the start positions the loaded strip has.">
         <label>Lanes</label>
@@ -5218,19 +5284,31 @@
       </span>
       <span class="rm-setting rm-setting-mode" title="The pro tree drops all three ambers together and greens four tenths later. The sportsman tree steps them half a second apart. Pro rewards a practised light; sportsman is what most brackets run.">
         <label>Tree</label>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': dragUi.tree === 'sportsman'}"
-                ng-click="dragSetTree('sportsman')" ng-disabled="dragActive()">Sportsman</button>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': dragUi.tree === 'pro'}"
-                ng-click="dragSetTree('pro')" ng-disabled="dragActive()">Pro</button>
+        <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('dragTree')}">
+          <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('dragTree')" ng-disabled="dragActive()">
+            <span class="rm-layout-trigger-label">{{ choiceWord('dragTree', dragUi.tree) }}</span>
+            <span class="rm-layout-caret">&#9662;</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="choiceOpen('dragTree')">
+            <div class="rm-layout-option" ng-repeat="o in choices.dragTree" title="{{ o.tip }}"
+                 ng-class="{'rm-layout-option-active': o.v === dragUi.tree}"
+                 ng-click="closeChoice(); dragSetTree(o.v)">{{ o.t }}</div>
+          </div>
+        </div>
       </span>
       <span class="rm-setting rm-setting-mode" title="How the ladder is seeded. Qualifying reads the best lap set on this strip, which on a point-to-point layout is a timed pass down it: run a qualifying session first and the ladder draws itself.">
         <label>Seed</label>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': dragUi.seed === 'random'}"
-                ng-click="dragSetSeed('random')" ng-disabled="dragLive()">Random</button>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': dragUi.seed === 'order'}"
-                ng-click="dragSetSeed('order')" ng-disabled="dragLive()">Join order</button>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': dragUi.seed === 'quali'}"
-                ng-click="dragSetSeed('quali')" ng-disabled="dragLive()">Qualifying</button>
+        <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('dragSeed')}">
+          <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('dragSeed')" ng-disabled="dragLive()">
+            <span class="rm-layout-trigger-label">{{ choiceWord('dragSeed', dragUi.seed) }}</span>
+            <span class="rm-layout-caret">&#9662;</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="choiceOpen('dragSeed')">
+            <div class="rm-layout-option" ng-repeat="o in choices.dragSeed" title="{{ o.tip }}"
+                 ng-class="{'rm-layout-option-active': o.v === dragUi.seed}"
+                 ng-click="closeChoice(); dragSetSeed(o.v)">{{ o.t }}</div>
+          </div>
+        </div>
       </span>
       <span class="rm-setting rm-setting-mode" title="Bracket racing in the drag strip sense: every entrant declares the time they expect to run, and the slower car leaves first by the difference. Run your number and you arrive together, so a street car and a race car meet on equal terms.">
         <label>Dial-in</label>
@@ -5243,12 +5321,17 @@
       </span>
       <span class="rm-setting rm-setting-mode" title="How a car gets onto the line. Roll up is what a drag strip does: the car is placed a few metres short and the driver creeps into the beams themselves. Hold places it on the line and freezes it, which is quicker for an eight-wide shootout where waiting for eight people to creep is most of the evening.">
         <label>Staging</label>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': dragUi.stageMode === 'rollup'}"
-                ng-click="dragSetStageMode('rollup')" ng-disabled="dragActive()"
-                title="Placed short of the line and free. Creep forward until both stage bulbs are lit.">Roll up</button>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': dragUi.stageMode === 'hold'}"
-                ng-click="dragSetStageMode('hold')" ng-disabled="dragActive()"
-                title="Placed on the line and frozen. Staged the moment the car lands.">Hold</button>
+        <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('dragStage')}">
+          <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('dragStage')" ng-disabled="dragActive()">
+            <span class="rm-layout-trigger-label">{{ choiceWord('dragStage', dragUi.stageMode) }}</span>
+            <span class="rm-layout-caret">&#9662;</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="choiceOpen('dragStage')">
+            <div class="rm-layout-option" ng-repeat="o in choices.dragStage" title="{{ o.tip }}"
+                 ng-class="{'rm-layout-option-active': o.v === dragUi.stageMode}"
+                 ng-click="closeChoice(); dragSetStageMode(o.v)">{{ o.t }}</div>
+          </div>
+        </div>
       </span>
       <span class="rm-setting rm-setting-mode" ng-if="dragUi.stageMode === 'rollup'" title="Automatic drops the tree by itself once every lane is in the beams, which is what a starter does. Manual leaves it to Run. Run works either way: under automatic it is the override for a driver who will not stage.">
         <label>Start</label>
@@ -7094,6 +7177,13 @@
     gap: 8px 16px;
     padding: 2px 0 8px 18px;
   }
+  /* A narrow panel squeezes an unwrapped row: labels and buttons fold onto two
+     lines and inline inputs overlap. Rows break between groups instead; keep
+     an input and its units in a .rm-setting-sub so they break together. */
+  .rm-fold-body .rm-setting { flex-wrap: wrap; row-gap: 4px; }
+  .rm-fold-body .rm-setting label,
+  .rm-fold-body .rm-setting .rm-btn { white-space: nowrap; }
+  .rm-setting-unit { font-size: 10px; color: #c8cbd0; white-space: nowrap; }
   /* Admin: bars that carry their own padding and rule, stacked. */
   .rm-adminbar-panel .rm-fold-head {
     padding: 6px 10px;
@@ -7414,6 +7504,15 @@
   }
   .rm-layout-option:hover { background: rgba(255, 102, 0, 0.18); }
   .rm-layout-option-active { color: #ffb380; background: rgba(255, 102, 0, 0.12); }
+  /* Pick-one settings (CHOICES in app.js): sized to the words, not stretched
+     like a layout picker. A disabled trigger hides an already open menu, so a
+     rule locked mid-pick cannot still be picked. */
+  .rm-choice { flex: none; }
+  .rm-choice .rm-layout-trigger { width: auto; padding: 2px 6px; font-size: 10px; }
+  .rm-choice .rm-layout-trigger:disabled { opacity: 0.5; cursor: default; }
+  .rm-choice .rm-layout-trigger:disabled:hover { background: rgba(255, 255, 255, 0.08); }
+  .rm-choice .rm-layout-trigger:disabled + .rm-layout-menu { display: none; }
+  .rm-choice .rm-layout-menu { right: auto; min-width: 100%; width: max-content; max-height: 220px; }
   .rm-layouts-hint { font-size: 10px; color: var(--rm-muted, #9aa0a6); }
   .rm-btn-nudge-on {
     background: rgba(255, 51, 230, 0.3);

@@ -6417,7 +6417,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // sums it up. Which are open is remembered. A folded group still shows
       // what needs attention inside it (foldWarn), which the fold would hide.
       var FOLDS = { quali: true, grid: true, distance: true, penalties: true, start: true, pits: true,
-                    caution: true, joker: true, access: true, map: true, online: true, results: true,
+                    tires: true, caution: true, joker: true, access: true, map: true, online: true, results: true,
                     drivers: true };
       var foldsOpen = loadPref('folds', null);
       if (!foldsOpen || typeof foldsOpen !== 'object') { foldsOpen = { grid: true, distance: true, drivers: true }; }
@@ -6472,12 +6472,17 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             if (psr.allowRepair) { allowed.push('repair'); }
             p.push(!allowed.length ? 'nothing to pit for'
               : (psr.lockPlan ? 'every stop: ' : 'pit for ') + allowed.join(', '));
-            p.push('repair ' + psr.repair + 's, tires ' + psr.tires + 's each or ' + psr.tireSet + 's a set ('
-              + ({ set: 'whole sets', pair: 'pairs' }[psr.tireChange] || 'single tires') + '), fuel '
-              + psr.fuel + 's + ' + psr.fuelTank + 's a tank');
-            p.push(s.tireWear.on ? 'tire wear ' + s.tireWear.rate + '%' : 'no tire wear');
-            p.push(s.tireWear.warmup ? 'warm-up ' + s.tireWear.warmRate + '%' : 'no warm-up');
+            p.push('repair ' + psr.repair + 's, fuel ' + psr.fuel + 's + ' + psr.fuelTank + 's a tank');
             p.push(s.pitSpeed.limiter ? 'pit lane ' + s.myPitSpeedText : 'no pit lane limit');
+            break;
+          case 'tires':
+            var tw = s.tireWear, tr = s.pitStopRule;
+            p.push(tw.on ? 'Wear ' + tw.rate + '%, worn grip ' + tw.grip + '%' : 'No tire wear');
+            p.push(tw.warmup ? 'warm-up ' + tw.warmRate + '%, cold grip ' + tw.coldGrip + '%' : 'no warm-up');
+            p.push('pit tires ' + tr.tires + 's each or ' + tr.tireSet + 's a set');
+            if (tw.on && tr.allowTires && !tr.lockPlan) {
+              p.push({ set: 'whole sets', pair: 'pairs' }[tr.tireChange] || 'single tires');
+            }
             break;
           case 'caution':
             p.push(s.cautionMode === 'call' ? 'Freeze at the call' : 'Race back to the line');
@@ -7023,6 +7028,108 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           if (menu.scrollIntoView) { menu.scrollIntoView({ block: 'nearest' }); }
         }, 0);
       }
+
+      // PICK-ONE SETTINGS: a dropdown showing only the pick, in place of a row
+      // of buttons. The app's own menu: a native select's popup never draws
+      // over the game. One open at a time; a press anywhere else shuts it.
+      // ng-repeat these lists, never a function's: new objects every digest
+      // never settle.
+      var CHOICES = {
+        pitOrderQuali: [
+          { v: 'grid', t: 'Grid order', tip: 'Stall 1 is P1, stall 2 is P2, and so on.' },
+          { v: 'assigned', t: 'Assigned stalls', tip: 'Each car in its own stall (the Teams panel). A car with none, or whose team stall a teammate has, takes the first free one.' }],
+        pitOrderRace: [
+          { v: 'grid', t: 'Grid order', tip: 'Stall 1 is pole, stall 2 is P2, and so on.' },
+          { v: 'assigned', t: 'Assigned stalls', tip: 'Each car in its own stall (the Teams panel). A car with none, or whose team stall a teammate has, takes the first free one. Cars leave the pits in stall order, not grid order.' }],
+        qualiLimit: [
+          { v: 'laps', t: 'Laps', tip: 'A fixed number of timed laps each. The session closes when nobody has laps left.' },
+          { v: 'timed', t: 'Timed', tip: 'Runs to a clock. At the flag everyone still out runs a final lap.' }],
+        heatDraw: [
+          { v: 'quali', t: 'Quali', tip: 'Qualifying times, fastest first.' },
+          { v: 'random', t: 'Random', tip: 'A shuffle, for a night with no qualifying behind it.' },
+          { v: 'points', t: 'Points', tip: 'Championship standings, leader first. Refused if nobody has scored yet.' }],
+        gridMode: [
+          { v: 'quali', t: 'Quali order', tip: 'Fastest qualifier on pole. Drivers with no time line up at the back.' },
+          { v: 'reverse', t: 'Reverse quali', tip: 'Slowest qualifier on pole, fastest at the back. Drivers with no time still start last.' },
+          { v: 'random', t: 'Random', tip: 'A random draw, for a race with no qualifying behind it.' },
+          { v: 'custom', t: 'Custom', tip: 'Type a slot number in the Start column. Everyone else falls in behind by quali time.' },
+          { v: 'points', t: 'Points', tip: 'Championship order: the points leader takes pole. Drivers with no cup entry line up at the back.' },
+          { v: 'pointsrev', t: 'Reverse points', tip: 'Championship order reversed: the points leader starts last of the drivers who have scored. Drivers with no cup entry still line up at the back.' },
+          { v: 'heats', t: 'From the heats', tip: 'The feature grid from the heat results: winners on the front row, then the seconds, interleaved by heat.' }],
+        raceLimit: [
+          { v: 'laps', t: 'Laps', tip: 'A fixed number of laps. The race ends as the last car completes them.' },
+          { v: 'timed', t: 'Timed', tip: 'Runs to a clock. The final lap starts when the leader next crosses the line.' },
+          { v: 'endurance', t: 'Endurance', tip: 'Both limits: the distance, or the clock plus one lap, whichever comes first.' }],
+        resetMode: [
+          { v: 'inplace', t: 'In place', tip: 'Repaired where the car stands.' },
+          { v: 'checkpoint', t: 'Last checkpoint', tip: 'Respawned at the last checkpoint crossed.' }],
+        cpSkipType: [
+          { v: 'time', t: 'Time', tip: 'Seconds added to the driver\'s race time. Shown on the board, and counted in the final classification.' },
+          { v: 'lift', t: 'Lift', tip: 'The driver lifts off the throttle for a few seconds at racing speed, then races on. Not served in time, or still owed at the flag, it becomes the seconds instead.' },
+          { v: 'liftAndTime', t: 'Lift + time', tip: 'Both: the seconds at once, and a lift to serve as well (or more seconds).' }],
+        cpSkipLiftUnserved: [
+          { v: 'time', t: 'Time', tip: 'The seconds go on the race time.' },
+          { v: 'black', t: 'Black flag', tip: 'A black flag: stop in a pit stall, or be disqualified. Needs pit stalls.' }],
+        cpSkipPitServe: [
+          { v: 'off', t: 'Off', tip: 'Penalty seconds go on the race time at the flag.' },
+          { v: 'optional', t: 'Optional', tip: 'A pit stop holds the car for the seconds owed and clears them. Not served, they go on the race time.' },
+          { v: 'required', t: 'Required', tip: 'The seconds must be served in a pit stop within the laps set, or the driver is disqualified at the flag.' }],
+        jumpStart: [
+          { v: 'time', t: 'Time', tip: 'The seconds below on the race time.' },
+          { v: 'joker', t: 'Double joker', tip: 'The joker owed twice. Time instead with no joker lap, or too few laps for two.' }],
+        pitStopMissed: [
+          { v: 'dsq', t: 'Disqualify', tip: 'A driver who finishes short of the required stops is disqualified at the flag.' },
+          { v: 'time', t: 'Time', tip: 'A driver who finishes short gets the seconds below added to their race time for each stop missed.' }],
+        tireChange: [
+          { v: 'set', t: 'Whole set', tip: 'All four only, the set time.' },
+          { v: 'pair', t: 'Pairs', tip: 'All four, or the fronts, rears, lefts or rights.' },
+          { v: 'single', t: 'Single tires', tip: 'Any of those, or one tire.' }],
+        cautionMode: [
+          { v: 'line', t: 'Race back to the line', tip: 'The field races back to the line, and each car\'s place locks as it completes the leader\'s lap.' },
+          { v: 'call', t: 'Freeze at the call', tip: 'Positions freeze where the field is the moment Caution is pressed. No racing back.' }],
+        jokerExtra: [
+          { v: 'time', t: 'Time', tip: 'Each run after the first adds the seconds below to the race time.' },
+          { v: 'dsq', t: 'Disqualify', tip: 'A driver who takes it twice is disqualified at the flag.' }],
+        garageMode: [
+          { v: 'model', t: 'Model', tip: 'Only the vehicle model is locked. Parts, tuning and paint are the driver\'s.' },
+          { v: 'parts', t: 'Parts', tip: 'Parts are locked. Tuning and paint are the driver\'s.' },
+          { v: 'strict', t: 'Strict', tip: 'Parts and tuning both locked. Paint is still free.' }],
+        dragFormat: [
+          { v: 'single', t: 'Single', tip: 'One loss and you are out.' },
+          { v: 'double', t: 'Double', tip: 'Losing once drops you to the losers bracket; losing there is the end of it.' },
+          { v: 'points', t: 'Points', tip: 'Nobody is knocked out by one pass: score by finishing position and cut the bottom between rounds.' }],
+        dragTree: [
+          { v: 'sportsman', t: 'Sportsman', tip: 'The ambers step down half a second apart.' },
+          { v: 'pro', t: 'Pro', tip: 'All three ambers together, the green four tenths later.' }],
+        dragSeed: [
+          { v: 'random', t: 'Random', tip: 'A shuffle.' },
+          { v: 'order', t: 'Join order', tip: 'In the order drivers joined.' },
+          { v: 'quali', t: 'Qualifying', tip: 'The best lap set on this strip: run a qualifying session first.' }],
+        dragStage: [
+          { v: 'rollup', t: 'Roll up', tip: 'Placed short of the line and free. Creep forward until both stage bulbs are lit.' },
+          { v: 'hold', t: 'Hold', tip: 'Placed on the line and frozen. Staged the moment the car lands.' }]
+      };
+      $scope.choices = CHOICES;
+      $scope.choiceWord = function (key, v) {
+        var list = CHOICES[key] || [];
+        for (var i = 0; i < list.length; i++) { if (list[i].v === v) { return list[i].t; } }
+        return '';
+      };
+      $scope.choiceMenu = null;
+      $scope.choiceOpen = function (key) { return $scope.choiceMenu === key; };
+      $scope.toggleChoice = function (key) {
+        $scope.choiceMenu = ($scope.choiceMenu === key) ? null : key;
+        if ($scope.choiceMenu) { revealDropdown('.rm-choice.rm-layout-dropdown-open .rm-layout-menu'); }
+      };
+      $scope.closeChoice = function () { $scope.choiceMenu = null; };
+      function onChoiceOutside(ev) {
+        if (!$scope.choiceMenu) { return; }
+        var t = ev.target;
+        if (t && t.closest && t.closest('.rm-choice.rm-layout-dropdown-open')) { return; }
+        $scope.$evalAsync(function () { $scope.choiceMenu = null; });
+      }
+      document.addEventListener('mousedown', onChoiceOutside, true);
+      $scope.$on('$destroy', function () { document.removeEventListener('mousedown', onChoiceOutside, true); });
 
       // The layout dropdown (not a <select>, see layoutDropdownOpen).
       $scope.toggleLayoutDropdown = function () {
