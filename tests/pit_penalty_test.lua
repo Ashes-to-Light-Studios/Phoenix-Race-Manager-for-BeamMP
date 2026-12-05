@@ -346,6 +346,10 @@ local RM = dofile('lua/ge/extensions/raceManager.lua')
 raceManager = RM
 RM.onExtensionLoaded()
 
+-- Timed around a fuel and repair stop. The full service (tires too) is the
+-- shipped default; pit_service_test.lua pins it.
+RM.setPitService('tires', false)
+
 local function frames(s, step)
   step = step or 0.1
   for _ = 1, math.floor(s / step + 0.5) do RM.onUpdate(step) end
@@ -406,7 +410,7 @@ frames(0.2)
 check(routeState.pitActive == true, 'the stop begins')
 check(lastSent('RM_PitStop') and lastSent('RM_PitStop').serving == 7.5,
   'RM_PitStop says what it is serving')
-check(noticeHas('PIT STOP: 5s + PENALTY 7.5s') ~= nil, 'and the driver is told the length')
+check(noticeHas('PIT STOP: REPAIR 5s + PENALTY 7.5s') ~= nil, 'and the driver is told the length')
 frames(6)
 check(routeState.pitActive == true, 'still held after the usual 5 s')
 check(countSent('RM_PenaltyServed') == 0, 'nothing reported yet')

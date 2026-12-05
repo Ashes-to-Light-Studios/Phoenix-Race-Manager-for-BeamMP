@@ -100,12 +100,13 @@ current session phase (Waiting / Qualifying / Grid Locked / Countdown /
 Racing / Race Over), the race clock, and your checkpoint progress (`CP 2/5`)
 while you're on track.
 
-Three optional apps sit beside it under *Racing*, each a box of its own to
+Four optional apps sit beside it under *Racing*, each a box of its own to
 place and size, and none needed to race:
 [Race Lights (PRM)](#race-lights-prm) (start lights, flags and the drag tree),
-[Radar (PRM)](#radar-prm) (the cars around you) and
-[Track Map (PRM)](#track-map-prm) (the track from above with every car on it).
-Searching the list for *PRM* finds all four, and the welcome window that opens
+[Radar (PRM)](#radar-prm) (the cars around you),
+[Track Map (PRM)](#track-map-prm) (the track from above with every car on it) and
+[Tires (PRM)](#tires-prm) (your tires' tread, heat and grip).
+Searching the list for *PRM* finds all five, and the welcome window that opens
 when you join names them and opens the list for you.
 
 Everyone can watch the live timing, but the **editor and all race/derby
@@ -416,9 +417,11 @@ resize them if needed and save the layout.
 **You have to stop in the box yourself.** Driving into a stall is not enough
 the car has to actually come to a stop inside it. While you are in the box and
 still rolling the panel says *"come to a stop inside the box"*; the moment you
-stop, the stop begins: the car is **held for 5 seconds, repaired in place, and
-released**. The repair lands part-way through, so the car is whole before the
-driver gets it back, and the same stall will not trigger again for 8 seconds.
+stop, the stop begins: the car is **held, serviced in place and released**. What
+it is serviced for, and so how long it is held, is up to the driver: see
+[Pit services: fuel, tires and repair](#pit-services-fuel-tires-and-repair). The service lands
+as the car stops, so it is done before the driver gets the car back, and the
+same stall will not trigger again for 8 seconds.
 Stalls work the same in [free practice](#free-practice), where the stop is
 yours alone: it is not reported and adds no ghost.
 
@@ -454,6 +457,159 @@ With **Serve in pits** on, a stop also serves any checkpoint-skip penalty
 seconds the driver owes, holding the car that much longer (see
 [Serving penalty seconds in the pits](#serving-penalty-seconds-in-the-pits)).
 
+#### Pit services: fuel, tires and repair
+
+Each driver picks what their next stop does: **Fuel**, **Tires**, **Repair**,
+any of them, or none. All three are on to begin with, all four tires: the full
+service. The buttons are in
+the Race Entry row of the full panel and in the driver bar (`PIT Fuel Tires
+Repair`), and three keys flip them (**Options → Controls → Bindings →
+Gameplay**: **PRM pit stop: fuel on/off**, **tires on/off** and **repair
+on/off**). Only the services race control allows are offered (see **What
+drivers may pit for** below). With [tire wear](#tire-wear) on, one more button
+and key (**PRM pit stop: tire set**) pick which tires a stop changes: all four,
+a pair (the fronts, the rears, the lefts or the rights) or one tire, as finely
+as race control allows. Picking a set turns Tires on. The plan is read as the
+car stops in its stall, so a change on the way down the pit lane counts for
+this stop; with the pit lane speed on, the `PIT LANE` notice at the entry says
+what the stop will do (`This stop: FUEL + TIRES + REPAIR`) while there is time
+to change it. A change while the car is held is for the next stop. The plan
+stays as it is, stop after stop, until the driver changes it. The stop holds
+for the services it does, added together:
+
+| Service | What it does | How long |
+|---|---|---|
+| **Repair** | BeamNG's reset: the whole car back to new. Without it the car keeps its damage | `pitRepairSeconds`, 5 s as shipped |
+| **Tires** | New tires: all of them with tire wear off, the chosen ones with it on | `pitTireSetSeconds` for all four (6 s as shipped), `pitTireSeconds` a tire for fewer (1.5 s) |
+| **Fuel** | Fills every fuel tank (and battery) to full, in place. Without it the car leaves with the fuel it came in with, reset or not | `pitFuelSeconds` once any fuel goes in (2 s), plus `pitFuelTankSeconds` for a whole tank (15 s), less for a part-full one |
+
+**A reset fixes everything, so a stop pays for what its reset fixed.** The
+only way BeamNG fixes a flat is the reset that repairs the whole car. A Repair
+stop is that reset, and so is a Tires stop with tire wear off, or with a flat.
+A reset on a **damaged** car pays the repair time (`PIT STOP: REPAIR 5s
+(DAMAGED) + TIRES 6s (ALL 4)`), and a Repair stop with a **flat** pays that tire
+(`PIT STOP: REPAIR 5s + TIRES 1.5s (1 FLAT)`).
+
+With tire wear on and no flat, Tires are changed where the car stands, with no
+reset: a damaged car stays damaged and pays nothing for it (`PIT STOP: TIRES 3s
+(FRONTS)`). A flat needs the reset, so a flat outside the chosen set is changed
+too, and charged a tire (`PIT STOP: TIRES 4.5s (REARS + 1 FLAT)`).
+
+- **Damaged** is the game's own damage figure (the energy the car's structure
+  has absorbed), with the flats taken out, at 1000 or more: the mark BeamNG's AI
+  uses for a damaged car. A scrape along a wall stays under it.
+- **Flat** is a tire the game has deflated, or one still going down from a
+  puncture.
+
+A fuel stop is shorter the fuller the tank: half a tank takes 2 + 7.5 = 9.5 s
+as shipped, a tank 90% full 3.5 s, a full tank nothing. No service, or a full
+tank with fuel only, is the shortest stop, 1 s: it still counts as a stop, for a
+[mandatory stop](#mandatory-pit-stops) and for serving penalties.
+
+The driver is told what the stop does as it starts: `PIT STOP: REPAIR 5s + FUEL
+9.5s`, `PIT STOP: TANK FULL` or `PIT STOP: NO SERVICE`, with any wrong stall,
+penalty or black flag seconds after it.
+
+**What drivers may pit for** is race control's. Under **Race → Pits**,
+**Drivers may pit for** turns Fuel, Tires and Repair on or off, all on as
+shipped. A service that is off is not offered, its key answers `PIT: FUEL NOT
+ALLOWED`, and no stop does it:
+
+- **Repair off:** nothing at a stop resets the car. Damage stays, and so does a
+  flat: a Tires stop changes the other tires in the set and leaves it (`PIT
+  STOP: TIRES 1.5s (FRONTS, 1 FLAT LEFT: NO REPAIRS)`).
+- **Tires** with tire wear off are the reset, so they need Repair on too.
+- **All off:** a stop is a stop and go. It still counts for a mandatory stop and
+  still serves penalty seconds.
+- **Lock strategy** (beside them): every stop gets every service turned on
+  there, all four tires included, whatever a driver picked. The drivers' pit
+  buttons show the stop, greyed out, and their keys answer `PIT: STRATEGY
+  LOCKED`. Unlocked, each driver's own plan is back as they left it.
+
+With tire wear off, Tires are a whole set at the set time, so the shipped stop
+is the repair, 6 s of tires and the fuel. A league without tire wear can turn
+Tires off here, or set the tire times to 0.
+
+**Tire changes** (shown with tire wear on) is the smallest change a driver may
+pick: **Whole set** (all four only), **Pairs** (all four, the fronts, rears,
+lefts or rights) or **Single tires** (any of those, or one tire), as shipped.
+All four take the set time, **Tires ... s a set** (`pitTireSetSeconds`, 6 s as
+shipped); fewer take `pitTireSeconds` each (1.5 s), so a driver can weigh two
+fresh fronts (3 s) against a whole set. A flat outside the chosen tires is one
+tire more.
+
+The times are set under **Race → Pits** (**Pit repair**, **Tires** a tire and a
+set, **Pit fuel**), locked while a session runs and kept in
+[rulesets](#rulesets). 0 makes a service free.
+
+- **The car is read before the stop.** While stalls are live the mod reads the
+  car's tanks, damage and tires twice a second, because the reset puts the
+  tanks back to the car's *starting* fuel, and the damage and flats to none,
+  before a read at the stop could land. The fuel the car came in with (or full,
+  with Fuel) goes back on after the reset.
+- **A reset straightens the car on the stall** first, as it always did. A stop
+  without Tires or Repair leaves the car where it stopped: moving it is a reset
+  too, and would repair it.
+- The server log says what each stop did: `stop #2 (repair, tires, fuel)`.
+
+#### Tire wear
+
+Off as shipped. With it on, every driver's tires wear as they are worked:
+wheelspin, sliding, locking a wheel and hard cornering wear a tire, cruising
+barely does. A worn tire grips less, down to **Worn grip** (85% as shipped)
+once it is worn out. It applies whenever the admin has it on, in a session or
+not, free roam included.
+
+- **The readout.** The driver bar and the full panel's status line show `TIRES`
+  with the tread left on each tire, front left first: green, amber under 50%,
+  red under 25% or flat. Hover a tire for its name and figures. BeamNG's own
+  damage app is not used: it lights a tire for any damage at all and clears
+  only on a reset, so it cannot show how worn a tire is.
+- **Fresh tires** at the start of each session, at a pit stop with Tires (see
+  [Pit services](#pit-services-fuel-tires-and-repair)), and on a reset outside a
+  session or practice, the same way a reset there repairs the car. In a session
+  or practice the wear stays through a reset and a vehicle reload (Ctrl+R, a
+  parts change), so neither is a free set of tires.
+- **Rate** is how fast tires wear, 100% as shipped: 200% wears them twice as
+  fast. How long a set lasts depends on the car and the driving, so try a few
+  laps and set it to the length of your races.
+- **Only your own car.** Each driver's game wears their own car and nobody
+  else's. Nothing about wear is sent between drivers or to the server, so it
+  adds no network traffic and two games cannot disagree about it. A rival's car
+  on your screen is worn by their game.
+
+Each tire's wear comes from its slip energy, the game's own measure of the
+work a sliding tire does, and grip is the friction of the tire's tread, scaled
+the way the game scales it for a flat. A flat tire is left as the game made it.
+
+Set under **Race → Pits**: **Tire wear** on or off, **Rate** (10-1000%) and
+**Worn grip** (50-99%). Locked while a session runs and kept in
+[rulesets](#rulesets).
+
+#### Tire warm-up
+
+Off as shipped, and separate from [tire wear](#tire-wear): either, both or
+neither. With it on, tires start cold and grip less, down to **Cold grip** (90%
+as shipped) when stone cold, until they are driven up to working heat. Sliding,
+wheelspin and hard braking warm a tire fastest, rolling under load slowly. A
+tire cools when the car stands, and faster at speed when it is not being
+worked. BeamNG's stock tires have no heat of their own, so this is the only
+heat on them.
+
+- **Cold tires** at the start of each session, out of a pit stop with Tires
+  (the new ones only), and on a reset outside a session or practice. In a
+  session or practice the heat stays through a reset and a vehicle reload.
+- **The readout** adds each tire's temperature to `TIRES`: blue while cold,
+  amber warming, green at working heat (about 90°). The degrees are for show;
+  the grip follows the heat behind them.
+- **Rate** is how fast tires warm, 100% as shipped: 200% takes half the work.
+- **With wear on too** the two multiply: a half-worn cold tire has both cuts.
+- **Only your own car**, as with wear: nothing is sent between drivers.
+
+Set under **Race → Pits**: **Tire warm-up** on or off, **Rate** (25-400%) and
+**Cold grip** (50-99%). Locked while a session runs and kept in
+[rulesets](#rulesets).
+
 #### Assigned pit stalls
 
 A stall can belong to a driver, or to a team whose drivers share it. Give them
@@ -474,7 +630,7 @@ team's; empty, they use the team's, or have none.
   locked while a session runs, like the mandatory stops beside it.
 - It applies in the race and in qualifying. [Free practice](#free-practice)
   ignores it.
-- The driver is told as the stop starts: `PIT STOP: 5s + NOT YOUR STALL 5s
+- The driver is told as the stop starts: `PIT STOP: REPAIR 5s + NOT YOUR STALL 5s
   (yours is PIT 3)`. Everything else about the stop is the same: it counts as a
   [mandatory stop](#mandatory-pit-stops), and penalty seconds or a black flag
   served there go on top.
@@ -582,7 +738,7 @@ it rather than just over.
     that are not pitting: keep it small, or place a Pit In and a Pit Out. The
     panel says which the loaded layout uses.
   - With no gates and no stalls, the layout has no pit lane.
-- **It stays on through a stop.** A pit stop repairs the car, and a repair (like
+- **It stays on through a stop.** A pit stop's repair (like
   any reset) reloads the car and takes its limiter off. The mod puts it back on
   the next frame, and again every quarter second while the car is in the pit
   lane, so it holds through the stop, through one serving
@@ -1507,6 +1663,20 @@ crossed, so it is not left stuck, and the skip costs a **warning**, then the
 | If missed | `pitStopMissed` | `"dsq"` | `"dsq"` (disqualified at the flag) or `"time"` |
 | + s per stop | `pitStopPenaltySeconds` | `30` | 1-600, in steps of 0.5, per missing stop under `"time"` |
 | Wrong stall | `pitWrongStallSeconds` | `5` | 0-60, in steps of 0.5: added to a stop in another driver's [assigned stall](#assigned-pit-stalls), 0 off |
+| Pit repair | `pitRepairSeconds` | `5` | 0-120, in steps of 0.5: a stop's repair (see [Pit services](#pit-services-fuel-tires-and-repair)), 0 free |
+| Tires | `pitTireSeconds` | `1.5` | 0-30, in steps of 0.5: each new tire at a stop, fewer than four, 0 free |
+| s a set | `pitTireSetSeconds` | `6` | 0-60, in steps of 0.5: all four tires at a stop, 0 free |
+| Drivers may pit for | `pitAllowFuel`, `pitAllowTires`, `pitAllowRepair` | `true` | `false` takes that service off the menu (see [Pit services](#pit-services-fuel-tires-and-repair)) |
+| Tire changes | `pitTireChange` | `"single"` | `"set"` (all four only), `"pair"` (all four or a pair) or `"single"` (any, one tire included) |
+| Lock strategy | `pitLockPlan` | `false` | `true`: every stop gets every allowed service, all four tires, and drivers cannot change it |
+| Pit fuel | `pitFuelSeconds` | `2` | 0-60, in steps of 0.5: a stop's fuel, once any goes in |
+| + s a full tank | `pitFuelTankSeconds` | `15` | 0-300, in steps of 0.5: fuel for a whole tank, prorated |
+| Tire wear | `tireWear` | `false` | `true` wears every driver's own tires, in and out of sessions (see [Tire wear](#tire-wear)) |
+| Rate | `tireWearRate` | `100` | 10-1000 %: how fast tires wear, 200 twice as fast |
+| Worn grip | `tireWearGrip` | `85` | 50-99 %: the grip a worn-out tire keeps |
+| Tire warm-up | `tireWarmup` | `false` | `true`: tires start cold and grip less until warm (see [Tire warm-up](#tire-warm-up)) |
+| Rate | `tireWarmupRate` | `100` | 25-400 %: how fast tires warm, 200 twice as fast |
+| Cold grip | `tireColdGrip` | `90` | 50-99 %: the grip of a stone-cold tire |
 | Extra joker | `jokerExtra` | `"time"` | `"time"` or `"dsq"`: what a second [joker](#rallycross-joker-laps) run costs |
 | + s each | `jokerExtraSeconds` | `30` | 0-300, in steps of 0.5, per extra run under `"time"`, 0 none |
 | Joker on lap 1 | `jokerLap1` | `false` | `true` opens racing lap 1 to the joker |
@@ -1610,8 +1780,8 @@ time half of Lift + time, and a lift turned into time.
 | **Required** | They must be served by a pit stop within **N laps** of the penalty, or the driver is **disqualified at the flag** |
 
 **How a stop serves them.** Stop in a stall as usual. With seconds owed, the
-hold is the usual 5 seconds **plus** the seconds owed, and the car is repaired
-as usual. The HUD shows `PIT STOP: 5s + PENALTY 5.0s`, then
+hold is the stop's usual length (its [services](#pit-services-fuel-tires-and-repair))
+**plus** the seconds owed. The HUD shows `PIT STOP: REPAIR 5s + PENALTY 5.0s`, then
 `PENALTY SERVED (5.0s) - GO!`. Serving costs the same time as keeping the seconds,
 but the order on the road becomes the real order and the result is no longer
 provisional. A stop cut short (the session ends) serves nothing. Seconds added
@@ -1686,10 +1856,10 @@ window when **Unserved** is **Black flag**. Black flags are for races only.
 They are under **Race → Resets and penalties**, locked once a session starts like every rule,
 and kept in [rulesets](#rulesets).
 
-**Serving it.** Stop in a stall as usual. The car is held for the usual 5 s, plus
-the penalty seconds it owes if [Serve in pits](#serving-penalty-seconds-in-the-pits)
-is on, plus the black flag's seconds: `PIT STOP: 5s + BLACK FLAG 10s`, then
-`BLACK FLAG SERVED - GO!`. The car is repaired as at any stop. A stop cut short
+**Serving it.** Stop in a stall as usual. The car is held for the stop's usual
+length, plus the penalty seconds it owes if [Serve in pits](#serving-penalty-seconds-in-the-pits)
+is on, plus the black flag's seconds: `PIT STOP: REPAIR 5s + BLACK FLAG 10s`, then
+`BLACK FLAG SERVED - GO!`. The car is serviced as at any stop. A stop cut short
 serves nothing, and one raised while the car is held waits for the next stop.
 
 **The window.** A flag raised on lap 4 with 3 laps can be served on laps 4 to 7.
@@ -4746,7 +4916,7 @@ reported or saved: your laps are listed in the panel, the best in gold.
 - **A session starting ends practice**: a grid forming or a derby forming up,
   with a notice. Practice laps are never reported, so laps driven in practice
   mode would not count.
-- **Pit stalls work in practice**: stop in one and the car is held, repaired
+- **Pit stalls work in practice**: stop in one and the car is held, serviced
   and released, as in a race.
 - **End Practice** stops timing. The track stays drawn.
 
@@ -4958,6 +5128,36 @@ game reads every car's position five times a second while it hears the pings,
 and stops a few seconds after they stop. Each push is a short list of
 positions, and the app moves a fixed set of markers with no Angular bindings.
 With the app closed and no map overlay open, nothing is read or sent at all.
+
+## Tires (PRM)
+
+An optional fifth app in the same mod, for drivers who want more than the
+`TIRES` readout in the driver bar: your car from above, front up, with a tire
+at each corner. Add **Tires (PRM)** from the game's HUD Apps list (under
+**Racing**) and place and size it like any other app; it is drawn to be read
+small, 200 by 150 as it comes. It shows while the server has
+[tire wear](#tire-wear) or [tire warm-up](#tire-warm-up) on, and is invisible
+otherwise. Added, it shows sample tires for a few seconds so you can see where
+it went.
+
+| On each tire | What it means |
+|---|---|
+| The rubber inside, filled from the bottom | Tread left, with wear on: green, amber under 50%, red under 25% |
+| The outline | Heat, with warm-up on: blue cold, amber warming, green at working heat |
+| The big figure | Tread left in percent (heat in degrees with wear off) |
+| The figure under it | Heat in degrees, with both on |
+| `GRIP` | The grip the tire has now against a new, warm one: wear and heat together |
+| `FLAT`, a dashed red outline | A flat. Only a repair fixes it |
+| A dashed white box | Your next pit stop changes this tire. The line under the car says which: `NEXT STOP: FRONTS` |
+
+With wear off the rubber is full and glows the heat color instead. A corner
+with more than one tire (duals, a second rear axle) shows its worst one, a flat
+first, then the least grip, with `x2` under it. The degrees are for show: heat
+0 is 20 degrees and working heat 90.
+
+**Cost.** None of its own: it hears the same two updates a second that feed the
+driver bar's readout, and writes them into a fixed drawing with no Angular
+bindings.
 
 ## Switching maps
 
@@ -5439,8 +5639,10 @@ server: a post goes online the same way the update check that got a server cut
 off did (see [Game hosts](#game-hosts)).
 
 **Setting it up.** In Discord, open the channel's settings: **Integrations**,
-**Webhooks**, **New Webhook**, then **Copy Webhook URL**. The name and picture
-you give the webhook there are what the posts show. In the game, log in as the
+**Webhooks**, **New Webhook**, then **Copy Webhook URL**. Posts show
+**Phoenix Race Manager** and its logo, whatever the webhook is called; to show
+the webhook's own name and picture instead, set `"useWebhookName": true` in
+`Data/discord.json` (below). In the game, log in as the
 admin, open the **Admin** panel and press **Set webhook** on the **Discord**
 row, paste the URL and **Save**. **Send test** posts a short message to check it
 works. To post into a thread or a forum post, add `?thread_id=<the thread's id>`
@@ -5480,11 +5682,14 @@ can be edited by hand; a change applies to the next post:
 {
   "attach": true,
   "post": {"derby": true, "drag": true, "quali": false, "race": true},
+  "useWebhookName": false,
   "webhook": "https://discord.com/api/webhooks/<id>/<token>"
 }
 ```
 
-An empty `webhook` is off. While the file does not parse nothing is posted, the
+An empty `webhook` is off. `useWebhookName` is only in the file, not on the
+panel: `false` posts as Phoenix Race Manager, `true` as the webhook's own name
+and picture from Discord. While the file does not parse nothing is posted, the
 row says so, and the panel will not write over it.
 
 **What it needs.** `curl` (part of Windows 10 1803 and later; on Linux, install

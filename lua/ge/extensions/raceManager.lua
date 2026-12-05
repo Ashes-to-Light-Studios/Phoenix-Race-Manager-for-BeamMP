@@ -224,7 +224,27 @@ local TUNE = {
   HOLD_REPORT_EVERY = 0.25, -- seconds between position reports while held
   HOLD_CORRECT_COOLDOWN = 0.5, -- seconds after a correction before another
   -- Pit stall dwell: long enough to cost something. The repair lands part-way.
+  -- The repair's seconds until the server sends its own (pitRepairSeconds).
   PIT_HOLD_SEC   = 5.0,
+  -- Fuel until the server sends its own: once any goes in, and a whole tank's
+  -- worth, prorated (pitFuelSeconds, pitFuelTankSeconds).
+  PIT_FUEL_SEC      = 2.0,
+  PIT_FUEL_TANK_SEC = 15.0,
+  -- Less than this share of a tank to put in is a full tank: no fuel time.
+  PIT_FUEL_MIN      = 0.005,
+  -- Seconds between reads of the car's tanks while stalls are live. A read
+  -- older than PIT_FUEL_STALE is no read.
+  PIT_FUEL_EVERY    = 0.5,
+  PIT_FUEL_STALE    = 2.0,
+  -- Shortest stop without a repair: a stop is a stop.
+  PIT_MIN_SEC       = 1.0,
+  -- A tire, and a whole set at once, until the server sends its own
+  -- (pitTireSeconds, pitTireSetSeconds).
+  PIT_TIRE_SEC      = 1.5,
+  PIT_TIRE_SET_SEC  = 6.0,
+  -- BeamNG's damage figure (beamstate.damage, flats taken out) at which a car
+  -- counts as damaged: the game's own AI uses 1000.
+  PIT_DAMAGE_J      = 1000,
   -- Seconds the freeze and ghost are re-asserted after a stop: recoverInPlace
   -- reloads the vehicle VM and both vehicle-side calls go with it.
   PIT_SETTLE_SEC = 1.5,
@@ -279,7 +299,7 @@ local TUNE = {
 
 -- Build stamp, pushed to the UI. Must match the server plugin and app.js -- see
 -- the note in main.lua for why a mismatch is otherwise invisible.
-local RM_BUILD = '0.32.2'
+local RM_BUILD = '0.33.0'
 
 -- ---------------------------------------------------------------------------
 -- State
@@ -823,6 +843,43 @@ local pit = {
   -- radius instead. `known`: settled for this car and session (false re-reads
   -- it); `prev`: last frame's position, nil after a jump (no crossing read).
   lane = { inside = false, known = false, mode = nil, veh = nil, prev = nil },
+  -- THE DRIVER'S PLAN: what a stop services, from the racer app or a key.
+  -- The full service as shipped. Read as the car stops, so a change on the way
+  -- down the pit lane counts; a stop already running keeps the plan it
+  -- started with.
+  -- tireSet: the tires a stop changes with wear on ('all', 'front', 'rear',
+  -- 'left', 'right', or one corner 'fl', 'fr', 'rl', 'rr'). With wear off
+  -- every tire is alike, so all of them. pit.effective is what is done.
+  plan = { fuel = true, repair = true, tires = true, tireSet = 'all' },
+  -- Each service's seconds: the server's (pitStopRule), TUNE until it says.
+  -- tires: a tire; tireSet: a whole set at once.
+  times = { repair = TUNE.PIT_HOLD_SEC, tires = TUNE.PIT_TIRE_SEC, tireSet = TUNE.PIT_TIRE_SET_SEC,
+    fuel = TUNE.PIT_FUEL_SEC, fuelTank = TUNE.PIT_FUEL_TANK_SEC },
+  -- What race control lets a driver pit for (pitStopRule): each service, and
+  -- how finely tires may be changed with wear on: 'set' (all of them),
+  -- 'pair' (or fronts, rears, lefts, rights) or 'single' (or one tire).
+  -- lock: race control's strategy, every allowed service at every stop.
+  allow = { fuel = true, tires = true, repair = true, change = 'single', lock = false, sig = nil },
+  -- The car as last read before a stop: { veh, list, damage, flats, at }, list
+  -- being { name, ratio, capacity } per fuel tank or battery. Read AHEAD of the
+  -- stop: the reset puts the tanks back to the starting fuel, and the damage
+  -- and flats to none, before a read queued at the stop would land.
+  tanks = nil,
+  fuelDue = 0,
+  -- This stop: the car, whether it resets (repair) and wants fuel, the fuel
+  -- seconds charged, and what each tank is put at ({ [name] = ratio }, or
+  -- nil). The target is sent again after the reset, which refills the tanks
+  -- to the starting fuel whenever it lands. fuelAsked: no fresh read existed,
+  -- one was asked for at the stop.
+  vehId = nil, reset = false, fuelWanted = false, fuelSec = 0, fuelTarget = nil, fuelAsked = false,
+  -- Why this stop charges the repair ('chosen', 'damaged') and the tires
+  -- ('chosen', 'flat'), or nil: not charged. tireSet: the chosen set's wheels
+  -- with wear on (nil: every tire), tireLabel its name; tireNames: the tires
+  -- changed and charged, tireExtra how many of them are flats outside the set.
+  repairBy = nil, tiresBy = nil, tireSet = nil, tireLabel = nil, tireNames = nil, tireExtra = 0,
+  -- The hold's parts: penalty and wrong stall seconds, the shortest stop, and
+  -- the total so far. A read landing late moves the total, not the parts.
+  hold = { extra = 0, min = 0, total = 0 },
 }
 
 -- The list THIS session's grid slot indexes: the pit stalls when the server
@@ -1444,6 +1501,7 @@ local function pushRouteState()
     pitExit      = track.pitExit,
     pitActive    = pit.active,
     pitLeft      = pit.left,
+    pitPlan      = pit.effective and pit.effective(pit.plan) or pit.plan,
     jokerRoute   = track.jokerRoute,
     jokerNext    = session.jokerArmed,
     jokerTaken   = session.jokerTaken,
@@ -4634,11 +4692,14 @@ function pit.setGhost(on)
     -- Only broadcast if no RESET ghost is running: they share one ghost per
     -- player on the server, and a 5 s pit ghost would cut a 15 s one short.
     pit.ghostSent = inMultiplayer() and ghost.own.vehId == nil
+    -- The hold so far, and the most fuel can add if it is not timed yet.
+    local hold = pit.left + (pit.fuelAsked and ((pit.fuelWanted and pit.times.fuel + pit.times.fuelTank or 0)
+      + pit.times.repair + math.max(pit.times.tireSet, pit.times.tires * 4)) or 0)
     if pit.ghostSent then
-      TriggerServerEvent('RM_GhostStart', jsonEncode({ duration = TUNE.PIT_HOLD_SEC }))
+      TriggerServerEvent('RM_GhostStart', jsonEncode({ duration = hold }))
     end
     log('I', 'raceManager', string.format('Pit ghost on for vehicle %s (%.1fs)%s',
-      tostring(vehId), TUNE.PIT_HOLD_SEC,
+      tostring(vehId), hold,
       pit.ghostSent and '' or ' (local only: a reset ghost already owns the broadcast)'))
   else
     local vehId = pit.ghostVeh
@@ -4662,6 +4723,13 @@ function pit.release(reason)
   local served, black = pit.serving, pit.black
   pit.serving, pit.black = 0, nil
   pit.stall, pit.wrong = nil, 0
+  -- The tanks once more, however the stop ended: a reset late under load would
+  -- otherwise leave the starting fuel. Then the read is stale.
+  if pit.reset then pit.fuelSend() end
+  pit.reset, pit.fuelWanted, pit.fuelSec, pit.fuelTarget, pit.fuelAsked = false, false, 0, nil, false
+  pit.repairBy, pit.tiresBy, pit.tireSet, pit.tireLabel, pit.tireNames, pit.tireExtra = nil, nil, nil, nil, nil, 0
+  pit.tireWhole, pit.flatsLeft = false, 0
+  pit.tanks, pit.fuelDue = nil, 0
   if (served > 0 or black) and reason == 'complete' and inMultiplayer() and sessionRunning() then
     TriggerServerEvent('RM_PenaltyServed', jsonEncode({ seconds = served, black = black ~= nil or nil }))
     if black then pit.blackSentAt = localTime end
@@ -4721,7 +4789,30 @@ end
 -- without stalls pays one field read per row.
 function pit.syncStalls(data, myId)
   local st = session.stalls
-  if type(data.pitStopRule) == 'table' then st.wrongSec = tonumber(data.pitStopRule.wrongStall) or 0 end
+  if type(data.pitStopRule) == 'table' then
+    local r, t = data.pitStopRule, pit.times
+    st.wrongSec = tonumber(r.wrongStall) or 0
+    -- A server without services leaves the shipped times.
+    t.repair = tonumber(r.repair) or t.repair
+    t.tires = tonumber(r.tires) or t.tires
+    t.fuel = tonumber(r.fuel) or t.fuel
+    t.fuelTank = tonumber(r.fuelTank) or t.fuelTank
+    t.tireSet = tonumber(r.tireSet) or t.tireSet
+    -- What a driver may pit for. A server without the switches allows all.
+    local a = pit.allow
+    if r.allowFuel ~= nil then a.fuel = r.allowFuel == true end
+    if r.allowTires ~= nil then a.tires = r.allowTires == true end
+    if r.allowRepair ~= nil then a.repair = r.allowRepair == true end
+    if r.tireChange == 'set' or r.tireChange == 'pair' or r.tireChange == 'single' then a.change = r.tireChange end
+    if r.lockPlan ~= nil then a.lock = r.lockPlan == true end
+    local sig = string.format('%s%s%s%s%s', tostring(a.fuel), tostring(a.tires), tostring(a.repair), a.change,
+      tostring(a.lock))
+    if sig ~= a.sig then
+      a.sig = sig
+      pushRouteState()
+      pit.wear.refresh()
+    end
+  end
   if type(data.teams) == 'table' then
     local m = {}
     for _, t in pairs(data.teams) do
@@ -4784,7 +4875,16 @@ end
 
 -- What the stop is holding for, as the driver is told it.
 function pit.stopText()
-  local t = string.format('PIT STOP: %.0fs', TUNE.PIT_HOLD_SEC)
+  local svc = {}
+  if pit.repairBy then
+    svc[#svc + 1] = string.format('REPAIR %gs%s', pit.times.repair, pit.repairBy == 'damaged' and ' (DAMAGED)' or '')
+  end
+  if pit.tiresBy then svc[#svc + 1] = pit.tireText() end
+  if pit.fuelSec > 0 then svc[#svc + 1] = string.format('FUEL %.1fs', pit.fuelSec) end
+  if #svc == 0 then
+    svc[1] = not pit.fuelWanted and 'NO SERVICE' or pit.fuelAsked and 'FUEL' or 'TANK FULL'
+  end
+  local t = 'PIT STOP: ' .. table.concat(svc, ' + ')
   if pit.wrong > 0 then
     t = t .. string.format(' + NOT YOUR STALL %gs (yours is PIT %d)', pit.wrong, session.stalls.mine or 0)
   end
@@ -4819,6 +4919,12 @@ function pit.update(dt)
         local ok, p2 = pcall(function () return veh:getPosition() end)
         if ok and p2 then noteSelfTeleport(p2.x, p2.y, p2.z) end
       end
+      -- And the tanks, for whenever the reset lands.
+      pit.fuelDue = pit.fuelDue - dt
+      if pit.fuelDue <= 0 then
+        pit.fuelDue = TUNE.PIT_FUEL_EVERY / 2
+        pit.fuelSend()
+      end
     end
     if pit.left <= 0 then
       local served, black = pit.serving, pit.black
@@ -4839,6 +4945,7 @@ function pit.update(dt)
   if not pit.live() or session.gridFrozen then return end
   local veh, pos = sampledVehicle()
   if not veh or not pos then return end
+  pit.fuelPoll(veh, dt)
 
   -- Which stall, worked out before the cooldown so driving out re-arms it.
   local inStall = nil
@@ -4874,15 +4981,54 @@ function pit.update(dt)
   pit.black    = pit.blackOwed()
   pit.stall    = inStall
   pit.wrong    = pit.wrongExtra(inStall)
-  pit.left     = TUNE.PIT_HOLD_SEC + pit.wrong + pit.serving + (pit.black or 0)
+  -- What this stop services: the plan as it stands as the car stops.
+  pit.vehId    = vehicleId(veh)
+  local plan   = pit.effective(pit.plan)
+  local read   = pit.tanks
+  if read and (read.veh ~= pit.vehId or localTime - read.at > TUNE.PIT_FUEL_STALE) then read = nil end
+  pit.fuelWanted = plan.fuel == true
+  pit.repairBy = plan.repair == true and 'chosen' or nil
+  pit.tiresBy  = plan.tires == true and 'chosen' or nil
+  -- With wear on, tires are changed where the car stands, unless a flat needs
+  -- the reset (nothing else fixes one). Wear off, or the car's wheels not yet
+  -- reported, a tire stop is the reset. Flats come from the read only.
+  pit.tireSet  = pit.tiresBy and pit.wear.rules.on and pit.wear.setNames(pit.vehId, plan.tireSet) or nil
+  pit.tireLabel = pit.tireSet and plan.tireSet ~= 'all' and pit.SET_TEXT[plan.tireSet] or nil
+  -- All of them at once: a whole set, on its own time.
+  pit.tireWhole = pit.tiresBy ~= nil and (not pit.wear.rules.on or plan.tireSet == 'all')
+  -- Where race control has repairs off nothing resets the car: a flat stays.
+  pit.reset    = pit.allow.repair and (plan.repair == true
+    or (pit.tiresBy ~= nil and (pit.tireSet == nil or (read ~= nil and read.flats > 0))))
+  pit.fuelSec, pit.fuelTarget = 0, nil
+  pit.fuelAsked = read == nil and (pit.fuelWanted or pit.reset)
+  if read then
+    pit.fuelPlan(read.list)
+    pit.fixes(read)
+  end
+  pit.tireWork(read)
+  local hold   = pit.hold
+  hold.extra   = pit.wrong + pit.serving + (pit.black or 0)
+  hold.min     = pit.reset and TUNE.PIT_SETTLE_SEC or TUNE.PIT_MIN_SEC
+  hold.total   = pit.holdTotal()
+  pit.left     = hold.total
   pit.stops    = pit.stops + 1
   pit.promptLeft = 0
-  pit.settleLeft = TUNE.PIT_SETTLE_SEC
+  pit.settleLeft = pit.reset and TUNE.PIT_SETTLE_SEC or 0
+  pit.fuelDue  = 0
+  -- No fresh read: asked for now (filled where it stands if nothing resets).
+  -- Under a reset it may land after it, so only a fill is put back.
+  if pit.fuelAsked then
+    pcall(veh.queueLuaCommand, veh,
+      string.format(pit.READ, (pit.fuelWanted and not pit.reset) and 'true' or 'false'))
+  elseif pit.fuelWanted and not pit.reset then
+    pit.fuelSend()
+  end
   -- SERVICE THE CAR, ONCE, ON ENTRY: straighten it on the stall, repair, freeze,
   -- ghost. Straight BEFORE repaired, because recoverInPlace repairs where the car
   -- is; cars arrive sideways. Noted as our own teleport first, or the reset hook
-  -- charges an allowance.
-  local stallWp = track.pitRoute[inStall]
+  -- charges an allowance. No reset (repair or tires), no straightening:
+  -- setPositionRotation is a reset too, and would repair the car.
+  local stallWp = pit.reset and track.pitRoute[inStall] or nil
   if stallWp then
     local wp = stallWp
     -- The car's own height: it is already on the stall's surface. (groundAt is
@@ -4896,22 +5042,345 @@ function pit.update(dt)
       log('W', 'raceManager', 'Pit stall: could not straighten the car, leaving it as it landed')
     end
   end
-  -- The repair reports as a vehicle reset; noteSelfTeleport above covers it.
-  pcall(function () veh:queueLuaCommand('recovery.recoverInPlace()') end)
+  -- The reset reports as a vehicle reset; noteSelfTeleport above covers it.
+  if pit.reset then
+    pcall(function () veh:queueLuaCommand('recovery.recoverInPlace()') end)
+  end
   setLocalVehicleFrozen(true, 'pit')
   pit.setGhost(true)
   pushNotice('pit', pit.stopText())
   pushRouteState()
   log('I', 'raceManager', string.format(
-    'Pit stop %d started in stall %d%s%s%s', pit.stops, inStall,
+    'Pit stop %d started in stall %d (%s; repair %s, tires %s, %.1fs fuel%s)%s%s%s', pit.stops, inStall,
+    pit.planText(plan), tostring(pit.repairBy or 'no'), tostring(pit.tiresBy or 'no'), pit.fuelSec,
+    pit.fuelAsked and ', car not read yet' or '',
     pit.wrong > 0 and string.format(', not our stall (+%gs)', pit.wrong) or '',
     pit.serving > 0 and string.format(', serving %.1fs', pit.serving) or '',
     pit.black and string.format(', black flag %ds', pit.black) or ''))
   if inMultiplayer() and sessionRunning() then
     TriggerServerEvent('RM_PitStop', jsonEncode({ stall = inStall, serving = pit.serving,
-      black = pit.black, wrong = pit.wrong > 0 and pit.wrong or nil }))
+      black = pit.black, wrong = pit.wrong > 0 and pit.wrong or nil,
+      repair = pit.repairBy ~= nil or nil, tires = pit.tiresBy and math.max(#(pit.tireNames or {}), 1) or nil,
+      fuel = pit.fuelWanted or nil }))
   end
 end
+
+-- ---------------------------------------------------------------------------
+-- PIT SERVICES: what a stop does, and how long it takes
+-- ---------------------------------------------------------------------------
+-- Repair is BeamNG's reset: the whole car back to new, flats and all (nothing
+-- else fixes a flat), and the tanks back to the car's STARTING fuel. So the
+-- stop charges for what the reset fixes: a reset on a damaged car pays the
+-- repair, a reset with a flat pays a tire for each. Tires are charged per tire.
+-- With wear off a tire stop is the reset too; with wear on (tires.lua) tires
+-- are changed in place unless a flat needs the reset. Fuel is done in place;
+-- a reset without fuel puts back the fuel the car came in with, with fuel
+-- full. In the vehicle VM: level-one long strings, `rm` names (scope_test).
+
+-- Read the car: every fuel tank and battery as { name, ratio, capacity }, the
+-- damage figure with flats taken out (each adds 1000 to it), the flat tires
+-- (a slow puncture counted) by count and by wheel, and every wheel with a
+-- tire. Fill the tanks when %s is true.
+pit.READ = [=[
+pcall(function ()
+  local rmFill, rmOut, rmDmg, rmFlats, rmFlatN, rmTires = %s, {}, 0, 0, {}, {}
+  pcall(function ()
+    rmDmg = beamstate.damage or 0
+    for _, rmW in pairs(wheels.wheels or {}) do
+      local rmName = string.format('%%q', tostring(rmW.name))
+      if rmW.treadNodes and next(rmW.treadNodes) ~= nil then rmTires[#rmTires + 1] = rmName end
+      if rmW.isTireDeflated then
+        rmFlats, rmDmg = rmFlats + 1, rmDmg - 1000
+        rmFlatN[#rmFlatN + 1] = rmName
+      elseif rmW.isPunctured then
+        rmFlats = rmFlats + 1
+        rmFlatN[#rmFlatN + 1] = rmName
+      end
+    end
+  end)
+  for rmKey, rmS in pairs(energyStorage.getStorages() or {}) do
+    if (rmS.type == 'fuelTank' or rmS.type == 'electricBattery') and (rmS.energyCapacity or 0) > 0 then
+      rmOut[#rmOut + 1] = string.format('{%%q,%%.6f,%%.1f}', tostring(rmS.name or rmKey),
+        (rmS.storedEnergy or 0) / rmS.energyCapacity, rmS.energyCapacity)
+      if rmFill and rmS.setRemainingRatio then rmS:setRemainingRatio(1) end
+    end
+  end
+  obj:queueGameEngineLua(string.format('raceManager.onPitRead(%%d,{%%s},%%.1f,%%d,{%%s},{%%s})', obj:getID(),
+    table.concat(rmOut, ','), math.max(rmDmg, 0), rmFlats, table.concat(rmFlatN, ','), table.concat(rmTires, ',')))
+end)
+]=]
+-- Put each named tank at a share of full: %s is { [name] = ratio }.
+pit.FUEL_SET = [=[
+pcall(function ()
+  local rmT = %s
+  for rmKey, rmS in pairs(energyStorage.getStorages() or {}) do
+    local rmR = rmT[rmS.name or rmKey]
+    if rmR and rmS.setRemainingRatio then rmS:setRemainingRatio(rmR) end
+  end
+end)
+]=]
+
+-- A tire set as the driver is told it, the order a key steps through them,
+-- and what each of race control's tire choices allows ('single': all).
+pit.SET_TEXT = { all = 'ALL', front = 'FRONTS', rear = 'REARS', left = 'LEFTS', right = 'RIGHTS',
+  fl = 'FRONT LEFT', fr = 'FRONT RIGHT', rl = 'REAR LEFT', rr = 'REAR RIGHT' }
+pit.SET_ORDER = { 'all', 'front', 'rear', 'left', 'right', 'fl', 'fr', 'rl', 'rr' }
+pit.SETS = { set = { all = true }, pair = { all = true, front = true, rear = true, left = true, right = true } }
+
+function pit.setAllowed(set)
+  if not pit.SET_TEXT[set] then return false end
+  local only = pit.SETS[pit.allow.change]
+  return not only or only[set] == true
+end
+
+-- Tires with wear off are the reset, so they need repairs allowed too.
+function pit.tiresPossible()
+  return pit.allow.tires and ((pit.wear and pit.wear.rules.on) or pit.allow.repair)
+end
+
+-- The plan as race control allows it: a service it has off is not done, and
+-- a tire set finer than it allows is all of them. Locked, every allowed
+-- service, all four tires, whatever the driver picked.
+pit.FULL = { fuel = true, repair = true, tires = true, tireSet = 'all' }
+function pit.effective(plan)
+  local a = pit.allow
+  if a.lock then plan = pit.FULL end
+  return { fuel = plan.fuel == true and a.fuel, repair = plan.repair == true and a.repair,
+    tires = plan.tires == true and pit.tiresPossible(),
+    tireSet = pit.setAllowed(plan.tireSet) and plan.tireSet or 'all' }
+end
+
+-- 'FUEL + TIRES (FRONTS) + REPAIR', any part of it, or 'NO SERVICE'. The set
+-- is shown with wear on only: without it a stop changes every tire.
+function pit.planText(plan)
+  local t = {}
+  if plan.fuel then t[#t + 1] = 'FUEL' end
+  if plan.tires then
+    local set = pit.wear.rules.on and plan.tireSet ~= 'all' and pit.SET_TEXT[plan.tireSet]
+    t[#t + 1] = set and ('TIRES (' .. set .. ')') or 'TIRES'
+  end
+  if plan.repair then t[#t + 1] = 'REPAIR' end
+  return #t > 0 and table.concat(t, ' + ') or 'NO SERVICE'
+end
+
+-- The car, read every PIT_FUEL_EVERY while stalls are live and no stop runs.
+function pit.fuelPoll(veh, dt)
+  pit.fuelDue = pit.fuelDue - dt
+  if pit.fuelDue > 0 then return end
+  pit.fuelDue = TUNE.PIT_FUEL_EVERY
+  pcall(veh.queueLuaCommand, veh, string.format(pit.READ, 'false'))
+end
+
+-- What the reset fixes besides what was chosen, from a read: the repair for a
+-- damaged car, the tires for a flat. Only under a reset.
+function pit.fixes(read)
+  if not pit.reset then return end
+  if not pit.repairBy and (tonumber(read.damage) or 0) >= TUNE.PIT_DAMAGE_J then pit.repairBy = 'damaged' end
+  if not pit.tiresBy and (tonumber(read.flats) or 0) > 0 then pit.tiresBy = 'flat' end
+end
+
+-- The tires this stop changes and charges: the chosen set (every tire with
+-- wear off), and under a reset each flat, which the reset fixes. Without the
+-- reset a flat in the set stays flat, and is neither changed nor charged.
+-- Fitted fresh (and cold) with wear or warm-up on. Again when a late read
+-- lands: until then a stop with wear off does not know the car's tires.
+function pit.tireWork(read)
+  pit.tireNames, pit.tireExtra, pit.flatsLeft = nil, 0, 0
+  if not pit.tiresBy then return end
+  local flat = {}
+  for _, n in ipairs(read and read.flatNames or {}) do flat[n] = true end
+  local out, seen, extra, left = {}, {}, 0, 0
+  if pit.tiresBy == 'chosen' then
+    for _, n in ipairs(pit.tireSet or (read and read.tires) or {}) do
+      if not seen[n] then
+        seen[n] = true
+        if flat[n] and not pit.reset then left = left + 1 else out[#out + 1] = n end
+      end
+    end
+  end
+  if pit.reset and read then
+    for _, n in ipairs(read.flatNames or {}) do
+      if not seen[n] then seen[n], out[#out + 1], extra = true, n, extra + 1 end
+    end
+  end
+  pit.tireNames, pit.tireExtra, pit.flatsLeft = out, pit.tiresBy == 'chosen' and extra or 0, left
+  if #out > 0 then pit.wear.fit(pit.vehId, out) end
+end
+
+-- A whole set is its own time; anything less, and the flats, a tire each.
+function pit.tireSeconds()
+  local n = #(pit.tireNames or {})
+  if pit.tiresBy == 'chosen' and pit.tireWhole and (pit.flatsLeft or 0) == 0 then
+    return pit.times.tireSet + pit.times.tires * (pit.tireExtra or 0)
+  end
+  return pit.times.tires * n
+end
+
+-- 'TIRES 6s (ALL 4)', 'TIRES 3s (FRONTS + 1 FLAT)', 'TIRES 1.5s (1 FLAT)',
+-- 'TIRES 1.5s (FRONTS, 1 FLAT LEFT: NO REPAIRS)'.
+function pit.tireText()
+  local n, extra, left = #(pit.tireNames or {}), pit.tireExtra or 0, pit.flatsLeft or 0
+  local what
+  if pit.tiresBy == 'flat' then
+    what = string.format('%d FLAT%s', n, n == 1 and '' or 'S')
+  else
+    what = pit.tireLabel or (n - extra + left > 0 and string.format('ALL %d', n - extra + left) or 'ALL')
+    if extra > 0 then what = what .. string.format(' + %d FLAT%s', extra, extra == 1 and '' or 'S') end
+    if left > 0 then what = what .. string.format(', %d FLAT LEFT: NO REPAIRS', left) end
+  end
+  return string.format('TIRES %gs (%s)', pit.tireSeconds(), what)
+end
+
+-- The hold: the services charged, fuel, penalties and wrong stall, never
+-- under the shortest stop.
+function pit.holdTotal()
+  local h = pit.hold
+  return math.max((pit.repairBy and pit.times.repair or 0) + (pit.tiresBy and pit.tireSeconds() or 0)
+    + pit.fuelSec + h.extra, h.min)
+end
+
+-- This stop's fuel from a read of the tanks: the seconds it costs (fuel wanted
+-- and more than PIT_FUEL_MIN of a tank to put in) and what each tank is put
+-- at after it. Not wanted, each keeps what it had; nothing is sent unless the
+-- reset would change it.
+function pit.fuelPlan(list)
+  local room, cap, keep = 0, 0, {}
+  for _, s in ipairs(list) do
+    local name, r, c = nil, nil, nil
+    if type(s) == 'table' then name, r, c = s[1], tonumber(s[2]), tonumber(s[3]) end
+    if type(name) == 'string' and r and c and c > 0 then
+      r = math.min(math.max(r, 0), 1)
+      room, cap = room + (1 - r) * c, cap + c
+      keep[name] = pit.fuelWanted and 1 or r
+    end
+  end
+  local add = cap > 0 and room / cap or 0
+  if pit.fuelWanted and add >= TUNE.PIT_FUEL_MIN then
+    pit.fuelSec = math.floor((pit.times.fuel + pit.times.fuelTank * add) * 10 + 0.5) / 10
+  end
+  pit.fuelTarget = next(keep) ~= nil and (pit.fuelWanted or pit.reset) and keep or nil
+end
+
+-- The tanks at this stop's target, on our car.
+function pit.fuelSend()
+  local t = pit.fuelTarget
+  if not t then return end
+  local veh = ownVehicle()
+  if not veh or vehicleId(veh) ~= pit.vehId then return end
+  local parts = {}
+  for name, r in pairs(t) do parts[#parts + 1] = string.format('[%q]=%.6f', name, r) end
+  pcall(veh.queueLuaCommand, veh, string.format(pit.FUEL_SET, '{' .. table.concat(parts, ',') .. '}'))
+end
+
+-- The car's answer to READ. Between stops it is the read a stop starts from.
+-- During one, only the read the stop asked for counts: a poll landing now may
+-- have read the car after the reset.
+function M.onPitRead(vehId, list, damage, flats, flatNames, tireNames)
+  vehId = tonumber(vehId)
+  if type(list) ~= 'table' or not vehId then return end
+  local read = { veh = vehId, list = list, damage = tonumber(damage) or 0, flats = tonumber(flats) or 0,
+    flatNames = type(flatNames) == 'table' and flatNames or {},
+    tires = type(tireNames) == 'table' and tireNames or {}, at = localTime }
+  if not pit.active then
+    pit.tanks = read
+    return
+  end
+  if not pit.fuelAsked or vehId ~= pit.vehId then return end
+  pit.fuelAsked = false
+  pit.fuelPlan(list)
+  -- Read after the reset, it is the starting fuel, no damage and no flats:
+  -- only a fill goes back, and nothing more is charged.
+  pit.fixes(read)
+  pit.tireWork(read)
+  if pit.reset and not pit.fuelWanted then pit.fuelTarget = nil end
+  local hold = pit.hold
+  local total = pit.holdTotal()
+  pit.left, hold.total = pit.left + total - hold.total, total
+  if pit.reset or pit.fuelWanted then pit.fuelSend() end
+  pushNotice('pit', pit.stopText())
+  pushRouteState()
+end
+
+-- Our car reset: during a stop, the reset is the service, and it refilled the
+-- tanks to the starting fuel.
+function pit.onReset()
+  if pit.active and pit.reset then pit.fuelSend() end
+end
+
+-- Race control has locked the strategy: the driver is told what every stop
+-- does instead.
+function pit.locked()
+  if not pit.allow.lock then return false end
+  pushNotice('pit', 'PIT: STRATEGY LOCKED', { sub = 'race control sets every stop: '
+    .. pit.planText(pit.effective(pit.plan)) })
+  return true
+end
+
+-- The driver's plan: `name` 'fuel', 'tires' or 'repair', on, off, or flipped
+-- (nil). From the racer app and the keybinds.
+function M.setPitService(name, on)
+  if name ~= 'fuel' and name ~= 'repair' and name ~= 'tires' then return end
+  if pit.locked() then return end
+  if on == nil then on = not pit.plan[name] end
+  local allowed = name == 'tires' and pit.tiresPossible() or (name ~= 'tires' and pit.allow[name])
+  if on and not allowed then
+    pushNotice('pit', 'PIT: ' .. name:upper() .. ' NOT ALLOWED', { sub = (name == 'tires' and pit.allow.tires)
+      and 'without tire wear new tires are a repair, and repairs are off' or 'race control has it off' })
+    return
+  end
+  pit.plan[name] = on and true or false
+  pushNotice('pit', 'PIT PLAN: ' .. pit.planText(pit.effective(pit.plan)),
+    pit.active and { sub = 'from your next stop' } or nil)
+  pushRouteState()
+  if name == 'tires' then pit.wear.refresh() end
+end
+
+-- The tires a stop changes with wear on: a set from pit.SET_ORDER, or the
+-- next one race control allows (nil). Picking a set puts tires in the plan.
+function M.setPitTireSet(set)
+  if pit.locked() then return end
+  if not pit.setAllowed(set) then
+    local order = {}
+    for _, s in ipairs(pit.SET_ORDER) do
+      if pit.setAllowed(s) then order[#order + 1] = s end
+    end
+    local cur = pit.plan.tireSet
+    set = order[1]
+    for i, s in ipairs(order) do
+      if s == cur then set = order[i % #order + 1]; break end
+    end
+  end
+  pit.plan.tireSet = set
+  M.setPitService('tires', true)
+  pit.wear.refresh()
+end
+
+-- TIRE WEAR: see tires.lua. On the pit table, so the stop above reaches it.
+pit.wear = require('raceManager/tires')
+pit.wear.init({
+  ownVehicle = ownVehicle, vehicleId = vehicleId, isOwn = isOwnVehicle,
+  byId = function (id)
+    local ok, veh = pcall(getObjectByID, id)
+    return ok and veh or nil
+  end,
+  -- Wear survives a reset or reload in a session or practice. Outside them a
+  -- reset is a fresh car, tires included.
+  keepWear = function ()
+    return practice.on == true or (session.phase ~= 'waiting' and session.phase ~= 'finished')
+  end,
+  now = function () return localTime end,
+  tireSet = function () return pit.plan.tireSet end,
+  -- The set the next stop changes: nil with no stalls or no tires in the plan.
+  pitTires = function ()
+    if #track.pitRoute == 0 then return nil end
+    local plan = pit.effective(pit.plan)
+    return plan.tires and plan.tireSet or nil
+  end,
+})
+M.onTireWear  = pit.wear.onReport
+M.onTireHello = pit.wear.onHello
+-- The Tires (PRM) HUD app, as it mounts.
+M.tiresResend = pit.wear.refresh
 
 -- ---------------------------------------------------------------------------
 -- THE PIT LANE AND THE SPEED LIMITER
@@ -4986,7 +5455,8 @@ end
 local function told(inside)
   local slow = session.slow
   if inside then
-    pushNotice('pit', 'PIT LANE', { sub = 'limiter on, ' .. (slow.pitText or ''), color = 'amber' })
+    pushNotice('pit', 'PIT LANE', { sub = 'limiter on, ' .. (slow.pitText or '') .. '. This stop: '
+      .. pit.planText(pit.effective(pit.plan)), color = 'amber' })
   else
     pushNotice('pit', 'PIT EXIT', { sub = 'limiter off', color = 'green' })
   end
@@ -5508,6 +5978,8 @@ function M.onVehicleResetted(vehId)
   -- the speed limiter off: on again now (a pit stop's repair is one of these).
   pit.lane.prev = nil
   session.limiter.onReset(vehId)
+  pit.onReset()
+  pit.wear.onReset(vehId)
   -- Our own teleport's echo: never counted, blocked or reported.
   if isSelfTeleportEcho() then
     -- ...but it reloaded the VM and dropped the freeze: put a wanted hold back
@@ -5709,6 +6181,7 @@ function M.onVehicleDestroyed(vehId)
   if vehId == nil then return end
   if ownCar.id == vehId then ownCar.id = nil end
   session.limiter.forget(vehId)
+  pit.wear.forget(vehId)
   ghost.veh[vehId]     = nil
   ghost.applied[vehId] = nil
   ghost.left[vehId]    = nil
@@ -7532,6 +8005,7 @@ function M.onUpdate(dt)
   holdUpdate(dt)            -- grid hold: verify it is holding, report position
   hold.jumpUpdate()         -- a free start: a roll off before GO is a jump
   pit.update(dt)            -- pit stalls: hold, repair in place, release
+  pit.wear.update(dt)       -- tire wear: our car carries it while it is on
   session.limiter.update(dt) -- the speed limiter on our car: on, off, or put back
   snapshotUpdate(dt)        -- Module 1: rolling "last good position"
   snapshot.faceUpdate(dt)   -- Module 1: turn a reset car once the reset settles
@@ -10087,6 +10561,8 @@ local function onServerUpdate(rawData)
   session.cpRow.apply(rowWarn, rowPen, rowLift, rowWindow)
   -- Assigned pit stalls: ours, who has each, and the wrong-stall seconds.
   pit.syncStalls(data, myId)
+  -- Tire wear: on or off, how fast, how much grip a worn tire keeps.
+  pit.wear.sync(data.tireWear)
   if cpr.missed and not wasMissed and sessionRunning() then
     pushNotice('penalty', 'PENALTY NOT SERVED IN THE PITS: disqualified at the flag')
   end
@@ -10183,9 +10659,14 @@ local function onServerUpdate(rawData)
 
   local newPhase = data.phase or 'waiting'
   if newPhase ~= session.phase then
+    local wasPhase = session.phase
     session.phase = newPhase
     -- Any session change re-arms lap detection from a clean slate.
     resetLapTracking()
+    -- A session starting fits fresh tires on every car of ours.
+    if (wasPhase == 'waiting' or wasPhase == 'finished') and newPhase ~= 'waiting' and newPhase ~= 'finished' then
+      pit.wear.fresh()
+    end
     -- The way this car was driven belongs to the session that is ending.
     if newPhase == 'waiting' or newPhase == 'finished' then
       snapshot.travel, snapshot.face = nil, nil
@@ -11200,14 +11681,34 @@ end
 -- Mandatory pit stops: how many a race requires (0 = off), and what a
 -- finisher short of them gets, 'dsq' or 'time' (`seconds` per missing stop).
 -- The server's rule: it counts the stops and rules at the flag. `wrongStall`:
--- seconds a stop in another driver's assigned stall adds (0 = off).
-function M.setPitStopRule(required, missed, seconds, wrongStall)
+-- seconds a stop in another driver's assigned stall adds (0 = off). `repair`,
+-- `fuel`, `fuelTank`, `tires` (a tire), `tireSet` (a whole set): the pit
+-- services' seconds. `allow`: { fuel, tires, repair } a driver may pit for;
+-- `change`: 'set', 'pair' or 'single', how finely tires may be changed.
+function M.setPitStopRule(required, missed, seconds, wrongStall, repair, fuel, fuelTank, tires, tireSet, allow,
+    change)
+  local a = type(allow) == 'table' and allow or nil
   if inMultiplayer() then
     TriggerServerEvent('RM_SetPitStopRule', jsonEncode({
       required = tonumber(required), seconds = tonumber(seconds),
       missed = (missed == 'time' or missed == 'dsq') and missed or nil,
       wrongStall = tonumber(wrongStall),
+      repair = tonumber(repair), fuel = tonumber(fuel), fuelTank = tonumber(fuelTank),
+      tires = tonumber(tires), tireSet = tonumber(tireSet),
+      allowFuel = a and a.fuel == true, allowTires = a and a.tires == true, allowRepair = a and a.repair == true,
+      tireChange = (change == 'set' or change == 'pair' or change == 'single') and change or nil,
+      lockPlan = a and a.lock == true,
     }))
+  end
+end
+
+-- Tire wear: on, how fast (100 normal), the grip a worn tire keeps (%); and
+-- warm-up: on, how fast, the grip of a cold tire (%).
+function M.setTireWear(on, rate, grip, warmup, warmRate, coldGrip)
+  if inMultiplayer() then
+    TriggerServerEvent('RM_SetTireWear', jsonEncode({ on = on == true, rate = tonumber(rate),
+      grip = tonumber(grip), warmup = warmup == true, warmRate = tonumber(warmRate),
+      coldGrip = tonumber(coldGrip) }))
   end
 end
 
@@ -11830,6 +12331,8 @@ local function resetToIdle(reason)
   session.role = nil
   edit.open = false
   clearTrackState(reason)
+  -- No server, no tire wear: the grip goes back.
+  pit.wear.off()
   releaseSpectator(nil)
   -- No ticks are coming: settle whatever the placement queue still owes.
   flushFieldPlacement()

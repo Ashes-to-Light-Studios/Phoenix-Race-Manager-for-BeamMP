@@ -3029,6 +3029,42 @@ do
 end
 
 -- ---------------------------------------------------------------------------
+-- THE TIRES APP
+-- ---------------------------------------------------------------------------
+-- On the Radar's terms: all four files, its directive, no bindings. The wheel
+-- fields it reads are ones tires.lua sends, or a tire silently shows nothing.
+do
+  local dir = 'ui/modules/apps/RaceManagerTires/'
+  for _, f in ipairs({ 'app.js', 'app.html', 'app.json', 'app.png' }) do
+    local h = io.open(dir .. f, 'rb')
+    expect(h ~= nil, 'the Tires app has ' .. f)
+    if h then h:close() end
+  end
+  local tjs, thtml, tjson = readFile(dir .. 'app.js'), readFile(dir .. 'app.html'), readFile(dir .. 'app.json')
+  local directive = tjson:match('"directive"%s*:%s*"([%w]+)"')
+  expect(directive ~= nil and tjs:find(".directive('" .. directive .. "'", 1, true) ~= nil,
+    'the Tires app.json names the directive its app.js registers')
+  expect(tjson:find('"name"%s*:%s*"Tires %(PRM%)"') ~= nil, 'it is named Tires (PRM)')
+  expect(not thtml:find('{{', 1, true) and not thtml:find('%sng%-%a+='), 'the Tires template binds nothing')
+  expect(not tjs:find('$evalAsync', 1, true) and not tjs:find('$apply', 1, true),
+    'and the Tires app never starts a digest')
+  expect(tjs:find("$scope.$on('RaceManagerTires'", 1, true) ~= nil, 'it listens for the event tires.lua pushes')
+  local lua = readFile('lua/ge/extensions/raceManager/tires.lua')
+  for _, key in ipairs({ 'wear', 'heat', 'grip', 'front', 'left', 'right', 'flat' }) do
+    expect(tjs:find('w%.' .. key .. '[^%w]') ~= nil, 'the app reads wheel field ' .. key)
+    expect(lua:find('[%s{,]' .. key .. ' = ') ~= nil, 'and tires.lua sends wheel field ' .. key)
+  end
+  for _, key in ipairs({ 'on', 'wear', 'warm', 'pit', 'wheels' }) do
+    expect(tjs:find('data%.' .. key .. '[^%w]') ~= nil, 'the app reads ' .. key)
+    expect(lua:find('[%s{,]' .. key .. ' = ') ~= nil, 'and tires.lua sends ' .. key)
+  end
+  for _, cls in ipairs({ 'cold', 'warming', 'hot', 'flat', 'ok', 'low', 'worn' }) do
+    expect(thtml:find('%.rmt%-' .. cls .. '[%s,{]') ~= nil, 'class rmt-' .. cls .. ' has a rule')
+    expect(thtml:find('%.rmt%-' .. cls .. '%-t[%s,{]') ~= nil, 'and its text color rmt-' .. cls .. '-t')
+  end
+end
+
+-- ---------------------------------------------------------------------------
 -- EVERY NAME A TEMPLATE EXPRESSION READS EXISTS ON THE SCOPE
 -- ---------------------------------------------------------------------------
 -- An Angular expression that reads a name nobody set does not error: it reads

@@ -86,6 +86,18 @@ angular.module('beamng.apps')
         pitStopSecs: 30,
         // Assigned stalls: the seconds a stop in another driver's adds.
         pitWrongSecs: 5,
+        // Pit services: the repair, a tire, fuel once any goes in, a whole tank.
+        pitRepairSecs: 5,
+        pitTireSecs: 1.5,
+        pitTireSetSecs: 6,
+        pitFuelSecs: 2,
+        pitFuelTankSecs: 15,
+        // Tire wear: how fast (100 normal) and a worn tire's grip (%).
+        tireWearRate: 100,
+        tireWearGrip: 85,
+        // Tire warm-up: how fast (100 normal) and a cold tire's grip (%).
+        tireWarmupRate: 100,
+        tireColdGrip: 90,
         // A second joker run: the seconds it costs under 'time'.
         jokerExtraSecs: 30,
         // A jump start: the seconds it costs under 'time'.
@@ -317,8 +329,21 @@ angular.module('beamng.apps')
       $scope.racePitOrder = 'grid';
       // Mandatory pit stops as the server has them; `active` is the number in
       // force (0 with no stalls, or outside a race). `wrongStall`: seconds a
-      // stop in another driver's assigned stall adds.
-      $scope.pitStopRule = { required: 0, missed: 'dsq', seconds: 30, active: 0, wrongStall: 5 };
+      // stop in another driver's assigned stall adds. `repair`, `tires`,
+      // `fuel`, `fuelTank`: the pit services' seconds; `tireSet` a whole set's.
+      // allowFuel/allowTires/allowRepair: what drivers may pit for.
+      // tireChange: 'set', 'pair' or 'single', the finest change allowed.
+      $scope.pitStopRule = { required: 0, missed: 'dsq', seconds: 30, active: 0, wrongStall: 5,
+        repair: 5, tires: 1.5, tireSet: 6, fuel: 2, fuelTank: 15,
+        allowFuel: true, allowTires: true, allowRepair: true, tireChange: 'single', lockPlan: false };
+      // What this driver's next stop does (the client Lua owns it). tireSet:
+      // which tires, with tire wear on.
+      $scope.pitPlan = { fuel: true, repair: true, tires: true, tireSet: 'all' };
+      // Tire wear and warm-up, the server's rules: on every driver's own car.
+      $scope.tireWear = { on: false, rate: 100, grip: 85, warmup: false, warmRate: 100, coldGrip: 90 };
+      // Our car's tires, from the client Lua (RaceManagerTires): wear 0 fresh
+      // to 1 worn out, heat 0 cold to 1 working, front left first.
+      $scope.tires = { on: false, wear: false, warm: false, wheels: [] };
       // Put display names on BeamMP's nametags as well as on the board.
       // Server-owned so every client agrees; each client applies it locally,
       // because a nametag is drawn from that machine's own player list.
@@ -1640,7 +1665,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // Three separately deployed pieces, and BeamNG caches UI files: a stale
       // app.js just ignores a call, silently. Bump with main.lua, raceManager.lua
       // and app.json's "version" (wiring_test).
-      var APP_BUILD = '0.32.2';
+      var APP_BUILD = '0.33.0';
       $scope.appBuild    = APP_BUILD;
       $scope.clientBuild = null;   // from the client bridge (RaceManagerRoute)
       $scope.serverBuild = null;   // from the server broadcast (RaceManagerUpdate)
@@ -2779,18 +2804,53 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           if (data.pitStopRule && typeof data.pitStopRule.required === 'number') {
             var psr = data.pitStopRule;
             var wrong = typeof psr.wrongStall === 'number' ? psr.wrongStall : 5;
+            var repair = typeof psr.repair === 'number' ? psr.repair : 5;
+            var tires = typeof psr.tires === 'number' ? psr.tires : 1.5;
+            var tireSet = typeof psr.tireSet === 'number' ? psr.tireSet : 6;
+            var fuel = typeof psr.fuel === 'number' ? psr.fuel : 2;
+            var fuelTank = typeof psr.fuelTank === 'number' ? psr.fuelTank : 15;
             // The boxes follow the server only when its value moved, so typing
             // is not overwritten by the next broadcast.
             if ($scope.pitStopRule.required !== psr.required) { $scope.settingsUi.pitStopsRequired = psr.required; }
             if ($scope.pitStopRule.seconds !== psr.seconds) { $scope.settingsUi.pitStopSecs = psr.seconds; }
             if ($scope.pitStopRule.wrongStall !== wrong) { $scope.settingsUi.pitWrongSecs = wrong; }
+            if ($scope.pitStopRule.repair !== repair) { $scope.settingsUi.pitRepairSecs = repair; }
+            if ($scope.pitStopRule.tires !== tires) { $scope.settingsUi.pitTireSecs = tires; }
+            if ($scope.pitStopRule.tireSet !== tireSet) { $scope.settingsUi.pitTireSetSecs = tireSet; }
+            if ($scope.pitStopRule.fuel !== fuel) { $scope.settingsUi.pitFuelSecs = fuel; }
+            if ($scope.pitStopRule.fuelTank !== fuelTank) { $scope.settingsUi.pitFuelTankSecs = fuelTank; }
             $scope.pitStopRule = {
               required: psr.required,
               missed: psr.missed === 'time' ? 'time' : 'dsq',
               seconds: typeof psr.seconds === 'number' ? psr.seconds : 30,
               active: typeof psr.active === 'number' ? psr.active : 0,
-              wrongStall: wrong
+              wrongStall: wrong,
+              repair: repair,
+              tires: tires,
+              tireSet: tireSet,
+              fuel: fuel,
+              fuelTank: fuelTank,
+              // An older server sends none of these: everything allowed.
+              allowFuel: psr.allowFuel !== false,
+              allowTires: psr.allowTires !== false,
+              allowRepair: psr.allowRepair !== false,
+              tireChange: (psr.tireChange === 'set' || psr.tireChange === 'pair') ? psr.tireChange : 'single',
+              // Race control's strategy: every stop is every allowed service.
+              lockPlan: psr.lockPlan === true
             };
+          }
+          if (data.tireWear && typeof data.tireWear === 'object') {
+            var tw = data.tireWear;
+            var twRate = typeof tw.rate === 'number' ? tw.rate : 100;
+            var twGrip = typeof tw.grip === 'number' ? tw.grip : 85;
+            var twWarmRate = typeof tw.warmRate === 'number' ? tw.warmRate : 100;
+            var twCold = typeof tw.coldGrip === 'number' ? tw.coldGrip : 90;
+            if ($scope.tireWear.rate !== twRate) { $scope.settingsUi.tireWearRate = twRate; }
+            if ($scope.tireWear.grip !== twGrip) { $scope.settingsUi.tireWearGrip = twGrip; }
+            if ($scope.tireWear.warmRate !== twWarmRate) { $scope.settingsUi.tireWarmupRate = twWarmRate; }
+            if ($scope.tireWear.coldGrip !== twCold) { $scope.settingsUi.tireColdGrip = twCold; }
+            $scope.tireWear = { on: tw.on === true, rate: twRate, grip: twGrip,
+              warmup: tw.warmup === true, warmRate: twWarmRate, coldGrip: twCold };
           }
           $scope.nametags = !!data.nametags;
           $scope.qualiOutLap = !!data.qualiOutLap;
@@ -2931,6 +2991,15 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           + ', ' + $scope.dragStrip + ')');
       };
 
+      // Our car's tire wear, twice a second while tire wear is on.
+      $scope.$on('RaceManagerTires', function (event, data) {
+        if (!data) { return; }
+        $scope.$evalAsync(function () {
+          $scope.tires = { on: data.on === true, wear: data.wear === true, warm: data.warm === true,
+            wheels: toArray(data.wheels) };
+          if (typeof data.set === 'string') { $scope.pitPlan.tireSet = data.set; }
+        });
+      });
       $scope.$on('RaceManagerRoute', function (event, data) {
         if (!data) { return; }
         $scope.$evalAsync(function () {
@@ -2943,6 +3012,11 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           $scope.pitExit  = toArray(data.pitExit);
           $scope.pitActive = !!data.pitActive;
           $scope.pitLeft = data.pitLeft || 0;
+          if (data.pitPlan) {
+            $scope.pitPlan = { fuel: data.pitPlan.fuel === true, repair: data.pitPlan.repair === true,
+              tires: data.pitPlan.tires === true,
+              tireSet: typeof data.pitPlan.tireSet === 'string' ? data.pitPlan.tireSet : 'all' };
+          }
           if ($scope.pitActive) { $scope.pitEndsAt = Date.now() + $scope.pitLeft * 1000; }
           pitTickerOn($scope.pitActive);
           $scope.nextWp = data.nextWp || 1;
@@ -6064,26 +6138,147 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       $scope.toggleGhostQuali = function () {
         bngApi.engineLua('raceManager.setGhostQuali(' + (!$scope.ghostQuali) + ')');
       };
-      // Mandatory pit stops. A blank box is mid-edit: nothing is sent.
-      function sendPitStopRule(missed) {
-        var n = parseInt($scope.settingsUi.pitStopsRequired, 10);
-        var s = parseFloat($scope.settingsUi.pitStopSecs);
-        var w = parseFloat($scope.settingsUi.pitWrongSecs);
-        if (isNaN(n)) { n = $scope.pitStopRule.required; }
-        if (isNaN(s)) { s = $scope.pitStopRule.seconds; }
-        if (isNaN(w)) { w = $scope.pitStopRule.wrongStall; }
+      // Mandatory pit stops and the pit services. A blank box is mid-edit:
+      // nothing is sent. `o` overrides: { missed, allow: {fuel,tires,repair}, change }.
+      function sendPitStopRule(o) {
+        o = o || {};
+        var ui = $scope.settingsUi, r = $scope.pitStopRule;
+        var n = parseInt(ui.pitStopsRequired, 10);
+        var s = parseFloat(ui.pitStopSecs);
+        var w = parseFloat(ui.pitWrongSecs);
+        var rep = parseFloat(ui.pitRepairSecs);
+        var tr = parseFloat(ui.pitTireSecs);
+        var ts = parseFloat(ui.pitTireSetSecs);
+        var f = parseFloat(ui.pitFuelSecs);
+        var ft = parseFloat(ui.pitFuelTankSecs);
+        if (isNaN(n)) { n = r.required; }
+        if (isNaN(s)) { s = r.seconds; }
+        if (isNaN(w)) { w = r.wrongStall; }
+        if (isNaN(rep)) { rep = r.repair; }
+        if (isNaN(tr)) { tr = r.tires; }
+        if (isNaN(ts)) { ts = r.tireSet; }
+        if (isNaN(f)) { f = r.fuel; }
+        if (isNaN(ft)) { ft = r.fuelTank; }
+        var a = o.allow || { fuel: r.allowFuel, tires: r.allowTires, repair: r.allowRepair, lock: r.lockPlan };
+        var allow = '{fuel=' + (a.fuel ? 'true' : 'false') + ',tires=' + (a.tires ? 'true' : 'false')
+          + ',repair=' + (a.repair ? 'true' : 'false') + ',lock=' + (a.lock ? 'true' : 'false') + '}';
         bngApi.engineLua('raceManager.setPitStopRule(' + n + ', '
-          + luaStr(missed || $scope.pitStopRule.missed) + ', ' + s + ', ' + w + ')');
+          + luaStr(o.missed || r.missed) + ', ' + s + ', ' + w + ', ' + rep + ', ' + f + ', ' + ft + ', ' + tr
+          + ', ' + ts + ', ' + allow + ', ' + luaStr(o.change || r.tireChange) + ')');
       }
+      // What drivers may pit for: flip Fuel, Tires or Repair.
+      // 'lock': race control's strategy, every allowed service at every stop.
+      $scope.togglePitAllow = function (name) {
+        var r = $scope.pitStopRule;
+        var a = { fuel: r.allowFuel, tires: r.allowTires, repair: r.allowRepair, lock: r.lockPlan };
+        if (!(name in a)) { return; }
+        a[name] = !a[name];
+        sendPitStopRule({ allow: a });
+      };
+      // The finest tire change: 'set', 'pair' or 'single'.
+      $scope.setTireChange = function (mode) {
+        if (mode !== 'set' && mode !== 'pair' && mode !== 'single') { return; }
+        sendPitStopRule({ change: mode });
+      };
       $scope.applyPitStopRule = function () {
-        if (isNaN(parseInt($scope.settingsUi.pitStopsRequired, 10))) { return; }
-        if (isNaN(parseFloat($scope.settingsUi.pitStopSecs))) { return; }
-        if (isNaN(parseFloat($scope.settingsUi.pitWrongSecs))) { return; }
+        var ui = $scope.settingsUi;
+        if (isNaN(parseInt(ui.pitStopsRequired, 10))) { return; }
+        var boxes = [ui.pitStopSecs, ui.pitWrongSecs, ui.pitRepairSecs, ui.pitTireSecs, ui.pitTireSetSecs,
+          ui.pitFuelSecs, ui.pitFuelTankSecs];
+        for (var i = 0; i < boxes.length; i++) {
+          if (isNaN(parseFloat(boxes[i]))) { return; }
+        }
         sendPitStopRule();
+      };
+      // A fuel stop's seconds for half a tank, as the admin set them.
+      $scope.pitFuelHalf = function () {
+        var r = $scope.pitStopRule;
+        return Math.round((r.fuel + r.fuelTank * 0.5) * 10) / 10;
+      };
+      // This driver's next stop: flip Fuel, Tires or Repair (the client Lua owns it).
+      $scope.togglePitService = function (name) {
+        if (name !== 'fuel' && name !== 'repair' && name !== 'tires') { return; }
+        bngApi.engineLua('raceManager.setPitService(' + luaStr(name) + ')');
+      };
+      $scope.pitPlanShown = function () {
+        return $scope.pitRoute && $scope.pitRoute.length > 0 && !$scope.spectating;
+      };
+      // The tires the next stop changes, with tire wear on: the next set.
+      $scope.cyclePitTireSet = function () {
+        bngApi.engineLua('raceManager.setPitTireSet()');
+      };
+      $scope.tireSetText = function () {
+        var names = { all: 'All 4', front: 'Fronts', rear: 'Rears', left: 'Lefts', right: 'Rights',
+          fl: 'Front left', fr: 'Front right', rl: 'Rear left', rr: 'Rear right' };
+        return names[$scope.pitPlan.tireSet] || 'All 4';
+      };
+      // Tires on the menu: allowed, and something to fit (wear) or mend (a reset).
+      $scope.pitTiresPossible = function () {
+        var r = $scope.pitStopRule;
+        return r.allowTires && ($scope.tireWear.on || r.allowRepair);
+      };
+      // The set button: only with wear on, a choice finer than the whole set,
+      // and the strategy the driver's own.
+      $scope.pitTireSetShown = function () {
+        var r = $scope.pitStopRule;
+        return $scope.tireWear.on && r.tireChange !== 'set' && !r.lockPlan;
+      };
+      // A tire's tread left, in percent.
+      $scope.tireLeft = function (w) {
+        return Math.max(0, Math.round((1 - (w.wear || 0)) * 100));
+      };
+      $scope.tireClass = function (w) {
+        if (w.flat) { return 'rm-tire-flat'; }
+        if (!$scope.tires.wear) { return $scope.tireHeatClass(w); }
+        var left = 1 - (w.wear || 0);
+        return left > 0.5 ? 'rm-tire-ok' : left > 0.25 ? 'rm-tire-low' : 'rm-tire-worn';
+      };
+      // A tire's temperature for show: heat 0 is 20 C, working heat (1) 90 C.
+      $scope.tireTemp = function (w) {
+        return Math.round(20 + 70 * (w.heat || 0)) + '°';
+      };
+      $scope.tireHeatClass = function (w) {
+        var h = w.heat || 0;
+        return h < 0.5 ? 'rm-tire-cold' : h < 0.95 ? 'rm-tire-warming' : 'rm-tire-ok';
+      };
+      $scope.tireTitle = function (w) {
+        var p = [w.name];
+        if ($scope.tires.wear) { p.push($scope.tireLeft(w) + '% tread'); }
+        if ($scope.tires.warm) {
+          var h = w.heat || 0;
+          p.push($scope.tireTemp(w) + 'C, ' + (h < 0.5 ? 'cold' : h < 0.95 ? 'warming' : 'at working heat'));
+        }
+        if (w.flat) { p.push('flat'); }
+        return p.join(', ');
+      };
+      // Tire wear and warm-up, the admin's: on or off, how fast, the grip of a
+      // worn tire and of a cold one. A blank box is mid-edit: nothing is sent.
+      function sendTireWear(on, warmup) {
+        var ui = $scope.settingsUi, t = $scope.tireWear;
+        var rate = parseInt(ui.tireWearRate, 10);
+        var grip = parseInt(ui.tireWearGrip, 10);
+        var warmRate = parseInt(ui.tireWarmupRate, 10);
+        var cold = parseInt(ui.tireColdGrip, 10);
+        if (isNaN(rate)) { rate = t.rate; }
+        if (isNaN(grip)) { grip = t.grip; }
+        if (isNaN(warmRate)) { warmRate = t.warmRate; }
+        if (isNaN(cold)) { cold = t.coldGrip; }
+        bngApi.engineLua('raceManager.setTireWear(' + (on ? 'true' : 'false') + ', ' + rate + ', ' + grip + ', '
+          + (warmup ? 'true' : 'false') + ', ' + warmRate + ', ' + cold + ')');
+      }
+      $scope.toggleTireWear = function () { sendTireWear(!$scope.tireWear.on, $scope.tireWear.warmup); };
+      $scope.toggleTireWarmup = function () { sendTireWear($scope.tireWear.on, !$scope.tireWear.warmup); };
+      $scope.applyTireWear = function () {
+        var ui = $scope.settingsUi;
+        var boxes = [ui.tireWearRate, ui.tireWearGrip, ui.tireWarmupRate, ui.tireColdGrip];
+        for (var i = 0; i < boxes.length; i++) {
+          if (isNaN(parseInt(boxes[i], 10))) { return; }
+        }
+        sendTireWear($scope.tireWear.on, $scope.tireWear.warmup);
       };
       $scope.setPitStopMissed = function (mode) {
         if (mode !== 'dsq' && mode !== 'time') { return; }
-        sendPitStopRule(mode);
+        sendPitStopRule({ missed: mode });
       };
       // The row badge: stops counted of those required, in a race with the
       // rule in force.
@@ -6271,6 +6466,17 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             var r = s.pitStopRule.required;
             p.push(r > 0 ? plural(r, 'stop') + ' required' : 'No required stops');
             if (s.pitStopRule.wrongStall > 0) { p.push('wrong stall +' + s.pitStopRule.wrongStall + 's'); }
+            var psr = s.pitStopRule, allowed = [];
+            if (psr.allowFuel) { allowed.push('fuel'); }
+            if (psr.allowTires) { allowed.push('tires'); }
+            if (psr.allowRepair) { allowed.push('repair'); }
+            p.push(!allowed.length ? 'nothing to pit for'
+              : (psr.lockPlan ? 'every stop: ' : 'pit for ') + allowed.join(', '));
+            p.push('repair ' + psr.repair + 's, tires ' + psr.tires + 's each or ' + psr.tireSet + 's a set ('
+              + ({ set: 'whole sets', pair: 'pairs' }[psr.tireChange] || 'single tires') + '), fuel '
+              + psr.fuel + 's + ' + psr.fuelTank + 's a tank');
+            p.push(s.tireWear.on ? 'tire wear ' + s.tireWear.rate + '%' : 'no tire wear');
+            p.push(s.tireWear.warmup ? 'warm-up ' + s.tireWear.warmRate + '%' : 'no warm-up');
             p.push(s.pitSpeed.limiter ? 'pit lane ' + s.myPitSpeedText : 'no pit lane limit');
             break;
           case 'caution':

@@ -1392,12 +1392,15 @@ do
   local ok, actions = pcall(parseJson, text)
   check(ok and type(actions) == 'table', 'the bindings file is plain JSON')
   local n, pages = 0, {}
+  -- The banner's own: the file holds other keys too (the pit stop's).
   for name, a in pairs(ok and actions or {}) do
-    n = n + 1
-    local arg = type(a.onDown) == 'string' and a.onDown:match('raceManager%.feedBanner%((.-)%) end$')
-    check(name:match('^raceManager_banner') and a.cat == 'gameplay' and a.ctx == 'tlua'
-      and type(a.title) == 'string' and arg ~= nil, 'binding ' .. name .. ' is a gameplay key calling feedBanner')
-    if arg then pages[#pages + 1] = arg end
+    if name:match('^raceManager_banner') then
+      n = n + 1
+      local arg = type(a.onDown) == 'string' and a.onDown:match('raceManager%.feedBanner%((.-)%) end$')
+      check(a.cat == 'gameplay' and a.ctx == 'tlua' and type(a.title) == 'string' and arg ~= nil,
+        'binding ' .. name .. ' is a gameplay key calling feedBanner')
+      if arg then pages[#pages + 1] = arg end
+    end
   end
   check(n == 10, 'ten banner bindings: next, previous and pages 1 to 8 (got ' .. n .. ')')
   table.sort(pages)

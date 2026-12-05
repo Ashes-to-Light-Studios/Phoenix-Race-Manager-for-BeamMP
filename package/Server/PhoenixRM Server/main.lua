@@ -165,6 +165,40 @@ local CFG = {
   -- stops in another driver's is held this many seconds longer, in a race or
   -- qualifying. 0 turns it off. A stall nobody has is free for anyone.
   pitWrongStallSeconds  = 5,
+  -- PIT SERVICES: a stop holds for what the driver chose to have done (the
+  -- racer app, or a key). Repair is BeamNG's reset, and so is the fix for a
+  -- flat, so a stop also pays for what a reset fixes: the repair on a damaged
+  -- car, a tire for each flat. pitTireSeconds is per tire changed,
+  -- pitTireSetSeconds a whole set at once. Fuel fills every tank and battery:
+  -- pitFuelSeconds once any goes in, plus pitFuelTankSeconds for a whole
+  -- tank, prorated. 0 is free.
+  pitRepairSeconds      = 5,
+  pitTireSeconds        = 1.5,
+  pitTireSetSeconds     = 6,
+  pitFuelSeconds        = 2,
+  pitFuelTankSeconds    = 15,
+  -- What a driver may pit for. With repairs off nothing resets a car at a
+  -- stop, so a flat stays flat. pitTireChange: how finely tires may be
+  -- changed with tire wear on, 'set' (all of them), 'pair' (or fronts, rears,
+  -- lefts, rights) or 'single' (or one tire).
+  pitAllowFuel          = true,
+  pitAllowTires         = true,
+  pitAllowRepair        = true,
+  pitTireChange         = 'single',
+  -- Race control's strategy: every stop gets every allowed service, all four
+  -- tires, and drivers cannot change it.
+  pitLockPlan           = false,
+  -- TIRE WEAR: every driver's own tires wear as they are worked and lose grip,
+  -- in and out of sessions. tireWearRate is how fast (100 normal, 200 twice
+  -- as fast), tireWearGrip the grip a worn-out tire keeps (%). TIRE WARM-UP:
+  -- tires grip less cold and warm as they are worked; tireWarmupRate how
+  -- fast, tireColdGrip the grip of a cold tire (%). Fresh tires are cold.
+  tireWear              = false,
+  tireWearRate          = 100,
+  tireWearGrip          = 85,
+  tireWarmup            = false,
+  tireWarmupRate        = 100,
+  tireColdGrip          = 90,
   -- Furthest ahead (gates) a crossing still counts as a skip; further is
   -- ignored, as it always was. config.json only, never the panel.
   checkpointSkipMaxGates        = 2,
@@ -366,6 +400,22 @@ local race = {
   pitStopMissed         = CFG.pitStopMissed,
   pitStopPenaltySeconds = CFG.pitStopPenaltySeconds,
   pitWrongStallSeconds  = CFG.pitWrongStallSeconds,
+  pitRepairSeconds      = CFG.pitRepairSeconds,
+  pitTireSeconds        = CFG.pitTireSeconds,
+  pitFuelSeconds        = CFG.pitFuelSeconds,
+  pitFuelTankSeconds    = CFG.pitFuelTankSeconds,
+  pitTireSetSeconds     = CFG.pitTireSetSeconds,
+  pitAllowFuel          = CFG.pitAllowFuel,
+  pitAllowTires         = CFG.pitAllowTires,
+  pitAllowRepair        = CFG.pitAllowRepair,
+  pitTireChange         = CFG.pitTireChange,
+  pitLockPlan           = CFG.pitLockPlan,
+  tireWear              = CFG.tireWear,
+  tireWearRate          = CFG.tireWearRate,
+  tireWearGrip          = CFG.tireWearGrip,
+  tireWarmup            = CFG.tireWarmup,
+  tireWarmupRate        = CFG.tireWarmupRate,
+  tireColdGrip          = CFG.tireColdGrip,
   -- The mandatory pit stop rule as the race started under it (set at GO):
   -- { required, missed, seconds }. required 0 is no rule. Counting, the
   -- ruling at the flag and the results file read this, not the settings.
@@ -1665,7 +1715,7 @@ local RM_PROTOCOL = 2
 --   tools/deploy.py                      RELEASE_NAME
 --
 -- tests/wiring_test.lua fails if they disagree.
-local RM_BUILD = '0.32.2'
+local RM_BUILD = '0.33.0'
 
 -- The ghost roster on the wire: absolute END times on race.time, so a late
 -- client works out a shorter remainder, never a longer one.
@@ -1916,7 +1966,24 @@ local function broadcastState(targetPid)
       active   = race.pitStopsActive(),
       -- Assigned stalls: seconds added to a stop in another driver's.
       wrongStall = race.pitWrongStallSeconds,
+      -- Pit services: the repair's seconds, a tire's, fuel's once any goes
+      -- in, and a whole tank's (prorated). The client times its own stop.
+      repair     = race.pitRepairSeconds,
+      tires      = race.pitTireSeconds,
+      tireSet    = race.pitTireSetSeconds,
+      fuel       = race.pitFuelSeconds,
+      fuelTank   = race.pitFuelTankSeconds,
+      -- What a driver may pit for, and how finely tires may be changed.
+      allowFuel   = race.pitAllowFuel,
+      allowTires  = race.pitAllowTires,
+      allowRepair = race.pitAllowRepair,
+      tireChange  = race.pitTireChange,
+      -- Locked: every stop is every allowed service; drivers cannot pick.
+      lockPlan    = race.pitLockPlan,
     },
+    -- Tire wear and warm-up, on every driver's own car whenever on.
+    tireWear       = { on = race.tireWear, rate = race.tireWearRate, grip = race.tireWearGrip,
+      warmup = race.tireWarmup, warmRate = race.tireWarmupRate, coldGrip = race.tireColdGrip },
     -- Does this session open with an out lap (outLapOwed, races included; the
     -- name is historical). Per-driver owing rides on the rows (`outLap`).
     qualiOutLap    = outLapOwed(),
@@ -3636,12 +3703,70 @@ function RM_onSetPitStopRule(pid, rawData)
   if n and n == n then race.pitStopPenaltySeconds = race.halfStep(n, 1, 600) end
   n = tonumber(data.wrongStall)
   if n and n == n then race.pitWrongStallSeconds = race.halfStep(n, 0, 60) end
+  n = tonumber(data.repair)
+  if n and n == n then race.pitRepairSeconds = race.halfStep(n, 0, 120) end
+  n = tonumber(data.tires)
+  if n and n == n then race.pitTireSeconds = race.halfStep(n, 0, 30) end
+  n = tonumber(data.fuel)
+  if n and n == n then race.pitFuelSeconds = race.halfStep(n, 0, 60) end
+  n = tonumber(data.fuelTank)
+  if n and n == n then race.pitFuelTankSeconds = race.halfStep(n, 0, 300) end
+  n = tonumber(data.tireSet)
+  if n and n == n then race.pitTireSetSeconds = race.halfStep(n, 0, 60) end
+  if type(data.allowFuel) == 'boolean' then race.pitAllowFuel = data.allowFuel end
+  if type(data.allowTires) == 'boolean' then race.pitAllowTires = data.allowTires end
+  if type(data.allowRepair) == 'boolean' then race.pitAllowRepair = data.allowRepair end
+  if data.tireChange == 'set' or data.tireChange == 'pair' or data.tireChange == 'single' then
+    race.pitTireChange = data.tireChange
+  end
+  if type(data.lockPlan) == 'boolean' then race.pitLockPlan = data.lockPlan end
   broadcastState()
+  local allowed = {}
+  if race.pitAllowFuel then allowed[#allowed + 1] = 'fuel' end
+  if race.pitAllowTires then allowed[#allowed + 1] = 'tires' end
+  if race.pitAllowRepair then allowed[#allowed + 1] = 'repair' end
   print(string.format('[RaceManager] Mandatory pit stops set by %s: %d, missed: %s; '
-      .. 'wrong stall: %s', MP.GetPlayerName(pid) or pid, race.pitStopsRequired,
+      .. 'wrong stall: %s; repair %gs, tires %gs each or %gs a set, fuel %gs + %gs a tank; allowed: %s; '
+      .. 'tires by the %s; strategy %s', MP.GetPlayerName(pid) or pid,
+    race.pitStopsRequired,
     race.pitStopMissed == 'time' and string.format('+%.1fs per stop', race.pitStopPenaltySeconds)
       or 'disqualified',
-    race.pitWrongStallSeconds > 0 and string.format('+%.1fs', race.pitWrongStallSeconds) or 'off'))
+    race.pitWrongStallSeconds > 0 and string.format('+%.1fs', race.pitWrongStallSeconds) or 'off',
+    race.pitRepairSeconds, race.pitTireSeconds, race.pitTireSetSeconds, race.pitFuelSeconds,
+    race.pitFuelTankSeconds,
+    #allowed > 0 and table.concat(allowed, ', ') or 'nothing',
+    race.pitTireChange == 'set' and 'set' or race.pitTireChange == 'pair' and 'pair' or 'tire',
+    race.pitLockPlan and 'locked to every allowed service' or 'the drivers\' own'))
+end
+
+-- Tire wear: { on, rate, grip }. Locked while a session is under way, like the
+-- pit stop rules: a race is driven on the wear it started with.
+function RM_onSetTireWear(pid, rawData)
+  if not requireAuth(pid) then return end
+  if sessionUnderWay() then
+    MP.SendChatMessage(pid, '[RaceManager] Tire wear is locked while a session is running. '
+      .. 'Change it before the next one.')
+    broadcastState(pid)
+    return
+  end
+  local data = adminPayload(pid, rawData, true)
+  if not data then return end
+  if data.on ~= nil then race.tireWear = data.on == true end
+  local n = tonumber(data.rate)
+  if n and n == n then race.tireWearRate = math.min(math.max(math.floor(n + 0.5), 10), 1000) end
+  n = tonumber(data.grip)
+  if n and n == n then race.tireWearGrip = math.min(math.max(math.floor(n + 0.5), 50), 99) end
+  if data.warmup ~= nil then race.tireWarmup = data.warmup == true end
+  n = tonumber(data.warmRate)
+  if n and n == n then race.tireWarmupRate = math.min(math.max(math.floor(n + 0.5), 25), 400) end
+  n = tonumber(data.coldGrip)
+  if n and n == n then race.tireColdGrip = math.min(math.max(math.floor(n + 0.5), 50), 99) end
+  broadcastState()
+  print(string.format('[RaceManager] Tires set by %s: wear %s; warm-up %s', MP.GetPlayerName(pid) or pid,
+    race.tireWear and string.format('on, %d%% rate, %d%% grip when worn', race.tireWearRate, race.tireWearGrip)
+      or 'off',
+    race.tireWarmup and string.format('on, %d%% rate, %d%% grip cold', race.tireWarmupRate, race.tireColdGrip)
+      or 'off'))
 end
 
 -- Ghost qualifying: enforced client-side; the server holds the switch.
@@ -4326,20 +4451,30 @@ function RM_onPitStop(pid, rawData)
   if not rec then return end
   if not sessionRunning() then return end
   if not onTrack(rec) then return end
-  local stall, wrong = 0, 0
+  local stall, wrong, services = 0, 0, {}
   if type(rawData) == 'string' and rawData ~= '' then
     local ok, data = pcall(Util.JsonDecode, rawData)
     if ok and type(data) == 'table' then
       stall = tonumber(data.stall) or 0
       -- Seconds the client added for another driver's stall (pitWrongStallSeconds).
       wrong = tonumber(data.wrong) or 0
+      -- What the driver had done. For the log only: the client times the stop.
+      if data.repair == true then services[#services + 1] = 'repair' end
+      local tires = tonumber(data.tires)
+      if tires and tires > 0 then
+        services[#services + 1] = string.format('tires (%d)', math.floor(tires))
+      elseif data.tires == true then
+        services[#services + 1] = 'tires'
+      end
+      if data.fuel == true then services[#services + 1] = 'fuel' end
     end
   end
   rec.pitStops = (rec.pitStops or 0) + 1
   race.pitStopBegan(rec)
   race.countRequiredStop(rec)
-  print(string.format('[RaceManager] %s pitted (stall %s) on lap %s at race time %.1fs: stop #%d%s%s',
+  print(string.format('[RaceManager] %s pitted (stall %s) on lap %s at race time %.1fs: stop #%d (%s)%s%s',
     rec.name, tostring(stall), tostring(rec.currentLap or '?'), race.time, rec.pitStops,
+    #services > 0 and table.concat(services, ', ') or 'no service',
     rec.pitServing and string.format(', serving %.1fs', rec.pitServing) or '',
     wrong > 0 and string.format(', not their stall (PIT %s): +%gs', tostring(race.stallOf(rec) or '?'),
       wrong) or ''))
@@ -8261,6 +8396,22 @@ local function applyConfigTable(data)
   str('pitStopMissed', { dsq = true, time = true })
   num('pitStopPenaltySeconds', 1, 600)
   num('pitWrongStallSeconds', 0, 60)
+  num('pitRepairSeconds', 0, 120)
+  num('pitTireSeconds', 0, 30)
+  num('pitFuelSeconds', 0, 60)
+  num('pitFuelTankSeconds', 0, 300)
+  num('pitTireSetSeconds', 0, 60)
+  bool('pitAllowFuel')
+  bool('pitAllowTires')
+  bool('pitAllowRepair')
+  str('pitTireChange', { set = true, pair = true, single = true })
+  bool('pitLockPlan')
+  bool('tireWear')
+  num('tireWearRate', 10, 1000)
+  num('tireWearGrip', 50, 99)
+  bool('tireWarmup')
+  num('tireWarmupRate', 25, 400)
+  num('tireColdGrip', 50, 99)
   str('jokerExtra', { dsq = true, time = true })
   num('jokerExtraSeconds', 0, 300)
   bool('jokerLap1')
@@ -8272,6 +8423,15 @@ local function applyConfigTable(data)
   CFG.pitStopsRequired      = math.floor(CFG.pitStopsRequired)
   CFG.pitStopPenaltySeconds = race.halfStep(CFG.pitStopPenaltySeconds, 1, 600)
   CFG.pitWrongStallSeconds  = race.halfStep(CFG.pitWrongStallSeconds, 0, 60)
+  CFG.pitRepairSeconds      = race.halfStep(CFG.pitRepairSeconds, 0, 120)
+  CFG.pitTireSeconds        = race.halfStep(CFG.pitTireSeconds, 0, 30)
+  CFG.pitFuelSeconds        = race.halfStep(CFG.pitFuelSeconds, 0, 60)
+  CFG.pitFuelTankSeconds    = race.halfStep(CFG.pitFuelTankSeconds, 0, 300)
+  CFG.pitTireSetSeconds     = race.halfStep(CFG.pitTireSetSeconds, 0, 60)
+  CFG.tireWearRate          = math.floor(CFG.tireWearRate + 0.5)
+  CFG.tireWearGrip          = math.floor(CFG.tireWearGrip + 0.5)
+  CFG.tireWarmupRate        = math.floor(CFG.tireWarmupRate + 0.5)
+  CFG.tireColdGrip          = math.floor(CFG.tireColdGrip + 0.5)
   -- Whole numbers where a count is meant, and half seconds where a time is.
   CFG.blackFlagSeconds              = math.floor(CFG.blackFlagSeconds)
   CFG.blackFlagLaps                 = math.floor(CFG.blackFlagLaps)
@@ -8406,6 +8566,22 @@ local function configFileText()
     pitStopMissed         = CFG.pitStopMissed,
     pitStopPenaltySeconds = CFG.pitStopPenaltySeconds,
     pitWrongStallSeconds  = CFG.pitWrongStallSeconds,
+    pitRepairSeconds      = CFG.pitRepairSeconds,
+    pitTireSeconds        = CFG.pitTireSeconds,
+    pitFuelSeconds        = CFG.pitFuelSeconds,
+    pitFuelTankSeconds    = CFG.pitFuelTankSeconds,
+    pitTireSetSeconds     = CFG.pitTireSetSeconds,
+    pitAllowFuel          = CFG.pitAllowFuel,
+    pitAllowTires         = CFG.pitAllowTires,
+    pitAllowRepair        = CFG.pitAllowRepair,
+    pitTireChange         = CFG.pitTireChange,
+    pitLockPlan           = CFG.pitLockPlan,
+    tireWear              = CFG.tireWear,
+    tireWearRate          = CFG.tireWearRate,
+    tireWearGrip          = CFG.tireWearGrip,
+    tireWarmup            = CFG.tireWarmup,
+    tireWarmupRate        = CFG.tireWarmupRate,
+    tireColdGrip          = CFG.tireColdGrip,
     jokerExtra            = CFG.jokerExtra,
     jokerExtraSeconds     = CFG.jokerExtraSeconds,
     jokerLap1             = CFG.jokerLap1,
@@ -8495,6 +8671,22 @@ local function applyConfigToRace()
   race.pitStopMissed         = CFG.pitStopMissed
   race.pitStopPenaltySeconds = CFG.pitStopPenaltySeconds
   race.pitWrongStallSeconds  = CFG.pitWrongStallSeconds
+  race.pitRepairSeconds      = CFG.pitRepairSeconds
+  race.pitTireSeconds        = CFG.pitTireSeconds
+  race.pitFuelSeconds        = CFG.pitFuelSeconds
+  race.pitFuelTankSeconds    = CFG.pitFuelTankSeconds
+  race.pitTireSetSeconds     = CFG.pitTireSetSeconds
+  race.pitAllowFuel          = CFG.pitAllowFuel
+  race.pitAllowTires         = CFG.pitAllowTires
+  race.pitAllowRepair        = CFG.pitAllowRepair
+  race.pitTireChange         = CFG.pitTireChange
+  race.pitLockPlan           = CFG.pitLockPlan
+  race.tireWear              = CFG.tireWear
+  race.tireWearRate          = CFG.tireWearRate
+  race.tireWearGrip          = CFG.tireWearGrip
+  race.tireWarmup            = CFG.tireWarmup
+  race.tireWarmupRate        = CFG.tireWarmupRate
+  race.tireColdGrip          = CFG.tireColdGrip
   race.jokerExtra            = CFG.jokerExtra
   race.jokerExtraSeconds     = CFG.jokerExtraSeconds
   race.jokerLap1             = CFG.jokerLap1
@@ -13028,6 +13220,7 @@ function onInit()
   MP.RegisterEvent('RM_SetGhostQuali',    'RM_onSetGhostQuali')
   MP.RegisterEvent('RM_SetPitStart',      'RM_onSetPitStart')
   MP.RegisterEvent('RM_SetPitStopRule',   'RM_onSetPitStopRule')
+  MP.RegisterEvent('RM_SetTireWear',      'RM_onSetTireWear')
   MP.RegisterEvent('RM_SetQualiLimits',   'RM_onSetQualiLimits')
   -- Module 1: vehicle reset ruleset + forced spectator reports
   MP.RegisterEvent('RM_SetMaxResets',     'RM_onSetMaxResets')
