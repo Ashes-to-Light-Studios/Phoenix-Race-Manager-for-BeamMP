@@ -340,10 +340,13 @@ angular.module('beamng.apps')
       // which tires, with tire wear on.
       $scope.pitPlan = { fuel: true, repair: true, tires: true, tireSet: 'all' };
       // Tire wear and warm-up, the server's rules: on every driver's own car.
-      $scope.tireWear = { on: false, rate: 100, grip: 85, warmup: false, warmRate: 100, coldGrip: 90 };
+      // optOut: drivers may switch both off for their own car between events.
+      $scope.tireWear = { on: false, rate: 100, grip: 85, warmup: false, warmRate: 100, coldGrip: 90,
+                          optOut: false };
       // Our car's tires, from the client Lua (RaceManagerTires): wear 0 fresh
-      // to 1 worn out, heat 0 cold to 1 working, front left first.
-      $scope.tires = { on: false, wear: false, warm: false, wheels: [] };
+      // to 1 worn out, heat 0 cold to 1 working, front left first. canOff:
+      // this driver's own switch is live (allowed, and no event running).
+      $scope.tires = { on: false, wear: false, warm: false, wheels: [], canOff: false };
       // Put display names on BeamMP's nametags as well as on the board.
       // Server-owned so every client agrees; each client applies it locally,
       // because a nametag is drawn from that machine's own player list.
@@ -2850,7 +2853,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             if ($scope.tireWear.warmRate !== twWarmRate) { $scope.settingsUi.tireWarmupRate = twWarmRate; }
             if ($scope.tireWear.coldGrip !== twCold) { $scope.settingsUi.tireColdGrip = twCold; }
             $scope.tireWear = { on: tw.on === true, rate: twRate, grip: twGrip,
-              warmup: tw.warmup === true, warmRate: twWarmRate, coldGrip: twCold };
+              warmup: tw.warmup === true, warmRate: twWarmRate, coldGrip: twCold, optOut: tw.optOut === true };
           }
           $scope.nametags = !!data.nametags;
           $scope.qualiOutLap = !!data.qualiOutLap;
@@ -2996,7 +2999,9 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         if (!data) { return; }
         $scope.$evalAsync(function () {
           $scope.tires = { on: data.on === true, wear: data.wear === true, warm: data.warm === true,
-            wheels: toArray(data.wheels) };
+            wheels: toArray(data.wheels), canOff: data.canOff === true };
+          // Lua reloaded under the panel: it lost the driver's switch.
+          if ($scope.tires.canOff && (data.off === true) !== $scope.tiresOff) { pushTiresOff(); }
           if (typeof data.set === 'string') { $scope.pitPlan.tireSet = data.set; }
         });
       });
@@ -6253,7 +6258,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       };
       // Tire wear and warm-up, the admin's: on or off, how fast, the grip of a
       // worn tire and of a cold one. A blank box is mid-edit: nothing is sent.
-      function sendTireWear(on, warmup) {
+      function sendTireWear(on, warmup, optOut) {
         var ui = $scope.settingsUi, t = $scope.tireWear;
         var rate = parseInt(ui.tireWearRate, 10);
         var grip = parseInt(ui.tireWearGrip, 10);
@@ -6264,17 +6269,43 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         if (isNaN(warmRate)) { warmRate = t.warmRate; }
         if (isNaN(cold)) { cold = t.coldGrip; }
         bngApi.engineLua('raceManager.setTireWear(' + (on ? 'true' : 'false') + ', ' + rate + ', ' + grip + ', '
-          + (warmup ? 'true' : 'false') + ', ' + warmRate + ', ' + cold + ')');
+          + (warmup ? 'true' : 'false') + ', ' + warmRate + ', ' + cold + ', ' + (optOut ? 'true' : 'false') + ')');
       }
-      $scope.toggleTireWear = function () { sendTireWear(!$scope.tireWear.on, $scope.tireWear.warmup); };
-      $scope.toggleTireWarmup = function () { sendTireWear($scope.tireWear.on, !$scope.tireWear.warmup); };
+      $scope.toggleTireWear = function () {
+        sendTireWear(!$scope.tireWear.on, $scope.tireWear.warmup, $scope.tireWear.optOut);
+      };
+      $scope.toggleTireWarmup = function () {
+        sendTireWear($scope.tireWear.on, !$scope.tireWear.warmup, $scope.tireWear.optOut);
+      };
+      $scope.toggleTireOptOut = function () {
+        sendTireWear($scope.tireWear.on, $scope.tireWear.warmup, !$scope.tireWear.optOut);
+      };
+      // THE DRIVER'S OWN SWITCH: tires off for their car between events, where
+      // race control allows it. Kept here and sent to Lua, which holds it in
+      // force only while no event runs.
+      $scope.tiresOff = loadPref('tiresOff', false) === true;
+      function pushTiresOff() {
+        bngApi.engineLua('if raceManager and raceManager.setTiresOff then '
+          + 'raceManager.setTiresOff(' + ($scope.tiresOff ? 'true' : 'false') + ') end');
+      }
+      $scope.toggleTiresOff = function () {
+        $scope.tiresOff = !$scope.tiresOff;
+        savePref('tiresOff', $scope.tiresOff);
+        pushTiresOff();
+      };
+      pushTiresOff();
+      // What the switch turns off, as the server has it on.
+      $scope.tiresOffName = function () {
+        var t = $scope.tireWear;
+        return t.on && t.warmup ? 'Tire wear and warm-up' : (t.warmup ? 'Tire warm-up' : 'Tire wear');
+      };
       $scope.applyTireWear = function () {
         var ui = $scope.settingsUi;
         var boxes = [ui.tireWearRate, ui.tireWearGrip, ui.tireWarmupRate, ui.tireColdGrip];
         for (var i = 0; i < boxes.length; i++) {
           if (isNaN(parseInt(boxes[i], 10))) { return; }
         }
-        sendTireWear($scope.tireWear.on, $scope.tireWear.warmup);
+        sendTireWear($scope.tireWear.on, $scope.tireWear.warmup, $scope.tireWear.optOut);
       };
       $scope.setPitStopMissed = function (mode) {
         if (mode !== 'dsq' && mode !== 'time') { return; }
@@ -6483,6 +6514,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             if (tw.on && tr.allowTires && !tr.lockPlan) {
               p.push({ set: 'whole sets', pair: 'pairs' }[tr.tireChange] || 'single tires');
             }
+            if (tw.optOut && (tw.on || tw.warmup)) { p.push('drivers may switch off between sessions'); }
             break;
           case 'caution':
             p.push(s.cautionMode === 'call' ? 'Freeze at the call' : 'Race back to the line');

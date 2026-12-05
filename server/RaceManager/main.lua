@@ -199,6 +199,9 @@ local CFG = {
   tireWarmup            = false,
   tireWarmupRate        = 100,
   tireColdGrip          = 90,
+  -- Drivers may switch wear and warm-up off for their own car between
+  -- events (no session, no started practice). Every event runs on the above.
+  tireOptOut            = false,
   -- Furthest ahead (gates) a crossing still counts as a skip; further is
   -- ignored, as it always was. config.json only, never the panel.
   checkpointSkipMaxGates        = 2,
@@ -416,6 +419,7 @@ local race = {
   tireWarmup            = CFG.tireWarmup,
   tireWarmupRate        = CFG.tireWarmupRate,
   tireColdGrip          = CFG.tireColdGrip,
+  tireOptOut            = CFG.tireOptOut,
   -- The mandatory pit stop rule as the race started under it (set at GO):
   -- { required, missed, seconds }. required 0 is no rule. Counting, the
   -- ruling at the flag and the results file read this, not the settings.
@@ -1983,7 +1987,8 @@ local function broadcastState(targetPid)
     },
     -- Tire wear and warm-up, on every driver's own car whenever on.
     tireWear       = { on = race.tireWear, rate = race.tireWearRate, grip = race.tireWearGrip,
-      warmup = race.tireWarmup, warmRate = race.tireWarmupRate, coldGrip = race.tireColdGrip },
+      warmup = race.tireWarmup, warmRate = race.tireWarmupRate, coldGrip = race.tireColdGrip,
+      optOut = race.tireOptOut },
     -- Does this session open with an out lap (outLapOwed, races included; the
     -- name is historical). Per-driver owing rides on the rows (`outLap`).
     qualiOutLap    = outLapOwed(),
@@ -3761,12 +3766,14 @@ function RM_onSetTireWear(pid, rawData)
   if n and n == n then race.tireWarmupRate = math.min(math.max(math.floor(n + 0.5), 25), 400) end
   n = tonumber(data.coldGrip)
   if n and n == n then race.tireColdGrip = math.min(math.max(math.floor(n + 0.5), 50), 99) end
+  if data.optOut ~= nil then race.tireOptOut = data.optOut == true end
   broadcastState()
   print(string.format('[RaceManager] Tires set by %s: wear %s; warm-up %s', MP.GetPlayerName(pid) or pid,
     race.tireWear and string.format('on, %d%% rate, %d%% grip when worn', race.tireWearRate, race.tireWearGrip)
       or 'off',
     race.tireWarmup and string.format('on, %d%% rate, %d%% grip cold', race.tireWarmupRate, race.tireColdGrip)
-      or 'off'))
+      or 'off')
+    .. (race.tireOptOut and '; drivers may switch them off between events' or ''))
 end
 
 -- Ghost qualifying: enforced client-side; the server holds the switch.
@@ -8412,6 +8419,7 @@ local function applyConfigTable(data)
   bool('tireWarmup')
   num('tireWarmupRate', 25, 400)
   num('tireColdGrip', 50, 99)
+  bool('tireOptOut')
   str('jokerExtra', { dsq = true, time = true })
   num('jokerExtraSeconds', 0, 300)
   bool('jokerLap1')
@@ -8582,6 +8590,7 @@ local function configFileText()
     tireWarmup            = CFG.tireWarmup,
     tireWarmupRate        = CFG.tireWarmupRate,
     tireColdGrip          = CFG.tireColdGrip,
+    tireOptOut            = CFG.tireOptOut,
     jokerExtra            = CFG.jokerExtra,
     jokerExtraSeconds     = CFG.jokerExtraSeconds,
     jokerLap1             = CFG.jokerLap1,
@@ -8687,6 +8696,7 @@ local function applyConfigToRace()
   race.tireWarmup            = CFG.tireWarmup
   race.tireWarmupRate        = CFG.tireWarmupRate
   race.tireColdGrip          = CFG.tireColdGrip
+  race.tireOptOut            = CFG.tireOptOut
   race.jokerExtra            = CFG.jokerExtra
   race.jokerExtraSeconds     = CFG.jokerExtraSeconds
   race.jokerLap1             = CFG.jokerLap1

@@ -746,6 +746,34 @@ update('waiting', WEAR_OFF)
 frames(0.5)
 check(vm.ext == nil, 'both off: unloaded')
 
+-- The driver's own switch: off for their car between events, where race
+-- control allows it. Any event puts the server's rules back on.
+local WEAR_FREE = { on = true, rate = 100, grip = 85, optOut = true }
+RM.setTiresOff(true)
+update('waiting', WEAR_ON)
+frames(1.5)
+check(vm.ext ~= nil, 'not allowed: the switch does nothing')
+check(tiresHud and tiresHud.canOff == false, 'and the panel offers no switch')
+update('waiting', WEAR_FREE)
+frames(1.0)
+check(vm.ext == nil, 'allowed: off for this driver between events')
+check(tiresHud and tiresHud.canOff == true and tiresHud.off == true and tiresHud.on == false,
+  'the panel offers the switch, set')
+update('racing', WEAR_FREE)
+frames(1.5)
+check(vm.ext ~= nil and hudWear('A') ~= nil and near(hudWear('A'), 0), 'a session puts it back on, with fresh tires')
+check(tiresHud and tiresHud.canOff == false, 'and takes the switch away')
+update('finished', WEAR_FREE)
+frames(1.0)
+check(vm.ext == nil, 'the session over: off again for this driver')
+RM.setTiresOff(false)
+frames(1.5)
+check(vm.ext ~= nil and tiresHud and tiresHud.canOff == true and tiresHud.off == false,
+  'switched back on: the car carries it again')
+update('waiting', WEAR_OFF)
+frames(0.5)
+check(vm.ext == nil, 'both off again')
+
 -- Leaving the server takes wear off with it.
 update('waiting', WEAR_ON)
 frames(1.5)

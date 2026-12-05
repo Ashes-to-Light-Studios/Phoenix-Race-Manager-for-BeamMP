@@ -1,3 +1,12 @@
+#### Added
+
+- **Drivers may switch tires off between sessions.** Under **Race → Tires**,
+  **Drivers may switch off** lets each driver turn tire wear and warm-up off
+  for their own car while no session or started practice is running, to test
+  alone. Their switch is in the Race Entry row and on the driver bar. Every
+  session and started practice still runs on race control's rules. Off as
+  shipped.
+
 #### Changed
 
 - **Tires have their own group.** Race Rules has a **Tires** group under

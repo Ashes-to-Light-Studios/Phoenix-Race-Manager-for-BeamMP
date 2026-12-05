@@ -81,6 +81,7 @@ local SPEC = {
   { 'tireWarmup', 'bool' },
   { 'tireWarmupRate', 'int', 25, 400 },
   { 'tireColdGrip', 'int', 50, 99 },
+  { 'tireOptOut', 'bool' },
   { 'paceLap', 'bool' },
   { 'luckyDog', 'bool' },
   { 'lapsBack', 'bool' },

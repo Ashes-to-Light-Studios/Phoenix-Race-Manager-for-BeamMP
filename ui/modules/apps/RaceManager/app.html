@@ -424,6 +424,14 @@
         👁 Spectate
       </button>
     </span>
+    <!-- THE DRIVER'S OWN TIRE SWITCH, where race control allows it. Gone while
+         an event runs, which puts the server's rules back on the car. -->
+    <span class="rm-entry-state" ng-if="tires.canOff"
+          title="Race control lets you switch {{ tiresOffName() | lowercase }} off for your own car between sessions, to test alone. Every session and started practice puts it back on.">
+      {{ tiresOffName() }}
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': !tiresOff}"
+              ng-click="toggleTiresOff()">{{ tiresOff ? 'Off' : '&#10003; On' }}</button>
+    </span>
 
     <span class="rm-entry-state" ng-if="canRetire() && !retireUi.confirm">
       <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="retireUi.confirm = true"
@@ -2031,6 +2039,15 @@
       </span>
       <span class="rm-setting-val" ng-if="tireWear.warmup">Fresh tires start cold &middot; drivers see each tire's heat</span>
       <span class="rm-setting-val" ng-if="!tireWear.warmup">Off: tires always have full grip when cold</span>
+    </span>
+    <!-- THE DRIVERS' OWN SWITCH: wear and warm-up off for their own car between
+         events, to test alone. Every event runs on the rules above. -->
+    <span class="rm-setting" ng-if="tireWear.on || tireWear.warmup"
+          title="Let each driver switch tire wear and warm-up off for their own car while no session or started practice is running, to test alone. Auto practice counts as between sessions: it sets no records. Every session and started practice runs on the rules here, whatever a driver picked.">
+      <label>Drivers may switch off</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': tireWear.optOut}"
+              ng-click="toggleTireOptOut()" ng-disabled="!canSetRules()">{{ tireWear.optOut ? '&#10003; Between sessions' : 'Never' }}</button>
+      <span class="rm-setting-val" ng-if="tireWear.optOut">For their own car; every session runs on these rules</span>
     </span>
     <span class="rm-setting" title="How long new tires hold the car at a pit stop: all four take the set time, fewer take the tire time each. With tire wear off a tire stop is all four. A flat fixed at a stop pays one tire. 0 makes them free.">
       <label>Pit tires</label>
@@ -5874,6 +5891,13 @@
       <button class="rm-driverbar-btn" ng-class="{'rm-flag-on': spectating}"
               ng-click="setSpectating(true)"
               title="Sit the next session out. Your car stays where it is as a ghost.">👁 Spectate</button>
+    </span>
+    <!-- The driver's own tire switch, as in the Race Entry row. -->
+    <span class="rm-driverbar-act" ng-if="tires.canOff"
+          title="Race control lets you switch {{ tiresOffName() | lowercase }} off for your own car between sessions, to test alone. Every session and started practice puts it back on.">
+      {{ tiresOffName() | uppercase }}
+      <button class="rm-driverbar-btn" ng-class="{'rm-flag-on': !tiresOff}"
+              ng-click="toggleTiresOff()">{{ tiresOff ? 'Off' : '&#10003; On' }}</button>
     </span>
     <button class="rm-driverbar-btn" ng-if="spectatorView() && !hudCollapsed"
             ng-click="toggleBroadcast()"

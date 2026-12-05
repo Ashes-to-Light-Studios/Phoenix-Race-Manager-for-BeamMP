@@ -612,6 +612,27 @@ Set under **Race → Tires**: **Tire warm-up** on or off, **Rate** (25-400%) and
 **Cold grip** (50-99%). Locked while a session runs and kept in
 [rulesets](#rulesets).
 
+#### Switching tires off between sessions
+
+Off as shipped. With **Drivers may switch off** set to **Between sessions**
+under **Race → Tires** (shown while wear or warm-up is on), each driver may
+switch tire wear and warm-up off for their own car, to test alone without
+wearing out a set or waiting for heat.
+
+- **The driver's switch** is in the Race Entry row, and on the driver bar in
+  the small HUD: **Tire wear ✓ On** or **Off** (it names warm-up too when that
+  is on). It shows only while the switch can work.
+- **Between sessions only.** No session from the grid to the flag, and no
+  started practice. Auto practice counts as between sessions: practice laps
+  never set a [lap record](#lap-records). Any session or started practice runs
+  on race control's rules, with fresh tires, whatever a driver picked; once it
+  is over, a driver who switched them off has them off again.
+- **Kept on that PC**, like the panel's other preferences, and only for that
+  driver's own car.
+
+Off again, or with race control taking the leave back, the car carries race
+control's rules at once, on fresh tires. Kept in [rulesets](#rulesets).
+
 #### Assigned pit stalls
 
 A stall can belong to a driver, or to a team whose drivers share it. Give them
@@ -1679,6 +1700,7 @@ crossed, so it is not left stuck, and the skip costs a **warning**, then the
 | Tire warm-up | `tireWarmup` | `false` | `true`: tires start cold and grip less until warm (see [Tire warm-up](#tire-warm-up)) |
 | Rate | `tireWarmupRate` | `100` | 25-400 %: how fast tires warm, 200 twice as fast |
 | Cold grip | `tireColdGrip` | `90` | 50-99 %: the grip of a stone-cold tire |
+| Drivers may switch off | `tireOptOut` | `false` | `true` lets each driver switch tire wear and warm-up off for their own car between sessions (see [Switching tires off between sessions](#switching-tires-off-between-sessions)) |
 | Extra joker | `jokerExtra` | `"time"` | `"time"` or `"dsq"`: what a second [joker](#rallycross-joker-laps) run costs |
 | + s each | `jokerExtraSeconds` | `30` | 0-300, in steps of 0.5, per extra run under `"time"`, 0 none |
 | Joker on lap 1 | `jokerLap1` | `false` | `true` opens racing lap 1 to the joker |
