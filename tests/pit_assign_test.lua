@@ -176,6 +176,25 @@ check(lastState.pitStopRule.wrongStall == 0, '0 turns it off')
 check(lastState.pitStopRule.required == 0, 'and setting it leaves the mandatory stops alone')
 RM_onSetPitStopRule(ADMIN, '{"wrongStall":5}')
 
+-- Pit services: the repair, fuel once any goes in, and a whole tank.
+do
+  local r = lastState.pitStopRule
+  check(r.repair == 5 and r.tires == 1.5 and r.fuel == 2 and r.fuelTank == 15,
+    'pit services as shipped: repair 5 s, 1.5 s a tire, fuel 2 s + 15 s a tank')
+  RM_onSetPitStopRule(2, '{"repair":1,"fuel":1,"fuelTank":1}')
+  r = lastState.pitStopRule
+  check(r.repair == 5 and r.fuel == 2 and r.fuelTank == 15, 'a driver cannot change them')
+  RM_onSetPitStopRule(ADMIN, '{"repair":12.3,"tires":3,"fuel":0,"fuelTank":30}')
+  r = lastState.pitStopRule
+  check(r.repair == 12.5 and r.tires == 3 and r.fuel == 0 and r.fuelTank == 30,
+    'an admin sets each, in half seconds, 0 free')
+  check(r.wrongStall == 5, 'and the wrong stall seconds stay')
+  RM_onSetPitStopRule(ADMIN, '{"repair":999,"tires":999,"fuel":999,"fuelTank":999}')
+  r = lastState.pitStopRule
+  check(r.repair == 120 and r.tires == 30 and r.fuel == 60 and r.fuelTank == 300, 'at most 120, 30, 60 and 300 s')
+  RM_onSetPitStopRule(ADMIN, '{"repair":5,"tires":1.5,"fuel":2,"fuelTank":15}')
+end
+
 -- ---------------------------------------------------------------------------
 -- 3. Start in pits: assigned stalls
 -- ---------------------------------------------------------------------------

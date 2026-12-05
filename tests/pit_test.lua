@@ -111,6 +111,10 @@ package.path = 'lua/ge/extensions/?.lua;' .. package.path
 local RM = dofile('lua/ge/extensions/raceManager.lua')
 RM.onExtensionLoaded()
 
+-- Timed around a fuel and repair stop. The full service (tires too) is the
+-- shipped default; pit_service_test.lua pins it.
+RM.setPitService('tires', false)
+
 local function frames(seconds, step)
   step = step or 0.1
   for _ = 1, math.floor(seconds / step + 0.5) do RM.onUpdate(step) end

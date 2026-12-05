@@ -126,9 +126,9 @@ the **Admin Login** bar; anyone who just wants to watch closes it with **✕**.
 The same box takes either password: **admin** gets everything, **moderator**
 gets everything except changing passwords, clearing the server's results and
 deleting layouts.
-Three optional apps sit beside it under *Racing*: **Race Lights (PRM)**,
-**Radar (PRM)** and **Track Map (PRM)** (see [what else it does](#what-else-it-does)).
-A welcome window lists all four on join: **Open HUD Apps** goes straight to the
+Four optional apps sit beside it under *Racing*: **Race Lights (PRM)**,
+**Radar (PRM)**, **Track Map (PRM)** and **Tires (PRM)** (see [what else it does](#what-else-it-does)).
+A welcome window lists all five on join: **Open HUD Apps** goes straight to the
 app screen with the picker's search filled in. It also tells a new server owner
 the default admin password is here, never what it is or whether yours still uses
 it. Tick *Don't show this again* to stop it, or `raceManager.splashShow()` in
@@ -252,6 +252,8 @@ expect without touching any of it.
 |---|---|
 | **[Vehicle reset limits](docs/REFERENCE.md#vehicle-reset-limits)** | Cap resets per driver per session. Past the allowance the reset key genuinely stops working. Can respawn at the last checkpoint instead of in place. |
 | **[Checkpoint skips](docs/REFERENCE.md#checkpoint-skips-track-cuts)** | Optional track-cut rule. A driver who crosses a checkpoint ahead of the one they are due is moved on instead of left stuck, gets a set number of warnings, then a penalty: seconds on their race time, a lift off the throttle for a few seconds, or both. Penalties count in the final classification and the results file; a cut lap sets no time. |
+| **[Pit services](docs/REFERENCE.md#pit-services-fuel-tires-and-repair)** | Each driver picks what their stop does, Fuel, Tires, Repair or any mix, from their panel or a key, and the stop holds for just that. Fuel takes longer the emptier the tank, a whole set of tires has its own time and fewer are charged per tire, and a stop pays for whatever BeamNG's reset fixed, so nobody gets a free repair. Admins set each time, which services drivers may pit for, and whether tires change as a whole set, in pairs or one at a time, or lock the strategy so every stop is the full service. Every stop is the full service until a driver changes it, and a change on the way down the pit lane still counts. |
+| **[Tire wear](docs/REFERENCE.md#tire-wear)** | Optional. Tires wear as they are worked and lose grip, in and out of sessions, with the tread left on each one in the driver bar. A pit stop changes all four, a pair or one tire. An optional [warm-up](docs/REFERENCE.md#tire-warm-up) starts tires cold, with less grip until driven up to heat, and shows each tire's temperature. Each driver's game runs only their own car's tires, so nothing extra crosses the network. |
 | **[Pit lane speed limit](docs/REFERENCE.md#pit-lane-speed-limit)** | A pit lane speed (40 MPH), held by each car's own speed limiter from the Pit In gate to the Pit Out gate, or within a radius of the stalls on a layout without them. It stays on through a pit stop's repair, a stop serving a penalty, and a reset in the lane. |
 | **[Black flags](docs/REFERENCE.md#black-flags) and [race control](docs/REFERENCE.md#race-control)** | Race control can black flag a driver, served by a stop in a pit stall within a set number of laps or they are disqualified, withdraw it, or disqualify a driver outright, with a reason that goes into the results. An unserved lift can be a black flag too. |
 | **[Reset ghosting](docs/REFERENCE.md#reset-ghosting)** | A driver who resets is intangible for a few seconds rather than reappearing solid in the racing line. Collisions return only once the space around them is provably clear. |
@@ -286,6 +288,7 @@ expect without touching any of it.
 | **[Race Lights (PRM)](docs/REFERENCE.md#race-lights-prm)** | An optional second app with the start lights, the flags and the drag tree in a box you place anywhere on screen. GET READY is a steady caption, so the green is the first thing that changes. While a lift is owed it is a meter of how much is left and how long you have, and it shows your black flag. Start sounds for the countdown, the green and the tree, mutable from the panel. |
 | **[Radar (PRM)](docs/REFERENCE.md#radar-prm)** | An optional third app: the cars around you out to 25 m, at their real size and angle, red under 2 m and amber under 6 m with the gap shown, side-by-side spotter bars, ghosts as outlines, and in a race each car's position with lapped cars in blue. Fades away when nobody is near. |
 | **[Track Map (PRM)](docs/REFERENCE.md#track-map-prm)** | An optional fourth app: the loaded track from above with every car on it and its place. **Record Map** gives a layout its real shape, and its pit lane, joker and branches their own lines, from an admin driving them; until then the map joins the gates. The same map is an overlay view on the broadcast feed. |
+| **[Tires (PRM)](docs/REFERENCE.md#tires-prm)** | An optional fifth app, small, for drivers who want more than the driver bar's readout: a tire at each corner of your car, filled with the tread left and outlined in its heat, with tread, temperature and grip beside each, and the tires your next stop changes boxed. Shows while the server has tire wear or warm-up on. |
 | **[Menu bar](docs/REFERENCE.md#the-menu-bar)** | Practice, records, the garage, the cup and every admin panel open from one row under the title and step out of the way when closed, so the board keeps the room. |
 | **[Driver UI](docs/REFERENCE.md#driver-ui-non-admins)** | Non-admins see just the leaderboard. Resizable, fades so it doesn't block the view, and collapses to a single status line. Alerts still get through. |
 | **[Admin and moderator](docs/REFERENCE.md#two-tiers-admin-and-moderator)** | Two passwords into one login box. A moderator runs the whole night; changing passwords, clearing the server's results or lap records and deleting a layout, arena, garage set or ruleset stay with the admin, because none of those can be undone. The moderator tier ships off, so nothing changes on a server that never asks for it. BeamMP accounts listed in `config.json` are signed in on join with no password. |
@@ -298,8 +301,8 @@ expect without touching any of it.
 
 - Since BeamNG **v0.39** the app list is called **HUD Apps**, not *UI Apps*, and
   is reached from the Pause menu (*System → HUD Apps*). Phoenix Race Manager (PRM) is under
-  **Racing** and **Info**; Race Lights (PRM), Radar (PRM) and Track Map (PRM) are under **Racing**.
-  Search *PRM* to see all three.
+  **Racing** and **Info**; Race Lights (PRM), Radar (PRM), Track Map (PRM) and Tires (PRM) are
+  under **Racing**. Search *PRM* to see all five.
 - The game only scans mods at startup, so **restart BeamNG** after installing or
   updating. If the list is still stale, clear the cache (Launcher →
   *Manage User Folder* → *Clear Cache*).

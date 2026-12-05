@@ -10,7 +10,7 @@ Stage the feature work first (git add): it goes into the release commit, so a
 feature and its release are one commit, not two. With nothing staged it is a
 release-only commit, as before.
 
-Sets the eight build stamps, gathers the changelog (## Unreleased in
+Sets the nine build stamps, gathers the changelog (## Unreleased in
 CHANGELOG.md plus every changes/*.md, which it deletes) into "## 0.28.5 -
 Short title", rebuilds package/ (deploy.py --build-only), runs the suite unless
 this tree already passed (tests.py) and commits. Nothing is committed if a test
@@ -32,7 +32,7 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# The eight stamps package.yml checks before it builds. (path, pattern, format)
+# The nine stamps package.yml checks before it builds. (path, pattern, format)
 STAMPS = [
     ('server/RaceManager/main.lua', r"^local RM_BUILD = '([^']*)'", "local RM_BUILD = '{v}'"),
     ('lua/ge/extensions/raceManager.lua', r"^local RM_BUILD = '([^']*)'", "local RM_BUILD = '{v}'"),
@@ -41,6 +41,7 @@ STAMPS = [
     ('ui/modules/apps/RaceManagerLights/app.json', r'"version": "([^"]*)",', '"version": "{v}",'),
     ('ui/modules/apps/RaceManagerRadar/app.json', r'"version": "([^"]*)",', '"version": "{v}",'),
     ('ui/modules/apps/RaceManagerMap/app.json', r'"version": "([^"]*)",', '"version": "{v}",'),
+    ('ui/modules/apps/RaceManagerTires/app.json', r'"version": "([^"]*)",', '"version": "{v}",'),
     ('tools/deploy.py', r"^RELEASE_NAME = 'RaceManager-v([^']*)\.zip'", "RELEASE_NAME = 'RaceManager-v{v}.zip'"),
 ]
 CHANGELOG = 'CHANGELOG.md'
@@ -244,7 +245,7 @@ def main():
     git('add', '--', CHANGELOG, 'package', *[p for p, _, _ in STAMPS])
     if git('ls-files', '--', FRAGMENTS):
         git('add', '-A', '--', FRAGMENTS)
-    body = a.message or [f'All eight build stamps to {v}, the CHANGELOG section titled, package/ rebuilt.']
+    body = a.message or [f'All nine build stamps to {v}, the CHANGELOG section titled, package/ rebuilt.']
     git('commit', '-q', '-m', f'Release {v}: {title}', *[x for p in body for x in ('-m', p)])
     print(f'committed {git("rev-parse", "--short", "HEAD")}'
           + (f' with {len(staged)} staged file(s)' if staged else '')

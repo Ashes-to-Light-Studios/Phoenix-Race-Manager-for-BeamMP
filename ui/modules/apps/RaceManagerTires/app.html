@@ -1,0 +1,105 @@
+<div class="rmt-root rmt-hidden">
+  <!-- NOTHING may sit outside this root div, not even a comment: the directive
+       is `replace: true` and Angular 1.5.8 counts a sibling comment as a second
+       root, so the app never renders. Same rule as the main app.
+
+       One SVG: the car from above, front up, a tire at each corner and its
+       figures beside it, outward. No bindings: app.js writes each push into
+       these shapes. A corner's group carries its name in data-corner. -->
+  <svg viewBox="0 0 160 120" preserveAspectRatio="xMidYMid meet">
+    <rect class="rmt-panel" x="0.5" y="0.5" width="159" height="119" rx="8"></rect>
+    <!-- The body, with a windscreen so front reads without a label. -->
+    <rect class="rmt-body" x="62" y="4" width="36" height="96" rx="11"></rect>
+    <path class="rmt-glass" d="M 66 30 Q 80 26 94 30 L 92 40 L 68 40 Z"></path>
+    <g class="rmt-corner" data-corner="fl" data-x="48" data-y="10" data-side="l">
+      <rect class="rmt-halo" x="45" y="7" width="22" height="42" rx="6"></rect>
+      <rect class="rmt-tire" x="48" y="10" width="16" height="36" rx="4"></rect>
+      <rect class="rmt-tread" x="50.5" y="12.5" width="11" height="31" rx="2"></rect>
+      <path class="rmt-grooves" d="M 50.5 17 L 61.5 17 M 50.5 22.5 L 61.5 22.5 M 50.5 28 L 61.5 28 M 50.5 33.5 L 61.5 33.5 M 50.5 39 L 61.5 39"></path>
+      <text class="rmt-big" x="44" text-anchor="end"></text>
+      <text class="rmt-mid" x="44" text-anchor="end"></text>
+      <text class="rmt-small" x="44" text-anchor="end"></text>
+      <text class="rmt-count" x="56" y="54" text-anchor="middle"></text>
+    </g>
+    <g class="rmt-corner" data-corner="fr" data-x="96" data-y="10" data-side="r">
+      <rect class="rmt-halo" x="93" y="7" width="22" height="42" rx="6"></rect>
+      <rect class="rmt-tire" x="96" y="10" width="16" height="36" rx="4"></rect>
+      <rect class="rmt-tread" x="98.5" y="12.5" width="11" height="31" rx="2"></rect>
+      <path class="rmt-grooves" d="M 98.5 17 L 109.5 17 M 98.5 22.5 L 109.5 22.5 M 98.5 28 L 109.5 28 M 98.5 33.5 L 109.5 33.5 M 98.5 39 L 109.5 39"></path>
+      <text class="rmt-big" x="116" text-anchor="start"></text>
+      <text class="rmt-mid" x="116" text-anchor="start"></text>
+      <text class="rmt-small" x="116" text-anchor="start"></text>
+      <text class="rmt-count" x="104" y="54" text-anchor="middle"></text>
+    </g>
+    <g class="rmt-corner" data-corner="rl" data-x="48" data-y="60" data-side="l">
+      <rect class="rmt-halo" x="45" y="57" width="22" height="42" rx="6"></rect>
+      <rect class="rmt-tire" x="48" y="60" width="16" height="36" rx="4"></rect>
+      <rect class="rmt-tread" x="50.5" y="62.5" width="11" height="31" rx="2"></rect>
+      <path class="rmt-grooves" d="M 50.5 67 L 61.5 67 M 50.5 72.5 L 61.5 72.5 M 50.5 78 L 61.5 78 M 50.5 83.5 L 61.5 83.5 M 50.5 89 L 61.5 89"></path>
+      <text class="rmt-big" x="44" text-anchor="end"></text>
+      <text class="rmt-mid" x="44" text-anchor="end"></text>
+      <text class="rmt-small" x="44" text-anchor="end"></text>
+      <text class="rmt-count" x="56" y="104" text-anchor="middle"></text>
+    </g>
+    <g class="rmt-corner" data-corner="rr" data-x="96" data-y="60" data-side="r">
+      <rect class="rmt-halo" x="93" y="57" width="22" height="42" rx="6"></rect>
+      <rect class="rmt-tire" x="96" y="60" width="16" height="36" rx="4"></rect>
+      <rect class="rmt-tread" x="98.5" y="62.5" width="11" height="31" rx="2"></rect>
+      <path class="rmt-grooves" d="M 98.5 67 L 109.5 67 M 98.5 72.5 L 109.5 72.5 M 98.5 78 L 109.5 78 M 98.5 83.5 L 109.5 83.5 M 98.5 89 L 109.5 89"></path>
+      <text class="rmt-big" x="116" text-anchor="start"></text>
+      <text class="rmt-mid" x="116" text-anchor="start"></text>
+      <text class="rmt-small" x="116" text-anchor="start"></text>
+      <text class="rmt-count" x="104" y="104" text-anchor="middle"></text>
+    </g>
+    <text class="rmt-caption" x="80" y="113" text-anchor="middle">TIRES (PRM)</text>
+  </svg>
+<style>
+  .rmt-root {
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    transition: opacity 0.4s;
+  }
+  .rmt-hidden { opacity: 0; }
+  .rmt-root svg { display: block; width: 100%; height: 100%; }
+  .rmt-panel { fill: rgba(12, 14, 18, 0.5); stroke: none; }
+  .rmt-body { fill: rgba(255, 255, 255, 0.06); stroke: rgba(255, 255, 255, 0.28); stroke-width: 0.8; }
+  .rmt-glass { fill: rgba(255, 255, 255, 0.16); }
+  /* THE TIRE: the outline is its heat, the rubber inside its tread, filled
+     from the bottom. Colors as the radar's, which read over any road. */
+  .rmt-tire { fill: rgba(20, 22, 26, 0.9); stroke: rgba(232, 234, 237, 0.7); stroke-width: 2.2; }
+  .rmt-tire.rmt-cold { stroke: #4aa3ff; }
+  .rmt-tire.rmt-warming { stroke: #ffb020; }
+  .rmt-tire.rmt-hot { stroke: #2fe36a; }
+  .rmt-tire.rmt-flat { stroke: #ff2b1c; stroke-dasharray: 3 2; }
+  .rmt-tread { fill: #9aa0a6; }
+  .rmt-tread.rmt-ok { fill: #2fe36a; }
+  .rmt-tread.rmt-low { fill: #ff8a00; }
+  .rmt-tread.rmt-worn { fill: #ff2b1c; }
+  /* Wear off: the rubber glows the heat color instead. */
+  .rmt-tread.rmt-cold { fill: rgba(74, 163, 255, 0.6); }
+  .rmt-tread.rmt-warming { fill: rgba(255, 176, 32, 0.6); }
+  .rmt-tread.rmt-hot { fill: rgba(47, 227, 106, 0.6); }
+  .rmt-grooves { fill: none; stroke: rgba(0, 0, 0, 0.35); stroke-width: 1.2; }
+  /* The tires the next stop changes. */
+  .rmt-halo { fill: none; stroke: #ffffff; stroke-width: 1.1; stroke-dasharray: 2.5 2; display: none; }
+  .rmt-pit .rmt-halo { display: inline; }
+  .rmt-big, .rmt-mid, .rmt-small, .rmt-count, .rmt-caption {
+    font-family: "Noto Sans", "Segoe UI", sans-serif;
+    paint-order: stroke;
+    stroke: #000000;
+    stroke-linejoin: round;
+  }
+  .rmt-big { font-size: 15px; font-weight: 800; fill: #ffffff; stroke-width: 1.6px; }
+  .rmt-mid { font-size: 11px; font-weight: 700; fill: #e8eaed; stroke-width: 1.3px; }
+  .rmt-small { font-size: 7.5px; font-weight: 700; fill: #c4c7c5; stroke-width: 1px; letter-spacing: 0.2px; }
+  .rmt-count { font-size: 6.5px; font-weight: 700; fill: #c4c7c5; stroke-width: 0.9px; }
+  .rmt-caption { font-size: 8px; font-weight: 700; fill: #e8eaed; stroke-width: 1px; letter-spacing: 0.5px; }
+  .rmt-ok-t { fill: #2fe36a; }
+  .rmt-low-t { fill: #ff8a00; }
+  .rmt-worn-t, .rmt-flat-t { fill: #ff2b1c; }
+  .rmt-cold-t { fill: #4aa3ff; }
+  .rmt-warming-t { fill: #ffb020; }
+  .rmt-hot-t { fill: #2fe36a; }
+</style>
+</div>

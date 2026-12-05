@@ -52,10 +52,12 @@ import zipfile
 CLIENT_TREES = [
     'scripts/raceManager',
     'lua/ge/extensions',
+    'lua/vehicle/extensions/raceManager',
     'ui/modules/apps/RaceManager',
     'ui/modules/apps/RaceManagerLights',
     'ui/modules/apps/RaceManagerRadar',
     'ui/modules/apps/RaceManagerMap',
+    'ui/modules/apps/RaceManagerTires',
 ]
 
 
@@ -91,7 +93,7 @@ def server_files():
     )
     found.sort(key=lambda f: (f != SERVER_PLUGIN, f))
     return found
-RELEASE_NAME = 'RaceManager-v0.32.2.zip'
+RELEASE_NAME = 'RaceManager-v0.33.0.zip'
 # What the two halves are called on a server and in a release (0.24.0 on), so
 # an owner can see what is installed. The server half holds the LICENSE too.
 CLIENT_ZIP = 'PhoenixRM Client.zip'

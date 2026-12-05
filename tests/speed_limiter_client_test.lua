@@ -126,6 +126,10 @@ package.path = 'lua/ge/extensions/?.lua;' .. package.path
 RM = dofile('lua/ge/extensions/raceManager.lua')
 RM.onExtensionLoaded()
 
+-- Timed around a fuel and repair stop. The full service (tires too) is the
+-- shipped default; pit_service_test.lua pins it.
+RM.setPitService('tires', false)
+
 local MPH = 0.44704
 local UNDER = 0.45   -- TUNE.LIMIT_UNDER: the limiter is set this far under
 local PIT = { v = 40, unit = 'mph', limiter = true, radius = 15 }
@@ -211,8 +215,8 @@ drive(-50, 20)
 check(vc.active == true, 'through the pit entry, the limiter is on')
 check(near(vc.limit, 40 * MPH - UNDER),
   'at the pit lane speed, a touch under (got ' .. tostring(vc.limit) .. ')')
-check(noticed('PIT LANE') and noticed('PIT LANE').sub == 'limiter on, 40 MPH (64 KM/H)',
-  'the driver is told, with the speed')
+check(noticed('PIT LANE') and noticed('PIT LANE').sub == 'limiter on, 40 MPH (64 KM/H). This stop: FUEL + REPAIR',
+  'the driver is told, with the speed and what the stop will do, while there is time to change it')
 update({})
 local L = lastUpdate.myLimiter
 check(L and L.kind == 'pit' and L.limit == '40 MPH' and L.ok == true,

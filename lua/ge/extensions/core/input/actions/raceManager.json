@@ -58,5 +58,29 @@
     "title": "PRM banner: page 8",
     "desc": "Puts the broadcast overlay's banner on page 8 (feed on)",
     "onDown": "if raceManager and raceManager.feedBanner then raceManager.feedBanner(8) end"
+  },
+  "raceManager_pitFuel": {
+    "cat": "gameplay", "order": 3020, "ctx": "tlua",
+    "title": "PRM pit stop: fuel on/off",
+    "desc": "Whether your next pit stop fills the tank",
+    "onDown": "if raceManager and raceManager.setPitService then raceManager.setPitService('fuel') end"
+  },
+  "raceManager_pitRepair": {
+    "cat": "gameplay", "order": 3021, "ctx": "tlua",
+    "title": "PRM pit stop: repair on/off",
+    "desc": "Whether your next pit stop repairs the car",
+    "onDown": "if raceManager and raceManager.setPitService then raceManager.setPitService('repair') end"
+  },
+  "raceManager_pitTires": {
+    "cat": "gameplay", "order": 3022, "ctx": "tlua",
+    "title": "PRM pit stop: tires on/off",
+    "desc": "Whether your next pit stop fits new tires",
+    "onDown": "if raceManager and raceManager.setPitService then raceManager.setPitService('tires') end"
+  },
+  "raceManager_pitTireSet": {
+    "cat": "gameplay", "order": 3023, "ctx": "tlua",
+    "title": "PRM pit stop: tire set",
+    "desc": "With tire wear on, which tires your next pit stop changes: the next of all four, a pair or one tire that race control allows",
+    "onDown": "if raceManager and raceManager.setPitTireSet then raceManager.setPitTireSet() end"
   }
 }

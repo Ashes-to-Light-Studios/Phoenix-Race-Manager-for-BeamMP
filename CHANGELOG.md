@@ -8,6 +8,76 @@ tag, the packaged zip, and the build stamp the app shows - see the note in
 
 <!-- New entries go in changes/<topic>.md, not here (changes/README.md). -->
 
+## 0.33.0 - Pit services, tire wear and warm-up
+
+#### Added
+
+- **Pit services: fuel, tires and repair.** Each driver picks what their next
+  pit stop does: Fuel, Tires, Repair, any mix or none, from the Race Entry
+  row, the driver bar or three new keys (PRM pit stop: fuel, tires, repair
+  on/off). The stop holds for just that. Repair (`pitRepairSeconds`, 5 s) is
+  BeamNG's reset, and so are Tires (`pitTireSeconds`, 1.5 s a tire) with tire
+  wear off, so a stop pays for what the reset fixed: a reset on a damaged car
+  pays the repair, a repair with a flat pays that tire. Fuel fills every tank in place for
+  `pitFuelSeconds` (2 s) plus `pitFuelTankSeconds` (15 s) for a whole tank,
+  prorated, so a nearly full tank is a short stop. All three are on to begin
+  with, all four tires. The plan is read as the car stops, so a change on the
+  way down the pit lane counts for that stop, and the PIT LANE notice at the
+  entry says what the stop will do. Admins set the times under Race, Pits;
+  they are kept in rulesets.
+- **What drivers may pit for.** Admins turn Fuel, Tires and Repair on or off
+  under **Drivers may pit for** (`pitAllowFuel`, `pitAllowTires`,
+  `pitAllowRepair`, all on). A service that is off is not offered or done.
+  With Repair off nothing at a stop resets the car, so damage and flats stay;
+  with everything off a stop is a stop and go.
+- **Lock strategy.** Admins can lock the pit strategy beside those switches
+  (`pitLockPlan`, off): every stop then gets every allowed service, all four
+  tires included, and drivers cannot change it.
+- **Tire wear.** Off to begin with; admins switch it on under Race, Pits.
+  Every driver's tires wear as they are worked (wheelspin, sliding, locking a
+  wheel, hard cornering) and lose grip, down to **Worn grip** (85%) when worn
+  out, at **Rate** (100%). It applies whenever it is on, in a session or not.
+  The driver bar shows the tread left on each tire. Fresh tires at the start
+  of each session, at a pit stop with Tires, and on a reset outside a session;
+  in a session the wear stays through a reset or a vehicle reload. Each
+  driver's game wears only their own car, so nothing about it crosses the
+  network. Kept in rulesets (`tireWear`, `tireWearRate`, `tireWearGrip`).
+- **Tire warm-up.** Off to begin with, its own switch under Race, Pits, with or
+  without wear. Tires start cold with **Cold grip** (90%) and gain grip as they
+  are driven up to working heat, fastest when sliding or spinning, slowly when
+  rolling, and cool when not worked. The driver bar shows each tire's
+  temperature. Fresh tires are cold. Kept in rulesets (`tireWarmup`,
+  `tireWarmupRate`, `tireColdGrip`).
+- **Tires (PRM), a fifth HUD app, optional.** For drivers who want more than
+  the driver bar's readout: your car from above with a tire at each corner,
+  filled with the tread left and outlined in its heat, with tread, temperature
+  and grip beside each, and the tires your next pit stop changes boxed. Made to
+  be read small. Shows while the server has tire wear or warm-up on. The
+  welcome window lists it with the other apps.
+- **Tire sets at a pit stop.** With tire wear on, a stop changes all four
+  tires, a pair (fronts, rears, lefts, rights) or one tire, picked with a new
+  button beside Tires or a new key (PRM pit stop: tire set), where the car
+  stands and with no reset. All four take **s a set** (`pitTireSetSeconds`,
+  6 s); fewer take the per-tire time. A flat still needs the reset, so it is
+  changed too and charged a tire. Admins pick the smallest change allowed
+  under **Tire changes**: whole set, pairs or single tires (`pitTireChange`).
+
+#### Changed
+
+- **Discord posts come from Phoenix Race Manager.** Results and test posts show
+  the name Phoenix Race Manager and its logo, instead of the webhook's own name
+  (a new Discord webhook is called "Captain Hook"). To keep the webhook's name
+  and picture, set `"useWebhookName": true` in `Data/discord.json`.
+- **A repair no longer refuels.** A stop's repair used to put the tanks back
+  to the car's starting fuel. Now the car keeps the fuel it came in with
+  unless the stop includes Fuel, which is on to begin with, so a stop that
+  takes fuel is longer than the old flat 5 s. Tires are on to begin with too:
+  with tire wear off they are a whole set at the set time (6 s), so turn
+  Tires off under Drivers may pit for, or set the tire times to 0, to keep
+  stops as short as before.
+- **The stop says what it does:** `PIT STOP: REPAIR 5s + FUEL 9.5s` instead of
+  `PIT STOP: 5s`.
+
 ## 0.32.2 - Auto practice
 
 #### Added

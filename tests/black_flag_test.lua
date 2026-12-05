@@ -424,6 +424,10 @@ local RM = dofile('lua/ge/extensions/raceManager.lua')
 raceManager = RM
 RM.onExtensionLoaded()
 
+-- Timed around a fuel and repair stop. The full service (tires too) is the
+-- shipped default; pit_service_test.lua pins it.
+RM.setPitService('tires', false)
+
 local function frames(s, step)
   step = step or 0.1
   for _ = 1, math.floor(s / step + 0.5) do RM.onUpdate(step) end
@@ -519,7 +523,7 @@ intoStall()
 frames(0.2)
 check(routeState.pitActive == true, 'the stop begins')
 check(lastSent('RM_PitStop') and lastSent('RM_PitStop').black == 10, 'RM_PitStop says it holds the flag')
-check(noticeOf('PIT STOP: 5s + BLACK FLAG 10s') ~= nil, 'and the driver is told the length')
+check(noticeOf('PIT STOP: REPAIR 5s + BLACK FLAG 10s') ~= nil, 'and the driver is told the length')
 frames(9)
 check(routeState.pitActive == true and countSent('RM_PenaltyServed') == 0, 'still held after 9 s')
 frames(6.5)
@@ -547,7 +551,7 @@ handlers['RM_Update']({ rmProtocol = 2, raceTime = 0, phase = 'racing', sessionK
 notices, sent = {}, {}
 intoStall()
 frames(0.2)
-check(noticeOf('PIT STOP: 5s + PENALTY 5.0s + BLACK FLAG 10s') ~= nil, 'both, in one stop')
+check(noticeOf('PIT STOP: REPAIR 5s + PENALTY 5.0s + BLACK FLAG 10s') ~= nil, 'both, in one stop')
 frames(20.5)
 p = lastSent('RM_PenaltyServed')
 check(p and p.seconds == 5 and p.black == true, 'and both are reported served')
