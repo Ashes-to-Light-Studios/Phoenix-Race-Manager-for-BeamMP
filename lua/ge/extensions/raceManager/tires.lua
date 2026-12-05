@@ -6,6 +6,10 @@
 -- owner's game, which wears and warms it there. Nothing about tires is sent
 -- between clients or to the server.
 --
+-- With race control's leave (optOut), a driver may switch both off for their
+-- own car while free: no session and no started practice. Auto practice is
+-- free: it sets no records. Any event runs on the server's rules.
+--
 -- The car keeps its own wear and heat and reports them twice a second. This
 -- side keeps a copy per car, because a vehicle reload (parts change, Ctrl+R)
 -- drops the extension with them: during a session or practice the copy goes
@@ -20,11 +24,16 @@ local QUIET     = 1.0   -- reports ignored after a fit: one may predate it
 
 local EXT = 'raceManager_tireWear'
 
--- on: wear. warm: warm-up. Rates and grips in percent.
+-- What our car runs. on: wear. warm: warm-up. Rates and grips in percent.
 D.rules = { on = false, rate = 100, grip = 85, warm = false, warmRate = 100, cold = 90 }
+-- The server's rules. D.rules is the same, or both off while the driver has
+-- switched tires off (mine), race control allows it, and no event is running.
+D.server = { on = false, rate = 100, grip = 85, warm = false, warmRate = 100, cold = 90 }
+D.allow, D.mine = false, false
 -- vehId -> { wear = { [wheel] = 0..1 }, heat = { [wheel] = 0.. }, wheels = { {n,f,l,r,d} }, at, quiet }
 D.cars = {}
 local askIn, asked = 0, {}
+local wasFree, wasCan = nil, false
 
 function D.init(h) host = h end
 
@@ -78,8 +87,9 @@ local function push(id)
   local r = D.rules
   local pit = host.pitTires and host.pitTires() or nil
   if pit and not r.on then pit = 'all' end
+  -- canOff: the driver's switch is live. off: it is set.
   local out = { on = D.active() and c ~= nil, wear = r.on, warm = r.warm, set = host.tireSet(), pit = pit,
-    wheels = {} }
+    wheels = {}, canOff = wasCan == true, off = D.mine }
   if out.on then
     for _, w in ipairs(c.wheels) do
       local wear, heat = c.wear[w.n] or 0, c.heat[w.n] or 0
@@ -99,17 +109,23 @@ local function pct(x, lo, hi, default)
   return math.min(math.max(math.floor(tonumber(x) or default), lo), hi)
 end
 
--- From RM_Update. Both off unloads the extension, which gives the grip back.
-function D.sync(t)
-  if type(t) ~= 'table' then return end
-  local r = D.rules
-  local n = {
-    on = t.on == true, rate = pct(t.rate, 10, 1000, 100), grip = pct(t.grip, 50, 99, 85),
-    warm = t.warmup == true, warmRate = pct(t.warmRate, 25, 400, 100), cold = pct(t.coldGrip, 50, 99, 90),
-  }
+-- Our car's rules from the server's and the driver's switch. Both off unloads
+-- the extension, which gives the grip back; back on is fresh tires.
+local function apply()
+  local s, r = D.server, D.rules
+  wasFree = host.free()
+  local can = D.allow and (s.on or s.warm) and wasFree
+  local off = can and D.mine
+  local n = { on = s.on and not off, rate = s.rate, grip = s.grip, warm = s.warm and not off,
+    warmRate = s.warmRate, cold = s.cold }
+  local canMoved = can ~= wasCan
+  wasCan = can
   local same = true
   for k, val in pairs(n) do same = same and r[k] == val end
-  if same then return end
+  if same then
+    if canMoved then D.refresh() end
+    return
+  end
   local was = D.active()
   for k, val in pairs(n) do r[k] = val end
   local now = D.active()
@@ -125,15 +141,37 @@ function D.sync(t)
   end
 end
 
+-- From RM_Update. optOut: race control lets drivers switch tires off between
+-- events.
+function D.sync(t)
+  if type(t) ~= 'table' then return end
+  D.server = {
+    on = t.on == true, rate = pct(t.rate, 10, 1000, 100), grip = pct(t.grip, 50, 99, 85),
+    warm = t.warmup == true, warmRate = pct(t.warmRate, 25, 400, 100), cold = pct(t.coldGrip, 50, 99, 90),
+  }
+  D.allow = t.optOut == true
+  apply()
+end
+
+-- The driver's own switch, from the panel. Stays set: it applies again once
+-- the event that overrode it is over.
+function D.setMine(on)
+  D.mine = on == true
+  apply()
+  D.refresh()
+end
+
 -- Leaving the server: no rules, no wear, the grip given back.
 function D.off()
-  local r = D.rules
-  D.sync({ on = false, rate = r.rate, grip = r.grip, warmup = false, warmRate = r.warmRate, coldGrip = r.cold })
+  local s = D.server
+  D.sync({ on = false, rate = s.rate, grip = s.grip, warmup = false, warmRate = s.warmRate, coldGrip = s.cold })
 end
 
 -- Our driven car carries the extension while either is on. The load is asked
--- for again only when the car has gone quiet: a reload dropped it.
+-- for again only when the car has gone quiet: a reload dropped it. An event
+-- starting or ending moves the driver's switch in or out of force.
 function D.update(dt)
+  if host.free() ~= wasFree then apply() end
   if not D.active() then return end
   askIn = askIn - dt
   if askIn > 0 then return end
@@ -223,8 +261,10 @@ function D.fit(id, list)
   push(id)
 end
 
--- Every car of ours fresh: a session is starting.
+-- Every car of ours fresh: a session is starting. A driver's switch gives way
+-- first; the car then loads the extension with fresh tires.
 function D.fresh()
+  if host.free() ~= wasFree then apply() end
   if not D.active() then return end
   for id in pairs(D.cars) do
     if host.isOwn(id) then D.fit(id, nil) end

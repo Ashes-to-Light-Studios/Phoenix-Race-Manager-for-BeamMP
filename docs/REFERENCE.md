@@ -530,17 +530,19 @@ With tire wear off, Tires are a whole set at the set time, so the shipped stop
 is the repair, 6 s of tires and the fuel. A league without tire wear can turn
 Tires off here, or set the tire times to 0.
 
-**Tire changes** (shown with tire wear on) is the smallest change a driver may
+**Tire changes** (under **Race → Tires**, shown with tire wear on and Tires
+allowed) is the smallest change a driver may
 pick: **Whole set** (all four only), **Pairs** (all four, the fronts, rears,
 lefts or rights) or **Single tires** (any of those, or one tire), as shipped.
-All four take the set time, **Tires ... s a set** (`pitTireSetSeconds`, 6 s as
+All four take the set time, **Pit tires ... s a set** (`pitTireSetSeconds`, 6 s as
 shipped); fewer take `pitTireSeconds` each (1.5 s), so a driver can weigh two
 fresh fronts (3 s) against a whole set. A flat outside the chosen tires is one
 tire more.
 
-The times are set under **Race → Pits** (**Pit repair**, **Tires** a tire and a
-set, **Pit fuel**), locked while a session runs and kept in
-[rulesets](#rulesets). 0 makes a service free.
+The times are set under **Race → Pits** (**Pit repair**, **Pit fuel**) and
+**Race → Tires** (**Pit tires**, a tire and a set), locked while a session runs
+and kept in [rulesets](#rulesets). 0 makes a service free. The tire times apply
+with tire wear off too: a flat fixed at a stop pays its tire.
 
 - **The car is read before the stop.** While stalls are live the mod reads the
   car's tanks, damage and tires twice a second, because the reset puts the
@@ -582,7 +584,7 @@ Each tire's wear comes from its slip energy, the game's own measure of the
 work a sliding tire does, and grip is the friction of the tire's tread, scaled
 the way the game scales it for a flat. A flat tire is left as the game made it.
 
-Set under **Race → Pits**: **Tire wear** on or off, **Rate** (10-1000%) and
+Set under **Race → Tires**: **Tire wear** on or off, **Rate** (10-1000%) and
 **Worn grip** (50-99%). Locked while a session runs and kept in
 [rulesets](#rulesets).
 
@@ -606,9 +608,30 @@ heat on them.
 - **With wear on too** the two multiply: a half-worn cold tire has both cuts.
 - **Only your own car**, as with wear: nothing is sent between drivers.
 
-Set under **Race → Pits**: **Tire warm-up** on or off, **Rate** (25-400%) and
+Set under **Race → Tires**: **Tire warm-up** on or off, **Rate** (25-400%) and
 **Cold grip** (50-99%). Locked while a session runs and kept in
 [rulesets](#rulesets).
+
+#### Switching tires off between sessions
+
+Off as shipped. With **Drivers may switch off** set to **Between sessions**
+under **Race → Tires** (shown while wear or warm-up is on), each driver may
+switch tire wear and warm-up off for their own car, to test alone without
+wearing out a set or waiting for heat.
+
+- **The driver's switch** is in the Race Entry row, and on the driver bar in
+  the small HUD: **Tire wear ✓ On** or **Off** (it names warm-up too when that
+  is on). It shows only while the switch can work.
+- **Between sessions only.** No session from the grid to the flag, and no
+  started practice. Auto practice counts as between sessions: practice laps
+  never set a [lap record](#lap-records). Any session or started practice runs
+  on race control's rules, with fresh tires, whatever a driver picked; once it
+  is over, a driver who switched them off has them off again.
+- **Kept on that PC**, like the panel's other preferences, and only for that
+  driver's own car.
+
+Off again, or with race control taking the leave back, the car carries race
+control's rules at once, on fresh tires. Kept in [rulesets](#rulesets).
 
 #### Assigned pit stalls
 
@@ -1052,11 +1075,11 @@ the stragglers are taken where they stand and the session closes normally.
    retired, the field is stopped - the flag goes out anyway and everyone still
    out is classified as they come past. The race cannot hang waiting on a
    crossing that is never coming.
-2. Choose the **Grid order**:
-   - **Quali** - fastest-first from quali bests; drivers without a time go to
+2. Choose the **Grid order** from its dropdown:
+   - **Quali order** - fastest-first from quali bests; drivers without a time go to
      the back (the default, and with no qualifying at all it falls back to
      join order).
-   - **Reverse** - a reverse grid: **slowest qualifier on pole, fastest at the
+   - **Reverse quali** - a reverse grid: **slowest qualifier on pole, fastest at the
      back**, so the quick drivers have to come through the field. It inverts
      the *times* and nothing else - a driver who set no time still starts at
      the back, behind everyone who did. A literal reversal would put them on
@@ -1126,12 +1149,12 @@ setup is qualifying from the pits and the race from the grid.
   in the usual grid order. So number the stalls from the pit exit back. Cars
   are placed and held exactly as on the grid, facing the way each stall was
   placed.
-- **Assigned**: each car starts in its own [assigned stall](#assigned-pit-stalls).
+- **Assigned stalls**: each car starts in its own [assigned stall](#assigned-pit-stalls).
   A car with none, or whose team stall a teammate ahead of it on the grid has
   taken, gets the first free stall. The grid positions (and places gained)
   still come from the grid order; only where each car stands changes, so in a
   race the cars leave the pits in stall order. Pick **Grid order** or
-  **Assigned** beside each **Start in pits** switch. Either way, the assigned
+  **Assigned stalls** in the dropdown beside each **Start in pits** switch. Either way, the assigned
   stalls are the ones the [wrong-stall rule](#assigned-pit-stalls) uses for
   stops during the session.
 - **The first lap is an out lap.** Every car is sent to the same checkpoint
@@ -1677,6 +1700,7 @@ crossed, so it is not left stuck, and the skip costs a **warning**, then the
 | Tire warm-up | `tireWarmup` | `false` | `true`: tires start cold and grip less until warm (see [Tire warm-up](#tire-warm-up)) |
 | Rate | `tireWarmupRate` | `100` | 25-400 %: how fast tires warm, 200 twice as fast |
 | Cold grip | `tireColdGrip` | `90` | 50-99 %: the grip of a stone-cold tire |
+| Drivers may switch off | `tireOptOut` | `false` | `true` lets each driver switch tire wear and warm-up off for their own car between sessions (see [Switching tires off between sessions](#switching-tires-off-between-sessions)) |
 | Extra joker | `jokerExtra` | `"time"` | `"time"` or `"dsq"`: what a second [joker](#rallycross-joker-laps) run costs |
 | + s each | `jokerExtraSeconds` | `30` | 0-300, in steps of 0.5, per extra run under `"time"`, 0 none |
 | Joker on lap 1 | `jokerLap1` | `false` | `true` opens racing lap 1 to the joker |

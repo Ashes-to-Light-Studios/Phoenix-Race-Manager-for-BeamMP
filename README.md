@@ -199,8 +199,8 @@ Optional, under **Race → Qualifying**: **Ghost quali** (rivals stop being
 obstacles) and **Quali length**, run to **Laps** or **Timed** minutes (a timed
 session ends on a proper final lap rather than stopping dead).
 
-**6. Grid and race.** Set **Laps**, pick a **Grid order** (Quali, Reverse,
-Random, Points, Points rev or Custom), then **Generate Grid**. Every driver is placed on their slot
+**6. Grid and race.** Set **Laps**, pick a **Grid order** (Quali order,
+Reverse quali, Random, Custom, Points or Reverse points), then **Generate Grid**. Every driver is placed on their slot
 and **held** there, so nobody can jump the start. **Start Countdown** gives
 everyone a synchronised 3‑2‑1‑**GO!** and releases the whole field on the same
 broadcast. The table re-sorts leader-first in real time as places change.

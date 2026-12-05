@@ -299,7 +299,7 @@ local TUNE = {
 
 -- Build stamp, pushed to the UI. Must match the server plugin and app.js -- see
 -- the note in main.lua for why a mismatch is otherwise invisible.
-local RM_BUILD = '0.33.0'
+local RM_BUILD = '0.33.1'
 
 -- ---------------------------------------------------------------------------
 -- State
@@ -5368,6 +5368,10 @@ pit.wear.init({
   keepWear = function ()
     return practice.on == true or (session.phase ~= 'waiting' and session.phase ~= 'finished')
   end,
+  -- No event: where a driver's own tire switch holds.
+  free = function ()
+    return (session.phase == 'waiting' or session.phase == 'finished') and not (practice.on and not practice.auto)
+  end,
   now = function () return localTime end,
   tireSet = function () return pit.plan.tireSet end,
   -- The set the next stop changes: nil with no stalls or no tires in the plan.
@@ -5379,6 +5383,8 @@ pit.wear.init({
 })
 M.onTireWear  = pit.wear.onReport
 M.onTireHello = pit.wear.onHello
+-- The driver's own switch: tires off between events, where race control allows.
+M.setTiresOff = pit.wear.setMine
 -- The Tires (PRM) HUD app, as it mounts.
 M.tiresResend = pit.wear.refresh
 
@@ -11703,12 +11709,13 @@ function M.setPitStopRule(required, missed, seconds, wrongStall, repair, fuel, f
 end
 
 -- Tire wear: on, how fast (100 normal), the grip a worn tire keeps (%); and
--- warm-up: on, how fast, the grip of a cold tire (%).
-function M.setTireWear(on, rate, grip, warmup, warmRate, coldGrip)
+-- warm-up: on, how fast, the grip of a cold tire (%). optOut: drivers may
+-- switch both off for their own car between events.
+function M.setTireWear(on, rate, grip, warmup, warmRate, coldGrip, optOut)
   if inMultiplayer() then
     TriggerServerEvent('RM_SetTireWear', jsonEncode({ on = on == true, rate = tonumber(rate),
       grip = tonumber(grip), warmup = warmup == true, warmRate = tonumber(warmRate),
-      coldGrip = tonumber(coldGrip) }))
+      coldGrip = tonumber(coldGrip), optOut = optOut == true }))
   end
 end
 
