@@ -1,6 +1,6 @@
 -- Race Manager: TIRE WEAR AND WARM-UP, client side.
 --
--- The server's switches (RM_Update tireWear = { on, rate, grip, warmup,
+-- The server's switches (RM_Update tireWear = { on, rate, grip, flat, warmup,
 -- warmRate, coldGrip }) put the vehicle extension raceManager_tireWear into
 -- this driver's OWN car, and only that: a remote BeamMP car is driven by its
 -- owner's game, which wears and warms it there. Nothing about tires is sent
@@ -8,7 +8,8 @@
 --
 -- With race control's leave (optOut), a driver may switch both off for their
 -- own car while free: no session and no started practice. Auto practice is
--- free: it sets no records. Any event runs on the server's rules.
+-- free, so its laps with tires off set no practice times. Any event runs on
+-- the server's rules.
 --
 -- The car keeps its own wear and heat and reports them twice a second. This
 -- side keeps a copy per car, because a vehicle reload (parts change, Ctrl+R)
@@ -24,11 +25,12 @@ local QUIET     = 1.0   -- reports ignored after a fit: one may predate it
 
 local EXT = 'raceManager_tireWear'
 
--- What our car runs. on: wear. warm: warm-up. Rates and grips in percent.
-D.rules = { on = false, rate = 100, grip = 85, warm = false, warmRate = 100, cold = 90 }
+-- What our car runs. on: wear. warm: warm-up. flat: a tire worn out goes flat.
+-- Rates and grips in percent.
+D.rules = { on = false, rate = 100, grip = 85, flat = false, warm = false, warmRate = 100, cold = 90 }
 -- The server's rules. D.rules is the same, or both off while the driver has
 -- switched tires off (mine), race control allows it, and no event is running.
-D.server = { on = false, rate = 100, grip = 85, warm = false, warmRate = 100, cold = 90 }
+D.server = { on = false, rate = 100, grip = 85, flat = false, warm = false, warmRate = 100, cold = 90 }
 D.allow, D.mine = false, false
 -- vehId -> { wear = { [wheel] = 0..1 }, heat = { [wheel] = 0.. }, wheels = { {n,f,l,r,d} }, at, quiet }
 D.cars = {}
@@ -42,14 +44,20 @@ function D.active()
   return D.rules.on or D.rules.warm
 end
 
+-- The driver's switch has taken off what the server has on. Such laps set no
+-- practice times.
+function D.offRules()
+  return D.rules.on ~= D.server.on or D.rules.warm ~= D.server.warm
+end
+
 local function send(veh, code)
   if veh then pcall(function () veh:queueLuaCommand(code) end) end
 end
 
 local function rulesCode()
   local r = D.rules
-  return string.format('if %s then %s.setRules({wear=%s,rate=%d,grip=%.3f,warm=%s,warmRate=%d,cold=%.3f}) end',
-    EXT, EXT, tostring(r.on), r.rate, r.grip / 100, tostring(r.warm), r.warmRate, r.cold / 100)
+  return string.format('if %s then %s.setRules({wear=%s,rate=%d,grip=%.3f,flat=%s,warm=%s,warmRate=%d,cold=%.3f}) end',
+    EXT, EXT, tostring(r.on), r.rate, r.grip / 100, tostring(r.flat), tostring(r.warm), r.warmRate, r.cold / 100)
 end
 
 local function unloadCode()
@@ -116,7 +124,7 @@ local function apply()
   wasFree = host.free()
   local can = D.allow and (s.on or s.warm) and wasFree
   local off = can and D.mine
-  local n = { on = s.on and not off, rate = s.rate, grip = s.grip, warm = s.warm and not off,
+  local n = { on = s.on and not off, rate = s.rate, grip = s.grip, flat = s.flat, warm = s.warm and not off,
     warmRate = s.warmRate, cold = s.cold }
   local canMoved = can ~= wasCan
   wasCan = can
@@ -147,7 +155,7 @@ function D.sync(t)
   if type(t) ~= 'table' then return end
   D.server = {
     on = t.on == true, rate = pct(t.rate, 10, 1000, 100), grip = pct(t.grip, 50, 99, 85),
-    warm = t.warmup == true, warmRate = pct(t.warmRate, 25, 400, 100), cold = pct(t.coldGrip, 50, 99, 90),
+    flat = t.flat == true, warm = t.warmup == true, warmRate = pct(t.warmRate, 25, 400, 100), cold = pct(t.coldGrip, 50, 99, 90),
   }
   D.allow = t.optOut == true
   apply()
@@ -164,7 +172,8 @@ end
 -- Leaving the server: no rules, no wear, the grip given back.
 function D.off()
   local s = D.server
-  D.sync({ on = false, rate = s.rate, grip = s.grip, warmup = false, warmRate = s.warmRate, coldGrip = s.cold })
+  D.sync({ on = false, rate = s.rate, grip = s.grip, flat = s.flat, warmup = false, warmRate = s.warmRate,
+    coldGrip = s.cold })
 end
 
 -- Our driven car carries the extension while either is on. The load is asked

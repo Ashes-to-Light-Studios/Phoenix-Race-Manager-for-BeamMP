@@ -104,6 +104,17 @@ check(w.warmRate == 400 and w.coldGrip == 99, 'at most 400% and 99%')
 RM_onSetTireWear(ADMIN, '{"warmup":false}')
 check(lastState.tireWear.warmup == false and lastState.tireWear.warmRate == 400, 'off keeps the numbers')
 
+-- Flat when worn out: off as shipped, its own switch beside wear.
+check(lastState.tireWear.flat == false, 'a worn-out tire does not go flat as shipped')
+RM_onSetTireWear(2, '{"flat":true}')
+check(lastState.tireWear.flat == false, 'a driver cannot switch flats on')
+RM_onSetTireWear(ADMIN, '{"flat":true}')
+check(lastState.tireWear.flat == true, 'an admin can')
+RM_onSetTireWear(ADMIN, '{"rate":120}')
+check(lastState.tireWear.flat == true, 'a message without it leaves it')
+RM_onSetTireWear(ADMIN, '{"flat":false}')
+check(lastState.tireWear.flat == false, 'and takes it off')
+
 -- Drivers may switch both off for their own car between events: race control's leave.
 check(lastState.tireWear.optOut == false, 'drivers may not switch tires off as shipped')
 RM_onSetTireWear(2, '{"optOut":true}')
@@ -164,6 +175,7 @@ do
     and text:find("{ 'tireWarmupRate', 'int', 25, 400 }", 1, true) ~= nil
     and text:find("{ 'tireColdGrip', 'int', 50, 99 }", 1, true) ~= nil, 'and the warm-up')
   check(text:find("{ 'tireOptOut', 'bool' }", 1, true) ~= nil, 'and whether drivers may switch them off')
+  check(text:find("{ 'tireWearFlat', 'bool' }", 1, true) ~= nil, 'and whether worn-out tires go flat')
   check(text:find("{ 'pitTireSetSeconds', 'half', 0, 60 }", 1, true) ~= nil
     and text:find("{ 'pitAllowFuel', 'bool' }", 1, true) ~= nil
     and text:find("{ 'pitAllowTires', 'bool' }", 1, true) ~= nil

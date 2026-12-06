@@ -49,6 +49,7 @@ one so the headless tests exercise the real file format).
 | `discord.json` | The Discord webhook and which results it posts | Removing the webhook |
 | `rules.json` | The race rules in force (the Race tab), the `config.json` defaults they were written against, and the saved rulesets | Deleting a ruleset; Server defaults puts the rules back |
 | `Lap Records/<map>.json` | Each driver's best lap per saved layout on that map | Clear Board, or deleting the file |
+| `Lap Records/Practice/<map>.json` | Each driver's best practice lap per saved circuit on that map | Clear Board on the Practice tab, or deleting the file |
 | `practice.json` | The Auto practice switch, and the layout last loaded on each map, loaded again at boot while the switch is on | Clearing the track, or deleting its layout |
 
 `roster.json` and `cup.json` are deliberately **not** under `results/`: Clear
@@ -237,7 +238,10 @@ between sessions; the board comes from the public feed.
 **Lap records are a consumer of results, like the cup.** `finishSession` calls
 them once per session through `race.recordsSession`, after the joker ruling.
 The file on disk is the board: every read opens it and every write reads it
-first, so a hand edit is never overwritten by a copy held in memory.
+first, so a hand edit is never overwritten by a copy held in memory. Practice
+times are the exception to once per session: the client sends each practice
+lap on an unedited saved circuit (`RM_PracticeLap`), and only a personal best
+writes the practice file.
 
 **Drag racing reads two things from the racing state and writes neither**:
 `race.startPositions`, which is where the lanes are, and `race.slotCount`,

@@ -892,9 +892,10 @@ end
 -- Local lap tracking (reset on every session change)
 local localTime    = 0
 
--- FREE PRACTICE: timed on this client, never reported (no RM_Lap, progress,
--- leaderboard or cup). The server hears only practice ending and the ghost
--- choice. NOT a session: sessionRunning() stays false, so grid, hold, resets,
+-- FREE PRACTICE: timed on this client, never reported as a session lap (no
+-- RM_Lap, progress, leaderboard or cup). The server hears practice ending, the
+-- ghost choice, and each lap on a saved circuit for its practice board
+-- (RM_PracticeLap). NOT a session: sessionRunning() stays false, so grid, hold, resets,
 -- flags and spectating ignore it. It ENDS when a session starts (practice.stop).
 --   on        practising right now
 --   layout    the track pulled up, for the readout
@@ -1964,6 +1965,14 @@ local function onLapCompleted()
     announceLap(practice.lapsDone)
     log('I', 'raceManager', string.format('Practice lap %d: %.3fs',
       practice.lapsDone, lapTime))
+    -- To the layout's practice board: only the server's copy, unedited (an
+    -- editor or library track has stamp -1 or drifts), and only on race
+    -- control's tire rules.
+    if not track.pointToPoint and type(track.name) == 'string' and practice.layout == track.name
+        and edit.stamp and edit.stamp ~= -1 and edit.fingerprint() == edit.stamp
+        and not (pit.wear and pit.wear.offRules()) then
+      M.recordsPracticeLap(track.name, lapTime)
+    end
     -- Reaching the target ends the run; the panel keeps the laps up. Auto
     -- practice has none: it was never asked for.
     if not practice.auto and practice.lapTarget > 0 and practice.lapsDone >= practice.lapTarget then
@@ -7832,7 +7841,7 @@ do
   local records = require('raceManager/records')
   records.init({ inMultiplayer = inMultiplayer })
   for _, name in ipairs({
-    'recordsRequest', 'recordsClear', 'recordsRemove', 'onRecords',
+    'recordsRequest', 'recordsClear', 'recordsRemove', 'recordsPracticeLap', 'onRecords',
   }) do
     M[name] = records[name]
   end
@@ -10235,7 +10244,8 @@ local function onPractice(rawData)
       })
     end
     pushNotice('session', 'PRACTICE: ' .. tostring(data.layout or 'track')
-      .. ' -- your laps are timed for you only')
+      .. (track.pointToPoint and ' -- your laps are timed for you only'
+        or ' -- your best lap goes on its practice board'))
   end
   pushRouteState()
 end
@@ -11774,12 +11784,15 @@ end
 
 -- Tire wear: on, how fast (100 normal), the grip a worn tire keeps (%); and
 -- warm-up: on, how fast, the grip of a cold tire (%). optOut: drivers may
--- switch both off for their own car between events.
-function M.setTireWear(on, rate, grip, warmup, warmRate, coldGrip, optOut)
+-- switch both off for their own car between events. flat: a tire worn to 0%
+-- goes flat; nil leaves it as it is.
+function M.setTireWear(on, rate, grip, warmup, warmRate, coldGrip, optOut, flat)
   if inMultiplayer() then
+    local flatArg = nil
+    if flat ~= nil then flatArg = flat == true end
     TriggerServerEvent('RM_SetTireWear', jsonEncode({ on = on == true, rate = tonumber(rate),
       grip = tonumber(grip), warmup = warmup == true, warmRate = tonumber(warmRate),
-      coldGrip = tonumber(coldGrip), optOut = optOut == true }))
+      coldGrip = tonumber(coldGrip), optOut = optOut == true, flat = flatArg }))
   end
 end
 

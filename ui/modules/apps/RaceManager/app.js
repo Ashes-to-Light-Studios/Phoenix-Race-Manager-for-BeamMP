@@ -341,7 +341,8 @@ angular.module('beamng.apps')
       $scope.pitPlan = { fuel: true, repair: true, tires: true, tireSet: 'all' };
       // Tire wear and warm-up, the server's rules: on every driver's own car.
       // optOut: drivers may switch both off for their own car between events.
-      $scope.tireWear = { on: false, rate: 100, grip: 85, warmup: false, warmRate: 100, coldGrip: 90,
+      // flat: a tire worn to 0% goes flat.
+      $scope.tireWear = { on: false, rate: 100, grip: 85, flat: false, warmup: false, warmRate: 100, coldGrip: 90,
                           optOut: false };
       // Our car's tires, from the client Lua (RaceManagerTires): wear 0 fresh
       // to 1 worn out, heat 0 cold to 1 working, front left first. canOff:
@@ -2852,7 +2853,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             if ($scope.tireWear.grip !== twGrip) { $scope.settingsUi.tireWearGrip = twGrip; }
             if ($scope.tireWear.warmRate !== twWarmRate) { $scope.settingsUi.tireWarmupRate = twWarmRate; }
             if ($scope.tireWear.coldGrip !== twCold) { $scope.settingsUi.tireColdGrip = twCold; }
-            $scope.tireWear = { on: tw.on === true, rate: twRate, grip: twGrip,
+            $scope.tireWear = { on: tw.on === true, rate: twRate, grip: twGrip, flat: tw.flat === true,
               warmup: tw.warmup === true, warmRate: twWarmRate, coldGrip: twCold, optOut: tw.optOut === true };
           }
           $scope.nametags = !!data.nametags;
@@ -5423,15 +5424,19 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // ------------------------------------------------------------------
       // Lap records
       // ------------------------------------------------------------------
-      // One board per saved layout, scored at each session end. Clearing is the
+      // One board per saved layout, scored at each session end, and a practice
+      // board beside it (kind 'practice'), taken lap by lap. Clearing is the
       // admin tier's.
-      $scope.records = { layouts: [], laps: [], layout: '', loaded: null, total: 0,
+      $scope.records = { kind: 'session', layouts: [], laps: [], layout: '', loaded: null, total: 0,
                          mapLabel: '', file: '', error: null };
-      $scope.recordsUi = { open: false, menu: false, confirmClear: false, confirmRow: null };
+      $scope.recordsUi = { open: false, menu: false, confirmClear: false, confirmRow: null, waiting: false };
       $scope.$on('RaceManagerRecords', function (event, data) {
         if (!data) { return; }
         $scope.$evalAsync(function () {
           var r = $scope.records;
+          // The other tab's board (a push, or an answer from before the switch).
+          if ((data.kind === 'practice' ? 'practice' : 'session') !== r.kind) { return; }
+          $scope.recordsUi.waiting = false;
           var list = toArray(data.layouts);
           // The loaded track is always on the menu, with or without times.
           var loaded = data.loaded || null;
@@ -5458,7 +5463,26 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         });
       });
       $scope.recordsRequest = function (layout) {
-        bngApi.engineLua('raceManager.recordsRequest(' + (layout ? luaStr(layout) : 'nil') + ')');
+        bngApi.engineLua('raceManager.recordsRequest(' + (layout ? luaStr(layout) : 'nil') + ', '
+          + luaStr($scope.records.kind) + ')');
+      };
+      // Sessions or Practice: the same layout's other board.
+      $scope.recordsKind = function (kind) {
+        var r = $scope.records;
+        if (r.kind === kind) { return; }
+        r.kind = kind;
+        r.laps = [];
+        r.total = 0;
+        r.error = null;
+        $scope.recordsUi.menu = false;
+        $scope.recordsUi.confirmClear = false;
+        $scope.recordsUi.confirmRow = null;
+        $scope.recordsUi.waiting = true;
+        $scope.recordsRequest(r.layout);
+      };
+      $scope.recordsSetIn = function (l) {
+        return l.session === 'quali' ? 'Set in qualifying'
+          : (l.session === 'practice' ? 'Set in practice' : 'Set in a race');
       };
       $scope.recordsToggleMenu = function () {
         $scope.recordsUi.menu = !$scope.recordsUi.menu;
@@ -5474,14 +5498,15 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       $scope.recordsClear = function () {
         $scope.recordsUi.confirmClear = false;
         if (!$scope.records.layout) { return; }
-        bngApi.engineLua('raceManager.recordsClear(' + luaStr($scope.records.layout) + ')');
+        bngApi.engineLua('raceManager.recordsClear(' + luaStr($scope.records.layout) + ', '
+          + luaStr($scope.records.kind) + ')');
       };
       $scope.recordsAskRemove = function (l) { $scope.recordsUi.confirmRow = l.driver; };
       $scope.recordsCancelRemove = function () { $scope.recordsUi.confirmRow = null; };
       $scope.recordsRemove = function (l) {
         $scope.recordsUi.confirmRow = null;
         bngApi.engineLua('raceManager.recordsRemove(' + luaStr($scope.records.layout) + ', '
-          + luaStr(l.driver) + ')');
+          + luaStr(l.driver) + ', ' + luaStr($scope.records.kind) + ')');
       };
 
       // ------------------------------------------------------------------
@@ -6260,7 +6285,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       };
       // Tire wear and warm-up, the admin's: on or off, how fast, the grip of a
       // worn tire and of a cold one. A blank box is mid-edit: nothing is sent.
-      function sendTireWear(on, warmup, optOut) {
+      function sendTireWear(on, warmup, optOut, flat) {
         var ui = $scope.settingsUi, t = $scope.tireWear;
         var rate = parseInt(ui.tireWearRate, 10);
         var grip = parseInt(ui.tireWearGrip, 10);
@@ -6271,16 +6296,24 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         if (isNaN(warmRate)) { warmRate = t.warmRate; }
         if (isNaN(cold)) { cold = t.coldGrip; }
         bngApi.engineLua('raceManager.setTireWear(' + (on ? 'true' : 'false') + ', ' + rate + ', ' + grip + ', '
-          + (warmup ? 'true' : 'false') + ', ' + warmRate + ', ' + cold + ', ' + (optOut ? 'true' : 'false') + ')');
+          + (warmup ? 'true' : 'false') + ', ' + warmRate + ', ' + cold + ', ' + (optOut ? 'true' : 'false') + ', '
+          + (flat ? 'true' : 'false') + ')');
       }
       $scope.toggleTireWear = function () {
-        sendTireWear(!$scope.tireWear.on, $scope.tireWear.warmup, $scope.tireWear.optOut);
+        var t = $scope.tireWear;
+        sendTireWear(!t.on, t.warmup, t.optOut, t.flat);
       };
       $scope.toggleTireWarmup = function () {
-        sendTireWear($scope.tireWear.on, !$scope.tireWear.warmup, $scope.tireWear.optOut);
+        var t = $scope.tireWear;
+        sendTireWear(t.on, !t.warmup, t.optOut, t.flat);
       };
       $scope.toggleTireOptOut = function () {
-        sendTireWear($scope.tireWear.on, $scope.tireWear.warmup, !$scope.tireWear.optOut);
+        var t = $scope.tireWear;
+        sendTireWear(t.on, t.warmup, !t.optOut, t.flat);
+      };
+      $scope.toggleTireFlat = function () {
+        var t = $scope.tireWear;
+        sendTireWear(t.on, t.warmup, t.optOut, !t.flat);
       };
       // THE DRIVER'S OWN SWITCH: tires off for their car between events, where
       // race control allows it. Kept here and sent to Lua, which holds it in
@@ -6307,7 +6340,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         for (var i = 0; i < boxes.length; i++) {
           if (isNaN(parseInt(boxes[i], 10))) { return; }
         }
-        sendTireWear($scope.tireWear.on, $scope.tireWear.warmup, $scope.tireWear.optOut);
+        sendTireWear($scope.tireWear.on, $scope.tireWear.warmup, $scope.tireWear.optOut, $scope.tireWear.flat);
       };
       $scope.setPitStopMissed = function (mode) {
         if (mode !== 'dsq' && mode !== 'time') { return; }
@@ -6510,7 +6543,8 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             break;
           case 'tires':
             var tw = s.tireWear, tr = s.pitStopRule;
-            p.push(tw.on ? 'Wear ' + tw.rate + '%, worn grip ' + tw.grip + '%' : 'No tire wear');
+            p.push(tw.on ? 'Wear ' + tw.rate + '%, worn grip ' + tw.grip + '%' + (tw.flat ? ', flat at 0%' : '')
+              : 'No tire wear');
             p.push(tw.warmup ? 'warm-up ' + tw.warmRate + '%, cold grip ' + tw.coldGrip + '%' : 'no warm-up');
             p.push('pit tires ' + tr.tires + 's each or ' + tr.tireSet + 's a set');
             if (tw.on && tr.allowTires && !tr.lockPlan) {

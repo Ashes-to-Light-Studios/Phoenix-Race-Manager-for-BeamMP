@@ -577,6 +577,13 @@ not, free roam included.
 - **Rate** is how fast tires wear, 100% as shipped: 200% wears them twice as
   fast. How long a set lasts depends on the car and the driving, so try a few
   laps and set it to the length of your races.
+- **Flat when worn out**, off as shipped. With it on, a tire worn to 0% goes
+  flat, deflated the way the game deflates a punctured tire, instead of running
+  on at the worn grip. Only a reset fixes a flat, and in a session or practice
+  the wear stays through one: a reset puts the tire back up and it goes flat
+  again at once. New tires at a pit stop fix it, and that stop's reset needs
+  **Repair** allowed: with repairs off a flat stays flat. Outside a session a
+  reset is a fresh set, as always.
 - **Only your own car.** Each driver's game wears their own car and nobody
   else's. Nothing about wear is sent between drivers or to the server, so it
   adds no network traffic and two games cannot disagree about it. A rival's car
@@ -586,9 +593,9 @@ Each tire's wear comes from its slip energy, the game's own measure of the
 work a sliding tire does, and grip is the friction of the tire's tread, scaled
 the way the game scales it for a flat. A flat tire is left as the game made it.
 
-Set under **Race → Tires**: **Tire wear** on or off, **Rate** (10-1000%) and
-**Worn grip** (50-99%). Locked while a session runs and kept in
-[rulesets](#rulesets).
+Set under **Race → Tires**: **Tire wear** on or off, **Rate** (10-1000%),
+**Worn grip** (50-99%) and **Flat when worn out**. Locked while a session runs
+and kept in [rulesets](#rulesets).
 
 #### Tire warm-up
 
@@ -625,8 +632,8 @@ wearing out a set or waiting for heat.
   the small HUD: **Tire wear ✓ On** or **Off** (it names warm-up too when that
   is on). It shows only while the switch can work.
 - **Between sessions only.** No session from the grid to the flag, and no
-  started practice. Auto practice counts as between sessions: practice laps
-  never set a [lap record](#lap-records). Any session or started practice runs
+  started practice. Auto practice counts as between sessions, and a lap driven
+  with tires switched off sets no [practice time](#practice-times). Any session or started practice runs
   on race control's rules, with fresh tires, whatever a driver picked; once it
   is over, a driver who switched them off has them off again.
 - **Kept on that PC**, like the panel's other preferences, and only for that
@@ -1699,6 +1706,7 @@ crossed, so it is not left stuck, and the skip costs a **warning**, then the
 | Tire wear | `tireWear` | `false` | `true` wears every driver's own tires, in and out of sessions (see [Tire wear](#tire-wear)) |
 | Rate | `tireWearRate` | `100` | 10-1000 %: how fast tires wear, 200 twice as fast |
 | Worn grip | `tireWearGrip` | `85` | 50-99 %: the grip a worn-out tire keeps |
+| Flat when worn out | `tireWearFlat` | `false` | `true`: a tire worn to 0% goes flat (see [Tire wear](#tire-wear)) |
 | Tire warm-up | `tireWarmup` | `false` | `true`: tires start cold and grip less until warm (see [Tire warm-up](#tire-warm-up)) |
 | Rate | `tireWarmupRate` | `100` | 25-400 %: how fast tires warm, 200 twice as fast |
 | Cold grip | `tireColdGrip` | `90` | 50-99 %: the grip of a stone-cold tire |
@@ -2661,6 +2669,7 @@ Resources/Server/PhoenixRM Server/
         Race Layout/<map>.json   every race on that map
         Derby Arena/<map>.json   every arena on that map
         Lap Records/<map>.json   the lap records for that map's layouts
+        Lap Records/Practice/<map>.json   their practice times
         mapNames.json            display names for maps
         config.json              server settings
         discord.json             the Discord webhook and what it posts
@@ -4894,7 +4903,7 @@ these were collapsed sections.
 | **Derby** | admins | Demo Derby rules, entry and the arena editor |
 | **Drag** | admins | The drag tournament: format, lanes, the tree, dial-ins and the bracket |
 | **Practice** | everyone | Timed laps on your own, on an approved track (see [Free practice](#free-practice)) |
-| **Records** | everyone | The lap records board for each layout on this map |
+| **Records** | everyone | The lap records and practice board for each layout on this map |
 | **Feed** | everyone | The broadcast feed: race data for your stream's overlay, served on this PC (see [Broadcast feed](#broadcast-feed)) |
 | **Map** | drivers | Call a vote to switch maps, while voting is open |
 | **Admin** | admins | Master passwords, results housekeeping, the map switch, display names |
@@ -4929,8 +4938,9 @@ Timed laps on your own, between sessions. Open **Practice** on the menu bar, pic
 a track and press **Start Practice**. The list has the server's loaded track
 first, tagged **SERVER**, then the tracks an admin has opened for practice
 (**Practice: OPEN** in the Track panel). You are put on the
-track's first start position and timed from the line. Nothing is scored,
-reported or saved: your laps are listed in the panel, the best in gold.
+track's first start position and timed from the line. Your laps are listed in
+the panel, the best in gold, and your best lap on a circuit goes on its
+[practice board](#practice-times). Nothing else is scored.
 
 - **Laps.** 0 is unlimited. With a target, practice ends at the line on the last
   lap and the panel keeps your laps up until **Close**.
@@ -4941,7 +4951,7 @@ reported or saved: your laps are listed in the panel, the best in gold.
   pass through. It can be switched mid-practice and is remembered. A car goes
   solid again only once nothing is inside it.
 - **A session starting ends practice**: a grid forming or a derby forming up,
-  with a notice. Practice laps are never reported, so laps driven in practice
+  with a notice. Practice laps are not session laps, so laps driven in practice
   mode would not count.
 - **Pit stalls work in practice**: stop in one and the car is held, serviced
   and released, as in a race.
@@ -5634,8 +5644,8 @@ faster lap replaces it; a slower one is ignored. One row per driver.
   has no name to keep records under.
 - **As saved.** A circuit run point to point, or a sprint run as a circuit,
   times something else and sets nothing.
-- **Practice does not count.** Practice laps are timed on the driver's own PC
-  and never reach the server.
+- **Practice does not count here.** It has boards of its own: see
+  [Practice times](#practice-times).
 - **Reset sets nothing.** It throws the session away; End Session keeps it.
 - **Rows are matched by display name**, so give drivers their names before the
   session. A guest name is new on every join; a logged-in player's is not.
@@ -5679,6 +5689,30 @@ read again before every write, so a hand edit shows at once and is never written
 over by an older copy. While a file does not parse, nothing is written to it:
 the board says so, and that session's times on that map are not saved. A map
 whose last board is cleared loses its file.
+
+### Practice times
+
+Beside every layout's board is a **practice board**: each driver's fastest lap
+in practice on it, fastest first, one row per driver, kept across restarts.
+Open **Records** and press **Practice** at the top; **Sessions** goes back to
+the qualifying and race board. The menu lists every layout with practice times,
+and the loaded one.
+
+- **Every practice lap counts**, auto practice included: each lap is sent to the
+  server at the line, and one faster than the driver's row replaces it. Nothing
+  is announced in chat; the board updates for everyone who has it open.
+- **A saved circuit only, as the server has it.** A sprint, a drag strip, a
+  track built or changed in the editor, and a shared or stock track opened from
+  the library set nothing.
+- **Between sessions only.** A grid forming ends practice, and a lap that
+  reaches the server while a session runs is dropped.
+- **Race control's tires.** A lap driven with [tire wear or warm-up switched
+  off](#switching-tires-off-between-sessions) by the driver sets nothing.
+- **Clearing** works as on the sessions' board: the admin's **✕** and **Clear
+  Board**, on the practice board shown.
+
+The boards live in `Data/Lap Records/Practice/<map>.json`, in the same format as
+the sessions' file, with `"session": "practice"` on every row.
 
 ## Posting results to Discord
 

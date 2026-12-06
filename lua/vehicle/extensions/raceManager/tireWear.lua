@@ -7,7 +7,9 @@
 -- itself scales it for a flat. Two things scale it, each on when the server
 -- says so:
 -- * WEAR, from the slip energy a tire puts into the road. Down to `grip` of
---   the original once worn out.
+--   the original once worn out, and with `flat` on, worn out is a flat: the
+--   game's own deflate, which only a reset undoes. The wear stays at 1, so a
+--   reset that keeps wear (a session) flattens it again: only new tires fix it.
 -- * HEAT, from that slip energy and from rolling under load, lost to the air
 --   faster the quicker the wheel turns. A cold tire has `cold` of its grip,
 --   a tire at working heat (1) all of it. Fresh tires are cold.
@@ -26,11 +28,12 @@ local STEP       = 0.005     -- grip change worth a friction write
 local EVERY      = 0.5       -- seconds between reports to GE
 
 -- rate and warmRate are multipliers (1 = 100%), grip and cold fractions.
-local rules = { wear = false, rate = 1, grip = 0.85, warm = false, warmRate = 1, cold = 0.9 }
+local rules = { wear = false, rate = 1, grip = 0.85, flat = false, warm = false, warmRate = 1, cold = 0.9 }
 local on = false       -- wear or warm-up
 local wear = {}        -- wheel name -> 0 fresh .. 1 worn
 local heat = {}        -- wheel name -> 0 cold .. 1 working .. HOT_MAX
 local put = {}         -- wheel name -> grip last written
+local burst = {}       -- wheel name -> deflated for wear, until a reset or new tire
 local dirty = false
 local reportIn = 0
 local where            -- wheel name -> { f = front, l = left, r = right }
@@ -135,8 +138,17 @@ local function updateGFX(dt)
         local h = heat[name] or 0
         heat[name] = clamp(h + p * warmK - h * (COOL_STILL + COOL_AIR * speed) * dt, 0, HOT_MAX)
       end
-      local g = grip(name)
-      if dirty or not put[name] or math.abs(g - put[name]) >= STEP then write(wd, g) end
+      -- Once per tire: a deflate that did not set isTireDeflated would break
+      -- more beams every frame. A slow puncture is already on its way there.
+      if rules.wear and rules.flat and (wear[name] or 0) >= 1 and not burst[name]
+          and not wd.isPunctured and beamstate and beamstate.deflateTire then
+        burst[name] = true
+        beamstate.deflateTire(wd.cid)
+        reportIn = 0
+      elseif not burst[name] then
+        local g = grip(name)
+        if dirty or not put[name] or math.abs(g - put[name]) >= STEP then write(wd, g) end
+      end
     end
   end
   dirty = false
@@ -147,7 +159,7 @@ local function updateGFX(dt)
   end
 end
 
--- t: { wear, rate, grip, warm, warmRate, cold }, rates in percent (100
+-- t: { wear, rate, grip, flat, warm, warmRate, cold }, rates in percent (100
 -- normal), grip and cold in fractions. Turning one off forgets what it held:
 -- wear off is fresh tires, warm-up off is no heat.
 function M.setRules(t)
@@ -156,6 +168,7 @@ function M.setRules(t)
   rules.wear = t.wear == true
   rules.rate = math.max(0, tonumber(t.rate) or 100) / 100
   rules.grip = clamp(tonumber(t.grip) or 0.85, 0, 1)
+  rules.flat = t.flat == true
   rules.warm = t.warm == true
   rules.warmRate = math.max(0, tonumber(t.warmRate) or 100) / 100
   rules.cold = clamp(tonumber(t.cold) or 0.9, 0, 1)
@@ -181,9 +194,9 @@ end
 -- Fresh, cold tires on the named wheels, all of them with no list.
 function M.fit(names)
   if names then
-    for _, name in ipairs(names) do wear[name], heat[name] = 0, 0 end
+    for _, name in ipairs(names) do wear[name], heat[name], burst[name] = 0, 0, nil end
   else
-    wear, heat = {}, {}
+    wear, heat, burst = {}, {}, {}
   end
   dirty, reportIn = true, 0
 end
@@ -193,7 +206,7 @@ function M.report()
 end
 
 local function onReset()
-  put, dirty, reportIn = {}, true, 0
+  put, burst, dirty, reportIn = {}, {}, true, 0
 end
 
 local function onExtensionLoaded()
