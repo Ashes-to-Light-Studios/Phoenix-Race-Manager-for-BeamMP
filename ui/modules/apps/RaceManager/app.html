@@ -84,9 +84,14 @@
            is scored either way, so "TIMING FROM HERE" announced a distinction
            that changed nothing for the driver, in the slot their lap time
            belongs in, at the moment the green fell. -->
-      <span class="rm-laptime-out" ng-if="lapHolding() && outLapDone() && (sessionKind === 'quali' || practice)"
+      <span class="rm-laptime-out" ng-if="lapHolding() && outLapDone() && sessionKind === 'quali' && !practice"
             title="Your out lap is over: the lap you are on now is being timed">
         OUT LAP DONE, TIMING
+      </span>
+      <!-- Auto practice's first crossing of the line: no out lap was announced. -->
+      <span class="rm-laptime-out" ng-if="lapHolding() && outLapDone() && practice"
+            title="You crossed the line: this lap is being timed">
+        PRACTICE STARTED
       </span>
       <span class="rm-laptime-hold" ng-if="lapHolding() && !outLapDone()"
             title="Lap just completed: held briefly so it can be read">
@@ -507,6 +512,22 @@
   <!-- A PANEL FROM THE MENU, and inline while you are practising with the menu
        shut: practice has no board, so its laps are the board. -->
   <!-- A run the lap target finished stays up too, with its laps, until Close. -->
+  <!-- THE SERVER LOADED A TRACK while this driver is on a track of their own
+       (practice.serverTrack): theirs is kept and they choose. A grid still
+       puts everyone on the server's. -->
+  <div class="rm-practice" ng-if="!minimalMode() && serverTrackOffer">
+    <div class="rm-practice-row">
+      <span class="rm-practice-state">The server loaded <b>{{ serverTrackOffer }}</b>.</span>
+      <button class="rm-btn rm-btn-start" ng-click="serverTrackChoice(true)"
+              title="Drive the server's track. The laps on yours are cleared.">
+        Load it
+      </button>
+      <button class="rm-btn rm-btn-mini" ng-click="serverTrackChoice(false)"
+              title="Stay on your track. The next session puts everyone on the server's.">
+        Keep mine
+      </button>
+    </div>
+  </div>
   <div class="rm-practice" ng-class="{'rm-pop': menu.open === 'practice'}"
        ng-if="!minimalMode() && ((menu.open === 'practice' && menuShowing()) || (practiceInline() && !menuShowing()))">
     <div class="rm-practice-head">
@@ -557,16 +578,20 @@
       <div class="rm-layout-dropdown" ng-class="{'rm-layout-dropdown-open': practiceDropdownOpen}">
         <button type="button" class="rm-layout-trigger"
                 ng-class="{'rm-layout-trigger-empty': !practiceUi.selected}"
-                ng-click="togglePracticeDropdown()">
+                ng-click="togglePracticeDropdown()"
+                title="{{ autoPractice === true ? 'Pick a track to drive it: your laps are timed from the line. Start Practice for a grid start, ghost mode and pit stops.' : 'Pick a track, then Start Practice.' }}">
           <span class="rm-layout-trigger-label">{{ practiceUi.selected || 'Pick a track…' }}</span>
+          <span class="rm-lm-tag rm-lm-tag-loaded" ng-if="isServerTrack(practiceUi.selected)">SERVER</span>
           <span class="rm-layout-caret">&#9662;</span>
         </button>
         <div class="rm-layout-menu" ng-if="practiceDropdownOpen">
           <div class="rm-layout-option"
                ng-repeat="l in practiceLayouts() track by l.name"
-               ng-class="{'rm-layout-option-active': l.name === practiceUi.selected}"
-               ng-click="selectPracticeLayout(l)">
+               ng-class="{'rm-layout-option-active': l.name === practiceUi.selected, 'rm-lm-loaded': isServerTrack(l)}"
+               ng-click="selectPracticeLayout(l)"
+               title="{{ isServerTrack(l) ? 'The track the server has loaded: sessions run on it.' : '' }}">
             {{ l.name }} ({{ isDragLayout(l) ? 'drag strip' : l.checkpoints.length + ' gates' }})
+            <span class="rm-lm-tag rm-lm-tag-loaded" ng-if="isServerTrack(l)">SERVER</span>
           </div>
         </div>
       </div>
@@ -590,7 +615,7 @@
     </div>
     <div class="rm-practice-row" ng-if="practice">
       <span class="rm-practice-note" ng-if="practiceAuto">
-        Auto practice on the server's track, timed from the line for you alone. Start Practice for a grid start, ghost mode and pit stops.
+        Auto practice on the track on your screen, timed from the line for you alone. Start Practice for a grid start, ghost mode and pit stops.
       </span>
       <span class="rm-practice-note" ng-if="!practiceDrag && !practiceAuto">
         Your laps are timed for you alone: nothing here is scored, reported or saved.
@@ -610,8 +635,12 @@
               title="On: you are a ghost to everybody while you practise. Off: solid, so you can run with other drivers who also turned it off.">
         Ghost: {{ practiceGhost ? 'ON' : 'off' }}
       </button>
+      <button class="rm-btn rm-btn-mini" ng-if="!practiceDrag && practiceLaps.length" ng-click="resetPracticeLaps()"
+              title="Clear these lap times and your best. The lap you are on carries on as lap 1.">
+        Reset laps
+      </button>
       <button class="rm-btn rm-btn-end" ng-click="endPractice()"
-              title="{{ practiceAuto ? 'Stop timing until the next session ends or a track is loaded.' : 'Stop timing. The track stays loaded so you can still see where it goes.' }}">
+              title="{{ practiceAuto ? 'Stop this run. Timing starts again when you cross the line.' : (autoPractice ? 'End this run. Auto practice then times you on this track from the line.' : 'Stop timing. The track stays loaded so you can still see where it goes.') }}">
         End Practice
       </button>
     </div>
@@ -624,7 +653,7 @@
     <div class="rm-practice-row" ng-if="isAdmin && autoPractice !== null && menu.open === 'practice'">
       <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': autoPractice}"
               ng-click="toggleAutoPractice()"
-              title="Between sessions, every driver is timed on the loaded track from the line, without pressing Start Practice. Solid, no pit stops, nothing scored. The loaded track is also kept over a restart. On by default.">
+              title="Between sessions, every driver is timed from the line on the track on their screen, without pressing Start Practice. Solid, no pit stops, nothing scored. The loaded track is also kept over a restart. On by default.">
         Auto practice: {{ autoPractice ? 'ON' : 'off' }}
       </button>
     </div>
@@ -5704,9 +5733,14 @@
            is scored either way, so "TIMING FROM HERE" announced a distinction
            that changed nothing for the driver, in the slot their lap time
            belongs in, at the moment the green fell. -->
-      <span class="rm-laptime-out" ng-if="lapHolding() && outLapDone() && (sessionKind === 'quali' || practice)"
+      <span class="rm-laptime-out" ng-if="lapHolding() && outLapDone() && sessionKind === 'quali' && !practice"
             title="Your out lap is over: the lap you are on now is being timed">
         OUT LAP DONE, TIMING
+      </span>
+      <!-- Auto practice's first crossing of the line: no out lap was announced. -->
+      <span class="rm-laptime-out" ng-if="lapHolding() && outLapDone() && practice"
+            title="You crossed the line: this lap is being timed">
+        PRACTICE STARTED
       </span>
       <span class="rm-laptime-hold" ng-if="lapHolding() && !outLapDone()">
         LAP<b ng-if="lapHold.lap">&nbsp;{{ lapHold.lap }}</b> {{ formatLap(lapHold.lapTime) }}<span

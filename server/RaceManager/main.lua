@@ -1719,7 +1719,7 @@ local RM_PROTOCOL = 2
 --   tools/deploy.py                      RELEASE_NAME
 --
 -- tests/wiring_test.lua fails if they disagree.
-local RM_BUILD = '0.33.1'
+local RM_BUILD = '0.33.2'
 
 -- The ghost roster on the wire: absolute END times on race.time, so a late
 -- client works out a shorter remainder, never a longer one.
@@ -1953,6 +1953,8 @@ local function broadcastState(targetPid)
     ghostPractice = race.practiceRoster(),
     -- The Auto practice switch (practice.lua); nil without the module.
     autoPractice  = race.practiceAutoOn and race.practiceAutoOn(),
+    -- ...and whether it may run now: the client times whatever circuit it holds.
+    autoPracticeNow = race.practiceAutoNow and race.practiceAutoNow(),
     -- Qualifying rules and clock.
     ghostQuali     = race.ghostQuali,
     -- Start from the pit stalls: the two switches, and the grid in force.
@@ -2064,7 +2066,7 @@ local function broadcastState(targetPid)
     drivers      = buildDrivers(),
   })
   MP.TriggerClientEvent(targetPid or -1, 'RM_Update', payload)
-  -- Auto practice follows the phase this push carried (practice.lua).
+  -- Inert: autoPracticeNow above replaced the targeted messages (practice.lua).
   if race.practiceSync then race.practiceSync() end
 end
 
@@ -7952,7 +7954,7 @@ function RM_onRequestState(pid, rawData)
   end
   if not haveTrack then
     race.sendLayoutTo(pid)
-    -- ...and timing on it, after the track it is checked against.
+    -- Inert: the state push above says whether auto practice may run (practice.lua).
     if race.practiceOffer then race.practiceOffer(pid) end
   end
   -- ...and the Garage List (not on the state push).
@@ -9096,15 +9098,17 @@ local function layoutsForCurrentMap()
   return list, map
 end
 
--- What this player may see: an admin, every layout; anyone else, only those
--- approved for practice. Authoritative: the others never leave the server.
+-- What this player may see: an admin, every layout; anyone else, those
+-- approved for practice and the server's loaded track (it is on everyone's
+-- screen anyway). Authoritative: the others never leave the server.
 local function layoutsVisibleTo(pid, list)
   -- isAuthenticated, not requireAuth (which would tell a driver their login
   -- lapsed).
   local admin = pid and isAuthenticated(pid)
+  local loaded = type(race.layout) == 'table' and tostring(race.layout.name):lower() or nil
   local out = {}
   for _, l in ipairs(list) do
-    if admin or l.practice == true then
+    if admin or l.practice == true or l.name:lower() == loaded then
       -- Props stay out of the list, which carries every layout to every player
       -- in one event; they travel with RM_ApplyLayout. A copy, never the store.
       if type(l.props) == 'table' then
@@ -9214,12 +9218,41 @@ end
 function race.sendLayoutTo(target)
   if type(race.layout) ~= 'table' then return false end
   MP.TriggerClientEvent(target or -1, 'RM_ApplyLayout', Util.JsonEncode(race.layout))
+  -- Whoever got it is on the server's track now.
+  for key, rec in pairs(players) do
+    if (target or -1) == -1 or key == pidKey(target) then rec.ownTrack = nil end
+  end
   return true
+end
+
+-- A DRIVER'S OWN PRACTICE TRACK (rec.ownTrack, a practice load of a layout other
+-- than the server's) is kept when the server loads or clears its track; the
+-- client offers the new one (practice.serverTrack). A grid, a map switch and
+-- Clear Everything still give everyone the server's. `also`: a pid sent it
+-- whatever it holds (the admin who pressed Load).
+function race.toPublic(event, payload, also)
+  local any = false
+  for _, rec in pairs(players) do
+    if rec.ownTrack then any = true; break end
+  end
+  local sent = 0
+  if any then
+    local keyAlso = also and pidKey(also)
+    for key in pairs(onlinePlayers()) do
+      local rec = players[key]
+      if key == keyAlso or not (rec and rec.ownTrack) then
+        MP.TriggerClientEvent(key, event, payload)
+      end
+      sent = sent + 1
+    end
+  end
+  -- Nobody on a track of their own, or nobody enumerated: everyone.
+  if sent == 0 then MP.TriggerClientEvent(-1, event, payload) end
 end
 
 -- Track purge: drop the layout cache and order every client to clear its gates,
 -- on boot and before a new layout is applied.
-local function clearTrackState(reason, quiet)
+local function clearTrackState(reason, quiet, spare, also)
   layouts = nil
   race.layout = nil
   -- The track's rules go with it, or the old out lap rides onto the next track.
@@ -9227,7 +9260,14 @@ local function clearTrackState(reason, quiet)
   race.slotCount   = 0
   race.branches    = {}
   race.jokerGates  = 0
-  MP.TriggerClientEvent(-1, 'RM_ClearTrack', Util.JsonEncode({ reason = reason or 'clear' }))
+  -- `spare`: drivers on their own practice track keep it (race.toPublic).
+  local payload = Util.JsonEncode({ reason = reason or 'clear' })
+  if spare then
+    race.toPublic('RM_ClearTrack', payload, also)
+  else
+    MP.TriggerClientEvent(-1, 'RM_ClearTrack', payload)
+    for _, rec in pairs(players) do rec.ownTrack = nil end
+  end
   -- And the panel: RM_ClearTrack only carries the gates.
   broadcastState()
   if not quiet then print('[RaceManager] Track state cleared: ' .. (reason or 'clear')) end
@@ -9236,7 +9276,7 @@ end
 -- An explicit full clear (also refreshes everyone's layout list).
 function RM_onClearTrackState(pid)
   if not requireAuth(pid) then return end
-  clearTrackState('requested by ' .. (MP.GetPlayerName(pid) or pid))
+  clearTrackState('requested by ' .. (MP.GetPlayerName(pid) or pid), nil, true)
   -- Cleared on purpose: a restart does not bring it back.
   if race.practiceRemember then race.practiceRemember(nil) end
   sendLayoutList(-1)
@@ -9798,7 +9838,7 @@ function RM_onDeleteLayout(pid, rawData)
       if type(race.layout) == 'table' and race.layout.map == map
          and tostring(race.layout.name):lower() == gone:lower() then
         race.layout = nil
-        clearTrackState('deleted the loaded layout "' .. gone .. '"')
+        clearTrackState('deleted the loaded layout "' .. gone .. '"', nil, true)
         if race.practiceRemember then race.practiceRemember(nil) end
       end
       local msg = string.format('[RaceManager] Layout "%s" deleted on %s by %s',
@@ -9815,8 +9855,8 @@ end
 -- The PUBLIC load: the server's raced track, broadcast to everybody. Also the
 -- boot restore (practice.lua). Purge first, so no gate of the previous layout
 -- survives.
-function race.loadPublic(l)
-  clearTrackState('loading layout "' .. l.name .. '"')
+function race.loadPublic(l, byPid)
+  clearTrackState('loading layout "' .. l.name .. '"', nil, true, byPid)
   -- The saved grid is the session's grid, and the hold is judged against it.
   race.startSlots = (type(l.startPositions) == 'table') and #l.startPositions or 0
   race.startPositions = (type(l.startPositions) == 'table') and l.startPositions or {}
@@ -9845,14 +9885,25 @@ function race.loadPublic(l)
   if race.practiceRemember then race.practiceRemember(l.name) end
   print(string.format('[RaceManager] Broadcasting RM_ApplyLayout: "%s", %d checkpoint(s), %d start position(s), width %s',
     l.name, #l.checkpoints, race.startSlots, tostring(l.width)))
-  MP.TriggerClientEvent(-1, 'RM_ApplyLayout', Util.JsonEncode(l))
+  race.toPublic('RM_ApplyLayout', Util.JsonEncode(l), byPid)
+  -- On the server's track now: the admin who loaded it, and a driver whose own
+  -- pick was this layout.
+  for key, rec in pairs(players) do
+    if (byPid and key == pidKey(byPid))
+       or (rec.ownTrack and rec.ownTrack:lower() == l.name:lower()) then
+      rec.ownTrack = nil
+    end
+  end
+  -- A driver's practice list carries the server's track (layoutsVisibleTo).
+  sendLayoutList(-1)
   -- And the panel: all of the above is session state, and RM_Tick does not
   -- push while waiting (the "click Load Layout twice" bug).
   broadcastState()
 end
 
 -- Load a saved layout, in one of three senses:
---   forPractice   any player, approved layouts, no session: targeted
+--   forPractice   any player, approved layouts, no session: targeted. With
+--                 `auto`, picked in the list: the track only, for auto practice
 --   forEditing    PRIVATE to the admin who asked; no server state moves, so two
 --                 admins can build on one map at once
 --   neither       PUBLIC: the server's raced track, broadcast to everybody
@@ -9874,7 +9925,11 @@ function RM_onLoadLayout(pid, rawData)
       -- PRACTICE: targeted, returns before any race.* field is touched. The
       -- approval is re-checked here; a client can ask for any name.
       if data.forPractice == true then
-        if l.practice ~= true then
+        -- The server's own track is on everyone's screen, approved or not:
+        -- a driver may go back to it, or practise on it.
+        local public = type(race.layout) == 'table'
+          and tostring(race.layout.name):lower() == l.name:lower()
+        if l.practice ~= true and not public then
           MP.SendChatMessage(pid, string.format(
             '[RaceManager] "%s" is not open for practice.', l.name))
           return
@@ -9891,11 +9946,20 @@ function RM_onLoadLayout(pid, rawData)
           reason = 'loading "' .. l.name .. '" to practice on',
         }))
         MP.TriggerClientEvent(pid, 'RM_ApplyLayout', Util.JsonEncode(l))
+        -- Kept over a public load (race.toPublic) unless it is the public one.
+        local rec = ensurePlayer(pid)
+        if rec then rec.ownTrack = (not public) and l.name or nil end
+        -- No run, no roster entry, no chat: the client times it on its own and
+        -- the panel says so. Start Practice sends this load without `auto`.
+        if data.auto == true then
+          print(string.format('[RaceManager] Practice layout "%s" picked by %s (auto practice)',
+            l.name, MP.GetPlayerName(pid) or pid))
+          return
+        end
         MP.TriggerClientEvent(pid, 'RM_Practice', Util.JsonEncode({
           on = true, layout = l.name,
         }))
         -- For race.practiceRoster; ghosted only on an explicit true.
-        local rec = ensurePlayer(pid)
         if rec then
           rec.practicing    = l.name
           rec.practiceGhost = data.ghost == true
@@ -9927,7 +9991,7 @@ function RM_onLoadLayout(pid, rawData)
         return
       end
 
-      race.loadPublic(l)
+      race.loadPublic(l, pid)
       local msg = string.format('[RaceManager] Layout "%s" loaded on %s by %s (%d gates, %d start positions)',
         l.name, map, MP.GetPlayerName(pid) or pid, #l.checkpoints, race.startSlots)
       MP.SendChatMessage(-1, msg)
@@ -11221,6 +11285,7 @@ end)()
   race.practiceRestore  = mod.restore
   race.practiceWarm     = mod.warm
   race.practiceAutoOn   = function () return mod.on end
+  race.practiceAutoNow  = mod.now
 end)()
 
 -- ===========================================================================
@@ -13098,6 +13163,7 @@ function RM_onPlayerJoin(pid)
   if not okRoster then print('[RaceManager] Roster on join failed: ' .. tostring(rosterErr)) end
   -- A fresh connection is not practising, whatever a recycled id carried.
   rec.practicing, rec.practiceGhost = nil, nil
+  rec.ownTrack = nil
   -- Connecting is not entering: opt-in makes a new arrival a spectator, 'all'
   -- puts them in the field. NOT INTO A RUNNING SESSION (derby and drag pass
   -- included): no slot, no laps, so a ghosted bystander until the next grid.
@@ -13144,6 +13210,7 @@ function RM_onPlayerDisconnect(pid)
   end
   -- The record can outlive the connection; the practice cannot.
   rec.practicing, rec.practiceGhost = nil, nil
+  rec.ownTrack = nil
   if onTrack(rec) or rec.status == 'gridded' then
     retireAsDnf(rec, 'DNF - Disconnected')
   elseif rec.status == 'waiting' or rec.status == 'called' then
