@@ -704,6 +704,14 @@ do
   update.warm()
   check(update.state.phase == 'restarting' and not update.pendingCheck,
     'a hot reload keeps the wait and asks GitHub nothing')
+  check(update.state.left == 55, 'two of the tool\'s 20 s checks plus 15 s')
+
+  -- The tool misses a change written just after a check: respelt again.
+  tick(21)
+  check(read(root .. '/ServerConfig.toml') == CONFIG:gsub('"30s"', '"30.0s"'), 'once for the first interval and 2 s')
+  tick(1)
+  check(read(root .. '/ServerConfig.toml') == CONFIG, 'then respelt back, for a check that missed the first')
+  check(exited == 0, 'the tool still has its chance')
 
   tick(update.state.left - 1)
   check(exited == 0, 'still waiting a second before the grace runs out')

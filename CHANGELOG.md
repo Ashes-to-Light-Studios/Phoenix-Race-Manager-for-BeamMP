@@ -8,6 +8,59 @@ tag, the packaged zip, and the build stamp the app shows - see the note in
 
 <!-- New entries go in changes/<topic>.md, not here (changes/README.md). -->
 
+## 0.33.2 - Practice on any track
+
+#### Added
+
+- **Practice: pick a track to drive it.** With auto practice on, choosing a
+  track in the Practice panel's list loads it for you at once and the line
+  times it. Start Practice is still there for a grid start, ghost mode, pit
+  stops and a lap target.
+- **Practice: your track or the server's.** The practice list has the server's
+  loaded track first, tagged SERVER, open for practice or not. When an admin
+  loads a track while you are on one of your own, yours stays and the panel
+  asks Load it or Keep mine. A grid still puts everyone on the server's track.
+- **Practice: Reset laps.** Clears the lap list and your best without ending
+  the session. The lap you are on carries on as lap 1.
+
+#### Changed
+
+- **A shorter server startup log.** What the plugin read at startup is now one
+  line: `Server plugin loaded (build ..., map: ...)` followed by the number of
+  settings, layouts, derby arenas, saved rulesets, approved vehicles and display
+  names. The separate lines for each, the race settings summary, "Track state
+  cleared: server startup" and the teams count are gone. Anything that needs
+  reading (a file that does not parse, a migration, rules edited in
+  config.json, a restart that took too long) still gets its own line.
+
+#### Fixed
+
+- **Auto practice times the track on your screen.** It waited for the server to
+  have a track loaded, so on a server with none, or with a practice track kept
+  after End Practice, driving through the gates timed nothing. Between sessions
+  any circuit a driver has is now timed from the line, and the HUD says
+  PRACTICE STARTED as it is crossed, not OUT LAP DONE. End Practice ends the
+  run, and crossing the line again starts the next. It pauses while the layout
+  editor is open.
+- **Resizing the panel.** Letting go of the resize grip could drop the last
+  bit of the drag and put a `Cannot read properties of null` error in the game
+  log. The panel now keeps the size it had when you let go.
+- **Update and restart, or a map switch, could leave the Management Tool
+  showing the server as stopped.** The tool's config check misses a change
+  made just after one of its checks. Race Manager then waited, gave up, and
+  restarted the server itself, outside the tool. While it waits it now changes
+  the config again once per check interval, so the tool restarts the server
+  and keeps it. For an update this takes effect from the update *after* this
+  one: an update runs the updater of the version being replaced.
+- **A restart from Race Manager could hang for minutes.** When Race Manager
+  restarts the server itself, it waits for the old server to exit. An old
+  server still exiting after about a minute is now stopped hard, so the new
+  one starts.
+- **BeamMP warnings after a restart.** `File ... couldn't be accessed, so it
+  was removed from plugin hot reload monitor` for `lastStop.json` and
+  `relaunch.cmd` no longer appears. Race Manager now keeps those files instead
+  of deleting them at startup, so BeamMP has nothing to warn about.
+
 ## 0.33.1 - Tires group, dropdowns, driver tire switch
 
 #### Added

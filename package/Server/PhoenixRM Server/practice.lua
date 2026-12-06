@@ -1,16 +1,16 @@
--- Race Manager: AUTO PRACTICE, lap timing between sessions on the loaded track.
+-- Race Manager: AUTO PRACTICE, lap timing between sessions without Start Practice.
 --
 -- Free practice (main.lua, RM_onLoadLayout forPractice) is something a driver
--- starts. This starts it for them: while the server is idle on a circuit,
--- every client is told to time itself on that track, from the line, solid and
--- without the pit stalls (the client's practice.auto). Each driver still picks
--- any track open for practice with Start Practice; the layouts on one map
--- never compete, because practice tracks are per client.
+-- starts. This starts it for them: while the switch is on and no session runs,
+-- every client times itself on whatever circuit it has on screen (the public
+-- track or one it pulled up to practise), from the line, solid and without the
+-- pit stalls (the client's practice.autoCheck). Practice tracks are per client,
+-- so the layouts on one map never compete.
 --
--- TOLD ON A CHANGE, NOT EVERY PUSH: when the answer to "which circuit" moves
--- (a session ends or starts, a track loads, the switch flips), and once to a
--- client that has just been sent the track (RM_RequestState). A driver who
--- ends it stays out until the next change.
+-- ON EVERY STATE PUSH: RM_Update carries autoPracticeNow (M.now), and the
+-- client decides what it can time. The targeted RM_Practice messages that named
+-- the public track missed a driver's own practice track; they are kept, off
+-- (M.targeted).
 --
 -- THE LOADED TRACK OVER A RESTART. The public layout is kept per map in
 -- Data/practice.json and loaded again at boot and on a map switch while auto
@@ -26,7 +26,7 @@ M.on = true          -- the admin's switch, on unless Data/practice.json says of
 M.broken = nil       -- why Data/practice.json could not be read, or nil
 
 local loaded = {}    -- [map] = name of the public layout last loaded there
-local told = false   -- what every client was last told: a layout name or false
+local told = false   -- targeted only: what every client was last told
 local warmed = false -- the file has been read: until then nothing is written
 
 local function practiceFile() return host.DATA_DIR .. '/practice.json' end
@@ -41,6 +41,15 @@ local function save()
   end
   return ok ~= nil
 end
+
+-- May clients time themselves now? Sent on every state push.
+function M.now()
+  return M.on and host.idle() == true
+end
+
+-- Off: the state push carries M.now. On, the public track is named to every
+-- client on a change and to a joining one, and the client times only that.
+M.targeted = false
 
 -- The circuit every client should be timing on now, or nil. A sprint or a drag
 -- strip has no line to lap, so it gets none.
@@ -62,6 +71,7 @@ end
 -- Every state push: tell every client when the answer moves. After RM_Update,
 -- so the client already holds the phase it is checked against.
 function M.sync()
+  if not M.targeted then return end
   local want = M.target() or false
   if want == told then return end
   told = want
@@ -70,6 +80,7 @@ end
 
 -- A client that was just sent the track.
 function M.offer(pid)
+  if not M.targeted then return end
   local want = M.target()
   if want then send(pid, want) end
 end
@@ -113,7 +124,7 @@ function M.set(pid, raw)
   local kept = save()
   local who = tostring(MP.GetPlayerName(pid) or pid)
   local msg = on
-    and '[RaceManager] Auto practice ON: between sessions every driver is timed on the loaded track.'
+    and '[RaceManager] Auto practice ON: between sessions every driver is timed on the track on their screen.'
     or '[RaceManager] Auto practice off: drivers are timed between sessions only after Start Practice.'
   MP.SendChatMessage(-1, msg)
   print(msg .. ' (by ' .. who .. ')' .. (kept and '' or ', not kept over a restart'))

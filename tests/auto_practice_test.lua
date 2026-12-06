@@ -1,11 +1,15 @@
 -- Headless test for AUTO PRACTICE on the server (server/RaceManager/practice.lua
 -- and its hooks in main.lua).
 --
---   * While the server is idle on a circuit, every client is told to time
---     itself on that track (RM_Practice, auto). Told on a CHANGE: a session
---     forming or ending, a track loading, the switch flipping. A sprint gets
---     nothing.
---   * A client that has just been sent the track is told on its own.
+--   * Every state push says whether auto practice may run (autoPracticeNow):
+--     switch on and no session, with or without a track loaded. The client
+--     times whatever circuit it holds and checks the type itself.
+--   * The targeted RM_Practice auto messages are off (practice.lua M.targeted).
+--   * A track picked in the practice list (forPractice + auto) is the track
+--     only: no run, so auto practice times it.
+--   * A driver on a track of their own keeps it when the server loads or
+--     clears its track; a grid gives everyone the server's. The server's
+--     track is in every driver's list and may be picked, approved or not.
 --   * The switch is an admin's, on by default, and kept in Data/practice.json.
 --   * The loaded track comes back after a restart while the switch is on, and
 --     not after it was cleared or deleted.
@@ -26,8 +30,11 @@ os.remove(MAP_FILE)
 
 local connected = { [0] = 'Admin', [1] = 'Alice', [2] = 'Bob' }
 local lastState, chatLog = nil, {}
+local stateTo = {}   -- [target] = last RM_Update
 local told = {}      -- every RM_Practice: { target, payload }
 local applied = {}   -- every RM_ApplyLayout: { target, name }
+local cleared = {}   -- every RM_ClearTrack target
+local lists = {}     -- [target] = the last RM_Layouts names, as a set
 MP = {
   GetPlayerName = function (pid) return connected[pid] end,
   SendChatMessage = function (_, msg) chatLog[#chatLog + 1] = msg end,
@@ -38,8 +45,15 @@ MP = {
   end,
   TriggerClientEvent = function (target, event, payload)
     if event == 'RM_Update' and target == -1 then lastState = payload end
+    if event == 'RM_Update' then stateTo[target] = payload end
     if event == 'RM_Practice' then told[#told + 1] = { target = target, payload = payload } end
     if event == 'RM_ApplyLayout' then applied[#applied + 1] = { target = target, name = payload.name } end
+    if event == 'RM_ClearTrack' then cleared[#cleared + 1] = target end
+    if event == 'RM_Layouts' then
+      local set = {}
+      for _, l in ipairs(payload.layouts or {}) do set[l.name] = true end
+      lists[target] = set
+    end
   end,
   RegisterEvent = function () end,
   CreateEventTimer = function () end,
@@ -74,11 +88,6 @@ local function boot()
   for pid in pairs(connected) do RM_onPlayerJoin(pid) end
 end
 
-local function lastTo(target)
-  for i = #told, 1, -1 do
-    if told[i].target == target then return told[i].payload end
-  end
-end
 local function lastApplied()
   return applied[#applied] and applied[#applied].name
 end
@@ -105,88 +114,130 @@ end
 boot()
 
 -- ---------------------------------------------------------------------------
--- 1. On by default; nothing to time before a track is loaded
+-- 1. On by default; allowed with no track loaded (a driver may hold their own)
 -- ---------------------------------------------------------------------------
 check(lastState.autoPractice == true, 'auto practice is on as shipped')
-check(#told == 0, 'with no track loaded, no client is told to time anything')
+check(lastState.autoPracticeNow == true, 'and may run with no track loaded on the server')
+check(#told == 0, 'no targeted auto message: the state push carries it')
 
 save('GP')
 save('National')
 save('Sprint', ',"pointToPoint":true')
 
 -- ---------------------------------------------------------------------------
--- 2. A track loads: everyone is told, after the track itself
+-- 2. A track loads: it goes out, and the push still allows timing
 -- ---------------------------------------------------------------------------
 told, applied = {}, {}
 loadTrack('GP')
-local t = lastTo(-1)
-check(t and t.on == true and t.auto == true and t.layout == 'GP',
-  'loading a circuit tells every client to time itself on it')
 check(#applied > 0 and applied[#applied].target == -1 and lastApplied() == 'GP',
-  'and the track went out to everybody first')
-
--- Nothing new on a push that changes nothing.
-local n = #told
-RM_onSetTotalLaps(0, '{"laps":7}')
-check(#told == n, 'a state push that moves nothing tells nobody again')
+  'the track went out to everybody')
+check(lastState.autoPracticeNow == true and #told == 0, 'and the state push allows timing on it')
 
 -- ---------------------------------------------------------------------------
--- 3. A client that just got the track is told on its own
+-- 3. A client asking for state hears it on its own push
 -- ---------------------------------------------------------------------------
-told = {}
+told, stateTo = {}, {}
 RM_onRequestState(2, '')
-t = lastTo(2)
-check(t and t.on == true and t.layout == 'GP', 'a client asking for state with no track is told, by itself')
-check(lastTo(-1) == nil, 'and nobody else is')
-told = {}
-RM_onRequestState(2, '{"haveTrack":true}')
-check(lastTo(2) == nil, 'a client that already holds a track (a UI reload) is not told again')
+check(stateTo[2] and stateTo[2].autoPracticeNow == true, 'a client asking for state is told it may time itself')
+check(#told == 0, 'with no targeted auto message after the track')
 
 -- ---------------------------------------------------------------------------
--- 4. A session ends it; the end of the session starts it again
+-- 4. A session ends it; the end of the session allows it again
 -- ---------------------------------------------------------------------------
-told = {}
 RM_onGenerateGrid(0)
 check(lastState.phase == 'grid', 'a grid formed')
-t = lastTo(-1)
-check(t and t.on == false and t.auto == true, 'forming a grid tells every client to stop')
-told = {}
+check(lastState.autoPracticeNow == false, 'forming a grid tells every client to stop')
 RM_onEndRace(0)
 check(lastState.phase == 'waiting', 'stood down before the lights')
-t = lastTo(-1)
-check(t and t.on == true and t.layout == 'GP', 'back to waiting, everyone is timed again')
+check(lastState.autoPracticeNow == true, 'back to waiting, everyone is timed again')
 
 -- ---------------------------------------------------------------------------
--- 5. Another track: told the new one. A sprint: told to stop
+-- 5. A sprint: the client checks the type, which the push carries
 -- ---------------------------------------------------------------------------
-told = {}
-loadTrack('National')
-t = lastTo(-1)
-check(t and t.on == true and t.layout == 'National', 'loading another circuit moves everyone onto it')
-told = {}
 loadTrack('Sprint')
-t = lastTo(-1)
-check(t and t.on == false, 'a sprint stage has no line to lap: everyone stops')
+check(lastState.pointToPoint == true and lastState.autoPracticeNow == true,
+  'a sprint is sent as one, and the client refuses to lap it')
 loadTrack('GP')
 
 -- ---------------------------------------------------------------------------
 -- 6. The switch: admins only, kept in Data/practice.json
 -- ---------------------------------------------------------------------------
-told = {}
 RM_onSetAutoPractice(1, '{"on":false}')
-check(lastState.autoPractice == true and #told == 0, 'a driver cannot switch it off')
+check(lastState.autoPractice == true and lastState.autoPracticeNow == true, 'a driver cannot switch it off')
 RM_onSetAutoPractice(0, '{"on":false}')
 check(lastState.autoPractice == false, 'an admin can')
-t = lastTo(-1)
-check(t and t.on == false, 'and every client stops')
+check(lastState.autoPracticeNow == false, 'and every client stops')
 check((read(FILE) or ''):find('"auto": false', 1, true) ~= nil, 'the switch is written to Data/practice.json')
-told = {}
+stateTo = {}
 RM_onRequestState(2, '')
-check(lastTo(2) == nil, 'switched off, a joining client is not told to time anything')
+check(stateTo[2] and stateTo[2].autoPracticeNow == false, 'switched off, a joining client is not timed')
 RM_onSetAutoPractice(0, '{"on":true}')
-t = lastTo(-1)
-check(lastState.autoPractice == true and t and t.on == true and t.layout == 'GP',
-  'switched back on, everyone is timed on the loaded track')
+check(lastState.autoPractice == true and lastState.autoPracticeNow == true,
+  'switched back on, everyone is timed again')
+check(#told == 0, 'and no targeted auto message was ever sent')
+
+-- ---------------------------------------------------------------------------
+-- 6b. A track picked in the practice list: that driver's, the track only
+-- ---------------------------------------------------------------------------
+told, applied = {}, {}
+RM_onLoadLayout(2, '{"name":"National","forPractice":true,"auto":true}')
+check(#applied == 0, 'a track not open for practice is refused')
+RM_onSetLayoutPractice(0, '{"name":"National","practice":true}')
+told, applied = {}, {}
+RM_onLoadLayout(2, '{"name":"National","forPractice":true,"auto":true}')
+check(#applied == 1 and applied[1].target == 2 and applied[1].name == 'National',
+  'an approved one goes to that driver alone')
+check(#told == 0, 'with no practice run: auto practice times it')
+check(lastState.layoutName == 'GP', 'and the server stays on its own track')
+told = {}
+RM_onLoadLayout(2, '{"name":"National","forPractice":true}')
+check(#told == 1 and told[1].target == 2 and told[1].payload.on == true,
+  'Start Practice still starts a run')
+RM_onPracticeEnd(2)
+
+-- ---------------------------------------------------------------------------
+-- 6c. A server load keeps a driver's own track; the server's is in every list
+-- ---------------------------------------------------------------------------
+local function sentTo(list, target)
+  for _, x in ipairs(list) do
+    if (type(x) == 'table' and x.target or x) == target then return true end
+  end
+  return false
+end
+RM_onLoadLayout(2, '{"name":"National","forPractice":true,"auto":true}')
+applied, cleared = {}, {}
+loadTrack('Sprint')
+check(not sentTo(applied, 2) and not sentTo(cleared, 2),
+  'a driver on their own practice track keeps it when the server loads another')
+check(sentTo(applied, 0) and sentTo(applied, 1) and sentTo(cleared, 1),
+  'everyone else gets the server\'s, the admin who loaded it included')
+check(lastState.layoutName == 'Sprint', 'and the driver is told the server\'s track to offer it')
+check(lists[2] and lists[2]['Sprint'] and lists[2]['National'],
+  'a driver\'s practice list has the server\'s track, open for practice or not')
+applied = {}
+RM_onLoadLayout(2, '{"name":"Sprint","forPractice":true,"auto":true}')
+check(#applied == 1 and applied[1].target == 2 and applied[1].name == 'Sprint',
+  'the driver can take the server\'s track although it is not open for practice')
+applied = {}
+loadTrack('GP')
+check(sentTo(applied, -1), 'back on the server\'s track, the next load reaches them')
+
+RM_onLoadLayout(2, '{"name":"National","forPractice":true,"auto":true}')
+cleared = {}
+RM_onClearTrackState(0)
+check(not sentTo(cleared, 2) and sentTo(cleared, 1), 'clearing the server\'s track leaves a driver\'s own')
+loadTrack('GP')
+applied = {}
+RM_onGenerateGrid(0)
+check(sentTo(applied, -1), 'a grid gives everyone the server\'s track')
+RM_onEndRace(0)
+applied = {}
+loadTrack('National')
+check(sentTo(applied, -1), 'so the driver is on it, and the next load reaches them')
+applied = {}
+RM_onLoadLayout(2, '{"name":"GP","forPractice":true,"auto":true}')
+check(#applied == 0, 'a track neither open for practice nor the server\'s is refused')
+loadTrack('GP')
 
 -- ---------------------------------------------------------------------------
 -- 7. A restart brings the track back
@@ -196,8 +247,7 @@ told, applied = {}, {}
 boot()
 check(lastState.layoutName == 'National', 'after a restart the server is on the track it was on')
 check(lastApplied() == 'National', 'and sent it to everybody')
-check(lastTo(-1) and lastTo(-1).on == true and lastTo(-1).layout == 'National',
-  'and auto practice is running on it')
+check(lastState.autoPracticeNow == true, 'and auto practice may run on it')
 check(lastState.autoPractice == true, 'the switch came back on')
 
 -- Switched off, the restart is clean, as it always was.

@@ -709,6 +709,16 @@ check(#lastLayouts.layouts == 1 and lastState.pointToPoint == false
 --   an unapproved layout is never even listed to a non-admin;
 --   the load is targeted and touches no race state;
 --   and none of it works while a session is under way.
+-- The one exception is the server's LOADED track (GP Circuit here): it is on
+-- every screen already, so it is listed and may be picked, approved or not.
+-- Club Circuit is the unapproved layout that stays hidden.
+RM_onSaveLayout(1, '{"name":"Club Circuit","width":24,"checkpoints":' .. cpJson .. '}')
+local function listed(pid, name)
+  for _, l in ipairs((layoutsFor(pid) or {}).layouts or {}) do
+    if l.name:lower() == name:lower() then return true end
+  end
+  return false
+end
 appliedLayouts = {}
 
 -- Off by default, including for a layout saved before any of this existed.
@@ -717,22 +727,25 @@ check(lastLayouts.layouts[1].practice ~= true,
 
 -- A NON-ADMIN IS NOT EVEN SHOWN IT.
 RM_onRequestLayouts(3)
-check(layoutsFor(3) ~= nil and #layoutsFor(3).layouts == 0,
+check(layoutsFor(3) ~= nil and not listed(3, 'Club Circuit'),
   'an unapproved layout is not listed to a non-admin at all')
+check(listed(3, 'GP Circuit') and #layoutsFor(3).layouts == 1,
+  'except the loaded track, which is on their screen anyway')
 RM_onRequestLayouts(1)
-check(#lastLayouts.layouts == 1, 'while an admin sees every layout on the map')
+check(#lastLayouts.layouts == 2, 'while an admin sees every layout on the map')
 
 -- ...and asking for it by name anyway is refused. The list is what a client was
 -- shown, not what it may have.
-RM_onLoadLayout(3, '{"name":"GP Circuit","forPractice":true}')
+RM_onLoadLayout(3, '{"name":"Club Circuit","forPractice":true}')
 check(appliedLayouts[3] == nil,
   'and naming it directly does not get it either')
 
 -- APPROVE IT.
 RM_onSetLayoutPractice(1, '{"name":"GP Circuit","practice":true}')
 RM_onRequestLayouts(3)
-check(#lastLayouts.layouts == 1, 'once approved, a non-admin can see it')
-check(lastLayouts.layouts[1].practice == true, 'and it says so')
+check(#layoutsFor(3).layouts == 1 and listed(3, 'GP Circuit'),
+  'once approved, a non-admin can see it')
+check(layoutsFor(3).layouts[1].practice == true, 'and it says so')
 
 appliedLayouts = {}
 RM_onLoadLayout(3, '{"name":"GP Circuit","forPractice":true}')
@@ -795,18 +808,23 @@ RM_onEndRace(1)
 RM_onResetLeaderboard(1)   -- back to 'waiting', so practice is allowed again
 check(not practiceGhosts()[3], 'and the flag does not come back with the waiting phase')
 
--- Un-approving takes it away again.
+-- Un-approving takes it away again (the loaded track stays: it is the server's).
+RM_onSetLayoutPractice(1, '{"name":"Club Circuit","practice":true}')
+RM_onRequestLayouts(3)
+check(listed(3, 'Club Circuit'), 'approving another layout lists it')
+RM_onSetLayoutPractice(1, '{"name":"Club Circuit","practice":false}')
 RM_onSetLayoutPractice(1, '{"name":"GP Circuit","practice":false}')
 RM_onRequestLayouts(3)
-check(#layoutsFor(3).layouts == 0, 'un-approving hides it from drivers again')
+check(not listed(3, 'Club Circuit'), 'un-approving hides it from drivers again')
+check(listed(3, 'GP Circuit'), 'while the loaded track stays listed, approved or not')
 appliedLayouts = {}
-RM_onLoadLayout(3, '{"name":"GP Circuit","forPractice":true}')
+RM_onLoadLayout(3, '{"name":"Club Circuit","forPractice":true}')
 check(appliedLayouts[3] == nil, 'and refuses the load')
 
 -- A non-admin cannot approve anything.
-RM_onSetLayoutPractice(3, '{"name":"GP Circuit","practice":true}')
+RM_onSetLayoutPractice(3, '{"name":"Club Circuit","practice":true}')
 RM_onRequestLayouts(3)
-check(#layoutsFor(3).layouts == 0, 'a non-admin cannot approve a layout for themselves')
+check(not listed(3, 'Club Circuit'), 'a non-admin cannot approve a layout for themselves')
 RM_onRequestLayouts(1)
 
 -- LOGGING IN HAS TO RESEND THE LIST, and this is the check that would have
@@ -819,10 +837,12 @@ RM_onRequestLayouts(1)
 -- is indistinguishable from the server having lost the file.
 RM_onLogout(2)
 RM_onRequestLayouts(2)
-check(#layoutsFor(2).layouts == 0, 'a logged-out client holds the driver list')
+check(not listed(2, 'Club Circuit') and #layoutsFor(2).layouts == 1,
+  'a logged-out client holds the driver list (the loaded track only)')
 RM_onLogin(2, '{"password":"phoenix"}'); RM_onSetReadyCheck(2, '{"on":false}')
-check(#lastLayouts.layouts > 0,
+check(#lastLayouts.layouts == 2,
   'and logging in resends it in full, without the client having to ask')
+RM_onDeleteLayout(1, '{"name":"Club Circuit"}')
 
 -- Explicit clear-state command: purges clients and re-reads layouts from disk
 lastCleared = nil

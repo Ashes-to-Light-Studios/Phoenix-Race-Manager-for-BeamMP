@@ -423,10 +423,12 @@ function M.warm()
         end
       end
       local notes = apply(complete(want, want))
-      print(string.format('[RaceManager] Race rules restored from Data/rules.json (%d saved ruleset%s)%s%s',
-        #sets, #sets == 1 and '' or 's',
-        #edited > 0 and ('; from config.json, edited since: ' .. table.concat(edited, ', ')) or '',
-        #notes > 0 and ('. ' .. table.concat(notes, ' ')) or ''))
+      -- Only what needs reading: the count is in main.lua's summary line.
+      if #edited > 0 or #notes > 0 then
+        print(string.format('[RaceManager] Race rules restored from Data/rules.json%s%s',
+          #edited > 0 and ('; from config.json, edited since: ' .. table.concat(edited, ', ')) or '',
+          #notes > 0 and ('. ' .. table.concat(notes, ' ')) or ''))
+      end
     end
   end
   written = M.snapshot()
@@ -436,6 +438,9 @@ function M.warm()
   if data then save() end
   refreshMatch()
 end
+
+-- Saved rulesets, for the boot summary.
+function M.count() return #sets end
 
 -- The RM_onRules global, installed here and not at file scope: see the top.
 function M.init(h)

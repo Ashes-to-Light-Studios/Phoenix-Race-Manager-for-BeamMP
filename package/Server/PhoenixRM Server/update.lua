@@ -1432,7 +1432,14 @@ function M.tick()
     return M.execute()
   elseif s.phase == 'restarting' then
     s.left = s.left - 1
-    if s.left > 0 then return end
+    if s.left > 0 then
+      local r = host.restart
+      if r.renudge and r.renudge(s) then
+        print('[RaceManager] Update to v' .. s.target.version .. ': the config check has not '
+          .. 'restarted the server yet; ServerConfig.toml respelt again')
+      end
+      return
+    end
     return restartFromHere('nothing restarted the server in ' .. tostring(s.grace) .. ' seconds')
   end
   settle()

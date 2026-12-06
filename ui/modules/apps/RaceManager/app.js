@@ -1668,7 +1668,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // Three separately deployed pieces, and BeamNG caches UI files: a stale
       // app.js just ignores a call, silently. Bump with main.lua, raceManager.lua
       // and app.json's "version" (wiring_test).
-      var APP_BUILD = '0.33.1';
+      var APP_BUILD = '0.33.2';
       $scope.appBuild    = APP_BUILD;
       $scope.clientBuild = null;   // from the client bridge (RaceManagerRoute)
       $scope.serverBuild = null;   // from the server broadcast (RaceManagerUpdate)
@@ -3041,6 +3041,8 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           $scope.practiceRun    = data.practiceRun || 0;
           // A drag strip: passes, not laps.
           $scope.practiceDrag   = data.practiceDrag === true;
+          // The server loaded a track while we are on our own pick.
+          $scope.serverTrackOffer = data.serverTrackOffer || null;
           var freshRun = $scope.practice && (!wasPractice || $scope.practiceLayout !== wasLayout
             || $scope.practiceRun !== wasRun);
           var leftRun  = !$scope.practice && !$scope.practiceComplete;
@@ -6958,6 +6960,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       $scope.practiceOutLap = false;
       $scope.practiceRun    = 0;
       $scope.autoPractice   = null;
+      $scope.serverTrackOffer = null;
       $scope.practiceUi = { selected: '', laps: 0 };
       // The laps run in THIS practice session, newest first, and the best of
       // them. Cleared whenever practice starts or stops: a time set on one track
@@ -6967,12 +6970,25 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       $scope.practiceIsBest = function (l) {
         return l && $scope.practiceBest !== null && l.time === $scope.practiceBest;
       };
+      // The server's loaded track first, approved or not (the server sends it to
+      // every driver for this), then the tracks open for practice.
       $scope.practiceLayouts = function () {
         var out = [];
         for (var i = 0; i < $scope.layouts.length; i++) {
-          if ($scope.layouts[i].practice === true) { out.push($scope.layouts[i]); }
+          var l = $scope.layouts[i];
+          if ($scope.isServerTrack(l)) { out.unshift(l); }
+          else if (l.practice === true) { out.push(l); }
         }
         return out;
+      };
+      $scope.isServerTrack = function (l) {
+        var name = typeof l === 'string' ? l : (l && l.name);
+        return !!name && !!$scope.loadedLayout
+          && name.toLowerCase() === $scope.loadedLayout.toLowerCase();
+      };
+      // Load it (true) or Keep mine (false); Lua holds the offer.
+      $scope.serverTrackChoice = function (load) {
+        bngApi.engineLua('raceManager.serverTrackChoice(' + (load ? 'true' : 'false') + ')');
       };
       // Offered only when the server is idle. The server refuses otherwise, and
       // a button that is going to be refused should not look available.
@@ -6994,9 +7010,17 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         $scope.practiceDropdownOpen = !$scope.practiceDropdownOpen;
         if ($scope.practiceDropdownOpen) { revealDropdown('.rm-practice .rm-layout-menu'); }
       };
+      // With auto practice on, picking a track loads it for this driver and the
+      // line times it; Start Practice stays for a grid start, ghost and pits.
+      // Not over a run the driver started, nor the track already being timed.
       $scope.selectPracticeLayout = function (l) {
         $scope.practiceUi.selected = l && l.name || '';
         $scope.practiceDropdownOpen = false;
+        if (!$scope.practiceUi.selected || $scope.autoPractice !== true || !$scope.canPractice()) { return; }
+        if ($scope.practice && !$scope.practiceAuto) { return; }
+        if ($scope.practiceAuto && $scope.practiceLayout === $scope.practiceUi.selected) { return; }
+        bngApi.engineLua('raceManager.practiceLayout('
+          + luaStr($scope.practiceUi.selected) + ', true)');
       };
       // Filed as a drag strip: practised as solo passes, not laps.
       $scope.isDragLayout = function (l) {
@@ -7024,6 +7048,10 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       };
       $scope.endPractice = function () {
         bngApi.engineLua('raceManager.endPractice()');
+      };
+      // Clears the list and the best; the lap under way carries on as lap 1.
+      $scope.resetPracticeLaps = function () {
+        bngApi.engineLua('raceManager.resetPracticeLaps()');
       };
       // GHOSTED OR SOLID while practising, the driver's choice and remembered.
       // Ghosted by default: a practice car is somebody else's obstacle. Sent on
@@ -7784,11 +7812,12 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         var h = Math.max(panel.minH, resizeFrom.h + (ev.clientY - resizeFrom.y));
         w = Math.min(w, resizeFrom.maxW);
         h = Math.min(h, resizeFrom.maxH);
-        $scope.$evalAsync(function () {
-          panelSize[resizeFrom.name].w = Math.round(w);
-          panelSize[resizeFrom.name].h = Math.round(h);
-          invalidatePanelStyles();
-        });
+        // Sized now, not in the async: the release clears resizeFrom and saves
+        // the size before it runs.
+        var size = panelSize[resizeFrom.name];
+        size.w = Math.round(w);
+        size.h = Math.round(h);
+        $scope.$evalAsync(function () { invalidatePanelStyles(); });
       }
       function onResizeEnd() {
         document.removeEventListener('mousemove', onResizeMove);

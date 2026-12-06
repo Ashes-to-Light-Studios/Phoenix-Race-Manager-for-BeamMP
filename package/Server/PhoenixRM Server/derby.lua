@@ -874,9 +874,7 @@ getDerbyLayouts = function ()
   if not derbyLayouts then
     local folder = readDerbyFolder()
     if folder then
-      derbyLayouts = folder
-      print(string.format('[RaceManager] Loaded %d saved derby arena(s) from %s/',
-        #derbyLayouts, DERBY_ARENAS_DIR))
+      derbyLayouts = folder   -- counted in main.lua's onInit summary line
     else
       derbyLayouts = readDerbyFile(DERBY_LAYOUTS_FILE, nil)
       print(string.format('[RaceManager] Migrating %d derby arena(s) from %s into %s/',

@@ -40,7 +40,9 @@ and can be prepped days before an event:
   connecting lines, start/finish gate in green) scaled to fit the minimap.
 - Clicking a layout in the **Layouts** menu broadcasts the checkpoints to
   every connected client at once; everyone's gates rebuild instantly. Loading
-  is locked during a countdown or an active race.
+  is locked during a countdown or an active race. A driver on a practice track
+  of their own keeps it and is asked **Load it** or **Keep mine** (see
+  [Auto practice](#auto-practice)); the next grid puts everyone on it.
 
 ### Props
 
@@ -4924,8 +4926,9 @@ up, their board is the derby standings, through the countdown and the derby.
 ## Free practice
 
 Timed laps on your own, between sessions. Open **Practice** on the menu bar, pick
-a track and press **Start Practice**. Only tracks an admin has opened for
-practice are listed (**Practice: OPEN** in the Track panel). You are put on the
+a track and press **Start Practice**. The list has the server's loaded track
+first, tagged **SERVER**, then the tracks an admin has opened for practice
+(**Practice: OPEN** in the Track panel). You are put on the
 track's first start position and timed from the line. Nothing is scored,
 reported or saved: your laps are listed in the panel, the best in gold.
 
@@ -4942,29 +4945,45 @@ reported or saved: your laps are listed in the panel, the best in gold.
   mode would not count.
 - **Pit stalls work in practice**: stop in one and the car is held, serviced
   and released, as in a race.
+- **Reset laps** clears the list and your best. The lap you are on keeps its
+  clock and becomes lap 1, and a lap target counts again from there. Not on a
+  drag strip, which numbers its own passes.
 - **End Practice** stops timing. The track stays drawn.
 
 ### Auto practice
 
-**Between sessions every driver is timed on the loaded track without pressing
-anything.** On by default; an admin switches it with **Auto practice: ON** at the
-bottom of the Practice panel. The track is the one the server is on (tagged
-**LOADED** in the Layouts menu), whether or not it is open for practice.
+**Between sessions every driver is timed on the track on their screen without
+pressing anything.** On by default; an admin switches it with **Auto practice:
+ON** at the bottom of the Practice panel. The track is whichever circuit the
+driver has: the one the server is on (tagged **LOADED** in the Layouts menu),
+whether or not it is open for practice, or one they pulled up with Start
+Practice and kept after **End Practice**.
 
 - **Timed from the line.** Nobody is moved: a driver can be anywhere on the map,
   so the clock starts the first time they cross the line the right way, and the
-  HUD says **OUT LAP DONE, TIMING**. Until then no lap clock shows.
+  HUD says **PRACTICE STARTED**. Until then no lap clock shows.
 - **Lighter than Start Practice.** Solid (the Ghost switch is kept for Start
   Practice), no pit stops or pit lane limiter, so a car parked in a stall
   between sessions is left alone, and no lap target.
-- **Other layouts on the map.** Each driver can still pick any track open for
-  practice and press **Start Practice**, which replaces auto practice for them
-  only. Practice tracks are per driver, so two layouts of one map can be
-  practised at the same time.
-- **When it starts and stops.** It starts when a session ends, when a track is
-  loaded, when a driver joins and when the switch is turned on. It stops when a
-  grid forms, a derby forms up or a drag pass is staged, and when the track is
-  cleared. **End Practice** stops it for you until the next of those.
+- **Picking a track loads it.** With auto practice on, choosing a track in the
+  Practice panel's list puts it on your screen at once, for you only, and the
+  line times it. **Start Practice** is still there for a grid start, ghost mode,
+  pit stops and a lap target. Practice tracks are per driver, so two layouts of
+  one map can be practised at the same time. **End Practice** on that run hands
+  the track back to auto practice, timed from the line again.
+- **The server's track and yours.** The server's loaded track is first in the
+  list, tagged **SERVER**, whether or not it is open for practice, so you can
+  always go back to it. When an admin loads a track while you are on one of
+  your own, yours stays and the panel asks: **Load it** takes the server's
+  (ending a Start Practice run), **Keep mine** stays put and is not asked
+  again for that track. Clearing the server's track leaves yours too. A grid
+  forming puts everyone on the server's track, as before.
+- **When it starts and stops.** It runs whenever there are gates on screen and
+  no session: after a session ends, when a track is loaded, when a driver joins
+  and when the switch is turned on. It stops when a grid forms, a derby forms
+  up or a drag pass is staged, when the track is cleared, and while the layout
+  editor is open. **End Practice** on an auto run ends that run: cross the line
+  again and the next one starts, with an empty list.
 - **The panel** stays out of the way until you have a lap to show, then lists
   your laps as practice does.
 - **Circuits only.** A sprint stage or a drag strip has no line to lap: use
@@ -5321,6 +5340,12 @@ checks** (10 to 20 is plenty), then **Save**. The tool keeps that setting. It
 restarts the server whenever `ServerConfig.toml` changes, which is exactly what a
 switch does, and the server stays under the tool's control.
 
+The tool can miss a change made just after one of its checks. So while it
+waits, Race Manager changes the config again once per check interval (plus 2
+seconds), by respelling `UpdateReminderTime` as described under updates. It
+waits two intervals plus 15 seconds in all before it restarts the server
+itself.
+
 Race Manager reads the tool's saved settings, so it knows when that check is
 off. It then restarts the server itself instead of waiting, and says so on the
 Map row. That works, but the new server runs in its own console window outside
@@ -5336,7 +5361,10 @@ moved.
 **Started by hand** (double-clicking `BeamMP-Server.exe`): `auto` relaunches. The
 old console window closes and a new one opens on the new map. The helper is
 `Data/relaunch.cmd` (`relaunch.sh` on Linux); it waits up to five minutes for the
-old server to exit and is deleted on the next start.
+old server to exit and stays in `Data/` until the next restart writes over it
+(BeamMP warns about a plugin file deleted while it runs). An old server still exiting
+after about a minute is stopped hard: everyone is off and the files are in by
+then.
 
 **On a game panel** (Pterodactyl, Pelican and the hosts built on them):
 

@@ -77,6 +77,9 @@ M.RESTART_SPACING = 75
 -- A server down longer than this after stopping itself was not restarted by
 -- its host: somebody started it by hand.
 M.SLOW_RESTART = 180
+-- The relaunch helper's tries (about a second each) before it stops an old
+-- server that has not finished exiting.
+M.KILL_AFTER = 60
 
 -- Stock levels, from content/levels of BeamNG 0.39. Level names are the ones
 -- the Management Tool writes, so a map chosen in either place matches the
@@ -457,6 +460,33 @@ function M.nudgeConfig()
   end)
 end
 
+-- Seconds between the Management Tool's config checks, nil when the probe did
+-- not find it checking.
+function M.checkEvery(info)
+  local mt = type(info) == 'table' and info.mtconfig == 'True' and type(info.mt) == 'table' and info.mt
+  local secs = mt and mt.checkRestartCfgTimer == 'True' and tonumber(mt.checkRestartCfgTimerSeconds)
+  return (secs and secs > 0) and secs or nil
+end
+
+-- THE TOOL MISSES A CHANGE WRITTEN JUST AFTER A CHECK. It compares the file
+-- with a copy it takes as it re-arms, up to a few tenths of a second after
+-- each check, so a write in that gap is in the copy. Once a second while
+-- waiting (`s` is the waiting state, with its probe): every interval plus 2
+-- seconds UpdateReminderTime is respelt again. Never two in one interval:
+-- the second would spell it back to the copy.
+function M.renudge(s)
+  if s.every == nil then
+    local secs = M.checkEvery(s.probe)
+    s.every = secs and (secs + 2) or false
+    s.nudgeIn = s.every or 0
+  end
+  if not s.every then return false end
+  s.nudgeIn = s.nudgeIn - 1
+  if s.nudgeIn > 0 then return false end
+  s.nudgeIn = s.every
+  return M.canNudge() and M.nudgeConfig() == true
+end
+
 -- ---------------------------------------------------------------------------
 -- Who started this server
 -- ---------------------------------------------------------------------------
@@ -645,9 +675,10 @@ function M.resolveRestart(info, noWatch)
     note = underTool and 'Race Manager restarts the server itself, outside the Management Tool.' or nil
   end
   if want == 'watch' and underTool and info.mtconfig == 'True' then
-    local secs = tonumber(info.mt.checkRestartCfgTimerSeconds) or 0
-    if info.mt.checkRestartCfgTimer == 'True' and secs > 0 then
-      return 'watch', secs + 15, 'The Management Tool restarts the server within '
+    local secs = M.checkEvery(info)
+    if secs then
+      -- Two intervals: room for the respell after a missed check (renudge).
+      return 'watch', 2 * secs + 15, 'The Management Tool restarts the server within '
         .. secs .. ' seconds of the change.'
     end
     want = 'relaunch'
@@ -685,6 +716,10 @@ local function psQuote(s) return "'" .. tostring(s):gsub("'", "''") .. "'" end
 --
 -- THE PORT, NOT ONLY THE PID: a new server that cannot bind UDP shuts itself
 -- straight down, and the log says only "bind() failed".
+--
+-- A GRACEFUL EXIT CAN HANG, and the server sat down for minutes: still
+-- running after KILL_AFTER tries (about a second each), the old server is
+-- stopped hard. Everyone is off and the files are in by then.
 function M.relaunchScript(info)
   local cwd = (info.cwd and info.cwd ~= '') and info.cwd or '.'
   local port = serverPort()
@@ -706,7 +741,11 @@ function M.relaunchScript(info)
     if info.pid then
       lines[#lines + 1] = sys32 .. 'tasklist.exe /NH /FI "PID eq ' .. info.pid .. '" 2>nul | '
         .. sys32 .. 'find.exe /I "' .. image .. '" >nul'
-      lines[#lines + 1] = 'if not errorlevel 1 goto again'
+      lines[#lines + 1] = 'if errorlevel 1 goto free'
+      lines[#lines + 1] = 'if %n% equ ' .. M.KILL_AFTER .. ' ' .. sys32 .. 'taskkill.exe /F /PID '
+        .. info.pid .. ' >nul 2>&1'
+      lines[#lines + 1] = 'goto again'
+      lines[#lines + 1] = ':free'
     end
     for _, l in ipairs({
       sys32 .. 'netstat.exe -ano | ' .. sys32 .. 'find.exe "UDP" | '
@@ -727,6 +766,8 @@ function M.relaunchScript(info)
   local argv = { shQuote(exe) }
   for _, a in ipairs(info.args or {}) do argv[#argv + 1] = shQuote(a) end
   local alive = info.pid and ('kill -0 ' .. info.pid .. ' 2>/dev/null || ') or ''
+  local kill = info.pid and ('  [ $n -eq ' .. M.KILL_AFTER .. ' ] && kill -9 ' .. info.pid .. ' 2>/dev/null')
+    or '  :'
   return table.concat({
     '#!/bin/bash',
     '# Written by Race Manager to restart the server. Safe to delete.',
@@ -742,6 +783,7 @@ function M.relaunchScript(info)
     'n=0',
     'while ' .. alive .. "ss -uln 2>/dev/null | grep -q ':" .. port .. " '; do",
     '  n=$((n+1)); [ $n -ge 300 ] && exit 1',
+    kill,
     '  sleep 1',
     'done',
     'exec ' .. table.concat(argv, ' '),
@@ -1240,7 +1282,13 @@ function M.tick()
     M.execute()
   elseif s.phase == 'restarting' then
     s.left = s.left - 1
-    if s.left > 0 then return end
+    if s.left > 0 then
+      if M.renudge(s) then
+        print('[RaceManager] Map switch: the config check has not restarted the server yet; '
+          .. 'ServerConfig.toml respelt again')
+      end
+      return
+    end
     print('[RaceManager] Map switch: nothing restarted the server in ' .. s.grace
       .. ' seconds; restarting it from here')
     if M.sys.exit and spawnRelauncher(s.probe) then
@@ -1363,18 +1411,18 @@ local function applyPin(b)
 end
 
 -- After a restart: did the switch take, and did the host start the server again?
+-- The records are marked read and the relaunch helper is left, not deleted:
+-- BeamMP watches every file the plugin folder held at its start and warns
+-- about each one that goes.
 function M.warm()
-  for _, name in ipairs({ '/relaunch.cmd', '/relaunch.sh' }) do
-    local p = at(M.paths.data .. name)
-    if exists(p) then host.removeFile(p) end
-  end
   -- Once per process: a hot reload runs onInit, and this, again.
   if not M.warmed then
     M.warmed = true
     local b = boot()
     local stop = readJson(dataPath('lastStop.json'))
-    if stop then
-      host.removeFile(dataPath('lastStop.json'))
+    if stop and not stop.read then
+      stop.read = true
+      writeJson(dataPath('lastStop.json'), stop)
       local secs = tonumber(stop.at) and (b.at - stop.at) or nil
       if secs and secs >= 0 then
         M.hostRestart = { secs = secs, auto = secs <= M.SLOW_RESTART, at = b.at }
@@ -1387,11 +1435,11 @@ function M.warm()
     end
     applyPin(b)
   end
-  local text = readFile(pendingPath())
-  if not text then return end
-  host.removeFile(pendingPath())
-  local ok, rec = pcall(host.jsonParse, text)
-  if not ok or type(rec) ~= 'table' or type(rec.to) ~= 'string' then return end
+  local rec = readJson(pendingPath())
+  if not rec or rec.read then return end
+  rec.read = true
+  writeJson(pendingPath(), rec)
+  if type(rec.to) ~= 'string' then return end
   local now = host.getCurrentMap()
   local took = same(now, rec.to)
   local secs = tonumber(rec.at) and (os.time() - rec.at) or nil
