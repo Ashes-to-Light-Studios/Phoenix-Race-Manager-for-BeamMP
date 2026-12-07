@@ -78,6 +78,7 @@ local SPEC = {
   { 'tireWear', 'bool' },
   { 'tireWearRate', 'int', 10, 1000 },
   { 'tireWearGrip', 'int', 50, 99 },
+  { 'tireWearFlat', 'bool' },
   { 'tireWarmup', 'bool' },
   { 'tireWarmupRate', 'int', 25, 400 },
   { 'tireColdGrip', 'int', 50, 99 },

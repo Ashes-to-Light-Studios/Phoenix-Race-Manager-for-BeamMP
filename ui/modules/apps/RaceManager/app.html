@@ -551,11 +551,11 @@
     </div>
     <!-- THE LAPS RUN SO FAR. The lap readout holds a time for a few seconds and
          takes it away, which is right in a race where the board carries the
-         record. Practice has no board: nothing is scored and there is nobody
-         else on it, so the time was gone before the next corner.
+         record. Practice's board (Records, Practice) keeps only each driver's
+         best, so without this the time was gone before the next corner.
 
-         Session-local and client-side. Nothing is sent up, nothing is written
-         down, and it empties when practice stops or the track changes. Capped
+         Session-local and client-side: the list is never sent up, and it
+         empties when practice stops or the track changes. Capped
          at ten rows because this is a driver's screen and every row is watched. -->
     <div class="rm-practice-laps" ng-if="(practice || practiceComplete) && practiceLaps.length">
       <div class="rm-practice-lap" ng-repeat="l in practiceLaps track by $index"
@@ -615,10 +615,10 @@
     </div>
     <div class="rm-practice-row" ng-if="practice">
       <span class="rm-practice-note" ng-if="practiceAuto">
-        Auto practice on the track on your screen, timed from the line for you alone. Start Practice for a grid start, ghost mode and pit stops.
+        Auto practice on the track on your screen, timed from the line. On a saved circuit your best lap goes on its practice board under Records. Start Practice for a grid start, ghost mode and pit stops.
       </span>
       <span class="rm-practice-note" ng-if="!practiceDrag && !practiceAuto">
-        Your laps are timed for you alone: nothing here is scored, reported or saved.
+        On a circuit your best lap goes on its practice board under Records; nothing else is scored.
       </span>
       <!-- The tree drops itself once the car is staged, as on race night. -->
       <span class="rm-practice-note" ng-if="practiceDrag">
@@ -653,7 +653,7 @@
     <div class="rm-practice-row" ng-if="isAdmin && autoPractice !== null && menu.open === 'practice'">
       <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': autoPractice}"
               ng-click="toggleAutoPractice()"
-              title="Between sessions, every driver is timed from the line on the track on their screen, without pressing Start Practice. Solid, no pit stops, nothing scored. The loaded track is also kept over a restart. On by default.">
+              title="Between sessions, every driver is timed from the line on the track on their screen, without pressing Start Practice. Solid and no pit stops; each driver's best lap on a saved circuit goes on its practice board under Records. The loaded track is also kept over a restart. On by default.">
         Auto practice: {{ autoPractice ? 'ON' : 'off' }}
       </button>
     </div>
@@ -661,10 +661,19 @@
 
   <!-- ================= Lap records (everyone) ============================
        The fastest lap each driver has set on each saved layout of this map,
-       kept by the server across restarts. A menu panel, built only while it
-       is open: up to fifty rows of watched expressions on a driver's screen. -->
+       kept by the server across restarts: the sessions' boards, and the
+       practice boards beside them. A menu panel, built only while it is open:
+       up to fifty rows of watched expressions on a driver's screen. -->
   <div class="rm-records rm-pop" ng-if="menu.open === 'records' && menuShowing()">
     <div ng-if="recordsUi.open">
+      <div class="rm-cup-views">
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': records.kind === 'session'}"
+                ng-click="recordsKind('session')"
+                title="Each driver's best lap in qualifying and races">Sessions</button>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': records.kind === 'practice'}"
+                ng-click="recordsKind('practice')"
+                title="Each driver's best lap in practice between sessions, auto practice included">Practice</button>
+      </div>
       <div class="rm-mapvote-row">
         <div class="rm-layout-dropdown" ng-class="{'rm-layout-dropdown-open': recordsUi.menu}">
           <button type="button" class="rm-layout-trigger"
@@ -691,7 +700,7 @@
           <span class="rm-cup-stname">{{ l.driver }}</span>
           <span class="rm-records-time">{{ formatLap(l.time) }}</span>
           <span class="rm-records-gap">{{ l.gap === null ? '' : '+' + l.gap.toFixed(3) }}</span>
-          <span class="rm-records-car" title="{{ l.session === 'quali' ? 'Set in qualifying' : 'Set in a race' }}">{{ l.car }}</span>
+          <span class="rm-records-car" title="{{ recordsSetIn(l) }}">{{ l.car }}</span>
           <span class="rm-records-date">{{ l.date }}</span>
           <button class="rm-btn rm-btn-mini rm-cup-adjbtn"
                   ng-if="isFullAdmin() && recordsUi.confirmRow !== l.driver"
@@ -703,9 +712,13 @@
           </span>
         </div>
       </div>
-      <div class="rm-cup-hint" ng-if="!records.laps.length && !records.error">
+      <div class="rm-cup-hint" ng-if="!records.laps.length && !records.error && !recordsUi.waiting && records.kind === 'session'">
         No times yet. Each driver's best lap from every qualifying and race
         session on a saved layout goes on that layout's board.
+      </div>
+      <div class="rm-cup-hint" ng-if="!records.laps.length && !records.error && !recordsUi.waiting && records.kind === 'practice'">
+        No practice times yet. Each driver's best lap in practice on a saved
+        circuit goes on that layout's practice board, auto practice included.
       </div>
       <div class="rm-cup-hint" ng-if="records.total > records.laps.length">
         The fastest {{ records.laps.length }} of {{ records.total }}.
@@ -717,7 +730,7 @@
                 ng-click="recordsAskClear()"
                 title="Delete every time on this layout's board">Clear Board</button>
         <span class="rm-confirm" ng-if="recordsUi.confirmClear">
-          Delete all {{ records.total }} times on {{ records.layout }}?
+          Delete all {{ records.total }} {{ records.kind === 'practice' ? 'practice ' : '' }}times on {{ records.layout }}?
           <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="recordsClear()">Yes, clear</button>
           <button class="rm-btn rm-btn-mini" ng-click="recordsCancelClear()">Cancel</button>
         </span>
@@ -2045,6 +2058,16 @@
       <span class="rm-setting-val" ng-if="tireWear.on">Always on, in and out of sessions</span>
       <span class="rm-setting-val" ng-if="!tireWear.on">Off: tires never wear</span>
     </span>
+    <!-- FLAT AT 0%: a worn-out tire deflates instead of running on at worn
+         grip. Only a reset fixes a flat, so in a session that is a pit stop. -->
+    <span class="rm-setting" ng-if="tireWear.on"
+          title="A tire worn to 0% goes flat, the way the game deflates a punctured tire, instead of running on at Worn grip. Only a reset fixes a flat. In a session or practice the wear stays through a reset, so a reset puts the tire back up and it goes flat again at once: new tires at a pit stop fix it, which needs Repair allowed. Outside them a reset is a fresh set, as always.">
+      <label>Flat when worn out</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': tireWear.flat}"
+              ng-click="toggleTireFlat()" ng-disabled="!canSetRules()">{{ tireWear.flat ? '&#10003; At 0%' : 'Off' }}</button>
+      <span class="rm-setting-val" ng-if="tireWear.flat">A tire worn to 0% goes flat until new tires at a pit stop</span>
+      <span class="rm-setting-val" ng-if="!tireWear.flat">Off: a worn-out tire keeps its worn grip</span>
+    </span>
     <!-- TIRE WARM-UP: cold tires grip less until driven up to heat. -->
     <span class="rm-setting" title="Tires start cold and grip less until they are driven up to working heat: sliding and wheelspin warm them fastest, rolling under load slowly, and they cool when the car stands or the tire is no longer worked. Fresh tires are cold: at the start of each session, after a pit stop with Tires, and on a reset outside a session. Rate: how fast they warm, 100 is normal. Cold grip: the grip of a stone-cold tire.">
       <label>Tire warm-up</label>
@@ -2072,7 +2095,7 @@
     <!-- THE DRIVERS' OWN SWITCH: wear and warm-up off for their own car between
          events, to test alone. Every event runs on the rules above. -->
     <span class="rm-setting" ng-if="tireWear.on || tireWear.warmup"
-          title="Let each driver switch tire wear and warm-up off for their own car while no session or started practice is running, to test alone. Auto practice counts as between sessions: it sets no records. Every session and started practice runs on the rules here, whatever a driver picked.">
+          title="Let each driver switch tire wear and warm-up off for their own car while no session or started practice is running, to test alone. Auto practice counts as between sessions, and laps with tires switched off set no practice times. Every session and started practice runs on the rules here, whatever a driver picked.">
       <label>Drivers may switch off</label>
       <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': tireWear.optOut}"
               ng-click="toggleTireOptOut()" ng-disabled="!canSetRules()">{{ tireWear.optOut ? '&#10003; Between sessions' : 'Never' }}</button>

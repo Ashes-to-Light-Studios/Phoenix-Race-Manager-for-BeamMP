@@ -13,24 +13,41 @@
 -- never written at all: the session's laps are dropped instead, and logged.
 --
 -- Scored ONCE per session, from finishSession. Nothing here runs while cars
--- are on track.
+-- are on track in a session.
+--
+-- PRACTICE TIMES are a second set of boards (`kind` 'practice', nil is the
+-- sessions'), in Lap Records/Practice/<map>.json. Practice is timed on the
+-- client, which sends each lap on a saved circuit as it is driven
+-- (M.practiceLap); only a driver's personal best writes the file.
 
 local M = {}
 local host
 
 -- Data/Lap Records/<map>.json, beside Race Layout and Derby Arena.
 M.FOLDER = 'Lap Records'
+M.PRACTICE_FOLDER = 'Practice'
 M.KEEP = 100     -- rows kept per layout
 M.SHOW = 50      -- rows sent to the panel
 M.MAX_LAYOUT_NAME = 40
+M.PRACTICE_MIN = 5    -- seconds: shorter is no lap of a saved circuit
+M.PRACTICE_GAP = 3    -- seconds between two practice laps from one driver
 
-local function dir() return host.DATA_DIR .. '/' .. M.FOLDER end
+local function dir(kind)
+  local d = host.DATA_DIR .. '/' .. M.FOLDER
+  if kind == 'practice' then d = d .. '/' .. M.PRACTICE_FOLDER end
+  return d
+end
 
 -- Named the way Race Layout names its files, so a map's two files match.
-function M.fileFor(map)
+function M.fileFor(map, kind)
   local safe = tostring(map or 'unknown'):gsub('[^%w%-_%.]', '_')
   if safe == '' then safe = 'unknown' end
-  return dir() .. '/' .. safe .. '.json'
+  return dir(kind) .. '/' .. safe .. '.json'
+end
+
+-- The kind a message names: 'practice', or nil for the sessions' boards.
+local function kindOf(data)
+  return data.kind == 'practice' and 'practice' or nil
 end
 
 local function trim(s)
@@ -85,8 +102,8 @@ end
 
 -- { [lower layout name] = { name, laps } }, plus whether it is safe to write.
 -- false only for a file that exists and does not parse.
-function M.read(map)
-  local path = M.fileFor(map)
+function M.read(map, kind)
+  local path = M.fileFor(map, kind)
   local f = io.open(path, 'r')
   if not f then return {}, true end
   local text = f:read('*a')
@@ -113,18 +130,19 @@ function M.read(map)
 end
 
 -- A map with no records left loses its file, as a map with no layouts does.
-function M.write(map, boards)
+function M.write(map, boards, kind)
   local layouts, any = {}, false
   for _, b in pairs(boards) do
     if #b.laps > 0 then layouts[b.name] = b.laps; any = true end
   end
-  local path = M.fileFor(map)
+  local path = M.fileFor(map, kind)
   if not any then
     host.removeFile(path)
     return true
   end
   host.makeDirectory(host.DATA_DIR)
   host.makeDirectory(dir())
+  if kind then host.makeDirectory(dir(kind)) end
   local status, err = host.writeFile(path, host.jsonStringify({
     version = 1, map = map, layouts = layouts }))
   if not status then
@@ -140,7 +158,7 @@ end
 -- The board asked for, else the loaded layout's, else the first with records.
 -- `exact` names the board even when it is empty: a board just cleared has to
 -- reach the people looking at it as empty, not as some other layout.
-local function payload(map, boards, want, ok, exact)
+local function payload(map, boards, want, ok, exact, kind)
   local list = {}
   for _, b in pairs(boards) do
     if #b.laps > 0 then
@@ -171,16 +189,17 @@ local function payload(map, boards, want, ok, exact)
     layouts = list,
     layout = board and board.name or pickName,
     laps = rows, total = board and #board.laps or 0,
-    file = M.FOLDER .. '/' .. M.fileFor(map):match('[^/]+$'),
-    error = not ok and 'The lap records file for this map could not be read. '
-      .. 'Fix it or delete it on the server: nothing is written over it.' or nil,
+    kind = kind or 'session',
+    file = M.fileFor(map, kind):sub(#host.DATA_DIR + 2),
+    error = not ok and 'The ' .. (kind and 'practice times' or 'lap records') .. ' file for this map '
+      .. 'could not be read. Fix it or delete it on the server: nothing is written over it.' or nil,
   }
 end
 
-local function send(target, want, changed)
+local function send(target, want, changed, kind)
   local map = host.getCurrentMap()
-  local boards, ok = M.read(map)
-  local out = payload(map, boards, want, ok, changed)
+  local boards, ok = M.read(map, kind)
+  local out = payload(map, boards, want, ok, changed, kind)
   out.changed = changed or nil
   MP.TriggerClientEvent(target, 'RM_Records', Util.JsonEncode(out))
 end
@@ -199,7 +218,45 @@ end
 
 -- Anyone: the board is public.
 function M.request(pid, raw)
-  send(pid, layoutArg(decode(raw)))
+  local data = decode(raw)
+  send(pid, layoutArg(data), nil, kindOf(data))
+end
+
+-- ---------------------------------------------------------------------------
+-- Practice times
+-- ---------------------------------------------------------------------------
+local lastPractice = {}   -- [pid] = os.time() of the last lap taken
+
+-- One practice lap, { layout, lapTime }, sent by the client at the line. Only
+-- between sessions, only on a circuit saved on this map; the client sends
+-- none for a track drifted from the saved copy or with its tires switched off.
+function M.practiceLap(pid, raw)
+  local rec = host.players[pid]
+  if not rec or not host.idle() then return end
+  local now = os.time()
+  if lastPractice[pid] and now - lastPractice[pid] < M.PRACTICE_GAP then return end
+  local data = decode(raw)
+  local name, t = layoutArg(data), tonumber(data.lapTime)
+  if not name or not t or t ~= t or t < M.PRACTICE_MIN or t == math.huge then return end
+  local layout = host.findLayout(name)
+  if not layout or layout.pointToPoint == true then return end
+  lastPractice[pid] = now
+
+  local map = host.getCurrentMap()
+  local boards, ok = M.read(map, 'practice')
+  if not ok then return end
+  local key = layout.name:lower()
+  local board = boards[key] or { name = layout.name, laps = {} }
+  boards[key] = board
+  local row = { driver = host.displayName(rec), time = ms(t), date = os.date('%Y-%m-%d'),
+    session = 'practice', car = rec.carLabel }
+  if not put(board, row) then return end
+  settle(board)
+  if not M.write(map, boards, 'practice') then return end
+  local _, pos = find(board, row.driver)
+  print(string.format('[RaceManager] Practice times, %s "%s": %s %s, P%s of %d',
+    map, board.name, row.driver, host.fmtLap(row.time), tostring(pos or '-'), #board.laps))
+  send(-1, board.name, true, 'practice')
 end
 
 -- ---------------------------------------------------------------------------
@@ -279,11 +336,11 @@ end
 -- ---------------------------------------------------------------------------
 -- Admin: clearing (full admin only, there is no undo)
 -- ---------------------------------------------------------------------------
-local function editable(pid)
+local function editable(pid, kind)
   local map = host.getCurrentMap()
-  local boards, ok = M.read(map)
+  local boards, ok = M.read(map, kind)
   if not ok then
-    MP.SendChatMessage(pid, '[RaceManager] ' .. M.fileFor(map)
+    MP.SendChatMessage(pid, '[RaceManager] ' .. M.fileFor(map, kind)
       .. ' does not parse, so it cannot be changed from here. Fix it on the server.')
     return nil
   end
@@ -292,42 +349,45 @@ end
 
 function M.clear(pid, raw)
   if not host.requireFull(pid) then return end
-  local name = layoutArg(decode(raw))
+  local data = decode(raw)
+  local name, kind = layoutArg(data), kindOf(data)
   if not name then return end
-  local map, boards = editable(pid)
+  local map, boards = editable(pid, kind)
   if not map then return end
   local board = boards[name:lower()]
-  if not board then return send(pid, name) end
+  if not board then return send(pid, name, nil, kind) end
   boards[name:lower()] = nil
-  if not M.write(map, boards) then return send(pid, name) end
-  local msg = string.format('[RaceManager] Lap records for "%s" cleared by %s (%d time%s)',
+  if not M.write(map, boards, kind) then return send(pid, name, nil, kind) end
+  local msg = string.format('[RaceManager] %s for "%s" cleared by %s (%d time%s)',
+    kind and 'Practice times' or 'Lap records',
     board.name, MP.GetPlayerName(pid) or pid, #board.laps, #board.laps == 1 and '' or 's')
   MP.SendChatMessage(-1, msg)
   print(msg)
-  send(-1, board.name, true)
+  send(-1, board.name, true, kind)
 end
 
 -- One row, for a lap that should not stand.
 function M.remove(pid, raw)
   if not host.requireFull(pid) then return end
   local data = decode(raw)
-  local name = layoutArg(data)
+  local name, kind = layoutArg(data), kindOf(data)
   local driver = type(data.driver) == 'string' and trim(data.driver) or ''
   if not name or driver == '' then return end
-  local map, boards = editable(pid)
+  local map, boards = editable(pid, kind)
   if not map then return end
   local board = boards[name:lower()]
-  if not board then return send(pid, name) end
+  if not board then return send(pid, name, nil, kind) end
   -- Not `board and find(...)`: `and` keeps only the first return value.
   local row, i = find(board, driver)
-  if not row then return send(pid, name) end
+  if not row then return send(pid, name, nil, kind) end
   table.remove(board.laps, i)
-  if not M.write(map, boards) then return send(pid, name) end
-  local msg = string.format('[RaceManager] %s removed %s %s from the "%s" lap records',
-    MP.GetPlayerName(pid) or pid, row.driver, host.fmtLap(row.time), board.name)
+  if not M.write(map, boards, kind) then return send(pid, name, nil, kind) end
+  local msg = string.format('[RaceManager] %s removed %s %s from the "%s" %s',
+    MP.GetPlayerName(pid) or pid, row.driver, host.fmtLap(row.time), board.name,
+    kind and 'practice times' or 'lap records')
   MP.SendChatMessage(-1, msg)
   print(msg)
-  send(-1, board.name, true)
+  send(-1, board.name, true, kind)
 end
 
 function M.init(h)
@@ -336,6 +396,7 @@ function M.init(h)
   function RM_onRecordsRequest(pid, raw) M.request(pid, raw) end
   function RM_onRecordsClear(pid, raw) M.clear(pid, raw) end
   function RM_onRecordsRemove(pid, raw) M.remove(pid, raw) end
+  function RM_onPracticeLap(pid, raw) M.practiceLap(pid, raw) end
 end
 
 return M

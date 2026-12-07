@@ -190,12 +190,14 @@ local CFG = {
   pitLockPlan           = false,
   -- TIRE WEAR: every driver's own tires wear as they are worked and lose grip,
   -- in and out of sessions. tireWearRate is how fast (100 normal, 200 twice
-  -- as fast), tireWearGrip the grip a worn-out tire keeps (%). TIRE WARM-UP:
+  -- as fast), tireWearGrip the grip a worn-out tire keeps (%), tireWearFlat
+  -- whether a tire worn to 0% goes flat. TIRE WARM-UP:
   -- tires grip less cold and warm as they are worked; tireWarmupRate how
   -- fast, tireColdGrip the grip of a cold tire (%). Fresh tires are cold.
   tireWear              = false,
   tireWearRate          = 100,
   tireWearGrip          = 85,
+  tireWearFlat          = false,
   tireWarmup            = false,
   tireWarmupRate        = 100,
   tireColdGrip          = 90,
@@ -416,6 +418,7 @@ local race = {
   tireWear              = CFG.tireWear,
   tireWearRate          = CFG.tireWearRate,
   tireWearGrip          = CFG.tireWearGrip,
+  tireWearFlat          = CFG.tireWearFlat,
   tireWarmup            = CFG.tireWarmup,
   tireWarmupRate        = CFG.tireWarmupRate,
   tireColdGrip          = CFG.tireColdGrip,
@@ -1719,7 +1722,7 @@ local RM_PROTOCOL = 2
 --   tools/deploy.py                      RELEASE_NAME
 --
 -- tests/wiring_test.lua fails if they disagree.
-local RM_BUILD = '0.33.2'
+local RM_BUILD = '0.33.3'
 
 -- The ghost roster on the wire: absolute END times on race.time, so a late
 -- client works out a shorter remainder, never a longer one.
@@ -1989,7 +1992,7 @@ local function broadcastState(targetPid)
     },
     -- Tire wear and warm-up, on every driver's own car whenever on.
     tireWear       = { on = race.tireWear, rate = race.tireWearRate, grip = race.tireWearGrip,
-      warmup = race.tireWarmup, warmRate = race.tireWarmupRate, coldGrip = race.tireColdGrip,
+      flat = race.tireWearFlat, warmup = race.tireWarmup, warmRate = race.tireWarmupRate, coldGrip = race.tireColdGrip,
       optOut = race.tireOptOut },
     -- Does this session open with an out lap (outLapOwed, races included; the
     -- name is historical). Per-driver owing rides on the rows (`outLap`).
@@ -3746,7 +3749,7 @@ function RM_onSetPitStopRule(pid, rawData)
     race.pitLockPlan and 'locked to every allowed service' or 'the drivers\' own'))
 end
 
--- Tire wear: { on, rate, grip }. Locked while a session is under way, like the
+-- Tire wear: { on, rate, grip, flat }. Locked while a session is under way, like the
 -- pit stop rules: a race is driven on the wear it started with.
 function RM_onSetTireWear(pid, rawData)
   if not requireAuth(pid) then return end
@@ -3763,6 +3766,7 @@ function RM_onSetTireWear(pid, rawData)
   if n and n == n then race.tireWearRate = math.min(math.max(math.floor(n + 0.5), 10), 1000) end
   n = tonumber(data.grip)
   if n and n == n then race.tireWearGrip = math.min(math.max(math.floor(n + 0.5), 50), 99) end
+  if data.flat ~= nil then race.tireWearFlat = data.flat == true end
   if data.warmup ~= nil then race.tireWarmup = data.warmup == true end
   n = tonumber(data.warmRate)
   if n and n == n then race.tireWarmupRate = math.min(math.max(math.floor(n + 0.5), 25), 400) end
@@ -3771,7 +3775,8 @@ function RM_onSetTireWear(pid, rawData)
   if data.optOut ~= nil then race.tireOptOut = data.optOut == true end
   broadcastState()
   print(string.format('[RaceManager] Tires set by %s: wear %s; warm-up %s', MP.GetPlayerName(pid) or pid,
-    race.tireWear and string.format('on, %d%% rate, %d%% grip when worn', race.tireWearRate, race.tireWearGrip)
+    race.tireWear and string.format('on, %d%% rate, %d%% grip when worn%s', race.tireWearRate,
+      race.tireWearGrip, race.tireWearFlat and ', flat at 0%' or '')
       or 'off',
     race.tireWarmup and string.format('on, %d%% rate, %d%% grip cold', race.tireWarmupRate, race.tireColdGrip)
       or 'off')
@@ -8418,6 +8423,7 @@ local function applyConfigTable(data)
   bool('tireWear')
   num('tireWearRate', 10, 1000)
   num('tireWearGrip', 50, 99)
+  bool('tireWearFlat')
   bool('tireWarmup')
   num('tireWarmupRate', 25, 400)
   num('tireColdGrip', 50, 99)
@@ -8589,6 +8595,7 @@ local function configFileText()
     tireWear              = CFG.tireWear,
     tireWearRate          = CFG.tireWearRate,
     tireWearGrip          = CFG.tireWearGrip,
+    tireWearFlat          = CFG.tireWearFlat,
     tireWarmup            = CFG.tireWarmup,
     tireWarmupRate        = CFG.tireWarmupRate,
     tireColdGrip          = CFG.tireColdGrip,
@@ -8695,6 +8702,7 @@ local function applyConfigToRace()
   race.tireWear              = CFG.tireWear
   race.tireWearRate          = CFG.tireWearRate
   race.tireWearGrip          = CFG.tireWearGrip
+  race.tireWearFlat          = CFG.tireWearFlat
   race.tireWarmup            = CFG.tireWarmup
   race.tireWarmupRate        = CFG.tireWarmupRate
   race.tireColdGrip          = CFG.tireColdGrip
@@ -9965,10 +9973,11 @@ function RM_onLoadLayout(pid, rawData)
           rec.practiceGhost = data.ghost == true
         end
         -- A drag strip practises as solo passes (client drag.lua), not laps.
-        MP.SendChatMessage(pid, string.format(
-          '[RaceManager] Practising on "%s". Your %s timed for you only, '
-          .. 'and count for nothing.', l.name,
-          (l.pointToPoint == true and l.drag == true) and 'passes are' or 'laps are'))
+        -- A circuit's best lap goes on its practice board (records.lua).
+        MP.SendChatMessage(pid, string.format(l.pointToPoint == true
+          and '[RaceManager] Practising on "%s". Your %s timed for you only, and count for nothing.'
+          or '[RaceManager] Practising on "%s". Your best lap goes on its practice board under Records.',
+          l.name, l.drag == true and 'passes are' or 'laps are'))
         print(string.format('[RaceManager] Practice layout "%s" loaded by %s (%s)',
           l.name, MP.GetPlayerName(pid) or pid,
           (rec and rec.practiceGhost) and 'ghosted' or 'solid'))
@@ -11121,6 +11130,15 @@ end)()
     makeDirectory = makeDirectory, removeFile = removeFile,
     -- Clearing cannot be undone: the admin tier's.
     requireFull = auth.requireFull,
+    -- Practice times: taken between sessions, on a layout saved on this map.
+    idle = function ()
+      return race.phase == 'waiting' and not race.derbyUnderWay() and not race.dragUnderWay()
+    end,
+    findLayout = function (name)
+      for _, l in ipairs(layoutsForCurrentMap()) do
+        if l.name:lower() == name:lower() then return l end
+      end
+    end,
   })
   -- A records fault must never stop a session closing.
   race.recordsSession = function (kind)
@@ -13450,6 +13468,7 @@ function onInit()
   MP.RegisterEvent('RM_RecordsRequest',   'RM_onRecordsRequest')
   MP.RegisterEvent('RM_RecordsClear',     'RM_onRecordsClear')
   MP.RegisterEvent('RM_RecordsRemove',    'RM_onRecordsRemove')
+  MP.RegisterEvent('RM_PracticeLap',      'RM_onPracticeLap')
   -- Discord (optional add-on; see discord.lua). RM_DiscordTick is its timer.
   MP.RegisterEvent('RM_DiscordSet',       'RM_onDiscordSet')
   MP.RegisterEvent('RM_DiscordTest',      'RM_onDiscordTest')

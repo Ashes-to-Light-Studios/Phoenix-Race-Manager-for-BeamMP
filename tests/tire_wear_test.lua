@@ -69,7 +69,7 @@ local function newCar(names, noRef)
       nodes[cid] = { pos = { x = s[1], y = s[2], z = 0 }, frictionCoef = FRICTION, slidingFrictionCoef = SLIDING }
       tread[#tread + 1] = cid
     end
-    list[i - 1] = { name = names[i], node1 = n1, node2 = n2, treadNodes = tread, slipEnergy = 0 }
+    list[i - 1] = { name = names[i], cid = i - 1, node1 = n1, node2 = n2, treadNodes = tread, slipEnergy = 0 }
   end
   local data = { nodes = nodes }
   if not noRef then data.refNodes = { [0] = { ref = 0, back = 1, left = 2, up = 0 } } end
@@ -232,6 +232,56 @@ do
   gfx(named, 0.1)
   r = lastReport(named)
   check(r and r.FL.f and r.FL.l and r.RR.r and not r.RR.f, 'no ref nodes: front and side from the names')
+end
+
+-- ===========================================================================
+-- 1a. Flat when worn out
+-- ===========================================================================
+do
+  local vm = newVM(8)
+  local deflated, sets = {}, true
+  vm.env.beamstate = { deflateTire = function (cid)
+    deflated[#deflated + 1] = cid
+    if sets then vm.wheels.wheels[cid].isTireDeflated = true end
+  end }
+  vm.env.extensions.load('raceManager_tireWear')
+  vm.ext.setRules({ wear = true, rate = 100, grip = 0.85 })
+  vm.ext.restore({ A = { 1 } })
+  gfx(vm, 0.5)
+  check(#deflated == 0 and near(grip(vm, 0), 0.85), 'flat off: a worn-out tire runs on at the worn grip')
+
+  vm.ext.setRules({ wear = true, rate = 100, grip = 0.85, flat = true })
+  vm.ge = {}
+  gfx(vm, 0.5)
+  check(#deflated == 1 and deflated[1] == 0, 'flat on: the worn-out tire is deflated by the game, once')
+  local r = lastReport(vm)
+  check(r and r.A.d == true and near(r.A.w, 1), 'and reported flat and worn out')
+  check(near(grip(vm, 1), 1), 'the others keep their grip')
+
+  -- A reset that keeps the wear (a session) puts it back up: flat again.
+  vm.wheels.wheels[0].isTireDeflated = false
+  vm.ext.onReset()
+  gfx(vm, 0.1)
+  check(#deflated == 2, 'a reset that keeps the wear: flat again at once')
+
+  -- A pit stop: new tire, then the reset that fixes the flat.
+  vm.ext.fit({ 'A' })
+  vm.wheels.wheels[0].isTireDeflated = false
+  vm.ext.onReset()
+  gfx(vm, 0.5)
+  check(#deflated == 2 and near(grip(vm, 0), 1), 'a new tire stays up, at full grip')
+
+  -- A slow puncture finishes on its own.
+  vm.wheels.wheels[1].isPunctured = true
+  vm.ext.restore({ B = { 1 } })
+  gfx(vm, 0.5)
+  check(#deflated == 2, 'a punctured tire is left to the game')
+
+  -- A deflate that did not mark the tire is not repeated every frame.
+  sets = false
+  vm.ext.restore({ C = { 1 } })
+  gfx(vm, 1.0)
+  check(#deflated == 3 and deflated[3] == 2, 'one deflate per tire until a reset or a new tire')
 end
 
 -- ===========================================================================
@@ -781,6 +831,23 @@ check(vm.ext ~= nil, 'on again')
 RM.onServerLeave()
 frames(0.5)
 check(vm.ext == nil, 'leaving the server unloads it')
+
+-- Flat when worn out: the server's switch reaches the car.
+update('waiting', { on = true, rate = 100, grip = 85, flat = true })
+frames(1.5)
+local flatRule = false
+beamstate.deflateTire = function (cid)
+  flatRule = true
+  vm.wheels.wheels[cid].isTireDeflated = true
+end
+vm.ext.restore({ B = { 1 } })
+frames(0.5)
+check(flatRule and tiresHud and (function ()
+  for _, w in ipairs(tiresHud.wheels) do if w.name == 'B' then return w.flat end end
+end)() == true, 'flat on: a worn-out tire goes flat, and the HUD says so')
+beamstate.deflateTire = nil
+update('waiting', WEAR_OFF)
+frames(0.5)
 
 local toRival = false
 for _, c in ipairs(remoteCmds) do toRival = toRival or c:find('tireWear', 1, true) ~= nil end
