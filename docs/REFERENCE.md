@@ -1648,6 +1648,13 @@ Last-checkpoint mode applies whether or not resets are limited; before the
 first checkpoint of a session it falls back to in-place. Like every
 regulation it is locked once the countdown starts.
 
+**Refuel on reset** (beside Reset mode, admin only, on as shipped). BeamNG
+refills the tanks on every reset, in place or at the last checkpoint. Switched
+off (**Keep fuel**), a reset during a race or qualifying session puts the fuel
+back to what the car had just before it: a reset is never a free fill. Fuel is
+still taken on at a [pit stop](#pit-services-fuel-tires-and-repair). Locked once the countdown starts,
+like the mode. `"resetRefuel": false` in config.json sets the server's default.
+
 The respawn height comes from the road the car drove over when it crossed the
 gate, not from the gate's own height. A gate that ended up sitting on an arch,
 bridge or sign over the track still respawns cars on the track under it, at the
@@ -1923,6 +1930,30 @@ session controls: pick a driver, then
   ruled out and goes to spectate, told `DISQUALIFIED` rather than shown the
   checkered flag. A car already home is ruled out where it stands. The last car
   on track out ends the race.
+- **Put in** puts a driver in mid-session (races and qualifying): one who
+  disconnected and came back, one who retired, or one who joined after the
+  start. See [Putting a driver in](#putting-a-driver-in).
+
+#### Putting a driver in
+
+A driver who disconnects mid-race is out (DNF). When they reconnect, they and
+race control are told they can be put back in; the list in Race control marks
+them `out, lap N`, and a driver who never entered `not in`. Once they are in a
+car, **Put in**:
+
+- **They carry on from the lap they left** with the laps, resets and joker runs
+  they had (a newcomer starts on lap 1), matched by name, so a reconnect on a
+  new player id still finds its record.
+- **Their lap starts at the start/finish line.** They are told `YOU ARE IN` and
+  drive to the line; the gates on the way count for nothing. The crossing starts
+  the lap: nothing is completed or timed by it. In qualifying it starts a timed
+  lap.
+- **Their car is a ghost until the line**, and after it is ghosted as after a
+  [reset](#reset-ghosting) until clear of the field. The list shows them
+  `to the line`.
+
+Refused, with the reason in chat: a point-to-point stage, a driver offline, with
+no car, already in, finished, disqualified, spectating or in another heat.
 
 An optional **reason** (40 characters, plain text) goes to the field in chat and
 into the results: `Disqualified - Avoidable contact`. Without one it is
@@ -2453,6 +2484,16 @@ as shipped.
   measure along: every locked car is held as usual, and race control is told
   so. The pace lap holds everyone either way. `"cautionCatchGap": 20` in
   config.json sets the server's default.
+- **Leader only** (the third choice of **Caution holds** in Race settings,
+  beside **Whole field** and **Safety car**). Under a caution only the leader
+  is held to the speed, for the whole caution: every other car is free to close
+  up and is never warned or limited, shown **CAUTION · LEADER HELD · CLOSE UP,
+  NO OVERTAKING**. The leader is told **YOU LEAD THE FIELD**. Passes under
+  yellow still count against a car, as ever. If the leader pits and the field
+  goes by, the car at the front on the road is held instead. Unlike the safety
+  car it needs no saved layout. The pace lap holds everyone either way.
+  `"cautionLeaderOnly": true` (with `"cautionSpeedLeader": true`) in config.json
+  sets the server's default.
 - **Nobody is penalised or reported for speed.** A red flag outranks it (the
   field is stopped), and so does the green that ends the caution.
 - **Warn off**, the pace lap still says the speed and nobody is warned or
@@ -2460,8 +2501,8 @@ as shipped.
 - **Never locked**, a caution included: it scores nothing. It is kept with the
   other race rules. To make it the server's default, set `"cautionSpeed": 50`,
   `"cautionSpeedUnit": "mph"` (or `"kmh"`), `"cautionSpeedWarn": true`,
-  `"cautionSpeedLimiter": true`, `"cautionSpeedLeader": false` and
-  `"cautionCatchGap": 20` in
+  `"cautionSpeedLimiter": true`, `"cautionSpeedLeader": false`,
+  `"cautionLeaderOnly": false` and `"cautionCatchGap": 20` in
   `Resources/Server/PhoenixRM Server/Data/config.json`.
 
 #### The free pass ("lucky dog")

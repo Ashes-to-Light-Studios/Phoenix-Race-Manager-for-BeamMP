@@ -128,12 +128,25 @@ check(lastState.resetMode == 'checkpoint', 'an unknown reset mode is rejected')
 RM_onSetResetMode(1, '{"mode":"inplace"}')
 check(lastState.resetMode == 'inplace', 'and back to in place')
 
+-- Refuel on reset: on as shipped (BeamNG's own reset refuels), an admin's.
+check(lastState.resetRefuel == true, 'a reset refuels as shipped')
+RM_onSetResetMode(2, '{"refuel":false}')
+check(lastState.resetRefuel == true, 'a driver cannot switch it off')
+RM_onSetResetMode(1, '{"refuel":false}')
+check(lastState.resetRefuel == false and lastState.resetMode == 'inplace',
+  'an admin can, and the reset mode is left as it was')
+RM_onSetResetMode(1, '{"refuel":true}')
+check(lastState.resetRefuel == true, 'and back on')
+RM_onSetResetMode(1, '{"refuel":false}')
+
 startRace(3)
 check(lastState.phase == 'racing', 'race running with a 2-reset allowance')
 
 -- The mode is locked once the race is under way, like every regulation.
 RM_onSetResetMode(1, '{"mode":"checkpoint"}')
 check(lastState.resetMode == 'inplace', 'reset mode locked once the race is under way')
+RM_onSetResetMode(1, '{"refuel":true}')
+check(lastState.resetRefuel == false, 'and so is refuel on reset')
 
 -- Resets inside the allowance are just counted.
 RM_onVehicleReset(2)

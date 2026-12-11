@@ -236,6 +236,12 @@ local TUNE = {
   -- older than PIT_FUEL_STALE is no read.
   PIT_FUEL_EVERY    = 0.5,
   PIT_FUEL_STALE    = 2.0,
+  -- NO REFUEL ON RESET (session.refuel): seconds the fuel the car had is sent
+  -- again after a reset, for whenever the reset lands, and the rise between
+  -- two reads (share of a tank) that is a refill nobody reported. Regen
+  -- braking puts back far less in half a second.
+  REFUEL_HOLD       = 1.0,
+  REFUEL_JUMP       = 0.02,
   -- Shortest stop without a repair: a stop is a stop.
   PIT_MIN_SEC       = 1.0,
   -- A tire, and a whole set at once, until the server sends its own
@@ -318,6 +324,9 @@ local session = {
   raceFlag   = 'green',     -- green | yellow | red
   maxResets  = -1,          -- -1 unlimited, 0 none, N per driver per session
   resetMode  = 'inplace',   -- inplace | checkpoint
+  -- A reset refuels (BeamNG's own), or the fuel the car had goes back in
+  -- (session.refuel). The server's rule.
+  resetRefuel = true,
   jokerEnabled = false,
   -- What a second joker run costs (the server's rule): 'time' | 'dsq', seconds.
   jokerExtra = 'time',
@@ -360,13 +369,20 @@ local session = {
   -- The safety car (cautionSpeed.leader): our row is in the pack, so we are
   -- held to the caution speed. Off it we are driving up to the car ahead.
   inPack = false,
+  -- PUT IN MID-SESSION (the server's race.putIn, our row's joinOut): `out`
+  -- while we drive to the start/finish line, where our session resumes; a
+  -- ghost until then. `latch`: we crossed it and told the server, whose row
+  -- still says joinOut until it has the crossing. See session.join.sync.
+  join = { out = false, latch = false },
   -- THE CAUTION SPEED (RM_Update cautionSpeed): the number and the unit it was
   -- set in, and whether a car over it is warned. `slow` is the warning (see
   -- session.slow.update); `imperial` is the driver's own Units option, nil
   -- until read.
   -- `limiter`: hold a car at it with the speed limiter too, where it is warned.
   -- `leader`: the safety car. A locked car is held only once it is inPack.
-  cautionSpeed = { v = 50, unit = 'mph', warn = true, limiter = false, leader = false },
+  -- `only`: with `leader`, only the front car is ever inPack: every other car
+  -- is free to close up and never held.
+  cautionSpeed = { v = 50, unit = 'mph', warn = true, limiter = false, leader = false, only = false },
   -- THE PIT LANE SPEED (RM_Update pitSpeed): the same, from the pit entry to
   -- the pit exit; `limiter` off is no pit lane speed at all. `radius`: a layout
   -- without both gates has its pit lane within this many metres of a stall.
@@ -1552,6 +1568,7 @@ local function pushRouteState()
     maxResets    = session.maxResets,
     resetsUsed   = session.resetsUsed,
     resetMode    = session.resetMode,
+    resetRefuel  = session.resetRefuel,
     -- Car taken away (finished or penalised), kept apart from "sitting this one
     -- out" so one route push cannot overwrite the other.
     carTaken     = session.spectatorLock ~= nil,
@@ -1742,6 +1759,10 @@ local function stickyMessage()
   end
   -- Behind the safety car, not caught up yet.
   if session.slow.catchingUp() then
+    if session.cautionSpeed.only then
+      return 'catchup', session.slow.freeLine
+        or 'CAUTION - only the leader is held. Close up, no overtaking.'
+    end
     return 'catchup', session.slow.catchLine
       or 'SAFETY CAR - catch up to the car ahead, no overtaking.'
   end
@@ -1804,6 +1825,8 @@ end
 
 local function resetLapTracking()
   session.timingActive = false
+  -- A put-in still driving to the line goes with the session.
+  session.join.out, session.join.latch = false, false
   session.lapStart     = localTime
   session.localLap     = 1
   timingReset()
@@ -1930,6 +1953,8 @@ end
 -- auto practice has one: the drive to the line.
 local function onOutLap()
   if practice.on then return practice.outLap end
+  -- Put in mid-session: the drive to the line is nobody's lap.
+  if session.join.out then return true end
   return qualiOutLap and sessionRunning() and session.localLap <= 1 and not session.spectatorLock
 end
 
@@ -1982,10 +2007,26 @@ local function onLapCompleted()
   end
   if not sessionRunning() then return end
   local outLap = onOutLap()
+  -- Put in mid-session, at the line: solid from here, so ghosted until clear
+  -- of the field as after a reset. Before RM_Lap, which takes the ghost the
+  -- server gave the drive to the line off everyone else's copy of our car.
+  if session.join.out and ghost.rules.onReset then ghost.arm() end
   if inMultiplayer() then
     -- `cut`: a checkpoint was skipped on it, so its time sets nothing. Left out
     -- (nil) on a clean lap, which is every lap with the rule off.
     TriggerServerEvent('RM_Lap', jsonEncode({ lapTime = lapTime, cut = session.lapCut or nil }))
+  end
+  -- The crossing starts the lap we are on: nothing completed, no lap counted.
+  if session.join.out then
+    session.join.out, session.join.latch = false, true
+    session.lapStart = localTime
+    session.lapCut = false
+    timing.sectors = {}
+    guihooks.trigger('RaceManagerLapDone', { outLap = true, lap = session.localLap })
+    pushNotice('session', session.phase == 'qualifying' and 'YOU ARE ON A TIMED LAP'
+      or ('RACING: LAP ' .. session.localLap), { color = 'green' })
+    log('I', 'raceManager', 'Put in: took the line, lap ' .. session.localLap)
+    return
   end
   if outLap then
     -- No time for an untimed lap; say that timing has started instead.
@@ -2562,6 +2603,11 @@ function slow.refresh()
   slow.catchSub = 'Catch up to the car ahead, no overtaking: held at ' .. text .. ' once you reach it'
   slow.catchLine = 'SAFETY CAR - catch up to the car ahead, no overtaking. You are held at '
     .. text .. ' once you reach it.'
+  -- Leader only: every car but the front one is free for the whole caution.
+  slow.freeSub = 'Only the leader is held: close up, no overtaking'
+  slow.freeLine = 'CAUTION - only the leader is held to ' .. text
+    .. '. Close up to the car ahead, no overtaking.'
+  slow.leadSub = 'You lead the field: hold ' .. text .. ', the field closes up behind you'
 end
 
 -- The HUD line for SLOW DOWN: the speed that is holding the car.
@@ -4472,6 +4518,42 @@ local function releaseSpectator(source, order, count)
     .. ', order ' .. tostring(order or 1) .. '/' .. tostring(count or 1) .. ')')
 end
 
+-- PUT IN MID-SESSION: our row's joinOut, read on every broadcast. On its edge
+-- we are driving again: a retirement's spectating lifted, and our lap tracking
+-- armed on the start/finish line, so the first crossing starts lap `lap` (the
+-- server's: the one we left, or 1) and the gates on the way to it count for
+-- nothing. The resets and joker runs we had carry on.
+function session.join.sync(rowJoin, lap, resets, joker)
+  local J = session.join
+  if not rowJoin then
+    J.out, J.latch = false, false
+    return
+  end
+  if J.out or J.latch or not sessionRunning() then return end
+  if session.myStatus ~= 'racing' and session.myStatus ~= 'qualifying' then return end
+  J.out = true
+  if session.spectatorLock == 'race' then releaseSpectator('race') end
+  session.timingActive = true
+  session.lapStart = localTime
+  session.localLap = math.max(math.floor(tonumber(lap) or 1), 1)
+  timingReset()
+  session.prevPos = nil
+  pit.laneForget()
+  session.lapCut, session.gateCleared = false, false
+  lastGate, lastGateBack = nil, false
+  session.armedWp = math.max(#track.route, 1)
+  session.resetsUsed = math.max(math.floor(tonumber(resets) or 0), 0)
+  session.jokerArmed = 1
+  session.jokerRuns = math.max(math.floor(tonumber(joker) or 0), 0)
+  session.jokerTaken = session.jokerRuns >= session.jokerDue
+  progressLeft = 0
+  pushNotice('session', 'YOU ARE IN', { color = 'green',
+    sub = 'Drive to the start/finish line: lap ' .. session.localLap
+      .. ' starts as you cross it. Your car is a ghost until then' })
+  pushRouteState()
+  log('I', 'raceManager', 'Put in mid-session: lap ' .. session.localLap .. ' starts at the line')
+end
+
 -- NOTHING RE-ASSERTS THE CAMERA: forcing freecam made spectating impossible.
 -- The watched car is followed, and only its ceasing to EXIST (gone, not parked)
 -- triggers a re-acquire.
@@ -4746,6 +4828,8 @@ function pit.release(reason)
   pit.repairBy, pit.tiresBy, pit.tireSet, pit.tireLabel, pit.tireNames, pit.tireExtra = nil, nil, nil, nil, nil, 0
   pit.tireWhole, pit.flatsLeft = false, 0
   pit.tanks, pit.fuelDue = nil, 0
+  -- The stop may have refuelled: the next read is the fuel the car has.
+  session.refuel.afterStop()
   if (served > 0 or black) and reason == 'complete' and inMultiplayer() and sessionRunning() then
     TriggerServerEvent('RM_PenaltyServed', jsonEncode({ seconds = served, black = black ~= nil or nil }))
     if black then pit.blackSentAt = localTime end
@@ -5299,6 +5383,7 @@ function M.onPitRead(vehId, list, damage, flats, flatNames, tireNames)
     tires = type(tireNames) == 'table' and tireNames or {}, at = localTime }
   if not pit.active then
     pit.tanks = read
+    session.refuel.onRead(read)
     return
   end
   if not pit.fuelAsked or vehId ~= pit.vehId then return end
@@ -5321,6 +5406,114 @@ end
 -- tanks to the starting fuel.
 function pit.onReset()
   if pit.active and pit.reset then pit.fuelSend() end
+end
+
+-- ---------------------------------------------------------------------------
+-- NO REFUEL ON RESET (the server's resetRefuel off)
+-- ---------------------------------------------------------------------------
+-- BeamNG's reset puts the tanks back to the car's starting fuel, so with the
+-- rule off a reset (either reset mode, and one refused past the allowance,
+-- which still reset the car) would be a free refill. The car's tanks are read
+-- every PIT_FUEL_EVERY during a session (pit.READ, answered on M.onPitRead),
+-- and after a reset of ours the last read goes back in, sent for REFUEL_HOLD
+-- seconds for whenever the reset lands. Reads in that window may be of the
+-- refilled car and are not kept. Outside the pits fuel only goes down, so a
+-- read REFUEL_JUMP above the last one is a refill the hook missed (a read that
+-- landed after the reset), and the last read goes back in as well. A pit stop
+-- does its own fuel: nothing here runs during one, and the read after it is
+-- the new level.
+session.refuel = { read = nil, target = nil, left = 0, every = 0, pollIn = 0, quietUntil = -1 }
+
+function session.refuel.on()
+  return session.resetRefuel == false and (sessionRunning() or session.phase == 'countdown')
+    and not session.spectatorLock and not isBystander
+end
+
+function session.refuel.send()
+  local rf = session.refuel
+  local t = rf.target
+  if not t then return end
+  local veh = ownVehicle()
+  if not veh or vehicleId(veh) ~= t.veh then return end
+  local parts = {}
+  for name, r in pairs(t.ratios) do parts[#parts + 1] = string.format('[%q]=%.6f', name, r) end
+  if #parts == 0 then return end
+  pcall(veh.queueLuaCommand, veh, string.format(pit.FUEL_SET, '{' .. table.concat(parts, ',') .. '}'))
+end
+
+-- Put `read` back in the car, now and for REFUEL_HOLD seconds.
+function session.refuel.restore(read, why)
+  local rf = session.refuel
+  rf.target, rf.left, rf.every = read, TUNE.REFUEL_HOLD, TUNE.PIT_FUEL_EVERY / 2
+  rf.quietUntil = localTime + TUNE.REFUEL_HOLD + TUNE.PIT_FUEL_EVERY
+  rf.send()
+  log('I', 'raceManager', 'Fuel put back after ' .. tostring(why or 'a reset') .. ' (no refuel on reset)')
+end
+
+-- Our car reset. Not during a pit stop: the stop does the fuel.
+function session.refuel.onReset(vehId)
+  local rf = session.refuel
+  if not rf.on() or pit.active then return end
+  local read = rf.read
+  if not read or read.veh ~= vehId then return end
+  rf.restore(read, 'a reset')
+end
+
+-- A read of our car's tanks (M.onPitRead, outside a stop).
+function session.refuel.onRead(read)
+  local rf = session.refuel
+  if not rf.on() or rf.left > 0 or localTime < rf.quietUntil then return end
+  local ratios = {}
+  for _, s in ipairs(read.list or {}) do
+    local name, r = nil, nil
+    if type(s) == 'table' then name, r = s[1], tonumber(s[2]) end
+    if type(name) == 'string' and r then ratios[name] = math.min(math.max(r, 0), 1) end
+  end
+  local old = rf.read
+  if old and old.veh == read.veh then
+    for name, r in pairs(ratios) do
+      local was = old.ratios[name]
+      if was and r > was + TUNE.REFUEL_JUMP then
+        rf.restore(old, 'a refill outside the pits')
+        return
+      end
+    end
+  end
+  rf.read = { veh = read.veh, ratios = ratios, at = localTime }
+end
+
+-- A pit stop ended: whatever it put in is the car's fuel from here.
+function session.refuel.afterStop()
+  local rf = session.refuel
+  rf.read, rf.target, rf.left = nil, nil, 0
+  rf.quietUntil = localTime + TUNE.PIT_FUEL_EVERY * 2
+end
+
+-- Per frame: the restore window, else a read every PIT_FUEL_EVERY (none
+-- needed while the pit stalls read the car already).
+function session.refuel.update(dt)
+  local rf = session.refuel
+  if not rf.on() or pit.active then
+    rf.target, rf.left = nil, 0
+    if not rf.on() then rf.read = nil end
+    return
+  end
+  if rf.left > 0 then
+    rf.left = rf.left - dt
+    rf.every = rf.every - dt
+    if rf.every <= 0 then
+      rf.every = TUNE.PIT_FUEL_EVERY / 2
+      rf.send()
+    end
+    if rf.left <= 0 then rf.target = nil end
+    return
+  end
+  rf.pollIn = rf.pollIn - dt
+  if rf.pollIn > 0 then return end
+  rf.pollIn = TUNE.PIT_FUEL_EVERY
+  if pit.tanks and localTime - pit.tanks.at < TUNE.PIT_FUEL_EVERY then return end
+  local veh = ownVehicle()
+  if veh then pcall(veh.queueLuaCommand, veh, string.format(pit.READ, 'false')) end
 end
 
 -- Race control has locked the strategy: the driver is told what every stop
@@ -6002,6 +6195,8 @@ function M.onVehicleResetted(vehId)
   session.limiter.onReset(vehId)
   pit.onReset()
   pit.wear.onReset(vehId)
+  -- And the tanks: a reset refills them (no refuel on reset puts it back).
+  session.refuel.onReset(vehId)
   -- Our own teleport's echo: never counted, blocked or reported.
   if isSelfTeleportEcho() then
     -- ...but it reloaded the VM and dropped the freeze: put a wanted hold back
@@ -6167,7 +6362,7 @@ function M.onVehicleSpawned(vehId)
     end
   end
   -- A spectator's new car starts solid: ghost it now, not at the next sweep.
-  if isBystander and isOwnVehicle(vehId) then ghost.syncBystander() end
+  if ghost.ownOut() and isOwnVehicle(vehId) then ghost.syncBystander() end
   -- A car reloaded on a held grid arrives unfrozen: back on the slot, held.
   if holdWanted and isOwnVehicle(vehId) then
     hold.restore('vehicle respawned while held on the grid')
@@ -7351,8 +7546,14 @@ end
 -- Every own car, not just ownVehicle(): a spectator can spawn a second. Lifted
 -- from every car holding the reason, so a car whose ownership went unresolved
 -- (or a trailer since uncoupled) cannot keep it.
+-- Our own rig is ghosted as a bystander's while we drive to the line after
+-- being put in mid-session (session.join) too.
+function ghost.ownOut()
+  return isBystander or session.join.out
+end
+
 function ghost.syncBystander()
-  if not isBystander then
+  if not ghost.ownOut() then
     if not ghost.bystander then return end
     ghost.bystander = false
     local held = {}
@@ -7469,7 +7670,7 @@ local function ghostUpdate(dt)
   -- --- joined mid-session (or sitting out) ----------------------------------
   -- The server flags a mid-session arrival instead of entering them; their car
   -- is ghosted for as long as the flag lasts (cleared when the next grid forms).
-  if isBystander ~= ghost.bystander then ghost.syncBystander() end
+  if ghost.ownOut() ~= ghost.bystander then ghost.syncBystander() end
   -- Starting or stopping watching redraws every ghost at once: solid while we
   -- watch, faded again once we drive. alphaFor decides; fade skips no-ops.
   local watching = ghost.watching()
@@ -7597,7 +7798,7 @@ local function ghostUpdate(dt)
   ghost.refresh = 2.0
   for reason in pairs(ghost.field) do setGhostReason(reason, true) end
   -- A spectator's car spawned since, or one whose ownership was unresolved.
-  if isBystander then ghost.syncBystander() end
+  if ghost.ownOut() then ghost.syncBystander() end
   for pid, endsAt in pairs(ghost.remote) do ghost.applyRemote(pid, endsAt) end
   ghost.practiceSync()
   -- EVERY GHOSTED CAR, re-issued: a reload we never heard about (a reset hook
@@ -8028,6 +8229,7 @@ function M.onUpdate(dt)
   holdUpdate(dt)            -- grid hold: verify it is holding, report position
   hold.jumpUpdate()         -- a free start: a roll off before GO is a jump
   pit.update(dt)            -- pit stalls: hold, repair in place, release
+  session.refuel.update(dt) -- no refuel on reset: the car's fuel, read and put back
   pit.wear.update(dt)       -- tire wear: our car carries it while it is on
   session.limiter.update(dt) -- the speed limiter on our car: on, off, or put back
   snapshotUpdate(dt)        -- Module 1: rolling "last good position"
@@ -9724,11 +9926,12 @@ function M.readyAll()
 end
 
 -- Race control on one driver: 'black' (seconds, or nil for the rule's),
--- 'clear' or 'dq', with an optional reason. The server checks it all.
+-- 'clear', 'dq' or 'putin' (into the session under way), with an optional
+-- reason. The server checks it all.
 function M.steward(pid, action, seconds, reason)
   pid = tonumber(pid)
   if not pid or not inMultiplayer() then return end
-  if action ~= 'black' and action ~= 'clear' and action ~= 'dq' then return end
+  if action ~= 'black' and action ~= 'clear' and action ~= 'dq' and action ~= 'putin' then return end
   TriggerServerEvent('RM_Steward', jsonEncode({
     pid = pid, action = action, seconds = tonumber(seconds),
     reason = type(reason) == 'string' and reason:sub(1, 60) or nil,
@@ -10322,6 +10525,8 @@ local function onServerUpdate(rawData)
   if data.resetMode == 'checkpoint' or data.resetMode == 'inplace' then
     session.resetMode = data.resetMode
   end
+  -- An older server sends none: BeamNG's reset, which refuels.
+  session.resetRefuel = data.resetRefuel ~= false
   if type(data.youSpectating) == 'boolean' then selfSpectating = data.youSpectating end
   session.jokerEnabled = data.jokerEnabled == true
   if data.jokerExtra == 'time' or data.jokerExtra == 'dsq' then session.jokerExtra = data.jokerExtra end
@@ -10406,8 +10611,9 @@ local function onServerUpdate(rawData)
       cs.warn = r.warn == true
       cs.limiter = r.limiter == true
       cs.leader = r.leader == true
+      cs.only = cs.leader and r.only == true
     else
-      cs.v, cs.unit, cs.warn, cs.limiter, cs.leader = 50, 'mph', false, false, false
+      cs.v, cs.unit, cs.warn, cs.limiter, cs.leader, cs.only = 50, 'mph', false, false, false, false
     end
     local ps, p = session.pitSpeed, data.pitSpeed
     if type(p) == 'table' and tonumber(p.v) then
@@ -10472,7 +10678,9 @@ local function onServerUpdate(rawData)
   -- notice left on screen.
   -- Behind the safety car, locked and not caught up: the lock frees us to
   -- close up instead.
-  local holdSub = session.slow.catchingUp() and session.slow.catchSub or session.slow.holdSub
+  local only = session.cautionSpeed.only
+  local holdSub = session.slow.catchingUp() and (only and session.slow.freeSub or session.slow.catchSub)
+    or (only and session.inPack and session.slow.leadSub) or session.slow.holdSub
   if session.caution and wasCaution and session.cautionLocked and not wasLocked
       and not underRed and session.myStatus == 'racing' then
     pushNotice('flag', 'PLACE LOCKED', { sub = holdSub, color = 'yellow' })
@@ -10480,8 +10688,15 @@ local function onServerUpdate(rawData)
       and session.cautionSpeed.leader and session.cautionSpeed.warn
       and not underRed and session.myStatus == 'racing' then
     -- Into the pack, held from here; out of it (fallen back), free to close up.
-    pushNotice('flag', session.inPack and 'CAUGHT UP' or 'CATCH UP',
-      { sub = session.inPack and session.slow.holdSub or session.slow.catchSub, color = 'yellow' })
+    -- Leader only: we became the front car (the leader pitted), or stopped
+    -- being it.
+    if only then
+      pushNotice('flag', session.inPack and 'YOU LEAD THE FIELD' or 'FREE TO CLOSE UP',
+        { sub = session.inPack and session.slow.leadSub or session.slow.freeSub, color = 'yellow' })
+    else
+      pushNotice('flag', session.inPack and 'CAUGHT UP' or 'CATCH UP',
+        { sub = session.inPack and session.slow.holdSub or session.slow.catchSub, color = 'yellow' })
+    end
   end
   if session.caution and not wasCaution then
     -- Official on the leader's crossing: a car behind it is still racing back.
@@ -10595,6 +10810,8 @@ local function onServerUpdate(rawData)
   local wasBlack = session.black
   session.black = nil
   session.jokerDue = 1
+  -- Put in mid-session (session.join.sync), off our row.
+  local rowJoin, rowLap, rowResets, rowJoker = false, nil, nil, nil
   if myId and type(data.drivers) == 'table' then
     for _, d in ipairs(data.drivers) do
       if tonumber(d.id) == myId then
@@ -10619,6 +10836,8 @@ local function onServerUpdate(rawData)
         session.myHeat       = tonumber(d.heat)
         -- Joker runs owed: 2 once a jump start is ruled that way.
         session.jokerDue     = math.max(1, math.floor(tonumber(d.jokerDue) or 1))
+        rowJoin, rowLap = d.joinOut == true, tonumber(d.currentLap)
+        rowResets, rowJoker = tonumber(d.resets), tonumber(d.jokerTaken)
         -- A black flag: its seconds may be 0, which is still a flag.
         if d.blackFlag ~= nil then
           session.black = { sec = tonumber(d.blackFlag) or 0, by = tonumber(d.blackBy),
@@ -10630,6 +10849,7 @@ local function onServerUpdate(rawData)
   end
   -- A run owed added after one was taken: the joker is open again.
   if session.jokerRuns > 0 then session.jokerTaken = session.jokerRuns >= session.jokerDue end
+  session.join.sync(rowJoin, rowLap, rowResets, rowJoker)
   -- A warning, a penalty or a lift turned into time: told as the row changes.
   session.cpRow.apply(rowWarn, rowPen, rowLift, rowWindow)
   -- Assigned pit stalls: ours, who has each, and the wrong-stall seconds.
@@ -11646,6 +11866,18 @@ function M.setResetMode(mode)
   end
 end
 
+-- Whether a reset refuels the car (BeamNG's own reset does), or the fuel it
+-- had goes back in.
+function M.setResetRefuel(on)
+  on = on == true
+  if inMultiplayer() then
+    TriggerServerEvent('RM_SetResetMode', jsonEncode({ refuel = on }))
+  else
+    session.resetRefuel = on
+    pushRouteState()
+  end
+end
+
 -- Checkpoint skips, every rule in one event: on/off, warnings before a
 -- penalty, the penalty ('time' | 'lift' | 'liftAndTime'), its seconds, the
 -- lift's length and the window to serve it in. The server clamps them all.
@@ -11950,6 +12182,16 @@ end
 function M.setCautionSpeedLeader(on)
   if inMultiplayer() then
     TriggerServerEvent('RM_SetCautionSpeed', jsonEncode({ leader = on == true }))
+  end
+end
+
+-- Who a caution holds to the speed: 'field' (every car once its place locks),
+-- 'pack' (the safety car: the leader, then each car as it catches up) or
+-- 'leader' (the leader alone: the rest close up freely).
+function M.setCautionHold(mode)
+  if mode ~= 'field' and mode ~= 'pack' and mode ~= 'leader' then return end
+  if inMultiplayer() then
+    TriggerServerEvent('RM_SetCautionSpeed', jsonEncode({ leader = mode ~= 'field', only = mode == 'leader' }))
   end
 end
 

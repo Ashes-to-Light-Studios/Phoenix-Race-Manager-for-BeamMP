@@ -162,6 +162,8 @@ angular.module('beamng.apps')
       // What a legal reset does: repair in place, or respawn at the last
       // checkpoint the driver crossed. Mirrored from the server.
       $scope.resetMode = 'inplace';
+      // A reset refuels (BeamNG's own), or keeps the fuel the car had.
+      $scope.resetRefuel = true;
       // `paceLap` is the rule armed before the grid; `pacing` the formation lap
       // actually running.
       $scope.paceLap = false;
@@ -183,7 +185,7 @@ angular.module('beamng.apps')
       $scope.blueFlags = true;
       // THE CAUTION SPEED as set, this driver's units ('mph'/'kmh', null
       // unknown), the speed in them, and SLOW DOWN ({ speed, limit }) while over.
-      $scope.cautionSpeed = { v: 50, unit: 'mph', warn: true, limiter: false, leader: false, gap: 20 };
+      $scope.cautionSpeed = { v: 50, unit: 'mph', warn: true, limiter: false, leader: false, only: false, gap: 20 };
       $scope.myUnits = null;
       $scope.mySpeedText = '50 MPH (80 KM/H)';
       $scope.mySlow = null;
@@ -2632,6 +2634,8 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           if (data.resetMode === 'checkpoint' || data.resetMode === 'inplace') {
             $scope.resetMode = data.resetMode;
           }
+          // An older server sends none: BeamNG's reset, which refuels.
+          $scope.resetRefuel = data.resetRefuel !== false;
           // Checkpoint skips. Each box is re-seeded only when the server's value
           // MOVED, so typing survives the broadcast. No cpSkip: an older server.
           var cs = data.cpSkip || null;
@@ -2724,6 +2728,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             var csp = data.cautionSpeed;
             $scope.cautionSpeed = { v: csp.v, unit: csp.unit === 'kmh' ? 'kmh' : 'mph', warn: csp.warn === true,
               limiter: csp.limiter === true, leader: csp.leader === true,
+              only: csp.leader === true && csp.only === true,
               gap: typeof csp.gap === 'number' ? csp.gap : 20 };
             if ($scope.cautionSpeed.gap !== cautionGapShown) {
               cautionGapShown = $scope.cautionSpeed.gap;
@@ -3148,6 +3153,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           if (data.resetMode === 'checkpoint' || data.resetMode === 'inplace') {
             $scope.resetMode = data.resetMode;
           }
+          if (typeof data.resetRefuel === 'boolean') { $scope.resetRefuel = data.resetRefuel; }
           if (typeof data.carTaken === 'boolean') { $scope.carTaken = data.carTaken; }
           // Keep the override editor in sync (a gate may have been removed, or
           // its stored overrides changed by the last command).
@@ -5606,33 +5612,43 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // RACE CONTROL on one driver, from the strip under the session controls.
       // The server checks it all again and answers a refusal in chat.
       $scope.stewardShown = function () {
-        return $scope.isAdmin && $scope.isMode('race') && $scope.sessionKind === 'race'
-          && $scope.phase === 'racing';
+        return $scope.isAdmin && $scope.isMode('race')
+          && (($scope.sessionKind === 'race' && $scope.phase === 'racing')
+            || ($scope.sessionKind === 'quali' && $scope.phase === 'qualifying'));
       };
-      // Who can be ruled on: a car racing (any of the three) or home (DQ).
+      // Who can be ruled on: a car racing (any of the three) or home (DQ), and
+      // in qualifying none. Then who can be put in: connected, out of the
+      // session (a DNF, a mid-session arrival, a driver left off) and not
+      // sitting it out. From every row: a driver left off is on no board.
       $scope.stewardDrivers = function () {
-        var out = [];
-        for (var i = 0; i < $scope.drivers.length; i++) {
-          var d = $scope.drivers[i];
-          if (d.status === 'racing' || d.status === 'finished') { out.push(d); }
+        var out = [], race = $scope.sessionKind === 'race', rows = $scope.everyDriver || [];
+        for (var i = 0; i < rows.length; i++) {
+          var d = rows[i];
+          if (race && (d.status === 'racing' || d.status === 'finished')) { out.push(d); }
+          else if (putInCandidate(d)) { out.push(d); }
         }
         return out;
       };
+      function putInCandidate(d) {
+        return !d.away && !d.spectating && (d.status === 'dnf' || d.status === 'waiting');
+      }
       $scope.stewardPick = function (row) {
         $scope.stewardUi.pid = row.id;
         $scope.stewardUi.menu = false;
         $scope.stewardUi.confirm = false;
       };
       $scope.stewardRow = function () {
-        var id = $scope.stewardUi.pid;
-        for (var i = 0; i < $scope.drivers.length; i++) {
-          if ($scope.drivers[i].id === id) { return $scope.drivers[i]; }
+        var id = $scope.stewardUi.pid, rows = $scope.everyDriver || [];
+        for (var i = 0; i < rows.length; i++) {
+          if (rows[i].id === id) { return rows[i]; }
         }
         return null;
       };
       $scope.stewardCan = function (action) {
         var r = $scope.stewardRow();
         if (!r) { return false; }
+        if (action === 'putin') { return putInCandidate(r) && !$scope.pointToPoint; }
+        if ($scope.sessionKind !== 'race') { return false; }
         if (action === 'black') { return r.status === 'racing' && $scope.bf.stalls > 0; }
         if (action === 'clear') { return r.blackFlag !== undefined && r.blackFlag !== null; }
         return r.status === 'racing' || r.status === 'finished';
@@ -5745,6 +5761,9 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         bngApi.engineLua('raceManager.setResetMode("'
           + (mode === 'checkpoint' ? 'checkpoint' : 'inplace') + '")');
       };
+      $scope.setResetRefuel = function (on) {
+        bngApi.engineLua('raceManager.setResetRefuel(' + (on === true) + ')');
+      };
 
       // The badge on an unscored lap, three different facts:
       //   quali    thrown away: not timed, not one of the promised laps
@@ -5851,6 +5870,15 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       };
       $scope.toggleCautionSpeedLeader = function () {
         bngApi.engineLua('raceManager.setCautionSpeedLeader(' + (!$scope.cautionSpeed.leader) + ')');
+      };
+      // Who a caution holds: 'field', 'pack' (the safety car) or 'leader'.
+      $scope.cautionHold = function () {
+        var c = $scope.cautionSpeed;
+        return !c.leader ? 'field' : (c.only ? 'leader' : 'pack');
+      };
+      $scope.setCautionHold = function (mode) {
+        if (mode !== 'field' && mode !== 'pack' && mode !== 'leader') { return; }
+        bngApi.engineLua('raceManager.setCautionHold(' + luaStr(mode) + ')');
       };
       $scope.applyCautionCatchGap = function () {
         var v = Number($scope.settingsUi.cautionCatchGap);
@@ -6534,7 +6562,8 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             p.push(s.raceLimitLabel(), s.finishRuleLabel());
             break;
           case 'penalties':
-            p.push('Resets ' + s.resetRuleLabel() + (s.resetMode === 'checkpoint' ? ', last checkpoint' : ', in place'));
+            p.push('Resets ' + s.resetRuleLabel() + (s.resetMode === 'checkpoint' ? ', last checkpoint' : ', in place')
+              + (s.resetRefuel ? '' : ', no refuel'));
             p.push(!s.cpSkipEnabled ? 'checkpoint skips off'
               : 'skips: ' + ({ lift: 'lift', liftAndTime: 'lift + time' }[s.cpSkipType] || 'time'));
             p.push('black flag +' + s.bf.seconds + 's within ' + plural(s.bf.laps, 'lap'));
@@ -6574,7 +6603,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             p.push(s.cautionMode === 'call' ? 'Freeze at the call' : 'Race back to the line');
             p.push(!s.cautionSpeed.warn ? 'no speed warning'
               : (s.cautionSpeed.limiter ? 'held at ' : 'warned over ') + s.mySpeedText);
-            if (s.cautionSpeed.warn && s.cautionSpeed.leader) { p.push('safety car'); }
+            if (s.cautionSpeed.warn && s.cautionSpeed.leader) { p.push(s.cautionSpeed.only ? 'leader only' : 'safety car'); }
             if (s.lapsBack) { p.push('laps back'); } else if (s.luckyDog) { p.push('free pass'); }
             if (s.blueFlags) { p.push('blue flags'); }
             if (s.gwcAttempts > 0) { p.push('green-white-checkered, ' + plural(s.gwcAttempts, 'restart')); }
@@ -7175,6 +7204,10 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         resetMode: [
           { v: 'inplace', t: 'In place', tip: 'Repaired where the car stands.' },
           { v: 'checkpoint', t: 'Last checkpoint', tip: 'Respawned at the last checkpoint crossed.' }],
+        cautionHold: [
+          { v: 'field', t: 'Whole field', tip: 'Every car is held to the caution speed once its place locks.' },
+          { v: 'pack', t: 'Safety car', tip: 'The leader is held first; each car is held once it has caught the car ahead, so the field closes up.' },
+          { v: 'leader', t: 'Leader only', tip: 'Only the leader is held. Every other car is free to close up for the whole caution, no overtaking.' }],
         cpSkipType: [
           { v: 'time', t: 'Time', tip: 'Seconds added to the driver\'s race time. Shown on the board, and counted in the final classification.' },
           { v: 'lift', t: 'Lift', tip: 'The driver lifts off the throttle for a few seconds at racing speed, then races on. Not served in time, or still owed at the flag, it becomes the seconds instead.' },
