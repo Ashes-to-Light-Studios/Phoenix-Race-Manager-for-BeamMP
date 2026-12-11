@@ -8,6 +8,21 @@ tag, the packaged zip, and the build stamp the app shows - see the note in
 
 <!-- New entries go in changes/<topic>.md, not here (changes/README.md). -->
 
+## 0.33.4 - Leader-only caution, refuel switch, put in mid-race
+
+#### Added
+
+- **Leader only caution.** A third choice for **Caution holds** in Race settings: under a caution only the leader is held to the caution speed, and the rest of the field is free to close up (no overtaking). Needs no saved layout.
+- **Refuel on reset.** A switch beside Reset mode. Off, a reset in place or at the last checkpoint keeps the fuel the car had instead of BeamNG's free refill.
+- **Put in mid-session.** **Put in**, under Race control, puts a driver in during a race or qualifying: one who disconnected and came back, one who retired, or a late arrival. They carry on from the lap they left (lap 1 for a newcomer), ghosted until they cross the start/finish line, where that lap starts.
+
+#### Fixed
+
+- **A reconnect on the same player id wiped a DNF or a finish.** The driver came back as racing with nothing to drive; their result is now kept.
+- **Guests see the race board during a race again.** A derby left formed up behind a race (its whole field gone) replaced every non-admin's leaderboard with an empty "No participants recorded." on the race grid. A live race or qualifying session now owns a driver's board, and the broadcast board, ahead of a derby or a drag ladder.
+- **A derby is no longer left formed up with nobody in it.** When the last driver in a formed-up derby leaves, it stands down as End Derby would.
+- **One session at a time.** Generate Grid and Start Qualifying are refused while a derby is formed up or running, or a drag pass is on the strip, and Form Up is refused while a race session is on. The admin is told what to press first.
+
 ## 0.33.3 - Practice times and flat tires
 
 #### Added

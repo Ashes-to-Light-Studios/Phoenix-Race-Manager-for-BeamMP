@@ -1,7 +1,7 @@
 {
   "name": "Tires (PRM)",
   "author": "Phoenix",
-  "version": "0.33.3",
+  "version": "0.33.4",
   "description": "Optional, for Phoenix Race Manager. Your four tires at a glance: tread left, temperature and grip, and which ones your next pit stop changes. Shows while the server has tire wear or warm-up on. Needs the mod on the server.",
   "directive": "raceManagerTires",
   "domElement": "<race-manager-tires></race-manager-tires>",
