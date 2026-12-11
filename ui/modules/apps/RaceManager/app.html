@@ -266,8 +266,10 @@
     <span class="rm-pace-badge" ng-if="caution &amp;&amp; !restartPending &amp;&amp; !myRacingBack &amp;&amp; !myCatchUp"
           title="{{ cautionFrozenTitle() }}">CAUTION &middot; POSITIONS FROZEN<b ng-if="cautionLaps"> &middot; LAP {{ cautionLaps }}</b></span>
     <!-- Behind the safety car, locked and not caught up: free until then. -->
-    <span class="rm-pace-badge" ng-if="caution &amp;&amp; !restartPending &amp;&amp; myCatchUp"
+    <span class="rm-pace-badge" ng-if="caution &amp;&amp; !restartPending &amp;&amp; myCatchUp &amp;&amp; !cautionSpeed.only"
           title="Safety car: only the cars that have caught up are held to the caution speed. Close up to the car ahead, no overtaking: your limiter comes on once you reach it.">SAFETY CAR &middot; CATCH UP TO THE CAR AHEAD</span>
+    <span class="rm-pace-badge" ng-if="caution &amp;&amp; !restartPending &amp;&amp; myCatchUp &amp;&amp; cautionSpeed.only"
+          title="Only the leader is held to the caution speed. Close up to the car ahead, no overtaking.">CAUTION &middot; LEADER HELD &middot; CLOSE UP, NO OVERTAKING</span>
     <span class="rm-restart-badge" ng-if="caution &amp;&amp; restartPending &amp;&amp; !greenReady"
           title="A restart is called: GET READY comes as the restart leader nears the line, then the green at a random point before it.">RESTART THIS LAP &middot; GREEN ON THE RUN IN</span>
     <!-- ONE BADGE FOR THE WHOLE FORMATION LAP: what it is, what to do, and that
@@ -1120,7 +1122,10 @@
     </span>
   </div>
   <!-- RACE CONTROL on one driver: a black flag (served in a pit stall), its
-       withdrawal, or a disqualification. DQ asks twice: nothing undoes it. -->
+       withdrawal, or a disqualification. DQ asks twice: nothing undoes it.
+       Put in: a driver out of the session (back from a disconnect, retired,
+       or never in it) goes in, resuming at the start/finish line. Qualifying
+       shows Put in alone. -->
   <div class="rm-steward" ng-if="stewardShown()">
     <span class="rm-steward-title">Race control</span>
     <!-- The app's own dropdown: a native select's popup never draws over the game. -->
@@ -1136,20 +1141,25 @@
              ng-repeat="d in stewardDrivers() track by d.id"
              ng-class="{'rm-layout-option-active': d.id === stewardUi.pid}"
              ng-click="stewardPick(d)">
-          {{ driverName(d) }}<span ng-if="d.status === 'finished'"> (home)</span><span ng-if="d.blackFlag != null"> &middot; black flag</span>
+          {{ driverName(d) }}<span ng-if="d.status === 'finished'"> (home)</span><span ng-if="d.blackFlag != null"> &middot; black flag</span><span ng-if="d.status === 'dnf'"> &middot; out, lap {{ d.currentLap }}</span><span ng-if="d.status === 'waiting'"> &middot; not in</span><span ng-if="d.joinOut"> &middot; to the line</span>
         </div>
       </div>
     </div>
     <input type="number" class="rm-width-num" min="0" max="120" step="1" ng-model="stewardUi.seconds"
+           ng-if="sessionKind === 'race'"
            placeholder="{{ bf.seconds }}" title="Seconds the stop holds on top of the usual one. Empty: the rule's.">
     <input type="text" class="rm-steward-reason" maxlength="40" ng-model="stewardUi.reason"
+           ng-if="sessionKind === 'race'"
            placeholder="Reason (optional)" title="Told to the field and written in the results">
-    <button class="rm-btn rm-btn-mini rm-btn-black" ng-click="steward('black')"
+    <button class="rm-btn rm-btn-mini rm-btn-black" ng-click="steward('black')" ng-if="sessionKind === 'race'"
             ng-disabled="!stewardCan('black')" title="{{ stewardBlackTitle() }}">Black flag</button>
-    <button class="rm-btn rm-btn-mini" ng-click="steward('clear')"
+    <button class="rm-btn rm-btn-mini" ng-click="steward('clear')" ng-if="sessionKind === 'race'"
             ng-disabled="!stewardCan('clear')" title="Withdraw this driver's black flag">Clear</button>
+    <button class="rm-btn rm-btn-mini" ng-click="steward('putin')"
+            ng-disabled="!stewardCan('putin')"
+            title="Put this driver in the {{ sessionKind === 'race' ? 'race' : 'session' }}: one who left it (a disconnect, a retirement) with the laps they had, anyone else from lap 1. They need a car. Their {{ sessionKind === 'race' ? 'race' : 'session' }} resumes as they cross the start/finish line, a ghost until then.">Put in</button>
     <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="stewardUi.confirm = true"
-            ng-if="!stewardUi.confirm" ng-disabled="!stewardCan('dq')"
+            ng-if="!stewardUi.confirm &amp;&amp; sessionKind === 'race'" ng-disabled="!stewardCan('dq')"
             title="Disqualify this driver from the race. A car on track goes to spectate.">Disqualify</button>
     <span class="rm-race-pending" ng-if="stewardUi.confirm">
       Disqualify {{ stewardRow() ? driverName(stewardRow()) : 'this driver' }}?
@@ -1661,6 +1671,19 @@
                ng-click="closeChoice(); setResetMode(o.v)">{{ o.t }}</div>
         </div>
       </div>
+    </span>
+    <!-- REFUEL ON RESET: BeamNG's reset puts the car's starting fuel back in.
+         Off, each driver's game puts back the fuel the car had, so only a pit
+         stop refuels. Both reset modes, and a reset refused past the allowance. -->
+    <span class="rm-setting" title="Whether a reset in a session refuels the car. BeamNG's own reset puts the starting fuel back in; off, the car keeps the fuel it had and only a pit stop refuels.">
+      <label>Refuel on reset</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': resetRefuel}"
+              ng-click="setResetRefuel(!resetRefuel)"
+              ng-disabled="!canSetRules()">
+        {{ resetRefuel ? '&#10003; Refuel' : 'Keep fuel' }}
+      </button>
+      <span class="rm-setting-val" ng-if="resetRefuel">A reset puts the starting fuel back in</span>
+      <span class="rm-setting-val" ng-if="!resetRefuel">A reset keeps the fuel the car had: refuel in the pits</span>
     </span>
     <!-- CHECKPOINT SKIPS (track cuts). Off as shipped: a cut leaves the car
          armed on the gate it missed until it goes back. On, crossing a gate
@@ -2293,18 +2316,29 @@
         Told to slow down, not slowed
       </span>
     </span>
-    <!-- THE SAFETY CAR: only the leader held at first, every other car once it
-         has caught the car ahead (the server's pack). Needs the warning on. -->
-    <span class="rm-setting" title="Like a safety car: under a caution only the leader is held to the caution speed at first, so the field can close up. Every other car is held once it has caught the car ahead.">
-      <label>Safety car</label>
-      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': cautionSpeed.leader &amp;&amp; cautionSpeed.warn}"
-              ng-click="toggleCautionSpeedLeader()"
-              ng-disabled="!isAdmin || !cautionSpeed.warn"
-              title="On: the leader is held first and each car joins the pack as it catches the car ahead. Off: every car is held once its place locks. The pace lap holds everyone either way.">
-        {{ cautionSpeed.leader ? '&#10003; Leader paces' : 'Whole field' }}
-      </button>
+    <!-- WHO A CAUTION HOLDS: every car once its place locks, the safety car
+         (the leader, then each car as it catches the car ahead: the server's
+         pack), or the leader alone, the rest free to close up. Needs the
+         warning on. -->
+    <span class="rm-setting" title="Who a caution holds to the caution speed. Whole field: every car once its place locks. Safety car: the leader first, then each car as it catches the car ahead. Leader only: the leader alone, every other car free to close up.">
+      <label>Caution holds</label>
+      <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('cautionHold')}">
+        <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('cautionHold')"
+                ng-disabled="!isAdmin || !cautionSpeed.warn">
+          <span class="rm-layout-trigger-label">{{ choiceWord('cautionHold', cautionHold()) }}</span>
+          <span class="rm-layout-caret">&#9662;</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="choiceOpen('cautionHold')">
+          <div class="rm-layout-option" ng-repeat="o in choices.cautionHold" title="{{ o.tip }}"
+               ng-class="{'rm-layout-option-active': o.v === cautionHold()}"
+               ng-click="closeChoice(); setCautionHold(o.v)">{{ o.t }}</div>
+        </div>
+      </div>
       <span class="rm-setting-val" ng-if="!cautionSpeed.warn">Needs the warning on</span>
-      <span class="rm-setting-val" ng-if="cautionSpeed.warn &amp;&amp; cautionSpeed.leader">
+      <span class="rm-setting-val" ng-if="cautionSpeed.warn &amp;&amp; cautionSpeed.leader &amp;&amp; cautionSpeed.only">
+        Only the leader is held; every other car closes up freely, no overtaking
+      </span>
+      <span class="rm-setting-val" ng-if="cautionSpeed.warn &amp;&amp; cautionSpeed.leader &amp;&amp; !cautionSpeed.only">
         The leader is held first; each car once it is within
         <input type="number" class="rm-width-num" min="10" max="200" step="1" ng-model="settingsUi.cautionCatchGap"
                ng-model-options="{ debounce: { default: 500, blur: 0 } }"
@@ -5866,8 +5900,10 @@
     <span class="rm-pace-badge" ng-if="caution &amp;&amp; !restartPending &amp;&amp; !myRacingBack &amp;&amp; !myCatchUp"
           title="{{ cautionFrozenTitle() }}">CAUTION &middot; POSITIONS FROZEN<b ng-if="cautionLaps"> &middot; LAP {{ cautionLaps }}</b></span>
     <!-- Behind the safety car, locked and not caught up: free until then. -->
-    <span class="rm-pace-badge" ng-if="caution &amp;&amp; !restartPending &amp;&amp; myCatchUp"
+    <span class="rm-pace-badge" ng-if="caution &amp;&amp; !restartPending &amp;&amp; myCatchUp &amp;&amp; !cautionSpeed.only"
           title="Safety car: only the cars that have caught up are held to the caution speed. Close up to the car ahead, no overtaking: your limiter comes on once you reach it.">SAFETY CAR &middot; CATCH UP TO THE CAR AHEAD</span>
+    <span class="rm-pace-badge" ng-if="caution &amp;&amp; !restartPending &amp;&amp; myCatchUp &amp;&amp; cautionSpeed.only"
+          title="Only the leader is held to the caution speed. Close up to the car ahead, no overtaking.">CAUTION &middot; LEADER HELD &middot; CLOSE UP, NO OVERTAKING</span>
     <span class="rm-restart-badge" ng-if="caution &amp;&amp; restartPending &amp;&amp; !greenReady"
           title="A restart is called: GET READY comes as the restart leader nears the line, then the green at a random point before it.">RESTART THIS LAP &middot; GREEN ON THE RUN IN</span>
     <!-- ONE BADGE FOR THE WHOLE FORMATION LAP: what it is, what to do, and that
@@ -6010,30 +6046,30 @@
          broadcaster has no lap clock, no joker and no reset allowance. -->
     <div class="rm-bc-bar">
       <span class="rm-phase rm-bc-phase" ng-class="'rm-phase-' + phase"
-            ng-if="!derbyActive()">{{ phaseLabel() }}</span>
-      <span class="rm-phase rm-bc-phase rm-phase-racing" ng-if="derbyActive()">{{ derbyPhaseLabel() }}</span>
+            ng-if="!derbyOnBoard()">{{ phaseLabel() }}</span>
+      <span class="rm-phase rm-bc-phase rm-phase-racing" ng-if="derbyOnBoard()">{{ derbyPhaseLabel() }}</span>
       <span class="rm-bc-stat" ng-if="broadcastLap()">LAP <b>{{ broadcastLap() }}</b></span>
-      <span class="rm-bc-stat" ng-if="!derbyActive() && (phase === 'racing' || phase === 'finished')">
+      <span class="rm-bc-stat" ng-if="!derbyOnBoard() && (phase === 'racing' || phase === 'finished')">
         {{ sessionClockDown() ? 'LEFT' : '' }}
         <b ng-class="{'rm-clock-down': sessionClockDown(), 'rm-clock-stopped': clockStopped}"
            title="{{ clockStopped ? 'Race clock stopped: red flag' : (sessionClockDown() ? 'Time remaining' : 'Time elapsed') }}">{{ sessionClock() }}</b>
       </span>
-      <!-- A DERBY OWNS THE STRIP WHILE ONE IS ON, and every readout above and
-           below honors that. Nothing stops an admin forming a derby up with a
-           qualifying session still open (RM_onDerbyFormUp does not refuse one),
-           so the two clocks really can be live at the same moment -- and the one
-           the board is showing a field for is the one worth reading. -->
-      <span class="rm-bc-stat rm-bc-derby" ng-if="derbyActive()">
+      <!-- A DERBY OWNS THE STRIP WHILE ONE IS ON, unless a race session is:
+           derbyOnBoard(), the same rule the driver's leaderboard follows, and
+           every readout above and below honors it. The server refuses to run
+           the two together now, but a derby left formed up behind a race once
+           blanked every guest's board, so the race wins if it ever happens. -->
+      <span class="rm-bc-stat rm-bc-derby" ng-if="derbyOnBoard()">
         DERBY <b>{{ formatDerbyTime(derby.time) }}</b>
       </span>
       <!-- Qualifying runs to a clock rather than a distance, so it gets the
            clock the field is actually racing, and FINAL LAP when it expires -
            the session is still running under it and the board must not read as
            a session that has ended. -->
-      <span class="rm-bc-stat" ng-if="!derbyActive() && phase === 'qualifying' && qualiLeft !== null && !finalLap">
+      <span class="rm-bc-stat" ng-if="!derbyOnBoard() && phase === 'qualifying' && qualiLeft !== null && !finalLap">
         Q <b>{{ qualiClock() }}</b>
       </span>
-      <span class="rm-bc-stat rm-bc-final" ng-if="!derbyActive() && phase === 'qualifying' && finalLap">FINAL LAP</span>
+      <span class="rm-bc-stat rm-bc-final" ng-if="!derbyOnBoard() && phase === 'qualifying' && finalLap">FINAL LAP</span>
       <!-- THE SESSION's flag, not this client's. driverFlag is a fact about one
            driver's own lap (a white flag is theirs alone) and a spectator has no
            lap for it to be about; what a broadcaster needs is the condition the
@@ -6079,7 +6115,7 @@
          derby never touches it, so what it holds while an arena is running is
          the LAST RACE - the same trap the admin's board fell into once, showing
          a finished race's results under the derby panel. -->
-    <table class="rm-table rm-bc-table" ng-if="broadcastView('race') && !derbyActive()">
+    <table class="rm-table rm-bc-table" ng-if="broadcastView('race') && !derbyOnBoard()">
       <thead>
         <tr>
           <th class="rm-bc-col-pos" title="Live position, and places gained or lost since the grid">Pos</th>
@@ -6134,7 +6170,7 @@
          it. A retirement is a story of its own on a broadcast, and the ruling
          that caused it is the part worth reading - which is why this shows the
          server's own reason text, the same string the results file records. -->
-    <div class="rm-bc-out" ng-if="broadcastView('race') && !derbyActive() && bcOut.length">
+    <div class="rm-bc-out" ng-if="broadcastView('race') && !derbyOnBoard() && bcOut.length">
       <div class="rm-bc-out-head">Out &middot; {{ bcOut.length }}</div>
       <table class="rm-table rm-bc-table">
         <tbody>
@@ -6162,7 +6198,7 @@
     <!-- Sitting the session out is not the same as being out of it, so they are
          counted rather than listed: a board that put them among the runners
          would be claiming a bigger field than the one on track. -->
-    <div class="rm-bc-foot" ng-if="broadcastView('race') && !derbyActive() && bcWatchers">
+    <div class="rm-bc-foot" ng-if="broadcastView('race') && !derbyOnBoard() && bcWatchers">
       {{ bcWatchers }} spectating
     </div>
 
@@ -6172,7 +6208,7 @@
          squeezed into the race one. Names click through exactly the same way:
          a derby player row carries the same BeamMP id a driver row does, and
          the wreck is most of the show. -->
-    <table class="rm-table rm-bc-table" ng-if="broadcastView('race') && derbyActive()">
+    <table class="rm-table rm-bc-table" ng-if="broadcastView('race') && derbyOnBoard()">
       <thead>
         <tr>
           <th class="rm-bc-col-pos">#</th>

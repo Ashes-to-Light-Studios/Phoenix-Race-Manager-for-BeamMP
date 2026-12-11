@@ -1068,6 +1068,16 @@ end
 function RM_onDerbyFormUp(pid)
   if not requireAuth(pid) then return end
   if derby.phase == 'running' or derby.phase == 'countdown' then return end
+  -- ONE SESSION AT A TIME. Both take the same field (everyone in a car), so a
+  -- derby formed over a race grid holds, places and polices cars the race
+  -- has on its slots, and guests' boards switch to it mid-race.
+  if race.phase == 'grid' or race.phase == 'countdown'
+      or race.phase == 'racing' or race.phase == 'qualifying' then
+    MP.SendChatMessage(pid, '[RaceManager] A race session is on: press End Session '
+      .. 'first, then Form Up.')
+    print('[RaceManager] Derby form-up refused: a race session is under way')
+    return
+  end
   derbyPlayers = {}
   derby.winner = nil
   derby.time   = 0
@@ -1211,28 +1221,32 @@ function RM_DerbyCountdownTick()
     .. #derby.boundary .. ' boundary markers)')
 end
 
+-- A derby called off before GO: no result. The countdown broadcast releases
+-- the held cars, so it still goes out. `why` finishes the log line.
+local function abortDerbyStart(why, chat)
+  MP.CancelEventTimer('RM_DerbyCountdownTick')
+  derbyCountdownValue = nil
+  derby.phase  = 'idle'
+  derby.winner = nil
+  derby.time   = 0
+  derbyPlayers = {}
+  -- Benched at Start Derby and aborted in the countdown: cars back.
+  if derby.benched and #derby.benched > 0 then
+    respawnField('derby', {}, derby.benched)
+  end
+  derby.benched = {}
+  broadcastDerbyCountdown(-1)
+  broadcastDerbyState()
+  MP.SendChatMessage(-1, '[RaceManager] ' .. (chat or 'Demo derby start aborted.'))
+  print('[RaceManager] Derby start aborted ' .. why)
+end
+
 -- End Derby (admin): if exactly one driver is still alive they take the win,
 -- otherwise the derby closes with no winner.
 function RM_onDerbyEnd(pid)
   if not requireAuth(pid) then return end
-  -- Aborting before GO: no result. The countdown broadcast releases the held
-  -- cars, so it still goes out.
   if derby.phase == 'forming' or derby.phase == 'countdown' then
-    MP.CancelEventTimer('RM_DerbyCountdownTick')
-    derbyCountdownValue = nil
-    derby.phase  = 'idle'
-    derby.winner = nil
-    derby.time   = 0
-    derbyPlayers = {}
-    -- Benched at Start Derby and aborted in the countdown: cars back.
-    if derby.benched and #derby.benched > 0 then
-      respawnField('derby', {}, derby.benched)
-    end
-    derby.benched = {}
-    broadcastDerbyCountdown(-1)
-    broadcastDerbyState()
-    MP.SendChatMessage(-1, '[RaceManager] Demo derby start aborted.')
-    print('[RaceManager] Derby start aborted by ' .. (MP.GetPlayerName(pid) or pid))
+    abortDerbyStart('by ' .. (MP.GetPlayerName(pid) or pid))
     return
   end
   if derby.phase ~= 'running' then
@@ -1404,6 +1418,15 @@ function RM_Derby_onPlayerDisconnect(pid)
   elseif derby.phase == 'forming' and derbyPlayers[pid] then
     -- Gone before the lights: out of the field, not a car-less participant.
     derbyPlayers[pid] = nil
+    -- THE LAST ONE OUT STANDS IT DOWN. A formed-up derby with nobody in it is
+    -- a derby nobody can start or see, and it used to sit there: every
+    -- guest's board follows a live derby, so the race run after it showed
+    -- them an empty "No participants recorded." in place of the race table.
+    if next(derbyPlayers) == nil then
+      abortDerbyStart('(nobody left in the field)',
+        'Demo derby stood down: everyone in it has left.')
+      return
+    end
     broadcastDerbyState()
     derby.announceIfAllReady()
   end

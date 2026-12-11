@@ -1249,6 +1249,36 @@ for _, fn in ipairs({ 'derbyBoardOnly', 'sessionLive' }) do
       .. 'countdown; use derbyActive()')
 end
 
+-- A LIVE RACE SESSION OWNS A DRIVER'S BOARD. A derby left formed up behind a
+-- race (its whole field gone) once switched every guest's leaderboard to an
+-- empty "No participants recorded." on a race grid; the admin's board follows
+-- the tab and looked fine. The derby and drag boards defer to a race session
+-- for a driver, and the broadcast board decides by the same helper.
+do
+  local live = js:match('%$scope%.raceSessionLive = function %(%)(.-)\n%s*};')
+  expect(live ~= nil, 'raceSessionLive is missing')
+  for _, p in ipairs({ 'grid', 'countdown', 'racing', 'qualifying' }) do
+    expect(live ~= nil and live:find("'" .. p .. "'", 1, true) ~= nil,
+      'raceSessionLive counts the ' .. p .. ' phase')
+  end
+  local onBoard = js:match('%$scope%.derbyOnBoard = function %(%)(.-)\n%s*};')
+  expect(onBoard ~= nil and onBoard:find('derbyActive()', 1, true) ~= nil
+      and onBoard:find('!$scope.raceSessionLive()', 1, true) ~= nil,
+    'derbyOnBoard is a live derby with no race session live')
+  local derbyGate = js:match('%$scope%.derbyBoardOnly = function %(%)(.-)\n%s*};')
+  expect(derbyGate ~= nil and derbyGate:find('derbyOnBoard()', 1, true) ~= nil,
+    "a driver's derby board goes through derbyOnBoard, so a race session wins")
+  local dragGate = js:match('%$scope%.dragBoardOnly = function %(%)(.-)\n%s*};')
+  expect(dragGate ~= nil and dragGate:find('!$scope.raceSessionLive()', 1, true) ~= nil,
+    "a driver's drag board stands down for a live race session")
+  -- Nowhere on the broadcast board does a bare derbyActive() pick the table.
+  local bcAt = html:find('<div class="rm%-broadcast%-board"')
+  local bcEnd = html:find('<!%-%- =+ Derby standings')
+  local bc = (bcAt and bcEnd) and html:sub(bcAt, bcEnd) or ''
+  expect(bc ~= '' and bc:find('derbyActive()', 1, true) == nil,
+    'the broadcast board gates on derbyOnBoard(), not derbyActive()')
+end
+
 -- The derby field is never on screen twice. It used to be repeated inside the
 -- Derby panel as well as on the board below it, which put the standings up twice
 -- on one tab and nowhere at all on the Derby Editor tab.
@@ -1278,7 +1308,7 @@ do
   -- ...and they are exact complements, so no tab can show both.
   expect(html:find('ng-if="derbyBoardOnly() && !broadcastMode()"', 1, true) ~= nil,
     'the leaderboard derby board stands down for the broadcast board')
-  expect(html:find("ng-if=\"broadcastView('race') && derbyActive()\"", 1, true) ~= nil,
+  expect(html:find("ng-if=\"broadcastView('race') && derbyOnBoard()\"", 1, true) ~= nil,
     'and the broadcast one only renders while an arena is actually running')
 end
 
@@ -2260,10 +2290,10 @@ do
   -- field is untouched by a derby, so what it holds while an arena is running is
   -- the LAST RACE. The admin's board fell into exactly this once and showed a
   -- finished race's results under the derby panel.
-  expect(board ~= nil and board:find("broadcastView('race') && !derbyActive()", 1, true) ~= nil,
+  expect(board ~= nil and board:find("broadcastView('race') && !derbyOnBoard()", 1, true) ~= nil,
     'the race table stands down for a derby, or the board shows the previous '
       .. 'race while an arena is running')
-  expect(board ~= nil and board:find("broadcastView('race') && derbyActive()", 1, true) ~= nil,
+  expect(board ~= nil and board:find("broadcastView('race') && derbyOnBoard()", 1, true) ~= nil,
     'and a derby gets a table of its own')
   expect(board ~= nil and board:find('ng-click="watchDriver(p)"', 1, true) ~= nil,
     'a derby row is clickable too: the wreck is most of the show')
@@ -2456,7 +2486,7 @@ do
     { name = 'quali',     from = 'ng%-if="isQualiView%(%) && !derbyBoardOnly' },
     { name = 'race',      from = 'ng%-if="!isQualiView%(%) && !derbyBoardOnly' },
     { name = 'broadcast', from = '<div class="rm%-broadcast%-board"' },
-    { name = 'board derby',  from = "broadcastView%('race'%) && derbyActive%(%)" },
+    { name = 'board derby',  from = "broadcastView%('race'%) && derbyOnBoard%(%)" },
     { name = 'board points', from = [[<div ng%-if="broadcastView%('points'%)"]] },
   }
   for _, t in ipairs(tables) do

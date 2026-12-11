@@ -984,5 +984,67 @@ do
   RM_onDerbyEnd(1)
 end
 
+-- ---------------------------------------------------------------------------
+-- ONE SESSION AT A TIME, AND NO DERBY LEFT FORMED UP WITH NOBODY IN IT
+-- ---------------------------------------------------------------------------
+-- Reported from a live race: every guest's leaderboard read "No participants
+-- recorded." on a race grid. A derby had been left in `forming` with its whole
+-- field gone, a guest's board follows a live derby, and nothing stopped a race
+-- grid forming over it. The admin's board follows their tab, so looked fine.
+do
+  check(lastDerby.derbyPhase == 'idle', 'idle before the one-session checks')
+
+  -- The last participant out of a formed-up derby stands it down.
+  RM_onDerbyFormUp(1)
+  check(lastDerby.derbyPhase == 'forming', 'formed up')
+  lastCountdown = nil
+  RM_Derby_onPlayerDisconnect(3)
+  check(lastDerby.derbyPhase == 'forming', 'one leaver: still forming')
+  check(#lastDerby.players == 2, 'and out of the field')
+  RM_Derby_onPlayerDisconnect(2)
+  RM_Derby_onPlayerDisconnect(1)
+  check(lastDerby.derbyPhase == 'idle',
+    'the last one out stands the derby down rather than leaving it forming, empty')
+  check(#lastDerby.players == 0, 'with no field')
+  check(lastCountdown == -1, 'and the hold is released, as End Derby does')
+  check(lastDerby.winner == nil, 'with no result')
+
+  -- A race grid is not formed over a formed-up derby...
+  RM_onDerbyFormUp(1)
+  check(lastDerby.derbyPhase == 'forming', 'formed up again')
+  lastChat = nil
+  RM_onGenerateGrid(1)
+  RM_onRequestState(1)
+  check(lastState.phase == 'waiting', 'Generate Grid is refused while a derby is formed up')
+  check(lastChat and lastChat:find('End Derby', 1, true) ~= nil,
+    'and the admin is told what to press')
+  -- ...nor a qualifying session, and the refusal wipes nothing.
+  local before = #lastState.drivers
+  lastChat = nil
+  RM_onStartQualifying(1)
+  RM_onRequestState(1)
+  check(lastState.phase == 'waiting', 'Start Qualifying is refused too')
+  check(#lastState.drivers == before, 'and the racing records are not wiped by it')
+  check(lastChat and lastChat:find('End Derby', 1, true) ~= nil, 'with the same reason')
+  RM_onDerbyEnd(1)
+  check(lastDerby.derbyPhase == 'idle', 'derby aborted')
+
+  -- ...and a derby is not formed up over a race grid.
+  RM_onGenerateGrid(1)
+  RM_onRequestState(1)
+  check(lastState.phase == 'grid', 'with the derby gone, the race grid forms')
+  lastChat = nil
+  RM_onDerbyFormUp(1)
+  check(lastDerby.derbyPhase == 'idle', 'Form Up is refused while a race grid is formed')
+  check(lastChat and lastChat:find('End Session', 1, true) ~= nil,
+    'and the admin is told what to press')
+  RM_onEndRace(1)
+  RM_onRequestState(1)
+  check(lastState.phase == 'waiting', 'grid stood down')
+  RM_onDerbyFormUp(1)
+  check(lastDerby.derbyPhase == 'forming', 'and the derby can form up again')
+  RM_onDerbyEnd(1)
+end
+
 print(string.format('derby_test: %d checks, %d failures', checks, fails))
 os.exit(fails == 0 and 0 or 1)
