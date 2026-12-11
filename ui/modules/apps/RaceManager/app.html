@@ -6010,30 +6010,30 @@
          broadcaster has no lap clock, no joker and no reset allowance. -->
     <div class="rm-bc-bar">
       <span class="rm-phase rm-bc-phase" ng-class="'rm-phase-' + phase"
-            ng-if="!derbyActive()">{{ phaseLabel() }}</span>
-      <span class="rm-phase rm-bc-phase rm-phase-racing" ng-if="derbyActive()">{{ derbyPhaseLabel() }}</span>
+            ng-if="!derbyOnBoard()">{{ phaseLabel() }}</span>
+      <span class="rm-phase rm-bc-phase rm-phase-racing" ng-if="derbyOnBoard()">{{ derbyPhaseLabel() }}</span>
       <span class="rm-bc-stat" ng-if="broadcastLap()">LAP <b>{{ broadcastLap() }}</b></span>
-      <span class="rm-bc-stat" ng-if="!derbyActive() && (phase === 'racing' || phase === 'finished')">
+      <span class="rm-bc-stat" ng-if="!derbyOnBoard() && (phase === 'racing' || phase === 'finished')">
         {{ sessionClockDown() ? 'LEFT' : '' }}
         <b ng-class="{'rm-clock-down': sessionClockDown(), 'rm-clock-stopped': clockStopped}"
            title="{{ clockStopped ? 'Race clock stopped: red flag' : (sessionClockDown() ? 'Time remaining' : 'Time elapsed') }}">{{ sessionClock() }}</b>
       </span>
-      <!-- A DERBY OWNS THE STRIP WHILE ONE IS ON, and every readout above and
-           below honors that. Nothing stops an admin forming a derby up with a
-           qualifying session still open (RM_onDerbyFormUp does not refuse one),
-           so the two clocks really can be live at the same moment -- and the one
-           the board is showing a field for is the one worth reading. -->
-      <span class="rm-bc-stat rm-bc-derby" ng-if="derbyActive()">
+      <!-- A DERBY OWNS THE STRIP WHILE ONE IS ON, unless a race session is:
+           derbyOnBoard(), the same rule the driver's leaderboard follows, and
+           every readout above and below honors it. The server refuses to run
+           the two together now, but a derby left formed up behind a race once
+           blanked every guest's board, so the race wins if it ever happens. -->
+      <span class="rm-bc-stat rm-bc-derby" ng-if="derbyOnBoard()">
         DERBY <b>{{ formatDerbyTime(derby.time) }}</b>
       </span>
       <!-- Qualifying runs to a clock rather than a distance, so it gets the
            clock the field is actually racing, and FINAL LAP when it expires -
            the session is still running under it and the board must not read as
            a session that has ended. -->
-      <span class="rm-bc-stat" ng-if="!derbyActive() && phase === 'qualifying' && qualiLeft !== null && !finalLap">
+      <span class="rm-bc-stat" ng-if="!derbyOnBoard() && phase === 'qualifying' && qualiLeft !== null && !finalLap">
         Q <b>{{ qualiClock() }}</b>
       </span>
-      <span class="rm-bc-stat rm-bc-final" ng-if="!derbyActive() && phase === 'qualifying' && finalLap">FINAL LAP</span>
+      <span class="rm-bc-stat rm-bc-final" ng-if="!derbyOnBoard() && phase === 'qualifying' && finalLap">FINAL LAP</span>
       <!-- THE SESSION's flag, not this client's. driverFlag is a fact about one
            driver's own lap (a white flag is theirs alone) and a spectator has no
            lap for it to be about; what a broadcaster needs is the condition the
@@ -6079,7 +6079,7 @@
          derby never touches it, so what it holds while an arena is running is
          the LAST RACE - the same trap the admin's board fell into once, showing
          a finished race's results under the derby panel. -->
-    <table class="rm-table rm-bc-table" ng-if="broadcastView('race') && !derbyActive()">
+    <table class="rm-table rm-bc-table" ng-if="broadcastView('race') && !derbyOnBoard()">
       <thead>
         <tr>
           <th class="rm-bc-col-pos" title="Live position, and places gained or lost since the grid">Pos</th>
@@ -6134,7 +6134,7 @@
          it. A retirement is a story of its own on a broadcast, and the ruling
          that caused it is the part worth reading - which is why this shows the
          server's own reason text, the same string the results file records. -->
-    <div class="rm-bc-out" ng-if="broadcastView('race') && !derbyActive() && bcOut.length">
+    <div class="rm-bc-out" ng-if="broadcastView('race') && !derbyOnBoard() && bcOut.length">
       <div class="rm-bc-out-head">Out &middot; {{ bcOut.length }}</div>
       <table class="rm-table rm-bc-table">
         <tbody>
@@ -6162,7 +6162,7 @@
     <!-- Sitting the session out is not the same as being out of it, so they are
          counted rather than listed: a board that put them among the runners
          would be claiming a bigger field than the one on track. -->
-    <div class="rm-bc-foot" ng-if="broadcastView('race') && !derbyActive() && bcWatchers">
+    <div class="rm-bc-foot" ng-if="broadcastView('race') && !derbyOnBoard() && bcWatchers">
       {{ bcWatchers }} spectating
     </div>
 
@@ -6172,7 +6172,7 @@
          squeezed into the race one. Names click through exactly the same way:
          a derby player row carries the same BeamMP id a driver row does, and
          the wreck is most of the show. -->
-    <table class="rm-table rm-bc-table" ng-if="broadcastView('race') && derbyActive()">
+    <table class="rm-table rm-bc-table" ng-if="broadcastView('race') && derbyOnBoard()">
       <thead>
         <tr>
           <th class="rm-bc-col-pos">#</th>

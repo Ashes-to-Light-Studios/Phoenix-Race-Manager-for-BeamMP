@@ -3231,6 +3231,20 @@ local function sessionUnderWay()
   return race.phase == 'countdown' or race.phase == 'racing' or race.phase == 'qualifying'
 end
 
+-- ONE SESSION AT A TIME: a race grid is not formed over a derby or a drag pass.
+-- They take the same field, and a derby left formed up behind a race once
+-- replaced every guest's race table with its own empty board. True when it
+-- refused (and told the admin why). On `race`, not a local: main.lua is at
+-- Lua's 200-locals ceiling.
+function race.otherSessionRefuses(pid, action)
+  local busy = (race.derbyUnderWay() and 'A derby is formed up or running: press End Derby')
+    or (race.dragUnderWay() and 'A drag pass is on the strip: let it finish')
+  if not busy then return false end
+  MP.SendChatMessage(pid, '[RaceManager] ' .. busy .. ' first, then ' .. action .. '.')
+  print('[RaceManager] ' .. action .. ' refused: ' .. busy:match('^[^:]+'):lower())
+  return true
+end
+
 -- The opening of an admin command with a payload: authenticate, optionally
 -- refuse mid-session (`idle`), decode. One function so no handler forgets a
 -- guard; nil means return.
@@ -3549,6 +3563,8 @@ end
 function RM_onStartQualifying(pid)
   if not requireAuth(pid) then return end
   if sessionUnderWay() then return end
+  -- Before anything is wiped: a refused Start Quali changes nothing.
+  if race.otherSessionRefuses(pid, 'Start Qualifying') then return end
   race.appendTo = nil
   MP.CancelEventTimer('RM_CountdownTick')
   wipe(players)
@@ -4199,6 +4215,7 @@ function RM_onGenerateGrid(pid)
     print('[RaceManager] Generate Grid refused: a race is already running')
     return
   end
+  if race.otherSessionRefuses(pid, 'Generate Grid') then return end
   if race.phase == 'qualifying' then
     -- Ended as End Session does, so the times are kept.
     MP.CancelEventTimer('RM_CountdownTick')

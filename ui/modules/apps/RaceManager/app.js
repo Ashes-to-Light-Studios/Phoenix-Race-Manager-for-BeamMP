@@ -1903,11 +1903,26 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       $scope.minimalMode = function () {
         return !$scope.isAdmin && $scope.sessionLive();
       };
+      // A RACE OR QUALIFYING SESSION THE FIELD IS IN, from the grid to the flag.
+      // Unlike sessionLive() this counts the grid: a called field is in the
+      // session already, and it is where a guest wants the race table most.
+      $scope.raceSessionLive = function () {
+        return $scope.phase === 'grid' || $scope.phase === 'countdown'
+          || $scope.phase === 'racing' || $scope.phase === 'qualifying';
+      };
+      // The derby board takes a driver's view only while no race session is.
+      // A live race OWNS the board: a derby left formed up behind it (its whole
+      // field gone, say) once replaced every guest's race table with an empty
+      // "No participants recorded." in the middle of a race, while the admin's
+      // board, which follows their tab, looked fine.
+      $scope.derbyOnBoard = function () {
+        return $scope.derbyActive() && !$scope.raceSessionLive();
+      };
       // Which board fills the leaderboard area: a DRIVER's follows the session (a
       // formed derby), an ADMIN's the mode they are in. `drivers` still holds the
       // last race during a derby.
       $scope.derbyBoardOnly = function () {
-        return $scope.isAdmin ? $scope.isMode('derby') : $scope.derbyActive();
+        return $scope.isAdmin ? $scope.isMode('derby') : $scope.derbyOnBoard();
       };
 
       // Qualifying view for the whole quali session, and in waiting while its
@@ -2365,7 +2380,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // says out loud. Blank in qualifying, where there is no single lap count
       // the field shares.
       $scope.broadcastLap = function () {
-        if ($scope.derbyActive()) { return ''; }
+        if ($scope.derbyOnBoard()) { return ''; }
         if ($scope.sessionKind === 'quali' || !$scope.bcRunning.length) { return ''; }
         var leader = $scope.bcRunning[0];
         if (!leader || !leader.currentLap) { return ''; }
@@ -4141,10 +4156,13 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         return $scope.drag.phase !== 'idle';
       };
       // The drag board: an admin's by tab, a driver's while a ladder runs. Defers
-      // to derbyBoardOnly (a live derby has cars in an arena now).
+      // to derbyBoardOnly (a live derby has cars in an arena now), and for a
+      // driver to a live race session, as the derby board does: a ladder left
+      // built between passes must not cover the race table.
       $scope.dragBoardOnly = function () {
         if ($scope.derbyBoardOnly()) { return false; }
-        return $scope.isAdmin ? $scope.isMode('drag') : $scope.dragLive();
+        return $scope.isAdmin ? $scope.isMode('drag')
+          : ($scope.dragLive() && !$scope.raceSessionLive());
       };
       // MY OWN ROW, marked by the Lua module before the board got here -- the
       // server sends one broadcast to everybody and cannot address it. Used for
