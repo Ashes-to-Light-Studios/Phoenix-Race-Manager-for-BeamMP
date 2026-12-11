@@ -48,6 +48,10 @@ local CFG = {
   raceTimeLimit = 0,         -- seconds, 0 = run to a lap count instead
   maxResets     = -1,        -- -1 unlimited, 0 none, N per driver per session
   resetMode     = 'inplace', -- 'inplace' | 'checkpoint'
+  -- A reset during a session puts the tanks back to the car's starting fuel
+  -- (BeamNG's own reset does). false: each client puts back the fuel the car
+  -- had, so only a pit stop refuels.
+  resetRefuel   = true,
   nametags      = false,
   countdownFrom = 3,         -- 3, 2, 1, GO!
   endDelay      = 5,         -- seconds the results are held after the last car home
@@ -101,6 +105,10 @@ local CFG = {
   -- is, and config.json keeps whatever it last wrote.
   cautionSpeedLeader = false,
   cautionCatchGap    = 20,
+  -- cautionLeaderOnly, with cautionSpeedLeader: only the front car is ever
+  -- held. Every other car is left free to close up and is never held, as it
+  -- catches up or after. No overtaking still stands.
+  cautionLeaderOnly  = false,
   -- THE PIT LANE SPEED: from the pit entry to the pit exit, held by the same
   -- limiter, in the unit it was set in. pitSpeedLimiter off (as shipped): the
   -- pit lane has no speed. Off by default because a layout without both a pit
@@ -295,6 +303,7 @@ local race = {
   totalLaps    = CFG.totalLaps,
   maxResets    = CFG.unlimitedResets,  -- vehicle resets allowed per driver per session
   resetMode    = 'inplace',  -- what a legal reset does: 'inplace' | 'checkpoint'
+  resetRefuel  = true,       -- a reset refuels (BeamNG's own), or keeps the fuel
   jokerEnabled = false,      -- rallycross joker lap required exactly once per race
   jokerExtra        = CFG.jokerExtra,         -- a second run: 'time' | 'dsq'
   jokerExtraSeconds = CFG.jokerExtraSeconds,  -- per extra run under 'time'
@@ -357,6 +366,7 @@ local race = {
   cautionSpeedLimiter = CFG.cautionSpeedLimiter,
   cautionSpeedLeader  = CFG.cautionSpeedLeader,
   cautionCatchGap     = CFG.cautionCatchGap,
+  cautionLeaderOnly   = CFG.cautionLeaderOnly,
   -- The pit lane speed and its limiter (CFG.pitSpeed). Never locked either.
   pitSpeed        = CFG.pitSpeed,
   pitSpeedUnit    = CFG.pitSpeedUnit,
@@ -1570,6 +1580,9 @@ local DRIVER_WIRE_FIELDS = {
   'jokerTaken', 'jokerLap', 'outReason', 'dnfPos', 'heldPos', 'bystander',
   -- Joker runs owed, nil unless a jump start made it 2 (each client reads its own).
   'jokerDue',
+  -- Put in mid-session and still driving to the line (race.putIn); and a
+  -- record whose driver has disconnected. nil otherwise.
+  'joinOut', 'away',
   -- Laps down at the caution, and the cars this one passed under it and has
   -- not given back (names, or nil). inPack: held behind the safety car
   -- (race.packWatch), nil otherwise.
@@ -1637,6 +1650,9 @@ local function driverForWire(rec)
   if wire.pitStops == 0 then wire.pitStops = nil end
   if wire.pitCounted == 0 then wire.pitCounted = nil end
   if wire.pitStopPenalty == 0 then wire.pitStopPenalty = nil end
+  -- Driving to the line only while still in the session (a race closed on
+  -- them leaves the flag on the record).
+  if wire.joinOut and rec.status ~= 'racing' and rec.status ~= 'qualifying' then wire.joinOut = nil end
   -- Never on a board until they are in, and Join while a grid is called.
   local unlisted = race.unlisted(rec)
   wire.unlisted = unlisted or nil
@@ -1749,7 +1765,9 @@ local function finishedRoster()
      and race.phase ~= 'qualifying' and race.phase ~= 'grid' then return list end
   for _, rec in pairs(players) do
     local st = rec.status
-    if st == 'finished' or st == 'dnf' or st == 'dsq' or st == 'waiting' or st == 'called' then
+    -- And a car put in mid-session until it takes the line (race.putIn).
+    if st == 'finished' or st == 'dnf' or st == 'dsq' or st == 'waiting' or st == 'called'
+        or (rec.joinOut and (st == 'racing' or st == 'qualifying')) then
       list[#list + 1] = rec.id
     end
   end
@@ -1843,6 +1861,7 @@ local function broadcastState(targetPid)
     -- Regulations: clients enforce locally, the server is authoritative.
     maxResets    = race.maxResets,
     resetMode    = race.resetMode,
+    resetRefuel  = race.resetRefuel,
     jokerEnabled = race.jokerEnabled,
     jokerExtra        = race.jokerExtra,
     jokerExtraSeconds = race.jokerExtraSeconds,
@@ -1895,10 +1914,12 @@ local function broadcastState(targetPid)
     flagsHeld    = race.flagsHeld() or nil,
     -- The caution speed as set; each client converts it to its driver's units.
     -- `leader`: the safety car, each car held once its row is inPack; `gap`
-    -- the metres to the car ahead that count as caught up.
+    -- the metres to the car ahead that count as caught up. `only`: with
+    -- `leader`, the front car alone is ever inPack.
     cautionSpeed = { v = race.cautionSpeed, unit = race.cautionSpeedUnit,
       warn = race.cautionSpeedWarn, limiter = race.cautionSpeedLimiter,
-      leader = race.cautionSpeedLeader, gap = race.cautionCatchGap },
+      leader = race.cautionSpeedLeader, gap = race.cautionCatchGap,
+      only = race.cautionSpeedLeader and race.cautionLeaderOnly or nil },
     -- The pit lane speed the same way, with the stall radius a layout with no
     -- pit entry and exit falls back to.
     pitSpeed = { v = race.pitSpeed, unit = race.pitSpeedUnit,
@@ -3999,6 +4020,8 @@ race.freshSession = function (rec)
   -- In the field: not left off, and no longer a bystander.
   rec.leftOff   = nil
   rec.bystander = nil
+  -- Put in mid-session (race.putIn): a fresh session starts on the grid.
+  rec.joinOut, rec.midEntry = nil, nil
   progress.clear(rec)
 end
 
@@ -4740,15 +4763,23 @@ function RM_onSetMaxResets(pid, rawData)
 end
 
 -- What a legal reset does: repair in place, or respawn at the last checkpoint
--- (client-side; the server holds the switch).
+-- (client-side; the server holds the switch). { mode } and/or { refuel }: a
+-- reset refuels, or each client puts back the fuel the car had.
 function RM_onSetResetMode(pid, rawData)
-  if not requireAuth(pid) then return end
-  if sessionUnderWay() then return end
-  local mode = decodeString(rawData, 'mode')
-  if mode ~= 'inplace' and mode ~= 'checkpoint' then return end
-  race.resetMode = mode
+  local data = adminPayload(pid, rawData, true)
+  if not data then return end
+  local what = {}
+  if data.mode == 'inplace' or data.mode == 'checkpoint' then
+    race.resetMode = data.mode
+    what[#what + 1] = 'mode "' .. data.mode .. '"'
+  end
+  if type(data.refuel) == 'boolean' then
+    race.resetRefuel = data.refuel
+    what[#what + 1] = data.refuel and 'refuel on reset' or 'no refuel on reset'
+  end
+  if #what == 0 then return end
   broadcastState()
-  print('[RaceManager] Reset mode set to "' .. mode .. '" by ' .. (MP.GetPlayerName(pid) or pid))
+  print('[RaceManager] Resets: ' .. table.concat(what, ', ') .. ' set by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
 -- A client spent a reset; the server keeps the tally for the table and results.
@@ -5243,7 +5274,9 @@ end
 function race.cautionSpeedLine()
   if not race.cautionSpeedWarn then return '' end
   return ' Caution speed ' .. race.cautionSpeedText()
-    .. (race.cautionSpeedLeader
+    .. (race.cautionSpeedLeader and race.cautionLeaderOnly
+      and ': LEADER ONLY, the leader is held to it and every other car is free to close up. No overtaking.'
+      or race.cautionSpeedLeader
       and ': SAFETY CAR, the leader is held to it, and every other car once it has caught the car ahead.'
       or '.')
     .. (race.cautionSpeedLimiter and ' Speed limiters hold it.' or '')
@@ -5251,14 +5284,15 @@ end
 
 -- The caution speed and its warning. { speed, unit } sets the number in the
 -- admin's own units; { warn } the warning; { limiter } the limiter; { leader }
--- the safety car; { gap } its catch distance in metres. Never locked, a
--- caution included: it scores nothing.
+-- the safety car; { only } with it, the leader alone held; { gap } its catch
+-- distance in metres. Never locked, a caution included: it scores nothing.
 function RM_onSetCautionSpeed(pid, rawData)
   local data = adminPayload(pid, rawData)
   if not data then return end
   if type(data.warn) == 'boolean' then race.cautionSpeedWarn = data.warn end
   if type(data.limiter) == 'boolean' then race.cautionSpeedLimiter = data.limiter end
   if type(data.leader) == 'boolean' then race.cautionSpeedLeader = data.leader end
+  if type(data.only) == 'boolean' then race.cautionLeaderOnly = data.only end
   local g = tonumber(data.gap)
   if g and g == g then
     race.cautionCatchGap = math.min(math.max(math.floor(g + 0.5), 10), 200)
@@ -5272,7 +5306,8 @@ function RM_onSetCautionSpeed(pid, rawData)
   print('[RaceManager] Caution speed ' .. race.cautionSpeedText() .. ', warning '
     .. (race.cautionSpeedWarn and 'on' or 'off') .. ', limiter '
     .. (race.cautionSpeedLimiter and 'on' or 'off') .. ', safety car '
-    .. (race.cautionSpeedLeader and ('on, caught up within ' .. race.cautionCatchGap .. ' m') or 'off')
+    .. (race.cautionSpeedLeader and (race.cautionLeaderOnly and 'on, the leader only'
+      or ('on, caught up within ' .. race.cautionCatchGap .. ' m')) or 'off')
     .. ' (set by '
     .. tostring(MP.GetPlayerName(pid) or pid) .. ')')
 end
@@ -6189,6 +6224,9 @@ end
 -- fast is held a few metres late, and the limiter only cuts the throttle.
 -- With no route to measure (an unsaved one) every locked car is held, as with
 -- the switch off.
+-- LEADER ONLY (cautionLeaderOnly): the front car, picked the same way, is the
+-- only car ever held; there is no pack to join. Needs no route: without one
+-- the front car is the frozen leader.
 function race.packWatch()
   local on = race.caution and race.cautionSpeedLeader and race.cautionSpeedWarn
   if not on then race.packNoRoute = nil end
@@ -6202,6 +6240,18 @@ function race.packWatch()
   end
   if #field == 0 then return end
   local geo = race.routeGeometry()
+  -- LEADER ONLY (cautionLeaderOnly): the front car is held and nobody else,
+  -- ever. With no route to measure, the front car is the frozen leader.
+  if not geo and race.cautionLeaderOnly then
+    local lead = field[1]
+    for i = 2, #field do
+      local rec = field[i]
+      local dr, dl = rec.cautionDown or 0, lead.cautionDown or 0
+      if dr < dl or (dr == dl and rec.cautionPos < lead.cautionPos) then lead = rec end
+    end
+    for _, rec in ipairs(field) do rec.inPack = rec == lead or nil end
+    return
+  end
   if not geo then
     for _, rec in ipairs(field) do rec.inPack = true end
     -- Otherwise it looks like the switch did nothing. Once per caution.
@@ -6222,6 +6272,10 @@ function race.packWatch()
       local dr, dl = rec.cautionDown or 0, lead.cautionDown or 0
       if dr < dl or (dr == dl and along[rec] > along[lead]) then lead = rec end
     end
+  end
+  if race.cautionLeaderOnly then
+    for _, rec in ipairs(field) do rec.inPack = rec == lead or nil end
+    return
   end
   -- Metres behind the front car on the road. On a circuit a lapped car right
   -- behind it is right behind it; on a sprint nobody is ahead of it.
@@ -6698,6 +6752,8 @@ function RM_onProgress(pid, rawData)
   if not sessionRunning() then return end
   local rec = players[pidKey(pid) or -1]
   if not onTrack(rec) then return end
+  -- Driving to the line to be put in: nowhere on the lap yet.
+  if rec.joinOut then return end
   if type(rawData) ~= 'string' or rawData == '' then return end
   local ok, data = pcall(Util.JsonDecode, rawData)
   if not ok or type(data) ~= 'table' then return end
@@ -6735,6 +6791,19 @@ function RM_onLap(pid, rawData)
   if not rec or not onTrack(rec) then return end
   local quali = isQualiSession()
 
+  -- PUT IN MID-SESSION (race.putIn): this crossing is where the driver's
+  -- session resumes. It completes nothing: their lap starts here.
+  if rec.joinOut then
+    rec.joinOut = nil
+    progress.clear(rec)
+    progress.record(rec, rec.currentLap or 1, 0)
+    MP.SendChatMessage(rec.id, quali and '[RaceManager] You are on a timed lap.'
+      or string.format('[RaceManager] You are racing: lap %d starts now.', rec.currentLap or 1))
+    print(string.format('[RaceManager] %s took the line: back in on lap %d', rec.name, rec.currentLap or 1))
+    broadcastState()
+    return
+  end
+
   -- THE LINE IS CHECKPOINT 0 OF THE LAP STARTING, stamped above every early
   -- return (a qualifying out lap leaves a split; on the terminal crossing it is
   -- the flag itself).
@@ -6747,7 +6816,7 @@ function RM_onLap(pid, rawData)
   -- crossings, so the formation lap is always the untimed one.
   local paced = paceLapArmed()
   local untimedFirstLap = false
-  if not quali and (rec.currentLap or 0) <= 1
+  if not quali and (rec.currentLap or 0) <= 1 and not rec.midEntry
       and ((race.totalLaps or 0) > 1 or paced) then
     rec.outLap = false
     untimedFirstLap = true
@@ -7454,7 +7523,7 @@ end
 function RM_onCheckpointSkip(pid, rawData)
   if not race.enableCheckpointSkipPenalty or not sessionRunning() then return end
   local rec = players[pidKey(pid) or -1]
-  if not onTrack(rec) then return end
+  if not onTrack(rec) or rec.joinOut then return end
   if type(rawData) ~= 'string' or rawData == '' then return end
   local ok, data = pcall(Util.JsonDecode, rawData)
   if not ok or type(data) ~= 'table' then return end
@@ -7731,6 +7800,100 @@ function race.disqualify(rec, reason, by)
   return true
 end
 
+-- A record left by a disconnect, moved onto the connection the driver came
+-- back on (another id): the session's facts are the old record's, the
+-- connection's its own. Returns the record now under the new id.
+function race.moveRecord(old, new)
+  local oldId, id = old.id, new.id
+  players[oldId] = nil
+  old.id = id
+  old.name     = new.name
+  old.alias    = new.alias or old.alias
+  old.account  = new.account or old.account
+  old.carLabel = new.carLabel or old.carLabel
+  old.noCar, old.carOk, old.adminEntry = new.noCar, new.carOk, new.adminEntry
+  old.practicing, old.practiceGhost, old.ownTrack = nil, nil, nil
+  old.wire = nil
+  players[id] = old
+  if race.bestLapPid == oldId then race.bestLapPid = id end
+  for lap, pid in pairs(lapFirsts) do
+    if pid == oldId then lapFirsts[lap] = id end
+  end
+  rememberIdentity(old)
+  return old
+end
+
+-- PUT IN: race control puts a connected driver into the session under way. A
+-- driver who left it (a disconnect, a retirement, a DNF) goes back in with the
+-- laps they had: the same record if they kept their connection or came back on
+-- the same id, else the one they left on another id (race.moveRecord). Anyone
+-- else starts on lap 1. Either way the race resumes at the start/finish line:
+-- until they cross it (rec.joinOut) the car is a ghost and reports no
+-- progress, and that crossing starts their lap instead of completing one, so
+-- the part lap driven to it counts for nothing. A circuit only.
+function race.putIn(rec, by)
+  if not sessionRunning() then return nil, 'no session is running' end
+  if race.pointToPoint then return nil, 'a point-to-point stage cannot be joined part way' end
+  local name = displayName(rec)
+  local online = onlinePlayers()
+  if not online[rec.id] then return nil, name .. ' is not connected' end
+  if onTrack(rec) then return nil, name .. ' is already in the session' end
+  if rec.status == 'finished' then return nil, name .. ' has finished' end
+  if rec.status == 'dsq' then return nil, name .. ' is disqualified' end
+  if rec.spectating then return nil, name .. ' is spectating: only they can rejoin the field' end
+  if not race.hasCar(rec.id) then return nil, name .. ' has no car spawned' end
+  local heats = race.heatCount > 0 and race.heatCurrent > 0 and race.sessionKind == 'race'
+  if heats and rec.heat and rec.heat ~= race.heatCurrent then
+    return nil, string.format('%s is drawn in heat %d', name, rec.heat)
+  end
+  -- Back on another id: the record they left.
+  if rec.status ~= 'dnf' then
+    for id, o in pairs(players) do
+      if o ~= rec and not online[id] and o.status == 'dnf' and o.name == rec.name then
+        rec = race.moveRecord(o, rec)
+        break
+      end
+    end
+  end
+  local fresh = rec.status ~= 'dnf'
+  local wasPos = rec.dnfPos or math.huge
+  if fresh then
+    race.freshSession(rec)
+    rec.currentLap = 1
+    rec.midEntry = true
+    if heats then rec.heat = race.heatCurrent end
+  end
+  rec.status = runningStatus()
+  rec.bystander, rec.leftOff, rec.away = nil, nil, nil
+  rec.outReason, rec.dnfPos, rec.heldPos = nil, nil, nil
+  rec.finishTime, rec.lapsDone, rec.atLine = nil, nil, nil
+  rec.cautionPos, rec.cautionDown = nil, nil
+  rec.cutOnLap, rec.skipSeen = nil, nil
+  rec.outLap = false
+  rec.joinOut = true
+  -- The lap they left part way is run again from the line.
+  if rec.splits then rec.splits[rec.currentLap] = nil end
+  progress.clear(rec)
+  -- A retirement classifies behind every car still running: those that
+  -- retired after this one (or every one, for a new car) move down one.
+  for _, o in pairs(players) do
+    if o ~= rec and o.dnfPos and o.dnfPos < wasPos then o.dnfPos = o.dnfPos + 1 end
+  end
+  rememberIdentity(rec)
+  local kind = isQualiSession() and 'session' or 'race'
+  local lap = rec.currentLap
+  MP.SendChatMessage(-1, string.format('[RaceManager] %s is %s the %s on lap %d.', name,
+    fresh and 'joining' or 'back in', kind, lap))
+  MP.SendChatMessage(rec.id, string.format('[RaceManager] Race control put you in the %s. Drive to the '
+    .. 'start/finish line: lap %d starts as you cross it. Your car is a ghost until then.', kind, lap))
+  race.tellRaceControl(string.format('[RaceManager] Race control: %s put in the %s on lap %d%s.',
+    name, kind, lap, by and (' by ' .. by) or ''))
+  race.stewardNote(rec, fresh and 'put in the race from lap 1' or ('put back in the race on lap ' .. lap))
+  print(string.format('[RaceManager] %s put in the %s on lap %d%s (%s)', rec.name, kind, lap,
+    by and (' by ' .. by) or '', fresh and 'new entry' or 'laps kept'))
+  return true
+end
+
 -- From RM_Tick: a black flag past its last lap disqualifies. Not while a stop
 -- serving it is held (the pit window's 15 s grace for a report never sent).
 function race.blackTick()
@@ -7755,8 +7918,9 @@ function race.blackTick()
   broadcastState()
 end
 
--- RACE CONTROL on one driver: 'black' (seconds, or the rule's), 'clear', or
--- 'dq'. Both tiers: a moderator runs the race. Every refusal answers in chat.
+-- RACE CONTROL on one driver: 'black' (seconds, or the rule's), 'clear',
+-- 'dq', or 'putin' (race.putIn). Both tiers: a moderator runs the race. Every
+-- refusal answers in chat.
 function RM_onSteward(pid, rawData)
   local data = adminPayload(pid, rawData)
   if not data then return end
@@ -7771,6 +7935,8 @@ function RM_onSteward(pid, rawData)
     ok, why = race.clearBlack(rec, by)
   elseif data.action == 'dq' then
     ok, why = race.disqualify(rec, race.stewardReason(data.reason), by)
+  elseif data.action == 'putin' then
+    ok, why = race.putIn(rec, by)
   else
     return
   end
@@ -8363,6 +8529,7 @@ local function applyConfigTable(data)
   num('totalLaps', 1, CFG.maxTotalLaps)
   num('maxResets', -1, CFG.maxResetLimit)
   str('resetMode', { inplace = true, checkpoint = true })
+  bool('resetRefuel')
   bool('nametags')
   num('countdownFrom', 1, 60)
   num('endDelay', 0, 120)
@@ -8388,6 +8555,7 @@ local function applyConfigTable(data)
   bool('cautionSpeedLimiter')
   bool('cautionSpeedLeader')
   num('cautionCatchGap', 10, 200)
+  bool('cautionLeaderOnly')
   num('pitSpeed', 10, 200)
   str('pitSpeedUnit', { mph = true, kmh = true })
   bool('pitSpeedLimiter')
@@ -8539,6 +8707,7 @@ local function configFileText()
     totalLaps      = CFG.totalLaps,
     maxResets      = CFG.maxResets,
     resetMode      = CFG.resetMode,
+    resetRefuel    = CFG.resetRefuel,
     nametags       = CFG.nametags,
     countdownFrom  = CFG.countdownFrom,
     endDelay       = CFG.endDelay,
@@ -8559,6 +8728,7 @@ local function configFileText()
     cautionSpeedLimiter = CFG.cautionSpeedLimiter,
     cautionSpeedLeader  = CFG.cautionSpeedLeader,
     cautionCatchGap     = CFG.cautionCatchGap,
+    cautionLeaderOnly   = CFG.cautionLeaderOnly,
     pitSpeed         = CFG.pitSpeed,
     pitSpeedUnit     = CFG.pitSpeedUnit,
     pitSpeedLimiter  = CFG.pitSpeedLimiter,
@@ -8652,6 +8822,7 @@ local function applyConfigToRace()
   race.totalLaps      = CFG.totalLaps
   race.maxResets      = CFG.maxResets
   race.resetMode      = CFG.resetMode
+  race.resetRefuel    = CFG.resetRefuel
   race.nametags       = CFG.nametags
   race.endDelay       = CFG.endDelay
   race.finishAfter    = math.floor(CFG.finishAfter)
@@ -8667,6 +8838,7 @@ local function applyConfigToRace()
   race.cautionSpeedLimiter = CFG.cautionSpeedLimiter
   race.cautionSpeedLeader  = CFG.cautionSpeedLeader
   race.cautionCatchGap     = math.floor(CFG.cautionCatchGap + 0.5)
+  race.cautionLeaderOnly   = CFG.cautionLeaderOnly
   race.pitSpeed         = math.floor(CFG.pitSpeed + 0.5)
   race.pitSpeedUnit     = CFG.pitSpeedUnit
   race.pitSpeedLimiter  = CFG.pitSpeedLimiter
@@ -13159,6 +13331,8 @@ function RM_onPlayerJoin(pid)
   -- ensurePlayer, or the new record would inherit it.
   identityFor(pid, current)
   local existing = players[pid]
+  -- The same driver back on the same id: their record is theirs to keep.
+  local returning = existing ~= nil and (current == nil or current == existing.name)
   if existing then
     if current and current ~= existing.name then
       existing.name  = current
@@ -13171,6 +13345,7 @@ function RM_onPlayerJoin(pid)
   end
   local rec = ensurePlayer(pid)
   if not rec then return end
+  rec.away = nil
   -- Arriving with no car while a field is formed: left off it and on no board.
   -- Join is the way in once they spawn one (or an admin's Place or Add).
   if race.phase ~= 'waiting' and race.carOut(rec) and not rec.spectating then
@@ -13186,13 +13361,32 @@ function RM_onPlayerJoin(pid)
   -- puts them in the field. NOT INTO A RUNNING SESSION (derby and drag pass
   -- included): no slot, no laps, so a ghosted bystander until the next grid.
   if sessionUnderWay() or race.derbyUnderWay() or race.dragUnderWay() then
-    rec.status    = 'waiting'
+    -- Back on the same id after leaving it: classified as they left (a DNF
+    -- for a disconnect), not wiped to waiting, which dropped them from the
+    -- results.
+    local classified = returning and (rec.status == 'finished' or rec.status == 'dnf'
+      or rec.status == 'dsq')
+    if not classified then rec.status = 'waiting' end
     rec.bystander = true
+    -- Left this session on a disconnect, on this id or another: race control
+    -- can put them back in with the laps they had (race.putIn).
+    local left = sessionRunning() and returning and rec.status == 'dnf' and rec or nil
+    if sessionRunning() and not left then
+      local online = onlinePlayers()
+      for id, o in pairs(players) do
+        if o ~= rec and not online[id] and o.status == 'dnf' and o.name == rec.name then left = o break end
+      end
+    end
     MP.SendChatMessage(pid, '[RaceManager] A session is already running: you are '
       .. 'a spectator until it ends, and your car is a ghost so you cannot '
-      .. 'interfere with it.')
-    print(string.format('[RaceManager] %s joined mid-session: bystander + ghosted',
-      rec.name))
+      .. 'interfere with it.' .. (left and ' Race control can put you back in it.' or ''))
+    if left then
+      race.tellAdmins(string.format('%s is back (out on lap %d): Put in, under Race control, '
+        .. 'puts them back in the %s once they are in a car.', displayName(rec), left.currentLap or 0,
+        isQualiSession() and 'session' or 'race'))
+    end
+    print(string.format('[RaceManager] %s joined mid-session: bystander + ghosted%s',
+      rec.name, left and ' (left it earlier: can be put back in)' or ''))
   elseif race.phase == 'qualifying' and isEntrant(rec) then
     rec.status = 'qualifying'
   else
@@ -13237,6 +13431,9 @@ function RM_onPlayerDisconnect(pid)
     players[pid] = nil
     if wasCalled then race.announceIfAllReady() end
   end
+  -- A record kept is one whose driver has gone: never put in (race.putIn)
+  -- until they are back.
+  if players[pid] then players[pid].away = true end
   -- If the last driver out on track just dropped, the session is over.
   if sessionRunning() then
     for _, r in pairs(players) do

@@ -196,5 +196,38 @@ frames(0.5)
 check(vc.active == true, 'a server without the setting holds every locked car')
 update({ flag = 'green' })
 
+frames(0.5)
+
+-- ---------------------------------------------------------------------------
+-- 6. LEADER ONLY: every car but the front one is free the whole caution
+-- ---------------------------------------------------------------------------
+local ONLY = { v = 50, unit = 'mph', warn = true, limiter = true, leader = true, only = true }
+veh.speed = 80 * MPH
+notices = {}
+update({ flag = 'yellow', caution = true, cautionSpeed = ONLY }, LOCKED)
+frames(1)
+update({ flag = 'yellow', caution = true, cautionSpeed = ONLY }, LOCKED)
+check(vc.active == false, 'leader only: a locked car behind the leader has no limiter')
+check(lastUpdate.mySlow == nil, 'and no SLOW DOWN at 80 MPH')
+n = noticed('CAUTION')
+check(n and n.sub == 'Only the leader is held: close up, no overtaking',
+  'the caution notice says only the leader is held (got ' .. tostring(n and n.sub) .. ')')
+check(hud() == 'CAUTION - only the leader is held to 50 MPH (80 KM/H). Close up to the car ahead, '
+  .. 'no overtaking.', 'and so does the HUD (got ' .. tostring(hudLine) .. ')')
+-- The leader pits and we went by: we lead the field now.
+notices = {}
+update({ flag = 'yellow', caution = true, cautionSpeed = ONLY }, PACKED)
+frames(1)
+check(vc.active == true and near(vc.limit, 50 * MPH - UNDER), 'the front car is held')
+n = noticed('YOU LEAD THE FIELD')
+check(n and n.sub == 'You lead the field: hold 50 MPH (80 KM/H), the field closes up behind you',
+  'and told it leads the field (got ' .. tostring(n and n.sub) .. ')')
+notices = {}
+update({ flag = 'yellow', caution = true, cautionSpeed = ONLY }, LOCKED)
+frames(0.5)
+check(vc.active == false and noticed('FREE TO CLOSE UP') ~= nil,
+  'passed back: free again, and told so')
+update({ flag = 'green' })
+
 print(string.format('safety_car_client_test: %d checks, %d failures', checks, fails))
 if fails > 0 then os.exit(1) end
