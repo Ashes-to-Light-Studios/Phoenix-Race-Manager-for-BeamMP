@@ -141,7 +141,7 @@ end
 D.BANNER_ITEMS = {
   'logo', 'flag', 'session', 'title', 'track', 'lap', 'togo', 'time', 'clock', 'left',
   'countdown', 'fastest', 'leader', 'margin', 'order', 'onboard', 'heat', 'field',
-  'joker', 'pits', 'latest', 'sponsor',
+  'joker', 'pits', 'latest', 'pass', 'sponsor',
 }
 D.BANNER_PAGES = 8
 local BANNER_SET = {}
@@ -273,6 +273,12 @@ D.SPEC = {
     { 'colClass', text24, 'Class' },
     { 'waiting', C.text(60), 'Waiting for Phoenix Race Manager…' },
     { 'pit', text24, 'PIT' }, { 'fl', text24, 'FL' }, { 'joker', text24, 'J' },
+    { 'derby', text24, 'Demo Derby' }, { 'standing', text24, 'Still in' },
+    { 'lives', text24, 'Lives' }, { 'winner', text24, 'WINNER' },
+    { 'drag', text24, 'Drag racing' }, { 'pass', text24, 'Pass' },
+    { 'upNext', text24, 'Up next' }, { 'bye', text24, 'BYE' },
+    { 'et', text24, 'ET' }, { 'rt', text24, 'RT' }, { 'speed', text24, 'MPH' },
+    { 'dial', text24, 'Dial' }, { 'lowET', text24, 'Low ET' },
   } },
   { 'css', C.css, '' },
 }

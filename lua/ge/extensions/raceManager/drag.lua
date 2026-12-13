@@ -515,6 +515,7 @@ D.onDragUpdate = function (rawData)
     host.pushNotice('drag', 'Your drag pass is up',
       { sub = 'Press READY in Phoenix Race Manager (PRM) to put your car on the strip' })
   end
+  if host.feedDrag then host.feedDrag(data) end
   guihooks.trigger('RaceManagerDrag', data)
 end
 

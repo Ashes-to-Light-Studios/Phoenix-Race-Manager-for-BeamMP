@@ -8007,6 +8007,9 @@ derby.init({
   palette = render.palette, drawStartPosition = render.drawStartPosition,
   -- The countdown for the Lights app. Through M: lights.lua installs further down.
   lightsCountdown = function (n) if M.lightsCountdown then M.lightsCountdown(n, true) end end,
+  -- The broadcast feed (feed.lua): each state and countdown. Through M, the same way.
+  feedDerby = function (d) if M.feedDerby then M.feedDerby(d) end end,
+  feedDerbyCountdown = function (n) if M.feedDerbyCountdown then M.feedDerbyCountdown(n) end end,
   -- ownVehicle() for anything that moves, freezes, measures or places;
   -- playerVehicle() only for questions about the camera.
   playerVehicle = playerVehicle, ownVehicle = ownVehicle,
@@ -8063,8 +8066,13 @@ block.dragLive = drag.resetsBlocked
 drag.init({
   -- Plain functions.
   inMultiplayer = inMultiplayer, fromCurrentServer = fromCurrentServer,
-  -- The tree for the Lights app. Through M: lights.lua installs further down.
-  lightsTree = function (t) if M.lightsTree then M.lightsTree(t) end end,
+  -- The tree for the Lights app and the broadcast feed. Through M: both install
+  -- further down.
+  lightsTree = function (t)
+    if M.lightsTree then M.lightsTree(t) end
+    if M.feedTree then M.feedTree(t) end
+  end,
+  feedDrag = function (d) if M.feedDrag then M.feedDrag(d) end end,
   localServerId = localServerId,
   sampledVehicle = sampledVehicle, pushNotice = pushNotice,
   -- The staging steps, straight to the game's Messages app (drag.lua).
@@ -8266,7 +8274,7 @@ do
     'feedOffline', 'feedStop', 'feedUpdate', 'feedWantsCars', 'feedTrack', 'feedCars',
     'feedNewKey', 'feedOpenStyle', 'feedOpenFolder',
     'feedSetControl', 'feedNewControlKey', 'feedCopyControl', 'feedBanner', 'feedLooks',
-    'feedLayouts',
+    'feedLayouts', 'feedDerby', 'feedDerbyCountdown', 'feedDrag', 'feedTree',
   }) do
     M[name] = feed[name]
   end

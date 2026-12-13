@@ -1525,6 +1525,7 @@ angular.module('beamng.apps')
         maxResets: -1,        // resets per driver per derby (-1 = unlimited)
         visualize: true,      // boundary/grid visuals shown (client-local)
         winner: null,
+        mode: 'lms',          // lms | dm, the rule in force (derbyUi.mode is the input)
         players: []           // { id, name, status, reason, elimTime, resets }
       };
       // Dot rule again: these inputs live inside the ng-if derby panel.
@@ -2064,6 +2065,8 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           { label: 'Overlay: grid', url: u.grid },
           { label: 'Overlay: banner', url: u.banner },
           { label: 'Overlay: banner ticker', url: u.bannerTicker },
+          { label: 'Overlay: drag bracket', url: u.bracket },
+          { label: 'Overlay: drag pass', url: u.pass },
           { label: 'Data (JSON)', url: u.json },
           { label: 'Live stream', url: u.stream }
         ];
@@ -2394,7 +2397,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // says out loud. Blank in qualifying, where there is no single lap count
       // the field shares.
       $scope.broadcastLap = function () {
-        if ($scope.derbyOnBoard()) { return ''; }
+        if (!$scope.raceOnBoard()) { return ''; }
         if ($scope.sessionKind === 'quali' || !$scope.bcRunning.length) { return ''; }
         var leader = $scope.bcRunning[0];
         if (!leader || !leader.currentLap) { return ''; }
@@ -2528,7 +2531,202 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         $scope.bcOut      = out;
         $scope.bcWatchers = watchers;
         $scope.bcFastest  = fastest;
+        // Every row by player id, unlisted ones too: a derby player row has no
+        // team or number of its own.
+        var byId = {};
+        ($scope.everyDriver || list).forEach(function (r) { if (r && r.id != null) { byId[r.id] = r; } });
+        $scope.bcRowOf = byId;
       }
+      $scope.bcRowOf = {};
+
+      // --- identity: the car number and the team color ---------------------
+      // A driver's color: their own, else their team's, as the feed has it.
+      $scope.bcColor = function (row) {
+        if (!row) { return ''; }
+        if (typeof row.color === 'string' && TEAM_HEX.test(row.color)) { return row.color; }
+        var t = row.team != null ? $scope.teamById(row.team) : null;
+        return t && TEAM_HEX.test(t.color || '') ? t.color : '';
+      };
+      // Dark or light figures, whichever reads on the chip.
+      function bcInk(hex) {
+        var c = [1, 3, 5].map(function (i) {
+          var x = parseInt(hex.substr(i, 2), 16) / 255;
+          return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4);
+        });
+        return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2] <= 0.3 ? '#ffffff' : '#111111';
+      }
+      $scope.bcChip = function (row) {
+        var c = $scope.bcColor(row);
+        return c ? { 'background-color': c, color: bcInk(c) } : {};
+      };
+      $scope.bcNumber = function (row) {
+        var n = row && row.number != null ? String(row.number) : '';
+        return /^[0-9]{1,3}$/.test(n) ? n : '';
+      };
+
+      // --- the race row's extras ---------------------------------------------
+      // The last lap: gold when it is the session's fastest (as Best marks
+      // it), green a personal best.
+      $scope.bcLastClass = function (row) {
+        if (!row || typeof row.lastLap !== 'number') { return ''; }
+        var best = $scope.sessionKind === 'quali' ? row.qualiBest : row.raceBest;
+        if (typeof best !== 'number' || row.lastLap > best + 0.0005) { return ''; }
+        return row.id === $scope.bestLapPid ? 'rm-best-lap' : 'rm-bc-pb';
+      };
+      // A real fight: inside a second of the car ahead, on the same lap.
+      $scope.bcBattle = function (row) {
+        return !!row && row.status === 'racing' && row.position > 1 && $scope.phase === 'racing'
+          && !(row.idown > 0) && typeof row.intv === 'number' && row.intv < 1.0;
+      };
+
+      // --- race control: what just happened ------------------------------
+      // The board's own log, worked out from one broadcast to the next as the
+      // feed's events are (feed.lua diff), because the feed only diffs while it
+      // serves. Newest first; nothing from the first snapshot, which would
+      // replay the session as news.
+      var BC_LOG_MAX = 30;
+      $scope.bcLog = { race: [], derby: [] };
+      var bcLogSeq = 0;
+      function bcLogAdd(which, kind, text, clock) {
+        bcLogSeq += 1;
+        var list = $scope.bcLog[which];
+        list.unshift({ seq: bcLogSeq, kind: kind, text: text, clock: clock || '' });
+        if (list.length > BC_LOG_MAX) { list.length = BC_LOG_MAX; }
+      }
+      var bcRacePrev = null;
+      function bcRaceLog() {
+        var phase = $scope.phase, quali = $scope.sessionKind === 'quali';
+        var lead = $scope.bcRunning[0] || null;
+        var fastRow = $scope.bestLapPid != null ? $scope.bcRowOf[$scope.bestLapPid] : null;
+        var fastTime = fastRow ? (quali ? fastRow.qualiBest : fastRow.raceBest) : null;
+        var snap = { phase: phase, flag: $scope.flag, lead: lead && lead.id, fastPid: $scope.bestLapPid,
+                     fastTime: fastTime, byId: {} };
+        $scope.drivers.forEach(function (r) {
+          snap.byId[r.id] = { status: r.status, pits: r.pitStops || 0, joker: r.jokerTaken || 0,
+                              pen: r.penaltySeconds || 0, black: r.blackFlag != null };
+        });
+        var p = bcRacePrev;
+        bcRacePrev = snap;
+        if ($scope.raceSessionLive()) { bcDerbyHeld = false; }
+        // A session starting is a clean sheet.
+        if (p && p.phase !== phase && (phase === 'grid' || (phase === 'qualifying' && p.phase !== 'grid'))) {
+          $scope.bcLog.race = [];
+        }
+        if (!p) { return; }
+        var clock = (typeof $scope.raceClock === 'number' && phase !== 'grid' && phase !== 'countdown')
+          ? $scope.formatRaceTime($scope.raceClock) : '';
+        var live = phase === 'racing' || phase === 'qualifying';
+        function say(kind, text) { bcLogAdd('race', kind, text, clock); }
+        if (p.phase !== phase) {
+          if (phase === 'racing' && !quali) { say('flag', 'Green flag: the race is on'); }
+          else if (phase === 'qualifying') { say('flag', 'Qualifying is open'); }
+          else if (phase === 'finished' && (p.phase === 'racing' || p.phase === 'qualifying')) {
+            say('flag', quali ? 'Qualifying is over' : 'Checkered flag');
+          }
+        } else if (live && p.flag !== $scope.flag) {
+          if ($scope.flag === 'yellow') { say('caution', 'Caution: yellow flag'); }
+          else if ($scope.flag === 'red') { say('red', 'Red flag: the session is stopped'); }
+          else { say('flag', 'Green flag: racing resumes'); }
+        }
+        $scope.drivers.forEach(function (r) {
+          var was = p.byId[r.id];
+          if (!was) { return; }
+          var name = $scope.driverName(r);
+          if (r.status !== was.status) {
+            if (r.status === 'dnf' || r.status === 'dsq') {
+              say('out', name + ': ' + $scope.outcomeLabel(r));
+            } else if (r.status === 'finished' && r.position === 1 && !quali) {
+              say('win', name + ' wins');
+            }
+          }
+          if ((r.pitStops || 0) > was.pits) { say('pit', name + ' pits (stop ' + r.pitStops + ')'); }
+          if ((r.jokerTaken || 0) > was.joker) {
+            say('joker', name + ' takes the joker' + (r.jokerLap ? ' on lap ' + r.jokerLap : ''));
+          }
+          if ((r.penaltySeconds || 0) > was.pen) {
+            say('penalty', name + ': +' + ((r.penaltySeconds || 0) - was.pen).toFixed(1) + 's penalty');
+          }
+          if (r.blackFlag != null && !was.black) {
+            say('penalty', 'Black flag: ' + name + (r.blackWhy ? ' (' + r.blackWhy + ')' : ''));
+          }
+        });
+        if (live && p.phase === phase && snap.lead != null && p.lead != null && snap.lead !== p.lead) {
+          var was = $scope.bcRowOf[p.lead];
+          say('lead', $scope.driverName(lead) + (quali ? ' is on provisional pole'
+            : ' leads' + (was ? ', from ' + $scope.driverName(was) : '')));
+        }
+        if (live && fastRow && typeof fastTime === 'number'
+            && (snap.fastPid !== p.fastPid || fastTime !== p.fastTime)) {
+          say('fastest', 'Fastest lap: ' + $scope.driverName(fastRow) + ' ' + $scope.formatLap(fastTime));
+        }
+      }
+
+      // --- the derby on the board ------------------------------------------
+      // Still in, and out in the order they went (the server's sort), cut
+      // once per broadcast.
+      $scope.bcDerbyIn = [];
+      $scope.bcDerbyOut = [];
+      var bcDerbyPrev = null;
+      // A derby SEEN to be decided stays on the board with its winner, until a
+      // race session or a ladder goes live (derbyOnBoard drops it at the
+      // flag). Seen, not read: a board opened later, or rebuilt by the pause
+      // menu, shows the race view as before rather than an old result.
+      var bcDerbyHeld = false;
+      $scope.bcDerbyOnBoard = function () {
+        return $scope.derbyOnBoard() || (bcDerbyHeld && $scope.derby.phase === 'finished'
+          && !$scope.raceSessionLive() && !$scope.dragLive());
+      };
+      function bcDerby() {
+        var d = $scope.derby, inList = [], outList = [];
+        d.players.forEach(function (p) { (p.status === 'eliminated' ? outList : inList).push(p); });
+        $scope.bcDerbyIn = inList;
+        $scope.bcDerbyOut = outList;
+        var snap = { phase: d.phase, winner: d.winner, byId: {} };
+        d.players.forEach(function (p) { snap.byId[p.id] = { status: p.status, lives: p.lives }; });
+        var prev = bcDerbyPrev;
+        bcDerbyPrev = snap;
+        if (prev && prev.phase !== 'finished' && d.phase === 'finished') { bcDerbyHeld = true; }
+        if (d.phase !== 'finished') { bcDerbyHeld = false; }
+        if (prev && prev.phase !== d.phase && d.phase === 'forming') { $scope.bcLog.derby = []; }
+        if (!prev) { return; }
+        var clock = d.phase === 'running' || d.phase === 'finished' ? $scope.formatDerbyTime(d.time) : '';
+        function say(kind, text) { bcLogAdd('derby', kind, text, clock); }
+        if (prev.phase !== d.phase) {
+          if (d.phase === 'running') { say('flag', 'The derby is on'); }
+          else if (d.phase === 'idle' && (prev.phase === 'forming' || prev.phase === 'countdown')) {
+            say('red', 'The derby is called off');
+          }
+        }
+        // Still in, the winner included: the last car out leaves one.
+        var left = inList.length;
+        d.players.forEach(function (p) {
+          var was = prev.byId[p.id];
+          if (!was) { return; }
+          var name = $scope.driverName(p);
+          if (p.status === 'eliminated' && was.status !== 'eliminated') {
+            say('out', name + ' is out' + (p.reason ? ': ' + p.reason : '') + ' (' + left + ' left)');
+          } else if (p.status === 'alive' && typeof p.lives === 'number' && typeof was.lives === 'number'
+              && p.lives < was.lives) {
+            say('life', name + ' counted out: ' + p.lives + (p.lives === 1 ? ' life' : ' lives') + ' left');
+          }
+        });
+        if (d.winner && d.winner !== prev.winner) {
+          var w = d.players.filter(function (p) { return p.status === 'winner'; })[0];
+          say('win', (w ? $scope.driverName(w) : String(d.winner)) + ' wins the derby');
+        }
+      }
+      // Lives as pips: `lit` the ones left, else the ones lost. One glyph for
+      // both (an open circle draws at another size); strings, digest-stable.
+      $scope.bcLives = function (p, lit) {
+        var max = Math.max(1, Number($scope.derby.lives) || 1);
+        var n = Math.max(0, Math.min(max, Number(p && p.lives) || 0));
+        return new Array((lit ? n : max - n) + 1).join('\u25CF');
+      };
+      $scope.bcDerbyMode = function () {
+        if ($scope.derby.mode !== 'dm') { return 'LAST MAN STANDING'; }
+        var n = Number($scope.derby.lives) || 1;
+        return 'DEATHMATCH \u00B7 ' + n + (n === 1 ? ' LIFE' : ' LIVES');
+      };
 
       // ------------------------------------------------------------------
       // Formatting helpers
@@ -2984,6 +3182,8 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           if ($scope.adminPresent && !$scope.isAdmin && !$scope.loginPinned) {
             $scope.showLogin = false;
           }
+          // Last: it reads the flag, clocks and caution set above.
+          bcRaceLog();
         });
       });
 
@@ -3964,6 +4164,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             }
             derbyCfgSeen.demo = data.demoLimit;
           }
+          if (data.derbyMode === 'lms' || data.derbyMode === 'dm') { $scope.derby.mode = data.derbyMode; }
           if ((data.derbyMode === 'lms' || data.derbyMode === 'dm')
               && $scope.derby.phase !== 'running') {
             $scope.derbyUi.mode = data.derbyMode;
@@ -3975,6 +4176,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             derbyCfgSeen.resets = data.maxResets;
           }
           if ($scope.derby.phase !== 'running') { $scope.derbyWarning = null; }
+          bcDerby();
         });
       });
 
@@ -4118,6 +4320,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           if (me && me.dial != null && $scope.dragUi.dial === '') {
             $scope.dragUi.dial = me.dial;
           }
+          buildBoardDrag();
         });
       });
 
@@ -4253,6 +4456,181 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         });
         return list;
       };
+
+      // --- the broadcast board's ladder -----------------------------------
+      // A ladder takes the spectator's board as a derby does: the pass on the
+      // strip, the bracket, the standings. The feed's `show` (feedmodes.lua
+      // F.show) switches with it. A decided ladder stays until it is cleared,
+      // as on the driver's board; only the feed gives way to a race run after.
+      $scope.dragOnBoard = function () {
+        return !$scope.derbyOnBoard() && $scope.dragLive() && !$scope.raceSessionLive();
+      };
+      // The race view's readouts: neither mode on the board.
+      $scope.raceOnBoard = function () {
+        return !$scope.bcDerbyOnBoard() && !$scope.dragOnBoard();
+      };
+      // A settled lane's word on the board: the ruling, else who went through.
+      $scope.bcLaneResult = function (ln) {
+        var note = $scope.dragLaneNote(ln);
+        if (note || !ln) { return note; }
+        if (ln.pos === 1) { return 'WIN'; }
+        return ln.through ? 'THROUGH' : '';
+      };
+      // Built once per drag broadcast, not per digest: ng-repeat over fresh
+      // arrays never settles.
+      $scope.bcDrag = { w: [], l: [], champion: null, low: null, still: 0, total: 0 };
+      // The rounds still to come in a single-elimination ladder, as the server
+      // will draw them (drag.lua roundLabel: survivors that fit one pass run the
+      // final), so the bracket reads to the end. Seeds are not known yet.
+      function dragProjected(d, last, drawn) {
+        if (d.format !== 'single' || d.phase === 'complete' || !last || last.passes.length <= 1) { return []; }
+        var lanes = Math.max(2, d.lanes || 2), adv = Math.max(1, d.advance || 1);
+        function through(size) { return size <= 1 ? 1 : Math.min(adv, size - 1); }
+        var n = 0;
+        last.passes.forEach(function (p) { n += p.bye ? 1 : through(p.lanes.length); });
+        var out = [], k = drawn;
+        while (n > 1 && out.length < 8) {
+          k += 1;
+          var count = n <= lanes ? 1 : Math.ceil(n / lanes), sizes = [], next = 0;
+          for (var i = 0; i < count; i++) { sizes.push(Math.floor(n / count) + (i < n % count ? 1 : 0)); }
+          sizes.forEach(function (s) { next += through(s); });
+          out.push({ key: 't' + k, side: 'w', label: count === 1 ? 'Final' : (next <= lanes ? 'Semifinal' : 'Round ' + k),
+            live: false, tbd: true, passes: sizes.map(function (s, j) {
+              var empty = [];
+              for (var e = 0; e < s; e++) { empty.push({ key: e + 1, seed: null, name: '' }); }
+              return { key: j, live: false, done: false, bye: s === 1, tbd: true, lanes: empty };
+            }) });
+          if (count === 1) { break; }
+          n = next;
+        }
+        return out;
+      }
+      function buildBoardDrag() {
+        var d = $scope.drag, complete = d.phase === 'complete', points = d.format === 'points';
+        if ($scope.dragLive()) { bcDerbyHeld = false; }
+        var bySeed = {}, low = null, still = 0, entrants = toArray(d.entrants), champion = null;
+        entrants.forEach(function (e) {
+          if (e.seed !== null && e.seed !== undefined) { bySeed[e.seed] = e; }
+          if (e.status === 'in' || e.status === 'champion') { still += 1; }
+          if (e.status === 'champion') { champion = e; }
+          if (e.bestET !== null && e.bestET !== undefined && (!low || e.bestET < low.bestET)) { low = e; }
+        });
+        var sides = { w: [], l: [] }, last = null, drawn = 0;
+        toArray(d.board).forEach(function (r) {
+          if (!r || !r.n) { return; }
+          var side = r.side === 'l' ? 'l' : (r.side === 'f' ? 'f' : 'w');
+          var live = !complete && r.n === d.round;
+          var col = { key: side + r.n, side: side, label: r.label || ('Round ' + r.n), live: live, tbd: false,
+            passes: toArray(r.passes).map(function (p, i) {
+              var lanes = toArray(p.lanes);
+              return { key: i, live: live && i + 1 === d.passIndex && !p.done, done: !!p.done, bye: !!p.bye,
+                tbd: false, lanes: lanes.map(function (ln) {
+                  var win = !!p.done && (points ? ln.pos === 1 : !!ln.through);
+                  var who = bySeed[ln.seed];
+                  return { key: ln.lane, seed: ln.seed, name: ln.name, id: who ? who.id : null, et: ln.et,
+                    note: p.done ? $scope.dragLaneNote(ln) : '', win: win, lose: !!p.done && !win };
+                }) };
+            }) };
+          sides[side === 'l' ? 'l' : 'w'].push(col);
+          last = col;
+          drawn += 1;
+        });
+        sides.w = sides.w.concat(dragProjected(d, last, drawn));
+        $scope.bcDrag = { w: sides.w, l: sides.l, champion: champion || (d.champion ? { name: d.champion } : null),
+          low: low, still: still, total: entrants.length };
+        bracketLinesSoon();
+      }
+      // A lane on the strip, as a row the camera can be put on: the live pass
+      // carries its player's id, a board lane only its seed.
+      $scope.dragWatchLane = function (ln) {
+        if (!ln) { return; }
+        if (ln.id !== null && ln.id !== undefined) { $scope.watchDriver(ln); return; }
+        var e = toArray($scope.drag.entrants).filter(function (x) { return x.seed === ln.seed; })[0];
+        if (e) { $scope.watchDriver(e); }
+      };
+      // The tree on the board: the one this game shows, which a spectator gets
+      // too (RM_DragTreeWatch). The ambers stay lit as they step down.
+      $scope.bcAmber = function (i) {
+        var m = /^amber([123])$/.exec($scope.dragLight.stage || '');
+        return !!m && Number(m[1]) >= i;
+      };
+      // The bracket's lines, measured once the cards are drawn: each driver
+      // from the pass they came through to the one they race next. The ladder
+      // is seeded again every round, so they cross. DOM only, no digest; the
+      // final also draws from the losers bracket.
+      var SVG_NS = 'http://www.w3.org/2000/svg';
+      var bracketTimer = null;
+      function bracketLinesSoon() {
+        if (bracketTimer) { return; }
+        bracketTimer = setTimeout(function () { bracketTimer = null; drawBracketLines(); }, 0);
+      }
+      function drawBracketLines() {
+        var inner = $element[0].querySelector('.rm-bc-bk-inner');
+        var layer = inner && inner.querySelector('.rm-bc-bk-lines');
+        if (!layer) { return; }
+        while (layer.firstChild) { layer.removeChild(layer.firstChild); }
+        if ($scope.drag.format === 'points') { return; }
+        var base = inner.getBoundingClientRect();
+        var svg = document.createElementNS(SVG_NS, 'svg');
+        svg.setAttribute('width', String(Math.ceil(inner.scrollWidth)));
+        svg.setAttribute('height', String(Math.ceil(inner.scrollHeight)));
+        function r1(v) { return Math.round(v * 10) / 10; }
+        function link(from, card, to, cls) {
+          var a = card.getBoundingClientRect(), s = from.getBoundingClientRect(), b = to.getBoundingClientRect();
+          var x1 = a.right - base.left, y1 = s.top + s.height / 2 - base.top;
+          var x2 = b.left - base.left, y2 = b.top + b.height / 2 - base.top;
+          var mx = x1 + Math.max(6, (x2 - x1) / 2);
+          var path = document.createElementNS(SVG_NS, 'path');
+          if (cls) { path.setAttribute('class', cls); }
+          path.setAttribute('d', 'M ' + r1(x1) + ' ' + r1(y1) + ' C ' + r1(mx) + ' ' + r1(y1) + ' '
+            + r1(mx) + ' ' + r1(y2) + ' ' + r1(x2) + ' ' + r1(y2));
+          svg.appendChild(path);
+        }
+        function closest(node, cls) {
+          while (node && node !== inner && !(node.classList && node.classList.contains(cls))) { node = node.parentNode; }
+          return node && node !== inner ? node : null;
+        }
+        // [data-side]: the winner's column is a column too, but not a round.
+        var cols = Array.prototype.slice.call(inner.querySelectorAll('.rm-bc-bk-col[data-side]'));
+        var lastL = null, prev = { w: null, l: null };
+        cols.forEach(function (c) { if (c.getAttribute('data-side') === 'l') { lastL = c; } });
+        cols.forEach(function (col) {
+          var side = col.getAttribute('data-side'), row = side === 'l' ? 'l' : 'w';
+          var from = side === 'f' ? [prev.w, lastL] : [prev[row]];
+          if (col.classList.contains('rm-bc-bk-tbd') && prev[row]) {
+            var was = prev[row].querySelectorAll('.rm-bc-match'), now = col.querySelectorAll('.rm-bc-match');
+            for (var i = 0; i < was.length && now.length; i++) {
+              link(was[i], was[i], now[Math.min(now.length - 1, Math.floor(i * now.length / was.length))], 'rm-bc-bk-tbdline');
+            }
+          }
+          // The lane they went through from first: a grand final's
+          // loser-bracket driver also has the winners-bracket pass they lost.
+          Array.prototype.forEach.call(col.querySelectorAll('.rm-bc-mlane[data-seed]'), function (ln) {
+            var seed = ln.getAttribute('data-seed');
+            if (!seed) { return; }
+            var picks = ['.rm-bc-mlane-win[data-seed="' + seed + '"]', '.rm-bc-mlane[data-seed="' + seed + '"]'];
+            for (var q = 0; q < picks.length; q++) {
+              for (var k = 0; k < from.length; k++) {
+                var src = from[k] && from[k].querySelector(picks[q]);
+                if (src) {
+                  var card = closest(ln, 'rm-bc-match');
+                  link(src, closest(src, 'rm-bc-match'), card, card && card.classList.contains('rm-bc-match-live') ? 'rm-bc-bk-live' : null);
+                  return;
+                }
+              }
+            }
+          });
+          prev[row] = col;
+        });
+        var champ = inner.querySelector('.rm-bc-champ');
+        var won = champ && prev.w ? prev.w.querySelector('.rm-bc-mlane-win') : null;
+        if (won) { link(won, closest(won, 'rm-bc-match'), champ, 'rm-bc-bk-live'); }
+        if (svg.firstChild) { layer.appendChild(svg); }
+      }
+      // The board coming up, or its view changing, draws them again.
+      $scope.$watch(function () {
+        return $scope.broadcastMode() && $scope.broadcastView('race') && $scope.dragOnBoard();
+      }, function (on) { if (on) { bracketLinesSoon(); } });
       // Can a ladder be built at all? The strip has to exist first, and saying
       // WHY it cannot is the whole point of asking separately.
       $scope.dragStripReady = function () {

@@ -46,6 +46,7 @@ local FILES = {
   'lua/ge/extensions/raceManager/splash.lua',
   'lua/ge/extensions/raceManager/feed.lua',
   'lua/ge/extensions/raceManager/feedstyle.lua',
+  'lua/ge/extensions/raceManager/feedmodes.lua',
   'lua/ge/extensions/raceManager/upload.lua',
   'lua/ge/extensions/raceManager/stock.lua',
   'lua/ge/extensions/raceManager/share.lua',

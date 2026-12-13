@@ -181,6 +181,15 @@ frame while it is off. Five rules hold it together:
 - **No new event.** What the feed needed from the server (`lastLap`,
   `lastLapOn`, `pitStops`) rides `DRIVER_WIRE_FIELDS`, for the same bind-once
   reason as update state.
+- **The derby and the ladder ride their own sends.** `derby.lua` and `drag.lua`
+  hand each `RM_DerbyUpdate`, `RM_DragUpdate` and tree change to the feed
+  through host hooks; `feedmodes.lua` builds the `derby` and `drag` sections on
+  key lists of their own. A pass-only drag send is merged onto the last whole
+  one, as the panel does. `show` mirrors the spectator board's rule
+  (`derbyOnBoard`, `dragOnBoard`) while one is live, so overlay and board
+  switch together. The
+  board builds its bracket once per drag send (`buildBoardDrag`), not in the
+  template.
 - **Events are differences.** A lap, the joker, a pit stop, a flag: found by
   comparing consecutive snapshots, each on its own field, so one that lands
   between two broadcasts is still caught. None from the first snapshot.

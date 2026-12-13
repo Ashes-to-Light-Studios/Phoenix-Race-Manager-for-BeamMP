@@ -3993,13 +3993,61 @@ the car directly ahead. Both are read at *this driver's own last checkpoint* -
 see [Time behind](#time-behind) for what that means and what it costs. Beside
 the position you also get **places gained or lost since the grid** - a green
 `+2` or a red `-1` - which answers a different question: not how far away the
-car ahead is, but how the race has moved since the lights.
+car ahead is, but how the race has moved since the lights. An `Int` inside a
+second of the car ahead, on the same lap, is picked out in orange: that is a
+fight.
 
-**Derbies get their own table.** A [Demo Derby](#demo-derby-parallel-game-mode)
+**Who is who.** With [teams and car numbers](#teams-and-car-numbers) set, each
+name carries the car number on a chip in the driver's color (their own, else
+their team's) and a bar of that color.
+
+**Last lap and tags.** `Last` is each driver's last lap: gold when it is the
+session's fastest (as `Best` marks it), green when it is their own best. The last column carries
+tags for what a commentator mentions once it has happened: **J** for the joker
+taken, **P2** for pit stops made, **+5s** for penalty seconds, **BLACK** for a
+black flag out.
+
+**Race control.** Under the field, the latest five things that happened, with
+the race clock: the lead changing hands, a new fastest lap, a car out and the
+ruling, pit stops, jokers, penalties and black flags, and the flags (green,
+caution, red, checkered). It starts afresh with each session, and says nothing
+about what happened before the board was open.
+
+**Derbies get their own view.** A [Demo Derby](#demo-derby-parallel-game-mode)
 is a parallel game mode with its own field, its own clock and its own way of
 going out, and the racing field is untouched by one - so while an arena is
 running the board shows the derby and not the race that happened before it.
-Names click through the same way; the wreck is usually the shot.
+The cars still in come first, with their numbers and colors, a deathmatch's
+lives as pips, and resets used when resets are limited. The cars out follow in
+the order they went, latest first, with the place they finished, when and why.
+The strip carries the derby clock, how many are still in and the format (last
+man standing, or deathmatch and its lives), and an **Arena** log under the
+field says who went out and why, who lost a life, and who won. A derby the board
+sees decided stays up with its **WINNER** until a race session or a drag ladder
+goes live. Names click through the same way; the wreck is usually the shot.
+
+**A drag ladder gets its own view too.** While a
+[ladder](#drag-racing-parallel-game-mode) is built and no race session is live,
+the board shows it instead of the last race, and a decided ladder stays up until
+it is cleared. A live race session takes the board back while it runs, and a
+derby under way comes first. Top to bottom:
+
+- **The pass on the strip**: a small christmas tree (the ambers stepping down,
+  the green, the red light), the round and which pass of it, and each lane with
+  its prestage and stage bulbs, seed, driver, dial-in when the ladder runs one,
+  reaction time, ET and trap speed as they land, then the winner or why a lane
+  lost (red light, breakout, DNF). Between passes it is the pass called next,
+  marked **Up next**.
+- **The bracket**: a column a round, a card a pass with seeds, names and ETs,
+  lines following each driver to their next pass (the ladder is reseeded every
+  round, so they cross), the rounds still to be drawn dashed, the losers
+  bracket under the winners, the pass on the strip outlined, and the winner at
+  the end. A long ladder scrolls sideways inside the board.
+- **The field**: seed, record (or points), best ET, RT and speed, and status.
+
+The strip shows the round and pass, how many drivers are still in, and the low
+ET where a race shows its fastest lap; once the ladder is decided, the winner.
+Every name clicks through to the camera.
 
 **Points.** With a [cup](#cup-points) running, a **Race / Points** pair appears
 on the strip. The points view is the championship as the server ranks it -
@@ -4021,6 +4069,13 @@ starting grid, laps and lap times, gaps, who has taken the joker, pit stops,
 flags, and what just happened. Your own game serves it **on your own PC**, so a
 browser source in OBS, a vMix data source, or a page you wrote yourself can read
 it as the race runs.
+
+A [Demo Derby](#demo-derby-parallel-game-mode) and a
+[drag ladder](#drag-racing-parallel-game-mode) are in it too: who is still in
+the arena and how each car went out, the ladder round by round with every
+pass's times, and the tree on the strip. The overlay switches to them by itself
+while one runs, and has two views of its own for the ladder: a
+[bracket](#derby-and-drag-on-the-overlay) and the pass on the strip.
 
 **It works on a rented server.** Nothing runs on the server for it. Every player's
 game already receives the whole race about three times a second over BeamMP's
@@ -4130,6 +4185,8 @@ is refused. The server checks it all again, as it does the panel's.
 | `/events.json` | Just the last 30 events, a list. |
 | `/teams.json` | Just the league's teams, a list (see [Teams and car numbers](#teams-and-car-numbers)). |
 | `/camera.json` | Just the driver this PC's camera is on, or `null`. |
+| `/derby.json` | Just the [derby](#derby-and-drag-in-the-data), always there (`phase` `idle` with none). |
+| `/drag.json` | Just the [drag ladder](#derby-and-drag-in-the-data), always there (`phase` `idle` with none). |
 | `/track.json` | The loaded track's shape, for a [track map](#the-track-map). |
 | `/cars.json` | Where every car is, for the same map. |
 | `/style` | The style editor for the overlay's look. Open it from the Feed panel: saving takes the key. |
@@ -4186,11 +4243,14 @@ falls back to polling `/live.json`. Pick what it shows with the address:
 | `?view=results` | The classification: gap, best lap and places gained. |
 | `?view=ticker` | What just happened, a few lines at a time: laps, the joker, pit stops, flags, the lead. |
 | `?view=map` | The track from above with every car on it, each in its bar color with its place. The car this PC's camera is on is ringed in the accent color. Size the source to the shape you want: the map fills it. See [the track map](#the-track-map). |
+| `?view=bracket` | The drag ladder, round by round: see [derby and drag](#derby-and-drag-on-the-overlay). |
+| `?view=pass` | The drag pass on the strip: the tree, and each lane's reaction time, ET and speed. |
 
 Add any of: `&rows=10` (how many drivers), `&gap=interval` (to the car ahead
 rather than the leader), `&class=GT4` (one class), `&scale=1.5`, `&theme=light`,
 `&poll=1` (no stream), `&src=http://192.168.1.20:8128` (another PC's feed),
-`&demo=1` (a sample race that moves, to set up a scene with no session running).
+`&demo=1` (a sample race that moves, to set up a scene with no session running;
+`&demo=derby` and `&demo=drag` for a sample derby or ladder).
 Names are drawn as text, never as HTML: a driver called `<script>` is just a name.
 
 A driver's **team** colors the bar beside their name and the chip with their
@@ -4275,6 +4335,7 @@ banner then turns through its pages, a few seconds each, like a TV ticker.
 | `joker` | How many of the cars still running have taken the joker: `5/8`. Only while the joker is in force. |
 | `pits` | The pit stops the field has made, `6`. With [mandatory pit stops](#mandatory-pit-stops), how many of the cars still running have made all of theirs instead: `5/8`. Races only. |
 | `latest` | What just happened: the newest line of the [ticker](#the-overlay). |
+| `pass` | The drag pass on the strip, or called next: its round, and each lane's driver and ET once home. Only during a ladder. |
 | `sponsor` | The sponsor. Always last, on every page. |
 
 Shipped, it is `logo,flag,session,lap,time,countdown,fastest,sponsor`: one
@@ -4299,6 +4360,53 @@ Every banner the feed serves turns at once, each through its own pages (a link's
 the timer moves on. The keys work in the game the feed runs in, while the feed is
 on; the banner keeps its own timer either way. For pages that only turn by key,
 give the link a long `&cycle=` (`&cycle=600`).
+
+#### Derby and drag on the overlay
+
+The views follow the feed's `show`: while a Demo Derby forms up or runs, or a
+drag ladder is on, the tower, grid, banner, results and map show it instead of
+the last race, and go back once a race session starts. A finished derby or a
+decided ladder stays up until something else starts. `&mode=race`,
+`&mode=derby` or `&mode=drag` pins a source to one, for a scene of its own.
+
+| View | In a derby | In a ladder |
+|---|---|---|
+| Tower | The arena, the derby clock, and how many are still in. Cars still in have a dot for a place (a running derby has no order yet); the ones out are below in the order they went, with why (Demolished, Disqualified) and when. A deathmatch shows each car's lives. The winner gets the **WINNER** badge. | The entrants in standings order: record (`2-1`, or points), best ET, and Out (R2) once knocked out. |
+| Grid | The arena's slots, with Ready or Not ready while it forms up. | The pass on the line, by lane, with each dial-in on a bracket night. |
+| Results | Where each car finished and when it went out. | Record, best ET, best reaction time and best speed. |
+| Banner | `session` says Demo Derby and its phase, `track` the arena, `time` the derby clock, `countdown` the start, `leader` the winner once there is one, `field` how many are still in, and `order` steps through the cars still in. | `session` says the round, `fastest` the low ET, `leader` the winner, `field` how many are still in, `order` the standings with each record, and `pass` the pass on the strip. |
+| Ticker | Each car out, a life lost, the winner. | Each round, each pass's result, the winner. |
+| Map | Every car; the ones out carry their place. | Every car. |
+
+**The bracket** (`?view=bracket`) is the ladder as it is run: a column a round,
+a card a pass with each lane's seed, driver and ET, the winner of each pass
+bright and the rest faded, and **BYE** for a pass of one. Lines follow every
+driver from the pass they won to the one they race next. The ladder is seeded
+again every round, so the lines cross where the seeding moved someone. In
+single elimination the rounds still to come are sketched in, dashed, so the
+bracket reads to the final; a double elimination's losers bracket is under the
+winners, with the final drawing from both. The pass on the strip glows, and the
+winner's card ends the line. `&rounds=3` shows only the latest three rounds,
+for a long ladder in a small source. A points night has no lines: everybody
+runs every round.
+
+**The pass** (`?view=pass`) is the pass on the strip or called next. Two lanes
+face each other across the tree: each lane's prestage and stage bulbs, the
+ambers (stepping down on a sportsman tree, all three together on a pro tree),
+the green, and a red light for a lane that left early. Under each driver, the
+reaction time, ET and speed as they come in, and the dial-in on a bracket
+night; the winner gets **WINNER**, and **RED LIGHT**, **BREAKOUT** or **DNF**
+say why a lane lost. Three lanes or more go one under another, under a strip of
+ambers. The ambers and the green are the tree the game serving the feed shows
+(every game connected gets it, driving or watching), so they keep time with the
+strip; the stage bulbs and red lights are each lane's, from the server.
+
+Both drag views show the ladder whatever `show` says, and `&demo=1` on them is
+a sample ladder. For a stylesheet of your own, a derby or ladder tower has
+`data-mode` and a `.sub` line; the bracket is `.bk`, `.bk-col` (with
+`data-side`: `w`, `l`, or `f` for a final), `.match`, `.mlane` (with
+`data-seed`; `.win` and `.lose`), `.bk-lines` and `.bk-champ`; the pass is
+`.vs`, `.vlane`, `.tree`, `.bulb`, `.vstat` and, with more lanes, `.prow`.
 
 ### Styling the overlay
 
@@ -4420,9 +4528,13 @@ made), the tower's column names `labels.colGap` (Gap), `labels.colInterval`
 `labels.colGained` (Gained), `labels.colLed` (Led), `labels.colPits` (Pits),
 `labels.colJoker` (Joker), `labels.colResets` (Resets), `labels.colStatus`
 (Status), `labels.colTeam` (Team) and `labels.colClass` (Class), the
-badges' `labels.pit` (PIT), `labels.fl` (FL) and `labels.joker` (J), and
-`labels.waiting` (60 characters), shown while there is no session. An empty
-badge word hides that badge.
+badges' `labels.pit` (PIT), `labels.fl` (FL) and `labels.joker` (J), the
+derby's and the ladder's `labels.derby` (Demo Derby), `labels.standing` (Still
+in), `labels.lives` (Lives), `labels.winner` (WINNER), `labels.drag` (Drag
+racing), `labels.pass` (Pass), `labels.upNext` (Up next), `labels.bye` (BYE),
+`labels.et` (ET), `labels.rt` (RT), `labels.speed` (MPH), `labels.dial` (Dial)
+and `labels.lowET` (Low ET), and `labels.waiting` (60 characters), shown while
+there is no session. An empty badge word hides that badge.
 
 **From a Stream Deck, Companion or a script.** A `POST` to `/style.json`
 changes the saved look, merged with it: `colors` and `labels` key by key,
@@ -4443,7 +4555,8 @@ taken one at a time, and must say their length; a style is 64 KB at most.
 `data-class` and `data-team` (the short code); the parts are `.panel`, `.brand`,
 `.head`, `.rows`, `.row`, `.pos`, `.bar`, `.carno`, `.tlogo`, `.name`, `.gap`,
 `.badge`, `.slot`, `.banner`, `.results` and `.toast`; the tower's columns are
-`.col` with `data-col`, under `.colheads`. The editor's colors are
+`.col` with `data-col`, under `.colheads`. The bracket's and the pass's parts
+are under [derby and drag](#derby-and-drag-on-the-overlay). The editor's colors are
 set on the page itself, so a stylesheet's own wins over them only with
 `!important`.
 
@@ -4463,7 +4576,9 @@ made. `connected` is `false` until the race arrives and after leaving the
 server. `styleSeq` goes up whenever the overlay's look changes. `banner` is the
 last [banner key](#the-banner) pressed in the game, `{"seq": 3, "go": "next"}`
 (`go` is `"next"`, `"prev"` or a page number), or `null`: act on a `seq` you have
-not seen. Then `session`, `drivers`, `grid`, `teams`, `camera` and `events`.
+not seen. `show` is what the broadcast is about now: `race`, `derby` or `drag`
+(see [derby and drag](#derby-and-drag-in-the-data)). Then `session`, `drivers`,
+`grid`, `teams`, `camera`, `derby`, `drag` and `events`.
 
 **`session`**
 
@@ -4538,7 +4653,9 @@ capitals or digits), `color` (`#rrggbb`) and `logo` (a web link, or `null`).
 `posText`, `class`, `number`, `team`, `teamName`, `teamShort`, `teamColor`,
 `teamLogo` and `color`, as on their row. It follows a camera move within a fifth of a
 second, session or not. It is `null` in free camera, and on a car that is not
-in the field (a spectator's, or one the server has no row for).
+in the field (a spectator's, or one the server has no row for). While `show` is
+`derby` or `drag`, a player in it is taken from their row there (their place in
+the derby or the ladder), with the same keys.
 
 It is the camera of **the PC serving the feed**. If one PC drives and another
 films, run the feed on the one that films.
@@ -4565,6 +4682,113 @@ turned on mid-race does not replay the race as news.
 | `finish` | `position`, `time`, `timeText` | A driver takes the flag. |
 | `out` | `status`, `reason` | A driver retires or is disqualified. |
 | `penalty` | `seconds`, `total` | A time penalty: what was added, and the total. |
+| `derby` | `state` (`forming`, `running`, `decided`, `finished`, `cancelled`) | A derby forms up, starts, is down to its last car, is over, or is called off. Its start countdown comes as `countdown`, `go` and `abort`, the same as a race's. |
+| `derbyOut` | `reason`, `position`, `standing` | A car is out of the derby: why, where it finished, and how many are left. |
+| `derbyLife` | `lives` | A car is counted out in a deathmatch and keeps going on its next life. |
+| `derbyWinner` | | The last car standing. |
+| `dragRound` | `round`, `roundLabel` | The ladder moves to a new round. |
+| `dragPass` | `round`, `roundLabel`, `pass`, `et`, `etText`, `speed`, `speedText` | A pass settles: the winner, with their ET and speed, and why the other lane lost if it fouled (`Semifinal: Alex Carter beats Mia Lindqvist, 7.612 @ 176.4 mph`). |
+| `dragChampion` | | The ladder is won. |
+
+#### Derby and drag in the data
+
+**`show`** follows the broadcast board: `race` while a race session is on the
+grid, counting down, racing or qualifying; else `derby` while a derby forms up,
+counts down or runs; else `drag` while a ladder is under way (from the first
+pass called to the last result); else `race`. A finished derby or a complete
+ladder keeps `show` on it until something else starts.
+
+**`derby`**, also `/derby.json`. With no derby it is there all the same, with
+`phase` `idle` and `players` `[]`.
+
+| Field | Meaning |
+|---|---|
+| `phase`, `phaseText` | `idle`, `forming`, `countdown`, `running` or `finished`; `phaseText` is No derby, Forming up, Countdown, Live (Decided once one car is left), Finished. |
+| `format`, `formatText` | `lms` (Last man standing) or `dm` (Deathmatch). |
+| `lives` | Lives each car has in a deathmatch; `1` otherwise. |
+| `time`, `timeText` | The derby clock from the start; `null` before it. |
+| `over` | One car is left: the derby is decided, the server just has not ended it yet. |
+| `countdown` | 3, 2, 1 during the start countdown, otherwise `null`. |
+| `arena` | The arena's name, or `null`. |
+| `entrants`, `standing` | Cars in the derby, and how many are still in. |
+| `winner`, `winnerId` | The winner's name and id once there is one, else `null`. |
+| `oobLimit`, `stopLimit` | Seconds out of bounds, and stopped, before a car is counted out. |
+| `players` | The cars, below: the winner, then the cars still in, then the ones out, the last out first. |
+
+Each of `players`:
+
+| Field | Meaning |
+|---|---|
+| `id`, `name`, `account` | As in `drivers`. |
+| `position`, `posText` | Place in the list. `posText` is `""` for a car still in while it runs (there is no order until a car goes out), `P3` once placed. |
+| `slot` | Where it starts in the arena. |
+| `status`, `statusText` | `alive`, `eliminated` or `winner`; and WINNER, the reason, Ready or Not ready while forming up, or In arena. |
+| `out`, `outReason`, `outAt`, `outAtText` | Out of the derby, why (`Demolished`, `Disqualified`), and when on the derby clock. |
+| `lives`, `resets` | Lives left (`0` once out), and resets used. |
+| `ready` | While forming up, whether the car is ready; otherwise `null`. |
+
+Plus `number`, `team`, `teamName`, `teamShort`, `teamColor`, `teamLogo`,
+`color` and `onCamera`, as in `drivers`.
+
+**`drag`**, also `/drag.json`. With no ladder, `phase` is `idle`, `entrants` and
+`rounds` are `[]` and `current` is `null`.
+
+| Field | Meaning |
+|---|---|
+| `phase`, `phaseText` | `idle` (No ladder), `ready` (a pass called), `staging`, `tree` (the lights are coming down), `running` (On the strip), `result` (a pass just settled) or `complete`. |
+| `format`, `formatText` | `single`, `double` or `points` (Single elimination, Double elimination, Points). |
+| `lanes`, `advance` | Lanes a pass, and how many go through from each. |
+| `tree` | `sportsman` or `pro`. |
+| `dialIn` | A bracket night: each driver runs to a dial-in. |
+| `practice` | The pass on the strip is a practice pass, not on the ladder. |
+| `round`, `roundLabel`, `roundCount` | The round running (`Semifinal`, `Final`, `Losers Round 3`), and how many rounds are drawn so far. |
+| `passIndex`, `passCount`, `passText` | The pass in that round, of how many, and `2/4`. |
+| `champion`, `championId` | The winner once the ladder is decided. |
+| `lights` | The tree as the game serving the feed shows it: `off`, `staged`, `amber1`, `amber2`, `amber3`, `green` or `red`. |
+| `entrants` | Everyone on the ladder, in standings order, below. |
+| `rounds` | The bracket: every round drawn so far, below. |
+| `current` | The pass on the strip or called next, below; `null` with none. |
+
+Each of `entrants`:
+
+| Field | Meaning |
+|---|---|
+| `id`, `name`, `seed` | As in `drivers`, and their seed. |
+| `position`, `posText` | Place in the standings (`-` once withdrawn). |
+| `status`, `statusText` | `in`, `out`, `champion` or `withdrawn`; and In, Out (R2), WINNER, Withdrawn, or Offline for one not connected. |
+| `out`, `online`, `outRound` | Out of the ladder (or withdrawn), connected, and the round they went out in. |
+| `wins`, `losses`, `points`, `recordText`, `passes` | Their record, `2-1` (or `12 pts` on a points night), and passes run. |
+| `dial`, `dialText` | Their dial-in on a bracket night. |
+| `bestET`, `bestRT`, `bestSpeed` | Their best ET, reaction time and trap speed, each with its `...Text` (`bestETText` `7.612`, `bestRTText` `0.048`, `bestSpeedText` `176.4`). |
+| `lastET`, `lastRT`, `lastSpeed` | Their last pass's, with `lastETText`, `lastRTText` and `lastSpeedText`. |
+
+Plus `number`, `team`, `teamName`, `teamShort`, `teamColor`, `teamLogo`,
+`color` and `onCamera`, as in `drivers`.
+
+Each of `rounds`: `n` (from 1), `side` (`w`, the winners side or the only one;
+`l`, the losers bracket; `f`, a final where they meet), `label`, `done`, `live`
+(the round running) and `passes`. The ladder is drawn a round at a time and
+seeded again every round, so follow a driver by `seed` from one round to the
+next. Each of `passes`: `index` (from 1), `bye` (one car, through on its own),
+`done`, `live` (the pass on the strip), `winner` (a name, once done) and `lanes`.
+Each of `lanes`:
+
+| Field | Meaning |
+|---|---|
+| `lane`, `seed`, `id`, `name` | The lane, and who is in it. |
+| `dial`, `dialText` | Their dial-in, on a bracket night. |
+| `rt`, `rtText`, `et`, `etText`, `speed`, `speedText` | Reaction time, elapsed time and trap speed (mph). |
+| `foul`, `brokeOut`, `dnf` | A red light, ran under the dial-in, no time. |
+| `pos`, `through` | Place in the pass, and whether it took them through. |
+| `note` | NOT READY, RED LIGHT, BREAKOUT or DNF; `""` otherwise. |
+
+Plus `number`, `team`, `teamName`, `teamShort`, `teamColor`, `teamLogo` and
+`color`. A live pass's lanes are `current`'s until it settles.
+
+**`current`**: `round`, `roundLabel`, `index`, `count`, `practice`, `time` (the
+pass clock) and `lanes`, each a lane as above plus `delay` (a handicap start, in
+seconds), `ready` (`null` until asked), `prestaged`, `staged` and `home`
+(across the finish).
 
 #### The track map
 
