@@ -10633,10 +10633,15 @@ local function onServerUpdate(rawData)
   session.extraLaps   = tonumber(data.extraLaps) or 0
   -- The flag, and a notice the moment it CHANGES.
   local wasFlag = session.raceFlag
+  -- STILL RUNNING AFTER THIS UPDATE. session.phase is only brought up to date
+  -- further down, so a race that ends under caution (caution off and phase
+  -- 'finished' on the same update) read as a caution lifted mid-race and
+  -- flashed RESTART - GREEN FLAG over the results.
+  local runningOn = sessionRunning() and (data.phase == 'racing' or data.phase == 'qualifying')
   if data.flag == 'green' or data.flag == 'yellow' or data.flag == 'red' then
     session.raceFlag = data.flag
   end
-  if session.raceFlag ~= wasFlag and sessionRunning() then
+  if session.raceFlag ~= wasFlag and runningOn then
     -- The flag is the headline; the instruction is the second line.
     if session.raceFlag == 'red' then
       pushNotice('flag', 'RED FLAG',
@@ -10711,7 +10716,7 @@ local function onServerUpdate(rawData)
   elseif wasRestart and not session.restartPending and session.caution then
     pushNotice('flag', 'RESTART WAVED OFF',
       { sub = 'Stay under caution, hold your position', color = 'yellow' })
-  elseif wasCaution and not session.caution and sessionRunning() then
+  elseif wasCaution and not session.caution and runningOn then
     -- The restart gets its own word: the one green a driver must be READY for.
     pushNotice('flag', 'RESTART - GREEN FLAG',
       { sub = 'Racing resumes', color = 'green' })
