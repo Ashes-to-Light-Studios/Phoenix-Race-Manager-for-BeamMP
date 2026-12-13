@@ -51,6 +51,7 @@ local FILES = {
   'lua/ge/extensions/raceManager/stock.lua',
   'lua/ge/extensions/raceManager/share.lua',
   'lua/ge/extensions/raceManager/tires.lua',
+  'lua/ge/extensions/raceManager/draft.lua',
   'lua/vehicle/extensions/raceManager/tireWear.lua',
   'server/RaceManager/main.lua',
   'server/RaceManager/derby.lua',
@@ -82,6 +83,7 @@ local HOSTS = {
       'lua/ge/extensions/raceManager/stock.lua',
       'lua/ge/extensions/raceManager/share.lua',
       'lua/ge/extensions/raceManager/tires.lua',
+      'lua/ge/extensions/raceManager/draft.lua',
     } },
   { host = 'server/RaceManager/main.lua', modules = {
       'server/RaceManager/derby.lua',

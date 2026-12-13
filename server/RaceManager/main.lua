@@ -555,6 +555,10 @@ local race = {
   gridKind       = 'grid',
   -- Qualifying session rules.
   ghostQuali     = false,    -- rivals are ghosts during qualifying
+  ghostQualiInvisible = false, -- ...drawn at alpha 0 instead of see-through
+  -- BeamNG's drafting (core_interAero), which every client runs for its own
+  -- car. Locked while a session is under way, as tire wear is.
+  drafting       = true,
   -- qualiLapLimit counts TIMED laps: the out lap is extra.
   qualiLapLimit  = 0,        -- timed laps allowed per driver (0 = unlimited)
   qualiTimeLimit = 0,        -- seconds the session runs for (0 = unlimited)
@@ -1981,6 +1985,8 @@ local function broadcastState(targetPid)
     autoPracticeNow = race.practiceAutoNow and race.practiceAutoNow(),
     -- Qualifying rules and clock.
     ghostQuali     = race.ghostQuali,
+    ghostQualiInvisible = race.ghostQualiInvisible,
+    drafting       = race.drafting,
     -- Start from the pit stalls: the two switches, and the grid in force.
     qualiFromPits  = race.qualiFromPits,
     raceFromPits   = race.raceFromPits,
@@ -2850,6 +2856,7 @@ local function buildResultsText(cupRound)
     race.racePaceLapRun and ' + pace lap (not counted in Laps)' or '',
     ran and string.format(', %d lap%s run', leaderLaps, leaderLaps == 1 and '' or 's') or '',
     #final))
+  if race.drafting == false then add(' Drafting: off') end
   -- A distance that moved during the race, and why.
   if (race.extraLaps or 0) ~= 0 then
     local byControl = race.extraLaps - race.extraCaution - race.extraGwc
@@ -2937,7 +2944,8 @@ local function buildResultsText(cupRound)
   add('--- QUALIFYING RESULTS ---')
   -- The lap limit counts TIMED laps; the out lap is said separately.
   add(string.format(' Format: %s%s%s%s',
-    race.ghostQuali and 'ghost mode' or 'standard',
+    race.ghostQuali and (race.ghostQualiInvisible and 'ghost mode, rivals invisible' or 'ghost mode')
+      or 'standard',
     race.qualiOutLapRun and ', out lap not timed' or '',
     race.qualiLapLimit > 0 and (', ' .. race.qualiLapLimit .. ' timed lap limit') or '',
     race.qualiTimeLimit > 0 and (', ' .. race.qualiTimeLimit .. 's limit') or ''))
@@ -3821,12 +3829,35 @@ function RM_onSetTireWear(pid, rawData)
 end
 
 -- Ghost qualifying: enforced client-side; the server holds the switch.
+-- { enabled, invisible }: invisible missing leaves it as it is.
 function RM_onSetGhostQuali(pid, rawData)
   local data = adminPayload(pid, rawData)
   if not data then return end
   race.ghostQuali = data.enabled == true or data.enabled == 1
+  if data.invisible ~= nil then
+    race.ghostQualiInvisible = data.invisible == true or data.invisible == 1
+  end
   broadcastState()
   print('[RaceManager] Ghost qualifying ' .. (race.ghostQuali and 'ENABLED' or 'disabled')
+    .. (race.ghostQualiInvisible and ' (rivals invisible)' or '')
+    .. ' by ' .. (MP.GetPlayerName(pid) or pid))
+end
+
+-- Drafting: { enabled }. Enforced client-side. Locked while a session is
+-- under way: a race is driven on the air it started with.
+function RM_onSetDrafting(pid, rawData)
+  if not requireAuth(pid) then return end
+  if sessionUnderWay() then
+    MP.SendChatMessage(pid, '[RaceManager] Drafting is locked while a session is running. '
+      .. 'Change it before the next one.')
+    broadcastState(pid)
+    return
+  end
+  local data = adminPayload(pid, rawData, true)
+  if not data then return end
+  race.drafting = data.enabled == true or data.enabled == 1
+  broadcastState()
+  print('[RaceManager] Drafting ' .. (race.drafting and 'on' or 'OFF')
     .. ' by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
@@ -13556,6 +13587,7 @@ function onInit()
   MP.RegisterEvent('RM_SetPitStart',      'RM_onSetPitStart')
   MP.RegisterEvent('RM_SetPitStopRule',   'RM_onSetPitStopRule')
   MP.RegisterEvent('RM_SetTireWear',      'RM_onSetTireWear')
+  MP.RegisterEvent('RM_SetDrafting',      'RM_onSetDrafting')
   MP.RegisterEvent('RM_SetQualiLimits',   'RM_onSetQualiLimits')
   -- Module 1: vehicle reset ruleset + forced spectator reports
   MP.RegisterEvent('RM_SetMaxResets',     'RM_onSetMaxResets')

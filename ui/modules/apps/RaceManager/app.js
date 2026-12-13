@@ -330,6 +330,9 @@ angular.module('beamng.apps')
       $scope.gridUi = { slot: {} };
       // Qualifying rules.
       $scope.ghostQuali = false;
+      $scope.ghostQualiInvisible = false;
+      // BeamNG's drafting, the server's switch: on until it says otherwise.
+      $scope.drafting = true;
       $scope.qualiFromPits = false;
       $scope.raceFromPits = false;
       // Which car starts in which stall: 'grid' (stall 1 is pole) or
@@ -3034,6 +3037,9 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           // and resets fields are: only when the server's value actually moved,
           // so an edit in progress is never yanked out from under the admin.
           $scope.ghostQuali = !!data.ghostQuali;
+          $scope.ghostQualiInvisible = !!data.ghostQualiInvisible;
+          // Only false is off: a server without the switch leaves it on.
+          $scope.drafting = data.drafting !== false;
           // The Auto practice switch; null from a server without it.
           $scope.autoPractice = (typeof data.autoPractice === 'boolean') ? data.autoPractice : null;
           $scope.qualiFromPits = !!data.qualiFromPits;
@@ -6705,6 +6711,13 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       $scope.toggleGhostQuali = function () {
         bngApi.engineLua('raceManager.setGhostQuali(' + (!$scope.ghostQuali) + ')');
       };
+      $scope.toggleGhostQualiInvisible = function () {
+        bngApi.engineLua('raceManager.setGhostQuali(' + $scope.ghostQuali + ', '
+          + (!$scope.ghostQualiInvisible) + ')');
+      };
+      $scope.toggleDrafting = function () {
+        bngApi.engineLua('raceManager.setDrafting(' + (!$scope.drafting) + ')');
+      };
       // Mandatory pit stops and the pit services. A blank box is mid-edit:
       // nothing is sent. `o` overrides: { missed, allow: {fuel,tires,repair}, change }.
       function sendPitStopRule(o) {
@@ -7036,7 +7049,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         switch (key) {
           case 'quali':
             p.push(s.qualiLimitLabel());
-            p.push(s.ghostQuali ? 'ghosts on' : 'no ghosts');
+            p.push(!s.ghostQuali ? 'no ghosts' : (s.ghostQualiInvisible ? 'invisible ghosts' : 'ghosts on'));
             p.push(s.qualiFromPits ? 'from the pit stalls' : 'from the grid');
             break;
           case 'grid':
@@ -7087,6 +7100,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
               p.push({ set: 'whole sets', pair: 'pairs' }[tr.tireChange] || 'single tires');
             }
             if (tw.optOut && (tw.on || tw.warmup)) { p.push('drivers may switch off between sessions'); }
+            p.push(s.drafting ? 'drafting on' : 'no drafting');
             break;
           case 'caution':
             p.push(s.cautionMode === 'call' ? 'Freeze at the call' : 'Race back to the line');

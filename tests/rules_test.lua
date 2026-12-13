@@ -150,7 +150,8 @@ RM_onSetPaceLap(0, '{"enabled":true}')
 RM_onSetLuckyDog(0, '{"enabled":true}')
 RM_onSetLapsBack(0, '{"enabled":true}')
 RM_onSetCautionMode(0, '{"mode":"call"}')
-RM_onSetGhostQuali(0, '{"enabled":true}')
+RM_onSetGhostQuali(0, '{"enabled":true,"invisible":true}')
+RM_onSetDrafting(0, '{"enabled":false}')
 RM_onSetQualiLimits(0, '{"laps":3,"seconds":0}')
 RM_onSetHeats(0, '{"count":3,"transfer":4,"laps":6}')
 RM_onSetHeatDraw(0, '{"mode":"random"}')
@@ -177,6 +178,8 @@ local function sameRules(s, what)
     what .. ': pace lap and caution rules')
   check(s.ghostQuali == true and s.qualiLapLimit == 3 and s.qualiTimeLimit == 0,
     what .. ': qualifying')
+  check(s.ghostQualiInvisible == true, what .. ': invisible qualifying ghosts')
+  check(s.drafting == false, what .. ': drafting off')
   check(s.heatCount == 3 and s.heatTransfer == 4 and s.heatLaps == 6 and s.heatDraw == 'random',
     what .. ': heat program')
   check(s.gridMode == 'reverse' and s.readyCheck == false, what .. ': grid order and ready check')
@@ -283,6 +286,8 @@ s = state()
 check(s.totalLaps == 5 and s.raceMode == 'laps' and s.maxResets == -1 and s.paceLap == false
   and s.heatCount == 0 and s.gridMode == 'quali' and s.readyCheck == true and s.ghostQuali == false,
   'the server defaults are config.json\'s rules')
+check(s.ghostQualiInvisible == false and s.drafting == true,
+  'and by default qualifying ghosts are see-through and drafting is on')
 check(s.rulesets.atDefaults == true and s.rulesets.active == nil, 'and are marked in force')
 
 -- Refused mid-session, as every rule's own switch is.
@@ -291,6 +296,10 @@ RM_onStartQualifying(0)
 RM_onStartCountdown(0)
 RM_CountdownTick(); RM_CountdownTick(); RM_CountdownTick()
 check(state().phase == 'qualifying', 'qualifying is running')
+chat = {}
+RM_onSetDrafting(0, '{"enabled":false}')
+check(state().drafting == true and chatHas('Drafting is locked'),
+  'drafting is refused while a session runs, and the admin is told why')
 rules(0, 'load', 'Endurance')
 check(state().totalLaps == 5 and lastNotice(0):find('Finish the session', 1, true),
   'a load is refused while a session runs')

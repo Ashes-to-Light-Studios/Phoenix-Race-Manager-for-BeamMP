@@ -177,7 +177,7 @@
          they come and go mid-session, so with them in the run above they were
          what moved the corner controls around while you were reaching for one. -->
     <span class="rm-bar-break"></span>
-    <span class="rm-ghost-badge" ng-if="phase === 'qualifying' && ghostQuali" title="Rival cars are ghosted this session">GHOST</span>
+    <span class="rm-ghost-badge" ng-if="phase === 'qualifying' && ghostQuali" title="{{ ghostQualiInvisible ? 'Rival cars are invisible ghosts this session' : 'Rival cars are ghosted this session' }}">GHOST</span>
     <!-- Only while THIS driver still owes theirs. It used to stand for the whole
          session, announcing a rule about a lap that was long gone -- which on a
          race reads as qualifying leaking into it, because the out lap used to be
@@ -1403,6 +1403,16 @@
         {{ ghostQuali ? '✓ Enabled' : 'Disabled' }}
       </button>
     </span>
+    <!-- INVISIBLE GHOSTS: the same ghost, drawn at alpha 0. A spectator still
+         sees every car. -->
+    <span class="rm-setting" ng-if="ghostQuali"
+          title="Each driver sees no rival cars at all in qualifying, not even see-through ones. Spectators still see every car. BeamMP's nametags still show over them.">
+      <label>Invisible ghosts</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': ghostQualiInvisible}"
+              ng-click="toggleGhostQualiInvisible()">{{ ghostQualiInvisible ? '&#10003; On' : 'Off' }}</button>
+      <span class="rm-setting-val" ng-if="ghostQualiInvisible">Rivals are not drawn at all</span>
+      <span class="rm-setting-val" ng-if="!ghostQualiInvisible">Off: rivals are see-through</span>
+    </span>
     <!-- START FROM THE PIT STALLS. The server decides at the grid whether the
          stalls can take the field (a stall each, and the pit start's first
          checkpoint running between none of them) and says so in chat if not. -->
@@ -2062,7 +2072,7 @@
     <div class="rm-fold">
       <button type="button" class="rm-fold-head" ng-click="toggleFold('tires')">
         <span class="rm-fold-caret">{{ foldOpen('tires') ? '▾' : '▸' }}</span>
-        <span class="rm-fold-name">Tires</span>
+        <span class="rm-fold-name">Tires and drafting</span>
         <span class="rm-fold-sum" ng-if="!foldOpen('tires')">{{ foldSummary('tires') }}</span>
       </button>
       <div class="rm-fold-body" ng-if="foldOpen('tires')">
@@ -2168,6 +2178,15 @@
         </div>
       </div>
       <span class="rm-setting-val">The smallest change a driver may pick</span>
+    </span>
+    <!-- DRAFTING: BeamNG's own (core_interAero), on or off for every driver,
+         in and out of sessions. Locked during a session, like tire wear. -->
+    <span class="rm-setting" title="BeamNG's drafting: a car close behind or beside another gets a tow from its slipstream. Off for every driver, in and out of sessions. Ghosts give and take a tow too while it is on.">
+      <label>Drafting</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': drafting}"
+              ng-click="toggleDrafting()" ng-disabled="!canSetRules()">{{ drafting ? '&#10003; On' : 'Off' }}</button>
+      <span class="rm-setting-val" ng-if="drafting">The game's slipstream, as in single player</span>
+      <span class="rm-setting-val" ng-if="!drafting">Off: no car gets a tow</span>
     </span>
       </div>
     </div>

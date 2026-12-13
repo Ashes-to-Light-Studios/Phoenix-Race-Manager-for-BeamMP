@@ -110,6 +110,8 @@ local SPEC = {
   { 'jumpStartPenalty', { time = true, joker = true } },
   { 'jumpStartSeconds', 'half', 0, 60 },
   { 'ghostQuali', 'bool', default = false },
+  { 'ghostQualiInvisible', 'bool', default = false },
+  { 'drafting', 'bool', default = true },
   { 'qualiFromPits', 'bool', default = false },
   { 'raceFromPits', 'bool', default = false },
   { 'qualiPitOrder', { grid = true, assigned = true }, default = 'grid' },

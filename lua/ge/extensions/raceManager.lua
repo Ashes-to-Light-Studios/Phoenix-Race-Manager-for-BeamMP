@@ -720,7 +720,10 @@ local ghost = {
   -- Estimated server clock (race.time), set per broadcast and advanced locally.
   serverTime = 0,
   -- League rules, mirrored from the server; defaults until it is heard from.
-  rules = { onReset = true, minSec = 5.0, maxSec = 15.0 },
+  -- qualiInvisible: a 'quali' ghost is drawn at alpha 0, not GHOST_ALPHA.
+  rules = { onReset = true, minSec = 5.0, maxSec = 15.0, qualiInvisible = false },
+  -- What the cars were last drawn for: an invisible quali ghost in force.
+  qualiHidden = false,
   -- Why our ghost is held past its timer, for the log.
   blockReason = nil,
   refresh  = 0,       -- seconds until the next re-assert sweep
@@ -7327,12 +7330,23 @@ function ghost.alphaFor(vehId)
   -- 'bystander' only ever sits on our own rig.
   local set = vehId ~= nil and ghost.veh[vehId] or nil
   if set and set.bystander then return 1 end
+  -- Over any other reason's fade: a rival resetting mid-quali stays unseen.
+  if set and set.quali and ghost.rules.qualiInvisible then return 0 end
   local left = ghost.left[vehId]
   local fade = TUNE.GHOST_FADE_OUT_SEC
   if not left or fade <= 0 or left >= fade then return TUNE.GHOST_ALPHA end
   if left <= 0 then return TUNE.GHOST_ALPHA end
   local t = 1 - (left / fade)          -- 0 at fade start, 1 at contact
   return TUNE.GHOST_ALPHA + (1 - TUNE.GHOST_ALPHA) * t
+end
+
+-- Every ghosted car drawn again at the alpha alphaFor gives it now. On a
+-- change only: fade skips no-ops, but this walks every ghost.
+function ghost.redraw()
+  for vehId in pairs(ghost.applied) do
+    local got, veh = pcall(getObjectByID, vehId)
+    if got and veh then ghost.fade(vehId, veh, ghost.alphaFor(vehId)) end
+  end
 end
 
 -- A car's oriented bounding box, as overlapsOBB_OBB wants it, with `margin`
@@ -7509,6 +7523,7 @@ local function clearGhostReasons()
   ghost.practiceRemote = {}
   ghost.bystander = false
   ghost.respawn = {}
+  ghost.qualiHidden = false
   -- Swept over EVERY car, whatever the bookkeeping thinks: an entry lost to a
   -- reused id or a reloaded extension would otherwise stay intangible.
   ghost.applied = {}
@@ -7789,20 +7804,23 @@ local function ghostUpdate(dt)
   if wantQuali ~= (ghost.field.quali == true) then
     setGhostReason('quali', wantQuali)
   end
+  -- Invisible on or off redraws: a car keeping another reason keeps its alpha.
+  local hidden = wantQuali and ghost.rules.qualiInvisible
+  if hidden ~= ghost.qualiHidden then
+    ghost.qualiHidden = hidden
+    ghost.redraw()
+  end
 
   -- --- joined mid-session (or sitting out) ----------------------------------
   -- The server flags a mid-session arrival instead of entering them; their car
   -- is ghosted for as long as the flag lasts (cleared when the next grid forms).
   if ghost.ownOut() ~= ghost.bystander then ghost.syncBystander() end
   -- Starting or stopping watching redraws every ghost at once: solid while we
-  -- watch, faded again once we drive. alphaFor decides; fade skips no-ops.
+  -- watch, faded again once we drive.
   local watching = ghost.watching()
   if watching ~= ghost.watchingWas then
     ghost.watchingWas = watching
-    for vehId in pairs(ghost.applied) do
-      local got, veh = pcall(getObjectByID, vehId)
-      if got and veh then ghost.fade(vehId, veh, ghost.alphaFor(vehId)) end
-    end
+    ghost.redraw()
   end
   -- Said when the session RUNS, not when the ghost goes on: forming a grid
   -- calls everyone, and a called car is a ghost until Ready.
@@ -8222,6 +8240,13 @@ do
   M.radarForget = radar.forget
 end
 
+-- Drafting, the server's switch, the same way. See draft.lua.
+do
+  local draft = require('raceManager/draft')
+  draft.init({ forEachVehicle = forEachVehicle })
+  M.draftSync, M.draftUpdate, M.draftRestore = draft.sync, draft.update, draft.restore
+end
+
 -- The Track Map app's shape and cars, and the feed's, the same way. See
 -- trackmap.lua.
 do
@@ -8387,6 +8412,8 @@ function M.onUpdate(dt)
   if M.radarUpdate then M.radarUpdate(dt) end
   -- The Lights app's lift meter: one comparison unless a lift is being served.
   if M.lightsUpdate then M.lightsUpdate(dt) end
+  -- Drafting: one comparison while it is on.
+  M.draftUpdate()
   -- The Track Map app and the feed's map: a scan five times a second while
   -- either wants one, else two comparisons.
   M.trackMapUpdate(dt)
@@ -8433,6 +8460,7 @@ function M.ghostStatus()
     fieldReasons   = table.concat(reasons, ','),
     phase          = session.phase,
     ghostQuali     = ghostQuali,
+    qualiInvisible = ghost.rules.qualiInvisible,
   }
 end
 
@@ -10922,6 +10950,8 @@ local function onServerUpdate(rawData)
     if type(data.dragStrip) == 'boolean' then track.dragStrip = data.dragStrip end
   end
   ghostQuali = data.ghostQuali == true
+  ghost.rules.qualiInvisible = data.ghostQualiInvisible == true
+  M.draftSync(data.drafting)
   qualiOutLap = data.qualiOutLap == true
   if type(data.qualiLapLimit)  == 'number' then qualiLapLimit  = data.qualiLapLimit  end
   if type(data.qualiTimeLimit) == 'number' then qualiTimeLimit = data.qualiTimeLimit end
@@ -12185,13 +12215,26 @@ function M.setTireWear(on, rate, grip, warmup, warmRate, coldGrip, optOut, flat)
   end
 end
 
-function M.setGhostQuali(enabled)
+-- `invisible` nil leaves that switch as it is.
+function M.setGhostQuali(enabled, invisible)
   enabled = enabled and true or false
+  if invisible ~= nil then invisible = invisible == true end
   if inMultiplayer() then
-    TriggerServerEvent('RM_SetGhostQuali', jsonEncode({ enabled = enabled }))
+    TriggerServerEvent('RM_SetGhostQuali', jsonEncode({ enabled = enabled, invisible = invisible }))
   else
     ghostQuali = enabled
+    if invisible ~= nil then ghost.rules.qualiInvisible = invisible end
     pushRouteState()
+  end
+end
+
+-- BeamNG's drafting (core_interAero), on or off for every driver.
+function M.setDrafting(enabled)
+  enabled = enabled == true
+  if inMultiplayer() then
+    TriggerServerEvent('RM_SetDrafting', jsonEncode({ enabled = enabled }))
+  else
+    M.draftSync(enabled)
   end
 end
 
@@ -12918,6 +12961,7 @@ function M.onExtensionUnloaded()
   resetToIdle('extension unloaded')
   -- No frame is coming to take the props out.
   props.destroy()
+  M.draftRestore()
 end
 
 -- The level's objects die with it; drop the ids so none is deleted by mistake
@@ -12942,6 +12986,7 @@ local function onSessionLeave()
   if M.uploadCancel then M.uploadCancel(true) end
   if package.loaded['raceManager/share'] then package.loaded['raceManager/share'].importCancel() end
   resetToIdle('BeamMP session ended')
+  M.draftRestore()
 end
 
 M.onBeamMPServerLeave = onSessionLeave   -- BeamMP v4.22.0+

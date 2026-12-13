@@ -532,7 +532,7 @@ With tire wear off, Tires are a whole set at the set time, so the shipped stop
 is the repair, 6 s of tires and the fuel. A league without tire wear can turn
 Tires off here, or set the tire times to 0.
 
-**Tire changes** (under **Race → Tires**, shown with tire wear on and Tires
+**Tire changes** (under **Race → Tires and drafting**, shown with tire wear on and Tires
 allowed) is the smallest change a driver may
 pick: **Whole set** (all four only), **Pairs** (all four, the fronts, rears,
 lefts or rights) or **Single tires** (any of those, or one tire), as shipped.
@@ -542,7 +542,7 @@ fresh fronts (3 s) against a whole set. A flat outside the chosen tires is one
 tire more.
 
 The times are set under **Race → Pits** (**Pit repair**, **Pit fuel**) and
-**Race → Tires** (**Pit tires**, a tire and a set), locked while a session runs
+**Race → Tires and drafting** (**Pit tires**, a tire and a set), locked while a session runs
 and kept in [rulesets](#rulesets). 0 makes a service free. The tire times apply
 with tire wear off too: a flat fixed at a stop pays its tire.
 
@@ -593,7 +593,7 @@ Each tire's wear comes from its slip energy, the game's own measure of the
 work a sliding tire does, and grip is the friction of the tire's tread, scaled
 the way the game scales it for a flat. A flat tire is left as the game made it.
 
-Set under **Race → Tires**: **Tire wear** on or off, **Rate** (10-1000%),
+Set under **Race → Tires and drafting**: **Tire wear** on or off, **Rate** (10-1000%),
 **Worn grip** (50-99%) and **Flat when worn out**. Locked while a session runs
 and kept in [rulesets](#rulesets).
 
@@ -617,14 +617,14 @@ heat on them.
 - **With wear on too** the two multiply: a half-worn cold tire has both cuts.
 - **Only your own car**, as with wear: nothing is sent between drivers.
 
-Set under **Race → Tires**: **Tire warm-up** on or off, **Rate** (25-400%) and
+Set under **Race → Tires and drafting**: **Tire warm-up** on or off, **Rate** (25-400%) and
 **Cold grip** (50-99%). Locked while a session runs and kept in
 [rulesets](#rulesets).
 
 #### Switching tires off between sessions
 
 Off as shipped. With **Drivers may switch off** set to **Between sessions**
-under **Race → Tires** (shown while wear or warm-up is on), each driver may
+under **Race → Tires and drafting** (shown while wear or warm-up is on), each driver may
 switch tire wear and warm-up off for their own car, to test alone without
 wearing out a set or waiting for heat.
 
@@ -962,11 +962,12 @@ top. Only your best counts. A driver who uses their lap allowance is taken
 off the track until the session ends, then gets their car back with everyone
 else. **End Session** closes qualifying early but keeps the times.
 
-Two qualifying options sit in the admin settings:
+These qualifying options sit in the admin settings:
 
 | Setting | What it does |
 |---------|--------------|
 | **Ghost quali** | Rival cars stop being obstacles for the session, so a flying lap can't be ruined by traffic. Ghosted cars are faded so you can see who they are. |
+| **Invisible ghosts** | Shown with **Ghost quali** on, off as shipped. Each driver sees no rival cars at all, not even faded ones: the same ghost, not drawn. Spectators still see every car, and BeamMP's nametags still show over the cars. A rival still ghosted after the session (a reset ghost running on) is drawn faded again the moment qualifying ends. Kept in [rulesets](#rulesets). |
 | **Quali length** | Whether the session is run to a **lap allowance** or to a **clock** - pick one, and only that box is shown. |
 
 **A qualifying session runs to laps or to a clock, not both.** The **Quali
@@ -2215,7 +2216,30 @@ its ghost, and parking inside another car is a way to stay ghosted. Neither is
 penalised - the log is there so an admin can see it and rule on it themselves.
 
 Ghosting is collision and rendering only. Checkpoint, lap and split validation
-are completely unaffected.
+are completely unaffected. It does not stop [drafting](#drafting): BeamNG's
+drafting never asks whether a car is a ghost.
+
+### Drafting
+
+On as shipped. BeamNG's own drafting gives a car close behind or beside another
+a tow from its slipstream. Switch it off under **Race → Tires and drafting**,
+and no car on the server gets a tow, in a session or not, free roam included.
+
+- **Ghosts too.** The game's drafting ignores ghosting, so with it on a ghost
+  still gives and takes a tow: a faded or invisible rival in [ghost
+  qualifying](#step-5---qualifying), a reset ghost, a finished car. Off is the
+  only way to stop that.
+- **Every driver at once.** Each driver's game works out the tow for their own
+  car, which is why it is the server's switch and not a driver's: one driver
+  with it off would lose the tow and nobody else would.
+- **How.** The game's drafting is its `core_interAero` extension. Off, each
+  driver's game unloads it and clears the wind it left on every car, and
+  unloads it again whenever a level load brings it back. On again, or leaving
+  the server, puts it back.
+
+Locked while a session runs, so a race is driven on the air it started with,
+and kept in [rulesets](#rulesets). A race run with it off says
+`Drafting: off` in the results file.
 
 ### Picking a track or an arena
 
@@ -2283,7 +2307,7 @@ still racing:
 
   **You still see your own car normally.** Everyone else sees it translucent.
   Its collisions are off in both directions: nobody still racing can hit, block,
-  push, ram or draft off you, and you cannot touch their physics at all. Finished
+  push or ram you, and you cannot touch their physics at all. Finished
   cars also pass through **each other**, so nobody can shunt a fellow spectator
   into the racing line. World and terrain collision are untouched, so you sit on
   the map as normal.
