@@ -18,3 +18,4 @@ pasted into Discord as it stands: Discord markdown, no front matter.
 | `first-race.md` | Run your first race |
 | `joker-lap.md` | Rallycross Joker Lap |
 | `pit-lane.md` | Set up a pit lane |
+| `place-mode.md` | Using Place Mode |
