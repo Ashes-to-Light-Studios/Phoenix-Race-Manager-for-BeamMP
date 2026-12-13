@@ -4,7 +4,7 @@ An update never touches your tracks, arenas, settings, cup, roster, garage, lap 
 
 Pick the way that fits your server.
 
-**Hosting panel: from inside the game (0.28.0 and later)**
+**Hosting panel: from inside the game**
 1. Download RaceManager-vX.Y.Z.zip from the release page.
 2. Log in with the admin password. On the Admin tab, in the Updates row, press Open folder, put the zip there and press Refresh.
 3. Press Send to server. Nobody is disconnected.
@@ -21,7 +21,3 @@ Or turn on Online features on the Admin tab. The server then checks for a new re
 2. Upload the zip into Resources/ itself, not Resources/Server/.
 3. Extract it there and let it replace the old files.
 4. Delete the zip and start the server.
-Use this for the first move to 0.28.0.
-
-**Coming from 0.23 or older?**
-The folders were renamed in 0.24. Update by hand or with an installer, not from the game. After a by-hand update, restart the server once more when the console asks.
