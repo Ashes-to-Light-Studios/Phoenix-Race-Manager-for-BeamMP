@@ -1,5 +1,6 @@
 -- Every Discord forum post in docs/forum/ fits in ONE message: Discord refuses
 -- past 2,000 characters, and a post split over several is harder to read.
+-- No emojis and no em dashes in them either.
 -- Run from the repo root: lua tests/forum_posts_test.lua
 
 local LIMIT = 2000
@@ -31,6 +32,17 @@ for _, name in ipairs(names) do
   check(length <= LIMIT, string.format('%s is %d characters, over the %d of one message',
     name, length, LIMIT))
   check(not text:find('\226\128\148', 1, true), name .. ' has an em dash')
+  -- No emojis: pictographs, the dingbat and symbol blocks, and the emoji
+  -- presentation selector that turns a plain symbol into one.
+  local emoji = nil
+  for _, cp in utf8.codes(text) do
+    if cp >= 0x1F000 or (cp >= 0x2600 and cp <= 0x27BF)
+       or (cp >= 0x2B00 and cp <= 0x2BFF) or cp == 0xFE0F then
+      emoji = cp
+      break
+    end
+  end
+  check(emoji == nil, string.format('%s has an emoji (U+%04X)', name, emoji or 0))
   print(string.format('%-24s %4d / %d', name, length, LIMIT))
 end
 
