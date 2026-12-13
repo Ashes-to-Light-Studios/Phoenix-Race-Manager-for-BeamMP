@@ -5521,7 +5521,7 @@ press Install. It is let go after ten minutes, after 30 seconds without a piece
 arriving, or if you stop it. It works with **Online features** off.
 
 **From 0.23.x or older, the folders are renamed.** Until 0.24.0 the plugin was
-`Resources/Server/PhoenixRM Server/` and the client mod `Resources/Client/PhoenixRM Client.zip`;
+`Resources/Server/RaceManager/` and the client mod `Resources/Client/RaceManager.zip`;
 they are now `Resources/Server/PhoenixRM Server/` (which also holds the
 LICENSE) and `Resources/Client/PhoenixRM Client.zip`, so a server owner can see
 what is installed. Unzipped over an old install, both copies are there at the
