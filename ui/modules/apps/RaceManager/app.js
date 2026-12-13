@@ -1544,6 +1544,9 @@ angular.module('beamng.apps')
         // How a car gets onto the line, and who drops the tree once it is
         // there. 'rollup' is the strip's own answer to both.
         stageMode: 'rollup', autoStart: true, stageWait: 45,
+        // Putting a car on the strip repairs and refuels it, unless these are
+        // off: then damage and fuel carry from pass to pass.
+        repair: true, refuel: true,
         // What the LOADED TRACK offers (lanes are its start positions, the
         // finish its last gate), so the panel can say why a build is refused.
         stripLanes: 0, stripGates: 0,
@@ -1565,7 +1568,11 @@ angular.module('beamng.apps')
                         rounds: 3, tree: 'sportsman', seed: 'random',
                         dialIn: false, breakout: true, timeout: 60, dial: '',
                         dialSeed: '', dialFor: '',
-                        stageMode: 'rollup', autoStart: true, stageWait: 45 };
+                        stageMode: 'rollup', autoStart: true, stageWait: 45,
+                        repair: true, refuel: true };
+      // Re-pairing on the ladder board: the seed picked first, then the one it
+      // trades places with. An object for the dot rule.
+      $scope.dragPick = { seed: null };
       // The tree, as this client's own lights, pushed by the Lua module (see
       // drag.lua). The stage bulbs are where the car stands, apart from the
       // ambers; under 'hold' both are lit on placement.
@@ -4074,6 +4081,8 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           if (data.stageWait !== undefined) { d.stageWait = data.stageWait; }
           if (data.dialIn !== undefined) { d.dialIn = data.dialIn === true; }
           if (data.breakout !== undefined) { d.breakout = data.breakout !== false; }
+          if (data.repair !== undefined) { d.repair = data.repair !== false; }
+          if (data.refuel !== undefined) { d.refuel = data.refuel !== false; }
           // Ladder, field, finishing order and `champion` only arrive on a full
           // broadcast; absence must not clear the winner mid-pass.
           if (data.entrants !== undefined) {
@@ -4099,6 +4108,8 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             $scope.dragUi.breakout = d.breakout;
             $scope.dragUi.stageMode = d.stageMode;
             $scope.dragUi.autoStart = d.autoStart;
+            $scope.dragUi.repair = d.repair;
+            $scope.dragUi.refuel = d.refuel;
             dragSeed('stageWait', 'stageWait', data.stageWait);
           }
           // The dial box follows this driver's own entry, so somebody who set
@@ -4308,6 +4319,20 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         $scope.dragUi.autoStart = !$scope.dragUi.autoStart;
         $scope.dragApplyStaging();
       };
+      // Repair and refuel when a car is put on the strip, applied on the press.
+      $scope.dragApplyService = function () {
+        bngApi.engineLua('raceManager.dragSetService('
+          + ($scope.dragUi.repair ? 'true' : 'false') + ', '
+          + ($scope.dragUi.refuel ? 'true' : 'false') + ')');
+      };
+      $scope.dragToggleRepair = function () {
+        $scope.dragUi.repair = !$scope.dragUi.repair;
+        $scope.dragApplyService();
+      };
+      $scope.dragToggleRefuel = function () {
+        $scope.dragUi.refuel = !$scope.dragUi.refuel;
+        $scope.dragApplyService();
+      };
       // How many lanes are in the beams, for the header. Under roll-up this is
       // the one number an admin watches between pressing Stage and the tree.
       $scope.dragStagedCount = function () {
@@ -4332,6 +4357,82 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       };
       $scope.dragStage = function () {
         bngApi.engineLua('raceManager.dragStage()');
+      };
+      // THE DRAG GRID: the strip's start positions past the lanes, one group of
+      // `lanes` spots per pass. How many whole passes fit, the lanes included.
+      $scope.dragGridPasses = function () {
+        var lanes = Number($scope.drag.lanes) || 2;
+        return Math.floor((Number($scope.drag.stripLanes) || 0) / lanes);
+      };
+      $scope.dragGenerateGrid = function () {
+        $scope.dragPick.seed = null;
+        bngApi.engineLua('raceManager.dragGrid()');
+      };
+      // The live round's passes still to run, in running order, as the grid
+      // spots they take: the next on the lanes, each after it one group back.
+      // '' for a pass past the last spot, done, or in another round.
+      $scope.dragGridLabel = function (r, idx) {
+        if (!r || r.n !== $scope.drag.round || $scope.drag.practice) { return ''; }
+        var lanes = Number($scope.drag.lanes) || 2;
+        var passes = r.passes || [];
+        var onStrip = $scope.dragActive();
+        var k = 0;
+        for (var i = 0; i < passes.length; i++) {
+          if (passes[i].done) { continue; }
+          if (i === idx) {
+            var first = k * lanes + 1;
+            if (first + lanes - 1 > (Number($scope.drag.stripLanes) || 0)) { return ''; }
+            return (first === 1 ? (onStrip ? 'on the strip' : 'lanes ') : 'grid ')
+              + (first === 1 && onStrip ? '' : (first + '-' + (first + lanes - 1)));
+          }
+          k++;
+        }
+        return '';
+      };
+      // Can this lane chip be re-paired? Admin, the live round, a pass still to
+      // run and not the one on the strip.
+      $scope.dragPickable = function (r, p) {
+        if (!$scope.isAdmin || !r || !p || p.done || $scope.drag.practice) { return false; }
+        var idx = (r.passes || []).indexOf(p);
+        if (r.n !== $scope.drag.round) { return false; }
+        var ph = $scope.drag.phase;
+        if (ph === 'idle' || ph === 'complete') { return false; }
+        return !($scope.dragActive() && idx + 1 === $scope.drag.passIndex);
+      };
+      // Out of running order: stage this pass of the live round next.
+      $scope.dragStageable = function (r, p) {
+        return $scope.isAdmin && !!r && !!p && !p.done && !$scope.drag.practice
+          && r.n === $scope.drag.round && $scope.drag.phase === 'ready';
+      };
+      $scope.dragStagePass = function (idx) {
+        $scope.dragPick.seed = null;
+        bngApi.engineLua('raceManager.dragStage(' + ((Number(idx) || 0) + 1) + ')');
+      };
+      // Void a run pass and offer it again: between passes, any of the live
+      // round's; during the result hold, the pass just run (the last pass of a
+      // round draws the next one when the hold ends).
+      $scope.dragRerunable = function (r, p, idx) {
+        if (!$scope.isAdmin || !r || !p || !p.done || $scope.drag.practice) { return false; }
+        if (r.n !== $scope.drag.round) { return false; }
+        if ($scope.drag.phase === 'ready') { return true; }
+        return $scope.drag.phase === 'result' && idx + 1 === $scope.drag.passIndex;
+      };
+      $scope.dragRerun = function (idx) {
+        bngApi.engineLua('raceManager.dragRerun(' + ((Number(idx) || 0) + 1) + ')');
+      };
+      // Pick a driver, then the one they trade places with: same pass swaps
+      // lanes, another pass swaps opponents. Picking the same chip again drops it.
+      $scope.dragPickLane = function (r, p, ln) {
+        if (!$scope.dragPickable(r, p) || !ln) { return; }
+        var first = $scope.dragPick.seed;
+        if (first === null || first === undefined) {
+          $scope.dragPick.seed = ln.seed;
+          return;
+        }
+        $scope.dragPick.seed = null;
+        if (first === ln.seed) { return; }
+        bngApi.engineLua('raceManager.dragSwap(' + (Number(first) || 0) + ', '
+          + (Number(ln.seed) || 0) + ')');
       };
       // A warm-up pass: stages and holds in one press, times the run, scores
       // nothing. Works with one car, which is what makes the strip testable
