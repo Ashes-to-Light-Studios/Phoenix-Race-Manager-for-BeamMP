@@ -6319,16 +6319,36 @@ function race.packWatch()
   end
 end
 
+-- Is `a` past a gate `b` has not reached? Laps, then checkpoints: crossings,
+-- each reported the frame it happens.
+function race.gateAhead(a, b)
+  local la, lb = progress.lapsDone(a), progress.lapsDone(b)
+  if la ~= lb then return la > lb end
+  return (a.cpCleared or 0) > (b.cpCleared or 0)
+end
+
+-- When `rec` reached the gate it is past, on the server's clock. Now when
+-- unstamped: a lap credit moves the counter without a crossing.
+function progress.gateStamp(rec)
+  local onLap = rec.splits and rec.splits[rec.currentLap or 0]
+  return onLap and onLap[rec.cpCleared or 0] or race.time
+end
+
 -- THE PASS WATCH. Under a caution the board holds the frozen order whatever
 -- happens on the road, so a pass gains nothing while the yellow is out -- but
 -- the green thaws the board back to the road, and a place taken under yellow
 -- and never given back is kept from then on. So every car locked behind
--- another is compared with it on the road:
---   * ahead by PASS_MARGIN for PASS_CONFIRM seconds is a PASS: the driver is
---     told to give it back and race control is told who and whom. The margin
---     and the wait ride out telemetry: reports are a third of a second apart,
---     and two cars side by side swap places in them.
---   * back behind (by any amount) is the place GIVEN BACK, and both are told.
+-- another is compared with it AT THE GATES:
+--   * through a gate PASS_LEAD seconds or more before it is a PASS: the driver
+--     is told to give it back and race control is told who and whom.
+--   * the other car through a gate that far ahead again is the place GIVEN
+--     BACK, and both are told.
+-- NEVER BY THE DISTANCE TO THE NEXT GATE: it is a straight line, and on a leg
+-- that bends away from its gate the car behind reads closer. A pack running
+-- nose to tail through such bends logged every car passing every other and
+-- giving it back, several times a lap. The lead is timed from the crossing
+-- stamps, so the push cadence does not shorten it; under it, two cars side by
+-- side through a gate, a ping apart, are no pass.
 -- Cars a lap or more down are compared by race distance like everybody, so a
 -- lead-lap car going by a backmarker on the road is no pass. A car still OWED
 -- laps (the free pass, or laps back) is left out: it is dropping to the tail,
@@ -6338,7 +6358,7 @@ function race.checkCautionPasses()
   if not race.caution then return end
   -- Owed laps first: a car credited on this push is watched from here.
   race.checkTail()
-  local PASS_MARGIN, PASS_CONFIRM = 5.0, 1.0
+  local PASS_LEAD = 0.5
   local field = {}
   for _, rec in pairs(players) do
     if onTrack(rec) and rec.cautionPos and not rec.lapsOwed then
@@ -6358,9 +6378,18 @@ function race.checkCautionPasses()
     for j = 1, i - 1 do
       local b = field[j]
       local open = a.ucPass[b.id]
+      -- ucSeen: since when the car now in front has led through a gate.
+      local front, back = a, b
+      if open then front, back = b, a end
+      local lead = nil
+      if race.gateAhead(front, back) then
+        a.ucSeen[b.id] = a.ucSeen[b.id] or progress.gateStamp(front)
+        lead = race.time - a.ucSeen[b.id] >= PASS_LEAD
+      else
+        a.ucSeen[b.id] = nil
+      end
       if open then
-        -- Behind again by any amount: given back.
-        if race.aheadOnRoad(a, b, 0) == false then
+        if lead then
           open.restored = true
           a.ucPass[b.id], a.ucSeen[b.id] = nil, nil
           MP.SendChatMessage(a.id, string.format(
@@ -6370,36 +6399,28 @@ function race.checkCautionPasses()
         else
           names = names and (names .. ', ' .. displayName(b)) or displayName(b)
         end
-      else
-        local ahead = race.aheadOnRoad(a, b, PASS_MARGIN)
-        if ahead then
-          local since = a.ucSeen[b.id]
-          if not since then
-            a.ucSeen[b.id] = race.time
-          elseif race.time - since >= PASS_CONFIRM then
-            local entry = {
-              lap = a.currentLap or 0, at = race.time,
-              passer = displayName(a), passerId = a.id,
-              passed = displayName(b), passedId = b.id, restored = false,
-            }
-            race.cautionPasses[#race.cautionPasses + 1] = entry
-            a.ucPass[b.id] = entry
-            names = names and (names .. ', ' .. entry.passed) or entry.passed
-            -- Under a red the field is told to stop where it is, so the place
-            -- goes back once the red is lifted, not by moving now.
-            entry.underRed = race.flag == 'red' or nil
-            MP.SendChatMessage(a.id, string.format(entry.underRed
-              and '[RaceManager] PASSED UNDER THE RED FLAG: you went by %s. Stay stopped, '
-                .. 'and give the place back when the red is lifted. Race control has been told.'
-              or  '[RaceManager] PASSED UNDER CAUTION: you went by %s. Give the place '
-                .. 'back now: it does not count, and race control has been told.', entry.passed))
-            race.tellRaceControl(string.format(
-              '[RaceManager] Race control: %s passed %s under %s (lap %d).',
-              entry.passer, entry.passed, entry.underRed and 'the red flag' or 'caution', entry.lap))
-          end
-        elseif ahead == false then
-          a.ucSeen[b.id] = nil
-        end
+      elseif lead then
+        -- Cleared, so it times the give-back from here.
+        a.ucSeen[b.id] = nil
+        local entry = {
+          lap = a.currentLap or 0, at = race.time,
+          passer = displayName(a), passerId = a.id,
+          passed = displayName(b), passedId = b.id, restored = false,
+        }
+        race.cautionPasses[#race.cautionPasses + 1] = entry
+        a.ucPass[b.id] = entry
+        names = names and (names .. ', ' .. entry.passed) or entry.passed
+        -- Under a red the field is told to stop where it is, so the place
+        -- goes back once the red is lifted, not by moving now.
+        entry.underRed = race.flag == 'red' or nil
+        MP.SendChatMessage(a.id, string.format(entry.underRed
+          and '[RaceManager] PASSED UNDER THE RED FLAG: you went by %s. Stay stopped, '
+            .. 'and give the place back when the red is lifted. Race control has been told.'
+          or  '[RaceManager] PASSED UNDER CAUTION: you went by %s. Give the place '
+            .. 'back now: it does not count, and race control has been told.', entry.passed))
+        race.tellRaceControl(string.format(
+          '[RaceManager] Race control: %s passed %s under %s (lap %d).',
+          entry.passer, entry.passed, entry.underRed and 'the red flag' or 'caution', entry.lap))
       end
     end
     a.ucPassed = names

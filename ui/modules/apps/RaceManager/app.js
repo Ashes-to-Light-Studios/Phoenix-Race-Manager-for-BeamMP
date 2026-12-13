@@ -206,6 +206,11 @@ angular.module('beamng.apps')
       // Passes made under caution this race, for race control:
       // [{ passer, passed, lap, restored }].
       $scope.cautionPasses = [];
+      // The ones still owed, listed; the given back ones only counted unless
+      // opened, or a long caution pushes the board off the panel.
+      $scope.ucOwed = [];
+      $scope.ucBackCount = 0;
+      $scope.ucUi = { showBack: false };
       $scope.heatLaps = 0;
       // No finish under caution (0 off), and laps added to the race under way.
       $scope.cautionLastLaps = 0;
@@ -2762,6 +2767,8 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           $scope.myLimiter = data.myLimiter || null;
           // THROUGH toArray: nil while there are none, {} if Lua sends it empty.
           $scope.cautionPasses = toArray(data.cautionPasses);
+          $scope.ucOwed = $scope.cautionPasses.filter(function (p) { return !p.restored; });
+          $scope.ucBackCount = $scope.cautionPasses.length - $scope.ucOwed.length;
           // Re-seeded only when the server's value MOVED, so typing survives.
           if ($scope.heatCount !== (data.heatCount || 0)) {
             $scope.settingsUi.heats = data.heatCount || 0;

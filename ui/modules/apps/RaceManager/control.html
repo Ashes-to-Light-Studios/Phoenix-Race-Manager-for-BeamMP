@@ -540,18 +540,31 @@
     });
   }
 
+  // Owed passes listed, given back ones counted unless opened: a long caution
+  // otherwise pushes the Field card down the page.
+  var showGivenBack = false;
   function renderPasses() {
     var box = $('passes');
     box.textContent = '';
     var list = (admin() && ctl.passes) || [];
     $('passCard').hidden = list.length === 0;
+    var back = list.filter(function (p) { return p.restored; }).length;
     list.forEach(function (p) {
+      if (p.restored && !showGivenBack) { return; }
       var bits = [p.passer + ' on ' + p.passed];
       if (p.lap !== null && p.lap !== undefined) { bits.push('lap ' + p.lap); }
       if (p.underRed) { bits.push('under red'); }
       bits.push(p.restored ? 'given back' : 'not given back');
       box.appendChild(el('li', p.restored ? 'done' : '', bits.join('  ·  ')));
     });
+    if (back > 0) {
+      var li = el('li', 'done', back + ' given back');
+      mini(li, showGivenBack ? 'Hide' : 'Show', '', function () {
+        showGivenBack = !showGivenBack;
+        renderPasses();
+      });
+      box.appendChild(li);
+    }
   }
 
   // ---- Fixed forms, filled in place ---------------------------------------

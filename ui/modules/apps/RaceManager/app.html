@@ -1113,10 +1113,15 @@
   <!-- PASSES UNDER CAUTION, for race control. Every one this race, given back or
        not: the board already ignores them while the yellow is out, but the
        green thaws it back to the road, so one not given back is a place kept.
-       Nothing here penalises anybody; it is what a steward needs to. -->
+       Nothing here penalises anybody; it is what a steward needs to.
+       Owed ones listed, given back ones counted, and the strip capped: a long
+       caution once pushed the board off the panel. -->
   <div class="rm-uc-passes" ng-if="isAdmin &amp;&amp; cautionPasses.length">
     <span class="rm-uc-title">Passed under caution</span>
-    <span class="rm-uc-pass" ng-repeat="p in cautionPasses track by $index"
+    <button class="rm-btn rm-btn-mini" ng-if="ucBackCount" ng-click="ucUi.showBack = !ucUi.showBack"
+            title="Passes the driver has already given back">{{ ucUi.showBack ? 'Hide given back' : ucBackCount + ' given back' }}</button>
+    <span class="rm-uc-restored" ng-if="!ucOwed.length &amp;&amp; !ucUi.showBack">none owed</span>
+    <span class="rm-uc-pass" ng-repeat="p in (ucUi.showBack ? cautionPasses : ucOwed) track by $index"
           ng-class="{'rm-uc-restored': p.restored}">
       {{ p.passer }} on {{ p.passed }} &middot; lap {{ p.lap }}<span ng-if="p.underRed"> &middot; under red</span> &middot; {{ p.restored ? 'given back' : 'not given back' }}
     </span>
@@ -8256,6 +8261,8 @@
     padding: 4px 10px;
     font-size: 11px;
     border-top: 1px solid rgba(251, 188, 5, 0.35);
+    max-height: 64px;
+    overflow-y: auto;
   }
   .rm-uc-title { font-weight: 700; color: #fdd663; }
   /* Race control's strip: the same shape, in black and white. */

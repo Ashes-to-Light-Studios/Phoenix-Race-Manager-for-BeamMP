@@ -2403,18 +2403,24 @@ is make sure a pass gains nothing, and make sure everyone knows about it.
 
 - **While the yellow is out, a pass does not count.** The board holds the
   frozen order whatever happens on the road.
-- **Every pass is spotted.** Under caution, each car locked behind another is
-  compared with it on the road. Getting ahead by more than 5 m and staying
-  there for a second is a pass. The margin and the wait stop two cars running
-  side by side from being reported as passes.
+- **Every pass is spotted, at the gates.** Under caution, each car locked
+  behind another is compared with it at every checkpoint. Going through one
+  half a second or more before that car is a pass, so two cars side by side
+  through a gate are not reported. A pass is seen at the first gate after it,
+  not the moment it happens. Being nearer the next gate in a straight line is
+  never a pass: on a bend that leads away from the gate the car behind can be
+  nearer, and a caution pack used to log every car passing every other.
 - **The driver is told to give it back**: a **GIVE THE PLACE BACK** notice,
   a line on the HUD that stays until they do, and a chat message.
 - **Race control is told**: every logged-in admin and moderator gets a chat
   line naming who passed whom and on which lap. The board marks the passer
   **⚠ owes a place**, and a **Passed under caution** list under the race
-  controls shows every pass this race.
-- **Dropping back behind the car is giving it back.** The driver, race control
-  and the list all say so.
+  controls shows the passes still owed. The ones given back are a count,
+  **N given back**: click it to list them too. The strip scrolls once it is a
+  few lines tall, so it never pushes the board off the panel.
+- **Letting the car back by is giving it back**, once it is through the next
+  gate half a second or more ahead. The driver, race control and the list all
+  say so.
 - **Only real race passes count.** Cars are compared by race distance, so a
   lead-lap car going by a backmarker, or a backmarker getting ahead on the road,
   is no pass. A car still owed laps back (the free pass, or laps back) is never
@@ -4086,7 +4092,7 @@ the same way:
 | Caution | **Caution**, then **Restart** or **Cancel restart** |
 | End | **End Session**, **Restart from grid** and **Reset**, each a second tap to confirm |
 | Steward | During a race: pick a driver, then **Black flag** (with the stop's seconds and a reason), **Clear**, or **Disqualify** (a second tap) |
-| Passed under caution | Every pass this race, and whether it was given back |
+| Passed under caution | The passes still owed; **Show** lists the ones given back |
 | Field | Place, name, lap and gap. **Watch** puts your game's camera on that driver, as clicking a name on the broadcast board does. On the grid, **Place** puts a called driver on their slot; **Remove** takes back an Add |
 | Not in the field | Drivers left off a grid or with no car: **Place** (has a car, on the grid), **Add** or **Remove** |
 | Caution rules | **Race back to the line** or **Freeze at the call**, **Free pass**, **Laps back** |
