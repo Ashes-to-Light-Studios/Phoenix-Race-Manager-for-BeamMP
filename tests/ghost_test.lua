@@ -1294,5 +1294,68 @@ RM.onBeamMPServerLeave()
 frames(0.5)
 check(own.ghosted == false, 'leaving the server ends the spectator ghost for good')
 
+-- ===========================================================================
+-- INVISIBLE QUALIFYING GHOSTS: the same ghost, drawn at alpha 0
+-- ===========================================================================
+-- Collision is untouched: only the look changes, and only for the 'quali'
+-- reason. A car still ghosted for another reason when qualifying ends is seen
+-- again, see-through.
+do
+  clearLog()
+  own.x, own.y = 0, 0
+  rival.x, rival.y = 700, 0
+  local field = { { id = OWN_PID, name = 'Me', status = 'qualifying' } }
+  local function quali(t)
+    local s = { phase = 'qualifying', ghostQuali = true, maxResets = -1, totalLaps = 3,
+                drivers = field, ghosts = {}, ghostFinished = {} }
+    for k, v in pairs(t or {}) do s[k] = v end
+    serverState(s)
+  end
+
+  quali({ ghostQualiInvisible = true })
+  frames(0.3)
+  check(rival.ghosted == true, 'invisible ghost qualifying still ghosts the rival')
+  check(rival.alpha == 0, 'and draws it at alpha 0')
+  check(own.alpha == 1, 'our own car is drawn as always')
+
+  quali({ ghostQualiInvisible = false })
+  frames(0.1)
+  check(rival.ghosted == true and rival.alpha > 0 and rival.alpha < 1,
+    'invisible off mid-session: the rival is see-through again at once')
+  quali({ ghostQualiInvisible = true })
+  frames(0.1)
+  check(rival.alpha == 0, 'and back on: unseen again')
+
+  -- A rival resets mid-session: its reset ghost fades towards solid, but the
+  -- quali reason is still on it, so it stays unseen.
+  quali({ ghostQualiInvisible = true, ghosts = { { pid = RIVAL_PID, endsAt = raceTime + 0.5 } } })
+  frames(0.3)
+  check(rival.alpha == 0, 'a rival\'s reset ghost fading out does not draw it mid-quali')
+  rival.ghosted = false                -- its VM reloads, solid and drawn
+  RM.onVehicleResetted(RIVAL_ID)
+  check(rival.ghosted == true and rival.alpha == 0, 'a reset is answered at once, still unseen')
+
+  -- Qualifying ends while the rival is still reset-ghosted: seen, see-through.
+  quali({ ghostQualiInvisible = true, ghosts = { { pid = RIVAL_PID, endsAt = raceTime + 30 } } })
+  frames(0.1)
+  serverState({ phase = 'racing', ghostQuali = false, ghostQualiInvisible = true, maxResets = -1,
+    totalLaps = 3, drivers = { { id = OWN_PID, name = 'Me', status = 'racing' } },
+    ghosts = { { pid = RIVAL_PID, endsAt = raceTime + 30 } }, ghostFinished = {} })
+  frames(0.1)
+  check(rival.ghosted == true and rival.alpha > 0 and rival.alpha < 1,
+    'out of qualifying a rival still ghosted for its reset is drawn see-through, not left unseen')
+  serverState({ phase = 'racing', ghostQuali = false, ghostQualiInvisible = true, maxResets = -1,
+    totalLaps = 3, drivers = { { id = OWN_PID, name = 'Me', status = 'racing' } },
+    ghosts = {}, ghostFinished = {} })
+  frames(0.5)
+  check(rival.ghosted == false and rival.alpha == 1, 'and solid once that ghost ends')
+
+  -- The switch alone does nothing outside qualifying.
+  check(world[THIRD_ID] == nil or world[THIRD_ID].alpha == 1, 'nothing else was hidden')
+  serverState({ phase = 'waiting', maxResets = -1, totalLaps = 3, drivers = {},
+    ghosts = {}, ghostFinished = {} })
+  frames(0.5)
+end
+
 print(string.format('ghost_test: %d checks, %d failures', checks, fails))
 if fails > 0 then os.exit(1) end

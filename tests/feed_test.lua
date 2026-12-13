@@ -792,6 +792,250 @@ check(#doc.drivers == 6 and doc.session.spectators == 1,
     .. tostring(doc.session.spectators) .. ' spectating)')
 
 -- ===========================================================================
+-- 7b. The derby and the drag ladder
+-- ===========================================================================
+do
+  local function allKeys(obj, keys, what)
+    for _, k in ipairs(keys) do check(obj[k] ~= nil, what .. '.' .. k .. ' is always present') end
+  end
+  local function byId(list, id)
+    for _, row in ipairs(list) do if row.id == id then return row end end
+  end
+  local function derby(phase, over)
+    local d = {
+      derbyPhase = phase, derbyMode = 'dm', lives = 3, derbyTime = 42.5, derbyOver = false,
+      arena = 'Pit Bowl', entrants = 3, oobLimit = 10, demoLimit = 20, maxResets = -1,
+      secretAdminThing = 'never forwarded',
+      players = {
+        { id = 1, name = 'Alice', alias = 'Ace', status = 'alive', lives = 3, resets = 0, slot = 2, ready = true },
+        { id = 2, name = 'Bob', status = 'alive', lives = 3, resets = 1, slot = 1, ready = false },
+        { id = 3, name = 'Cara', status = 'alive', lives = 3, resets = 0, slot = 3, ready = true },
+      },
+    }
+    for k, v in pairs(over or {}) do d[k] = v end
+    return d
+  end
+
+  -- Nothing running: both there, idle, every key present.
+  local onRace = race()
+  rowOf(onRace, 1).number = '7'
+  feed.feedState(onRace)
+  doc = live()
+  check(doc.show == 'race', 'no derby, no ladder: the broadcast is the race')
+  check(doc.derby.phase == 'idle' and #doc.derby.players == 0 and doc.derby.phaseText == 'No derby',
+    'the derby is there, idle')
+  check(doc.drag.phase == 'idle' and #doc.drag.entrants == 0 and #doc.drag.rounds == 0
+    and doc.drag.current == NULL and doc.drag.lights == 'off', 'and the ladder, idle')
+  allKeys(doc.derby, schema.derby, 'derby')
+  allKeys(doc.drag, schema.drag, 'drag')
+  check(parseJson(get('/derby.json').body).phase == 'idle' and parseJson(get('/drag.json').body).phase == 'idle',
+    '/derby.json and /drag.json answer with no derby or ladder')
+
+  -- A derby forming up while a race is live: the race keeps the broadcast.
+  feed.feedDerby(derby('forming'))
+  doc = live()
+  check(doc.show == 'race' and doc.derby.phase == 'forming', 'a live race wins over a derby forming up')
+  local ev7 = findEvent(doc, 'derby')
+  check(ev7 and ev7.state == 'forming' and ev7.text == 'Demo derby: forming up', 'the derby forming is news')
+
+  local fin = copy(onRace)
+  fin.phase = 'finished'
+  feed.feedState(fin)
+  doc = live()
+  check(doc.show == 'derby', 'the race over: the derby forming up is the broadcast')
+  local bob = byId(doc.derby.players, 2)
+  check(bob.ready == false and bob.statusText == 'Not ready' and bob.posText == '', 'forming: who is not ready')
+  check(byId(doc.derby.players, 1).statusText == 'Ready', 'and who is')
+  check(byId(doc.derby.players, 1).name == 'Ace' and byId(doc.derby.players, 1).account == 'Alice',
+    'the alias is the name, the account beside it')
+  check(byId(doc.derby.players, 1).number == '7', 'a player carries their race row\'s number')
+  for _, p in ipairs(doc.derby.players) do allKeys(p, schema.derbyPlayers, 'derby.players[]') end
+  check(doc.derby.time == NULL and doc.derby.timeText == '', 'no clock before the start')
+
+  feed.feedDerby(derby('countdown'))
+  feed.feedDerbyCountdown(3)
+  doc = live()
+  check(doc.derby.countdown == 3 and doc.show == 'derby', 'the derby countdown rides the derby')
+  ev7 = findEvent(doc, 'countdown')
+  check(ev7 and ev7.count == 3 and ev7.text == 'Derby: 3', 'and each number is an event')
+  feed.feedDerbyCountdown(0)
+  check(findEvent(live(), 'go').text == 'Derby: GO', 'GO')
+
+  local run = derby('running', { derbyTime = 10 })
+  feed.feedDerby(run)
+  doc = live()
+  check(doc.derby.countdown == NULL and doc.derby.phaseText == 'Live' and doc.derby.timeText == '00:10',
+    'running: the clock, no countdown')
+  check(findEvent(doc, 'derby').state == 'running', 'the start is news')
+  check(byId(doc.derby.players, 1).posText == '' and byId(doc.derby.players, 1).ready == NULL,
+    'a car still in has no place yet, and ready is only for forming up')
+
+  -- A life lost, and a car out.
+  local run2 = derby('running')
+  run2.players = {
+    { id = 1, name = 'Alice', alias = 'Ace', status = 'alive', lives = 2, resets = 1, slot = 2 },
+    { id = 2, name = 'Bob', status = 'alive', lives = 3, resets = 1, slot = 1 },
+    { id = 3, name = 'Cara', status = 'eliminated', reason = 'Demolished', elimTime = 30, lives = 1, slot = 3 },
+  }
+  feed.feedDerby(run2)
+  doc = live()
+  ev7 = findEvent(doc, 'derbyLife', 1)
+  check(ev7 and ev7.lives == 2 and ev7.text == 'Ace counted out: 2 lives left', 'a deathmatch life lost')
+  ev7 = findEvent(doc, 'derbyOut', 3)
+  check(ev7 and ev7.reason == 'Demolished' and ev7.position == 3 and ev7.standing == 2
+    and ev7.text == 'Cara is out: Demolished (2 left)', 'a car out: why, where, how many left')
+  local cara = byId(doc.derby.players, 3)
+  check(cara.out == true and cara.posText == 'P3' and cara.outAtText == '00:30' and cara.lives == 0
+    and cara.statusText == 'Demolished', 'the car out: its place, when, why, no lives')
+  check(doc.derby.standing == 2 and doc.derby.entrants == 3 and doc.derby.timeText == '00:42',
+    'two of three still in')
+
+  -- The last car standing.
+  local run3 = derby('running', { derbyOver = true, derbyTime = 55, winner = 'Ace' })
+  run3.players = {
+    { id = 1, name = 'Alice', alias = 'Ace', status = 'winner', lives = 2, resets = 1, slot = 2 },
+    { id = 2, name = 'Bob', status = 'eliminated', reason = 'Disqualified', elimTime = 50, lives = 0, slot = 1 },
+    { id = 3, name = 'Cara', status = 'eliminated', reason = 'Demolished', elimTime = 30, lives = 0, slot = 3 },
+  }
+  feed.feedDerby(run3)
+  doc = live()
+  check(findEvent(doc, 'derbyOut', 2).text == 'Bob is out: Disqualified (1 left)', 'the second car out')
+  check(findEvent(doc, 'derbyWinner', 1).text == 'Ace wins the demo derby', 'the winner is news')
+  check(findEvent(doc, 'derby').state == 'decided' and doc.derby.phaseText == 'Decided', 'decided')
+  check(doc.derby.winner == 'Ace' and doc.derby.winnerId == 1 and doc.derby.players[1].statusText == 'WINNER',
+    'the winner, first')
+  feed.feedDerby(derby('finished', { derbyOver = true, derbyTime = 55, winner = 'Ace', players = run3.players }))
+  doc = live()
+  check(doc.show == 'derby' and findEvent(doc, 'derby').state == 'finished', 'over, and still the broadcast')
+  check(doc.derby.players[1].posText == 'P1', 'every car has its place once it is over')
+  check(doc.derby.secretAdminThing == nil and not get('/live.json').body:find('secretAdminThing', 1, true),
+    'nothing the derby send carries beyond the schema is forwarded')
+  check(parseJson(get('/derby.json').body).winner == 'Ace', '/derby.json is the derby')
+
+  -- The ladder: a final staged, the semifinals run.
+  local function lanePair(a, b) return { a, b } end
+  local full = {
+    dragPhase = 'staging', format = 'single', lanes = 2, advance = 1, cut = 0, roundLimit = 0,
+    tree = 'pro', seed = 12345, dialIn = false, breakout = false, timeout = 60, holdResult = 5,
+    stageMode = 'rollup', autoStart = true, stageWait = 30, stripLanes = { 'x' }, stripGates = { 'y' },
+    round = 2, roundLabel = 'Final', roundSide = 'w', roundCount = 2, passIndex = 1, passCount = 1,
+    practice = false, champion = nil, finishOrder = {},
+    entrants = {
+      { seed = 3, name = 'Cara', id = 3, status = 'out', wins = 0, losses = 1, passes = 1, outRound = 1,
+        bestET = 8.1, online = true },
+      { seed = 1, name = 'Ace', id = 1, status = 'in', wins = 1, losses = 0, passes = 1, bestET = 7.612,
+        bestRT = 0.048, bestSpeed = 176.43, online = true },
+      { seed = 4, name = 'Dan', id = 4, status = 'out', wins = 0, losses = 1, passes = 1, outRound = 1, online = false },
+      { seed = 2, name = 'Bob', id = 2, status = 'in', wins = 1, losses = 0, passes = 1, bestET = 7.7, online = true },
+    },
+    board = {
+      { n = 1, side = 'w', label = 'Semifinal', done = true, passes = {
+        { done = true, winner = 'Ace', label = 'Semifinal', lanes = lanePair(
+          { seed = 1, name = 'Ace', lane = 1, et = 7.612, rt = 0.048, speed = 176.43, pos = 1, through = true },
+          { seed = 4, name = 'Dan', lane = 2, et = 8.3, rt = -0.02, pos = 2, foul = true }) },
+        { done = true, winner = 'Bob', lanes = lanePair(
+          { seed = 2, name = 'Bob', lane = 1, et = 7.7, pos = 1, through = true },
+          { seed = 3, name = 'Cara', lane = 2, et = 8.1, pos = 2 }) },
+      } },
+      { n = 2, side = 'w', label = 'Final', done = false, passes = {
+        { done = false, lanes = lanePair({ seed = 1, name = 'Ace', lane = 1 }, { seed = 2, name = 'Bob', lane = 2 }) },
+      } },
+    },
+    current = { round = 2, roundLabel = 'Final', index = 1, count = 1, practice = false, time = 0,
+      lanes = lanePair(
+        { seed = 1, name = 'Ace', lane = 1, id = 1, prestaged = true, staged = true, ready = true, delay = 0 },
+        { seed = 2, name = 'Bob', lane = 2, id = 2, prestaged = true, staged = false, ready = false, delay = 0 }) },
+  }
+  feed.feedDrag(full)
+  doc = live()
+  local dg = doc.drag
+  check(doc.show == 'drag', 'a ladder under way takes the broadcast from a finished derby')
+  check(dg.phaseText == 'Staging' and dg.roundLabel == 'Final' and dg.passText == '1/1' and dg.tree == 'pro',
+    'the ladder: phase, round, pass, tree')
+  check(findEvent(doc, 'dragRound').roundLabel == 'Final' and findEvent(doc, 'dragRound').text == 'Drag racing: Final',
+    'a new round is news')
+  local names = {}
+  for i, e in ipairs(dg.entrants) do names[i] = e.name end
+  check(table.concat(names, ',') == 'Ace,Bob,Cara,Dan', 'the standings: still in by wins and ET, then out (got '
+    .. table.concat(names, ',') .. ')')
+  local ace = dg.entrants[1]
+  check(ace.posText == 'P1' and ace.recordText == '1-0' and ace.bestETText == '7.612' and ace.bestRTText == '0.048'
+    and ace.bestSpeedText == '176.4' and ace.lastETText == '' and ace.number == '7', 'an entrant: record, bests, number')
+  check(dg.entrants[4].statusText == 'Out (R1)' and dg.entrants[4].out == true and dg.entrants[4].online == false,
+    'out, and in which round')
+  for _, e in ipairs(dg.entrants) do allKeys(e, schema.dragEntrants, 'drag.entrants[]') end
+  check(#dg.rounds == 2 and dg.rounds[1].live == false and dg.rounds[2].live == true, 'the bracket: two rounds, the final live')
+  local semi = dg.rounds[1].passes[1]
+  check(semi.done and semi.winner == 'Ace' and semi.lanes[2].note == 'RED LIGHT' and semi.lanes[2].id == 4
+    and semi.lanes[1].through == true and semi.lanes[1].etText == '7.612', 'a settled pass: its lanes, by seed to the player')
+  for _, ro in ipairs(dg.rounds) do
+    allKeys(ro, schema.dragRounds, 'drag.rounds[]')
+    for _, ps in ipairs(ro.passes) do
+      allKeys(ps, schema.dragPasses, 'drag.rounds[].passes[]')
+      for _, l in ipairs(ps.lanes) do allKeys(l, schema.dragLanes, 'drag.rounds[].passes[].lanes[]') end
+    end
+  end
+  local fp = dg.rounds[2].passes[1]
+  check(fp.live == true and fp.lanes[1].staged == true, 'the live pass shows the strip, not the board')
+  allKeys(dg.current, schema.dragCurrent, 'drag.current')
+  for _, l in ipairs(dg.current.lanes) do allKeys(l, schema.dragCurrentLanes, 'drag.current.lanes[]') end
+  check(dg.current.lanes[2].note == 'NOT READY' and dg.current.lanes[1].note == '', 'staging: who is not ready')
+  check(dg.stripGates == nil and dg.seed == nil and not get('/live.json').body:find('stripGates', 1, true),
+    'the strip\'s setup and the draw seed are not forwarded')
+
+  -- The tree, and a pass-only send: the board stays, the pass moves on.
+  feed.feedTree({ stage = 'amber3' })
+  check(live().drag.lights == 'amber3', 'the tree as this game shows it')
+  feed.feedDrag({ dragPhase = 'running', round = 2, roundLabel = 'Final', roundSide = 'w', roundCount = 2,
+    passIndex = 1, passCount = 1, practice = false,
+    current = { round = 2, roundLabel = 'Final', index = 1, count = 1, time = 4.1, lanes = lanePair(
+      { seed = 1, name = 'Ace', lane = 1, id = 1, staged = true, rt = 0.031, et = 7.512, speed = 177.04, home = true },
+      { seed = 2, name = 'Bob', lane = 2, id = 2, staged = true, rt = 0.09 }) } })
+  dg = live().drag
+  check(#dg.entrants == 4 and #dg.rounds == 2 and dg.phase == 'running', 'a pass-only send lands on the whole board')
+  check(dg.current.lanes[1].etText == '7.512' and dg.current.lanes[1].home == true and dg.current.time == 4.1,
+    'and the pass is the new one')
+
+  -- The pass settles, then the ladder is won.
+  local settled = copy(full)
+  settled.dragPhase = 'result'
+  settled.current = { round = 2, roundLabel = 'Final', index = 1, count = 1, time = 8, lanes = lanePair(
+    { seed = 1, name = 'Ace', lane = 1, id = 1, rt = 0.031, et = 7.512, speed = 177.04, pos = 1, through = true },
+    { seed = 2, name = 'Bob', lane = 2, id = 2, rt = 0.09, et = 7.6, speed = 175.2, pos = 2 }) }
+  feed.feedDrag(settled)
+  doc = live()
+  ev7 = findEvent(doc, 'dragPass', 1)
+  check(ev7 and ev7.text == 'Final: Ace beats Bob, 7.512 @ 177.0 mph' and ev7.etText == '7.512'
+    and ev7.speedText == '177.0' and ev7.pass == 1 and ev7.round == 2, 'a settled pass is news: who beat whom, on what')
+  local won = copy(settled)
+  won.dragPhase, won.champion = 'complete', 'Ace'
+  won.entrants[2].status = 'champion'
+  won.entrants[4].status = 'out'
+  won.current = nil
+  feed.feedDrag(won)
+  doc = live()
+  check(findEvent(doc, 'dragChampion', 1).text == 'Ace wins the drag ladder', 'the ladder won is news')
+  check(doc.drag.champion == 'Ace' and doc.drag.championId == 1 and doc.drag.current == NULL
+    and doc.drag.rounds[2].live == false, 'the champion; nothing on the strip')
+  check(doc.show == 'drag', 'a decided ladder stays the broadcast')
+  check(parseJson(get('/drag.json').body).champion == 'Ace', '/drag.json is the ladder')
+  feed.feedState(race({ phase = 'grid' }))
+  check(live().show == 'race', 'until a race session starts')
+
+  for _, e0 in ipairs(live().events) do
+    for _, k in ipairs(schema.events[e0.type]) do
+      check(e0[k] ~= nil, 'event ' .. e0.type .. '.' .. k .. ' is always present')
+    end
+  end
+
+  feed.feedOffline()
+  doc = live()
+  check(doc.derby.phase == 'idle' and doc.drag.phase == 'idle' and doc.show == 'race',
+    'leaving the server forgets the derby and the ladder')
+  feed.feedState(leftOff)
+end
+
+-- ===========================================================================
 -- 8. LAN, Linux, ports
 -- ===========================================================================
 feed.feedSet(nil, nil, true)

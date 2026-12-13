@@ -1301,15 +1301,33 @@ do
       outside = outside + 1
     end
   end
-  expect(inBoard == 1, 'the broadcast board has one derby table (found '
-    .. inBoard .. ')')
+  -- The board cuts the field once per broadcast (bcDerby): the cars still in
+  -- and the ones out, each listed once.
+  expect(inBoard == 0, 'the broadcast board reads the derby through bcDerbyIn and '
+    .. 'bcDerbyOut, not derby.players (found ' .. inBoard .. ')')
+  local board = (boardAt and boardEnd) and html:sub(boardAt, boardEnd) or ''
+  local _, ins = board:gsub('ng%-repeat="p in bcDerbyIn ', '')
+  local _, outs = board:gsub('ng%-repeat="p in bcDerbyOut ', '')
+  expect(ins == 1 and outs == 1, 'the board lists the cars still in once and the '
+    .. 'cars out once (found ' .. ins .. ' and ' .. outs .. ')')
+  local cut = js:match('function bcDerby%(%)(.-)\n      }')
+  expect(cut ~= nil and cut:find("p.status === 'eliminated' ? outList : inList", 1, true) ~= nil,
+    'the cut puts every player in exactly one of the two lists')
   expect(outside == 1, 'and the leaderboard has the only other one (found '
     .. outside .. ')')
   -- ...and they are exact complements, so no tab can show both.
   expect(html:find('ng-if="derbyBoardOnly() && !broadcastMode()"', 1, true) ~= nil,
     'the leaderboard derby board stands down for the broadcast board')
-  expect(html:find("ng-if=\"broadcastView('race') && derbyOnBoard()\"", 1, true) ~= nil,
+  expect(html:find("ng-if=\"broadcastView('race') && bcDerbyOnBoard()\"", 1, true) ~= nil,
     'and the broadcast one only renders while an arena is actually running')
+  -- ...or a derby the board saw decided, held with its winner, and only until
+  -- a race session or a ladder goes live.
+  local held = js:match('%$scope%.bcDerbyOnBoard = function %(%)(.-)\n%s*};')
+  expect(held ~= nil and held:find('$scope.derbyOnBoard()', 1, true) ~= nil
+      and held:find("$scope.derby.phase === 'finished'", 1, true) ~= nil
+      and held:find('!$scope.raceSessionLive()', 1, true) ~= nil
+      and held:find('!$scope.dragLive()', 1, true) ~= nil,
+    'bcDerbyOnBoard is derbyOnBoard or a held finished derby with no race or ladder live')
 end
 
 -- ---------------------------------------------------------------------------
@@ -2290,13 +2308,56 @@ do
   -- field is untouched by a derby, so what it holds while an arena is running is
   -- the LAST RACE. The admin's board fell into exactly this once and showed a
   -- finished race's results under the derby panel.
-  expect(board ~= nil and board:find("broadcastView('race') && !derbyOnBoard()", 1, true) ~= nil,
+  expect(board ~= nil and board:find("broadcastView('race') && raceOnBoard()", 1, true) ~= nil,
     'the race table stands down for a derby, or the board shows the previous '
       .. 'race while an arena is running')
-  expect(board ~= nil and board:find("broadcastView('race') && derbyOnBoard()", 1, true) ~= nil,
+  local raceOn = js:match('%$scope%.raceOnBoard = function %(%)(.-)\n%s*};')
+  expect(raceOn ~= nil and raceOn:find('!$scope.bcDerbyOnBoard()', 1, true) ~= nil
+      and raceOn:find('!$scope.dragOnBoard()', 1, true) ~= nil,
+    'raceOnBoard is neither a derby nor a ladder on the board')
+  expect(board ~= nil and board:find("broadcastView('race') && bcDerbyOnBoard()", 1, true) ~= nil,
     'and a derby gets a table of its own')
   expect(board ~= nil and board:find('ng-click="watchDriver(p)"', 1, true) ~= nil,
     'a derby row is clickable too: the wreck is most of the show')
+
+  -- A LADDER TAKES THE BOARD LIKE A DERBY, on the feed's rule: a derby on the
+  -- board wins, a live race session wins, and a decided ladder stays up. Not
+  -- dragBoardOnly(), which is an admin's tab and would follow the wrong thing.
+  local dragOn = js:match('%$scope%.dragOnBoard = function %(%)(.-)\n%s*};')
+  expect(dragOn ~= nil and dragOn:find('!$scope.derbyOnBoard()', 1, true) ~= nil
+      and dragOn:find('$scope.dragLive()', 1, true) ~= nil
+      and dragOn:find('!$scope.raceSessionLive()', 1, true) ~= nil,
+    'dragOnBoard is a live ladder with no derby on the board and no race session live')
+  expect(board ~= nil and board:find("broadcastView('race') && dragOnBoard()", 1, true) ~= nil,
+    'a ladder gets a view of its own on the board')
+  expect(board ~= nil and board:find('dragBoardOnly()', 1, true) == nil,
+    'the board never gates on dragBoardOnly(): an admin in another tab would lose the ladder')
+  expect(board ~= nil and board:find('ng-click="dragWatchLane(ln)"', 1, true) ~= nil
+      and board:find('ng-click="watchDriver(e)"', 1, true) ~= nil,
+    'the pass and the field click through to the camera')
+  expect(js:find('buildBoardDrag();', 1, true) ~= nil,
+    'the bracket is built once per drag broadcast, not in the template')
+
+  -- RACE CONTROL is worked out from one broadcast to the next, after the
+  -- handler has set the flag and the clocks it reads; never from the first
+  -- snapshot, which would replay the session as news.
+  local upd = js:match("%$scope%.%$on%('RaceManagerUpdate'(.-)\n      }%);")
+  local flagAt = upd and upd:find('$scope.caution = !!data.caution', 1, true)
+  local logAt = upd and upd:find('bcRaceLog();', 1, true)
+  expect(flagAt ~= nil and logAt ~= nil and logAt > flagAt,
+    'bcRaceLog runs at the end of RaceManagerUpdate, after the caution and flag are read')
+  local der = js:match("%$scope%.%$on%('RaceManagerDerby'(.-)\n      }%);")
+  expect(der ~= nil and der:find('bcDerby();', 1, true) ~= nil,
+    'the derby board is cut on every derby broadcast')
+  local raceLog = js:match('function bcRaceLog%(%)(.-)\n      }')
+  local derbyLog = js:match('function bcDerby%(%)(.-)\n      }')
+  expect(raceLog ~= nil and raceLog:find('if (!p) { return; }', 1, true) ~= nil,
+    'the race log says nothing about the first snapshot')
+  expect(derbyLog ~= nil and derbyLog:find('if (!prev) { return; }', 1, true) ~= nil,
+    'and nor does the derby one')
+  expect(board ~= nil and board:find('bcLog.race | limitTo', 1, true) ~= nil
+      and board:find('bcLog.derby | limitTo', 1, true) ~= nil,
+    'the board shows the last few of each log, not all of it')
 
   -- THE BOARD DOES NOT OUTLIVE THE SPELL THAT SHOWED IT.
   --
@@ -2486,7 +2547,7 @@ do
     { name = 'quali',     from = 'ng%-if="isQualiView%(%) && !derbyBoardOnly' },
     { name = 'race',      from = 'ng%-if="!isQualiView%(%) && !derbyBoardOnly' },
     { name = 'broadcast', from = '<div class="rm%-broadcast%-board"' },
-    { name = 'board derby',  from = "broadcastView%('race'%) && derbyOnBoard%(%)" },
+    { name = 'board derby',  from = "broadcastView%('race'%) && bcDerbyOnBoard%(%)" },
     { name = 'board points', from = [[<div ng%-if="broadcastView%('points'%)"]] },
   }
   for _, t in ipairs(tables) do

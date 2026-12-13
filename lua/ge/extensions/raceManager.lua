@@ -305,7 +305,7 @@ local TUNE = {
 
 -- Build stamp, pushed to the UI. Must match the server plugin and app.js -- see
 -- the note in main.lua for why a mismatch is otherwise invisible.
-local RM_BUILD = '0.34.0'
+local RM_BUILD = '0.34.1'
 
 -- ---------------------------------------------------------------------------
 -- State
@@ -720,7 +720,10 @@ local ghost = {
   -- Estimated server clock (race.time), set per broadcast and advanced locally.
   serverTime = 0,
   -- League rules, mirrored from the server; defaults until it is heard from.
-  rules = { onReset = true, minSec = 5.0, maxSec = 15.0 },
+  -- qualiInvisible: a 'quali' ghost is drawn at alpha 0, not GHOST_ALPHA.
+  rules = { onReset = true, minSec = 5.0, maxSec = 15.0, qualiInvisible = false },
+  -- What the cars were last drawn for: an invisible quali ghost in force.
+  qualiHidden = false,
   -- Why our ghost is held past its timer, for the log.
   blockReason = nil,
   refresh  = 0,       -- seconds until the next re-assert sweep
@@ -1736,6 +1739,10 @@ local function stickyMessage()
     return 'ready', 'GET READY: hold position until the green flag falls.'
   end
   if session.pacing then
+    if session.slow.paceLeaderOnly() then
+      local line = session.inPack and session.slow.paceLeadLine or session.slow.paceFreeLine
+      if line then return 'pace', line end
+    end
     return 'pace', session.slow.paceLine
       or 'PACE LAP - hold position. GET READY comes before the green.'
   end
@@ -2611,6 +2618,16 @@ function slow.refresh()
   slow.freeLine = 'CAUTION - only the leader is held to ' .. text
     .. '. Close up to the car ahead, no overtaking.'
   slow.leadSub = 'You lead the field: hold ' .. text .. ', the field closes up behind you'
+  -- Leader only on the pace lap.
+  slow.paceLeadLine = 'PACE LAP - you lead the field: hold ' .. text
+    .. '. GET READY comes before the green.'
+  slow.paceFreeLine = 'PACE LAP - only the leader is held to ' .. text
+    .. '. Close up, no overtaking. GET READY comes before the green.'
+end
+
+-- Leader only on the pace lap: the field is free and only the leader is held.
+function slow.paceLeaderOnly()
+  return session.pacing and session.cautionSpeed.only and session.cautionSpeed.warn
 end
 
 -- The HUD line for SLOW DOWN: the speed that is holding the car.
@@ -2629,12 +2646,13 @@ end
 
 -- Held to the caution speed now: the pace lap, or a caution once our place has
 -- locked. Racing back is racing. A red outranks it: the field is stopped.
--- Behind the safety car, a locked car only once it is in the pack.
+-- Behind the safety car, a locked car only once it is in the pack. Leader only
+-- holds the pace lap's leader alone too (its row is inPack).
 function slow.applies()
   if not session.cautionSpeed.warn or session.phase ~= 'racing' then return false end
   if session.spectatorLock or isBystander or session.myStatus ~= 'racing' then return false end
   if session.raceFlag == 'red' then return false end
-  if session.pacing then return true end
+  if session.pacing then return not session.cautionSpeed.only or session.inPack end
   if not (session.caution and session.cautionLocked) then return false end
   return not session.cautionSpeed.leader or session.inPack
 end
@@ -7312,12 +7330,23 @@ function ghost.alphaFor(vehId)
   -- 'bystander' only ever sits on our own rig.
   local set = vehId ~= nil and ghost.veh[vehId] or nil
   if set and set.bystander then return 1 end
+  -- Over any other reason's fade: a rival resetting mid-quali stays unseen.
+  if set and set.quali and ghost.rules.qualiInvisible then return 0 end
   local left = ghost.left[vehId]
   local fade = TUNE.GHOST_FADE_OUT_SEC
   if not left or fade <= 0 or left >= fade then return TUNE.GHOST_ALPHA end
   if left <= 0 then return TUNE.GHOST_ALPHA end
   local t = 1 - (left / fade)          -- 0 at fade start, 1 at contact
   return TUNE.GHOST_ALPHA + (1 - TUNE.GHOST_ALPHA) * t
+end
+
+-- Every ghosted car drawn again at the alpha alphaFor gives it now. On a
+-- change only: fade skips no-ops, but this walks every ghost.
+function ghost.redraw()
+  for vehId in pairs(ghost.applied) do
+    local got, veh = pcall(getObjectByID, vehId)
+    if got and veh then ghost.fade(vehId, veh, ghost.alphaFor(vehId)) end
+  end
 end
 
 -- A car's oriented bounding box, as overlapsOBB_OBB wants it, with `margin`
@@ -7494,6 +7523,7 @@ local function clearGhostReasons()
   ghost.practiceRemote = {}
   ghost.bystander = false
   ghost.respawn = {}
+  ghost.qualiHidden = false
   -- Swept over EVERY car, whatever the bookkeeping thinks: an entry lost to a
   -- reused id or a reloaded extension would otherwise stay intangible.
   ghost.applied = {}
@@ -7774,20 +7804,23 @@ local function ghostUpdate(dt)
   if wantQuali ~= (ghost.field.quali == true) then
     setGhostReason('quali', wantQuali)
   end
+  -- Invisible on or off redraws: a car keeping another reason keeps its alpha.
+  local hidden = wantQuali and ghost.rules.qualiInvisible
+  if hidden ~= ghost.qualiHidden then
+    ghost.qualiHidden = hidden
+    ghost.redraw()
+  end
 
   -- --- joined mid-session (or sitting out) ----------------------------------
   -- The server flags a mid-session arrival instead of entering them; their car
   -- is ghosted for as long as the flag lasts (cleared when the next grid forms).
   if ghost.ownOut() ~= ghost.bystander then ghost.syncBystander() end
   -- Starting or stopping watching redraws every ghost at once: solid while we
-  -- watch, faded again once we drive. alphaFor decides; fade skips no-ops.
+  -- watch, faded again once we drive.
   local watching = ghost.watching()
   if watching ~= ghost.watchingWas then
     ghost.watchingWas = watching
-    for vehId in pairs(ghost.applied) do
-      local got, veh = pcall(getObjectByID, vehId)
-      if got and veh then ghost.fade(vehId, veh, ghost.alphaFor(vehId)) end
-    end
+    ghost.redraw()
   end
   -- Said when the session RUNS, not when the ghost goes on: forming a grid
   -- calls everyone, and a called car is a ghost until Ready.
@@ -8007,6 +8040,9 @@ derby.init({
   palette = render.palette, drawStartPosition = render.drawStartPosition,
   -- The countdown for the Lights app. Through M: lights.lua installs further down.
   lightsCountdown = function (n) if M.lightsCountdown then M.lightsCountdown(n, true) end end,
+  -- The broadcast feed (feed.lua): each state and countdown. Through M, the same way.
+  feedDerby = function (d) if M.feedDerby then M.feedDerby(d) end end,
+  feedDerbyCountdown = function (n) if M.feedDerbyCountdown then M.feedDerbyCountdown(n) end end,
   -- ownVehicle() for anything that moves, freezes, measures or places;
   -- playerVehicle() only for questions about the camera.
   playerVehicle = playerVehicle, ownVehicle = ownVehicle,
@@ -8063,8 +8099,13 @@ block.dragLive = drag.resetsBlocked
 drag.init({
   -- Plain functions.
   inMultiplayer = inMultiplayer, fromCurrentServer = fromCurrentServer,
-  -- The tree for the Lights app. Through M: lights.lua installs further down.
-  lightsTree = function (t) if M.lightsTree then M.lightsTree(t) end end,
+  -- The tree for the Lights app and the broadcast feed. Through M: both install
+  -- further down.
+  lightsTree = function (t)
+    if M.lightsTree then M.lightsTree(t) end
+    if M.feedTree then M.feedTree(t) end
+  end,
+  feedDrag = function (d) if M.feedDrag then M.feedDrag(d) end end,
   localServerId = localServerId,
   sampledVehicle = sampledVehicle, pushNotice = pushNotice,
   -- The staging steps, straight to the game's Messages app (drag.lua).
@@ -8199,6 +8240,13 @@ do
   M.radarForget = radar.forget
 end
 
+-- Drafting, the server's switch, the same way. See draft.lua.
+do
+  local draft = require('raceManager/draft')
+  draft.init({ forEachVehicle = forEachVehicle })
+  M.draftSync, M.draftUpdate, M.draftRestore = draft.sync, draft.update, draft.restore
+end
+
 -- The Track Map app's shape and cars, and the feed's, the same way. See
 -- trackmap.lua.
 do
@@ -8266,7 +8314,7 @@ do
     'feedOffline', 'feedStop', 'feedUpdate', 'feedWantsCars', 'feedTrack', 'feedCars',
     'feedNewKey', 'feedOpenStyle', 'feedOpenFolder',
     'feedSetControl', 'feedNewControlKey', 'feedCopyControl', 'feedBanner', 'feedLooks',
-    'feedLayouts',
+    'feedLayouts', 'feedDerby', 'feedDerbyCountdown', 'feedDrag', 'feedTree',
   }) do
     M[name] = feed[name]
   end
@@ -8364,6 +8412,8 @@ function M.onUpdate(dt)
   if M.radarUpdate then M.radarUpdate(dt) end
   -- The Lights app's lift meter: one comparison unless a lift is being served.
   if M.lightsUpdate then M.lightsUpdate(dt) end
+  -- Drafting: one comparison while it is on.
+  M.draftUpdate()
   -- The Track Map app and the feed's map: a scan five times a second while
   -- either wants one, else two comparisons.
   M.trackMapUpdate(dt)
@@ -8410,6 +8460,7 @@ function M.ghostStatus()
     fieldReasons   = table.concat(reasons, ','),
     phase          = session.phase,
     ghostQuali     = ghostQuali,
+    qualiInvisible = ghost.rules.qualiInvisible,
   }
 end
 
@@ -10680,7 +10731,8 @@ local function onServerUpdate(rawData)
   session.cautionLocked = false
   session.inPack = false
   do
-    local me = session.caution and localServerId()
+    -- The pace lap's too: Leader only holds its leader by the same flag.
+    local me = (session.caution or session.pacing) and localServerId()
     if me and type(data.drivers) == 'table' then
       for _, d in ipairs(data.drivers) do
         if tonumber(d.id) == me then
@@ -10778,9 +10830,18 @@ local function onServerUpdate(rawData)
   end
   -- ...and the pace lap's, over the yellow: the caution speed, this driver's
   -- units first.
+  -- Leader only: the leader is told it is held, the field that it is free.
   if session.pacing and not wasPacing then
-    pushNotice('flag', 'PACE LAP',
-      { sub = 'Hold position - ' .. session.slow.text, color = 'yellow' })
+    local sub = 'Hold position - ' .. session.slow.text
+    if session.slow.paceLeaderOnly() then
+      sub = session.inPack and session.slow.leadSub or session.slow.freeSub
+    end
+    pushNotice('flag', 'PACE LAP', { sub = sub, color = 'yellow' })
+  elseif session.pacing and session.inPack ~= wasInPack and session.slow.paceLeaderOnly()
+      and session.raceFlag ~= 'red' and session.myStatus == 'racing' then
+    -- The pace leader changed (it pitted or left): we lead now, or no longer.
+    pushNotice('flag', session.inPack and 'YOU LEAD THE FIELD' or 'FREE TO CLOSE UP',
+      { sub = session.inPack and session.slow.leadSub or session.slow.freeSub, color = 'yellow' })
   end
   -- A STATEMENT, NOT A FLASH. Drivers took a flash here for the green and
   -- jumped the start: nothing may flash before the green flag does.
@@ -10889,6 +10950,8 @@ local function onServerUpdate(rawData)
     if type(data.dragStrip) == 'boolean' then track.dragStrip = data.dragStrip end
   end
   ghostQuali = data.ghostQuali == true
+  ghost.rules.qualiInvisible = data.ghostQualiInvisible == true
+  M.draftSync(data.drafting)
   qualiOutLap = data.qualiOutLap == true
   if type(data.qualiLapLimit)  == 'number' then qualiLapLimit  = data.qualiLapLimit  end
   if type(data.qualiTimeLimit) == 'number' then qualiTimeLimit = data.qualiTimeLimit end
@@ -11134,6 +11197,7 @@ local function onServerUpdate(rawData)
     data.myUnits      = sw.imperial == false and 'kmh' or (sw.imperial and 'mph' or nil)
     data.myRacingBack = sw.racingBack() or nil
     data.myCatchUp    = sw.catchingUp() or nil
+    data.myPaceFree   = (sw.paceLeaderOnly() and not session.inPack) or nil
     data.mySlow = sw.over and { speed = sw.speedText(sw.mps), limit = sw.short } or nil
     data.myPitSpeedText = sw.pitText
     -- The speed limiter holding our car: what holds it ('pit', 'pace',
@@ -12151,13 +12215,26 @@ function M.setTireWear(on, rate, grip, warmup, warmRate, coldGrip, optOut, flat)
   end
 end
 
-function M.setGhostQuali(enabled)
+-- `invisible` nil leaves that switch as it is.
+function M.setGhostQuali(enabled, invisible)
   enabled = enabled and true or false
+  if invisible ~= nil then invisible = invisible == true end
   if inMultiplayer() then
-    TriggerServerEvent('RM_SetGhostQuali', jsonEncode({ enabled = enabled }))
+    TriggerServerEvent('RM_SetGhostQuali', jsonEncode({ enabled = enabled, invisible = invisible }))
   else
     ghostQuali = enabled
+    if invisible ~= nil then ghost.rules.qualiInvisible = invisible end
     pushRouteState()
+  end
+end
+
+-- BeamNG's drafting (core_interAero), on or off for every driver.
+function M.setDrafting(enabled)
+  enabled = enabled == true
+  if inMultiplayer() then
+    TriggerServerEvent('RM_SetDrafting', jsonEncode({ enabled = enabled }))
+  else
+    M.draftSync(enabled)
   end
 end
 
@@ -12884,6 +12961,7 @@ function M.onExtensionUnloaded()
   resetToIdle('extension unloaded')
   -- No frame is coming to take the props out.
   props.destroy()
+  M.draftRestore()
 end
 
 -- The level's objects die with it; drop the ids so none is deleted by mistake
@@ -12908,6 +12986,7 @@ local function onSessionLeave()
   if M.uploadCancel then M.uploadCancel(true) end
   if package.loaded['raceManager/share'] then package.loaded['raceManager/share'].importCancel() end
   resetToIdle('BeamMP session ended')
+  M.draftRestore()
 end
 
 M.onBeamMPServerLeave = onSessionLeave   -- BeamMP v4.22.0+

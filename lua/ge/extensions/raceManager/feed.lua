@@ -39,6 +39,8 @@
 local D = {}
 local Style = require('raceManager/feedstyle')
 D.style = Style
+-- The derby and the drag ladder, from their own broadcasts (feedmodes.lua).
+local Modes = require('raceManager/feedmodes')
 
 local SETTINGS_FILE = 'settings/raceManager/feed.json'
 -- The optional overlay page, read through the game's virtual filesystem (the
@@ -104,6 +106,14 @@ local S = {
   last = nil,            -- the last RM_Update payload, kept while off too
   connected = false,
   countdown = nil,
+  -- The derby and the drag ladder: their last broadcasts (a drag pass-only send
+  -- merged onto the last whole one), the derby's countdown, this PC's tree, and
+  -- what the broadcast is about (`show`, sticky: see Modes.show).
+  derbyRaw = nil,
+  dragRaw = nil,
+  derbyCountdown = nil,
+  dragLights = 'off',
+  show = nil,
   prev = nil,            -- the previous model, for events
   camera = nil,          -- the player id this PC's camera is on, as text; nil for nobody
   cameraAt = 0,          -- clock time of the next look
@@ -255,6 +265,7 @@ local EVENT_EXTRA = {
   out       = { 'status', 'reason' },
   penalty   = { 'seconds', 'total' },
 }
+for kind, extra in pairs(Modes.EVENT_EXTRA) do EVENT_EXTRA[kind] = extra end
 local EVENT_KEYS = {}
 for kind, extra in pairs(EVENT_EXTRA) do
   local keys = {}
@@ -268,6 +279,10 @@ D.SCHEMA_KEYS = {
   session = SESSION_KEYS, drivers = DRIVER_KEYS, grid = GRID_KEYS,
   fastestLap = FASTEST_KEYS, heat = HEAT_KEYS, events = EVENT_KEYS,
   teams = TEAM_KEYS, camera = CAMERA_KEYS,
+  derby = Modes.DERBY_KEYS, derbyPlayers = Modes.DERBY_PLAYER_KEYS,
+  drag = Modes.DRAG_KEYS, dragEntrants = Modes.DRAG_ENTRANT_KEYS, dragRounds = Modes.DRAG_ROUND_KEYS,
+  dragPasses = Modes.DRAG_PASS_KEYS, dragLanes = Modes.DRAG_LANE_KEYS,
+  dragCurrent = Modes.DRAG_CURRENT_KEYS, dragCurrentLanes = Modes.DRAG_CURRENT_LANE_KEYS,
 }
 
 -- The app's words for the same things (app.js PHASE_LABELS, STATUS_LABELS), so
@@ -356,6 +371,8 @@ end
 local function keyedObject(keys)
   return { _k = keys }
 end
+
+Modes.init({ num = num, istr = istr, fmtClock = fmtClock, keyed = keyedObject })
 
 -- ---------------------------------------------------------------------------
 -- RM_Update -> the feed model. `data` is the payload as the client decoded it;
@@ -721,6 +738,45 @@ end
 
 D.buildModel = buildModel
 
+-- A derby player's or drag entrant's number, team and color, from their race
+-- row (every connected player has one, spectators included).
+local function identityFor(data, teams)
+  local byId = {}
+  local rows = type(data) == 'table' and type(data.drivers) == 'table' and data.drivers or {}
+  for _, src in ipairs(rows) do
+    if type(src) == 'table' and src.id ~= nil then byId[tostring(src.id)] = src end
+  end
+  return function (d, id)
+    local src = id ~= nil and byId[tostring(id)] or nil
+    local number = src and type(src.number) == 'string' and src.number:match('^%d%d?%d?$') or nil
+    local team = src and teams and teams.byId[num(src.team) or -1] or nil
+    teamFields(d, team, number, src and src.color)
+  end
+end
+
+-- The derby, the drag ladder and `show` onto a built model. While a derby or a
+-- ladder is what the broadcast is about, `camera` is that row: a race row's
+-- place is the last race's.
+local function addModes(model)
+  local data = model.connected and S.last or nil
+  local ctx = { identity = identityFor(data, S.teams), camera = S.camera }
+  model.derby = Modes.derby(model.connected and S.derbyRaw or nil, ctx, S.derbyCountdown)
+  model.drag = Modes.drag(model.connected and S.dragRaw or nil, ctx, S.dragLights)
+  model.show = model.connected and Modes.show(S.show, model.session.phase, model.derby, model.drag)
+    or 'race'
+  if model.connected then S.show = model.show end
+  local rows = (model.show == 'derby' and model.derby.players)
+    or (model.show == 'drag' and model.drag.entrants) or nil
+  for _, r in ipairs(rows or {}) do
+    if r.onCamera then
+      local c = keyedObject(CAMERA_KEYS)
+      for _, k in ipairs(CAMERA_KEYS) do c[k] = r[k] end
+      model.camera = c
+      break
+    end
+  end
+end
+
 -- ---------------------------------------------------------------------------
 -- Events: what changed between two snapshots. None on the first one after a
 -- start or a reconnect, which would replay the whole race as news.
@@ -839,12 +895,15 @@ local function publish(model)
   local events = encode(eventsList())
   local teams = encode(model.teams or {})
   local camera = encode(model.camera)
+  local derby = encode(model.derby)
+  local drag = encode(model.drag)
+  local show = jsonString(model.show or 'race')
   local serverBuild = model.serverBuild and jsonString(model.serverBuild) or 'null'
   local b = S.banner
   local banner = b and ('{"seq":' .. jsonNumber(b.seq) .. ',"go":'
     .. (type(b.go) == 'number' and jsonNumber(b.go) or jsonString(b.go)) .. '}') or 'null'
   local key = table.concat({ tostring(model.connected), serverBuild, session, drivers, grid, events,
-    teams, camera, S.styleSeq, banner }, '\1')
+    teams, camera, S.styleSeq, banner, show, derby, drag }, '\1')
   if key == S.bodyKey then return false end
   S.bodyKey = key
   S.seq = S.seq + 1
@@ -859,16 +918,19 @@ local function publish(model)
     ',"connected":', model.connected and 'true' or 'false',
     ',"styleSeq":', jsonNumber(S.styleSeq),
     ',"banner":', banner,
+    ',"show":', show,
     ',"session":', session,
     ',"drivers":', drivers,
     ',"grid":', grid,
     ',"teams":', teams,
     ',"camera":', camera,
+    ',"derby":', derby,
+    ',"drag":', drag,
     ',"events":', events,
     '}',
   })
   S.parts = { session = session, drivers = drivers, grid = grid, events = events, teams = teams,
-    camera = camera }
+    camera = camera, derby = derby, drag = drag }
   S.frame = 'id: ' .. istr(S.seq) .. '\nevent: state\ndata: ' .. S.body .. '\n\n'
   for _, cl in ipairs(S.clients) do
     if cl.state == 'stream' then
@@ -881,9 +943,20 @@ local function publish(model)
 end
 
 -- Rebuild from what we hold, find the events, publish.
+local function modeEvent(kind, fields, who, clock)
+  local e = addEvent(kind, fields, who)
+  e.clock = clock
+end
+
 local function refresh()
   local model = buildModel(S.connected and S.last or nil, S.teams, S.camera)
+  addModes(model)
   diff(S.prev, model)
+  -- Not across a disconnect: an empty derby is not one called off.
+  if S.prev and S.prev.connected and model.connected then
+    Modes.diffDerby(S.prev.derby, model.derby, modeEvent)
+    Modes.diffDrag(S.prev.drag, model.drag, modeEvent)
+  end
   S.prev = model
   publish(model)
 end
@@ -1042,6 +1115,8 @@ local function status()
       -- The banner as a ticker: three pages, the last stepping through the field.
       bannerTicker = base .. '/overlay?view=banner&show=logo,flag,session,lap,time'
         .. '|leader,margin,fastest|order',
+      bracket = base .. '/overlay?view=bracket',
+      pass = base .. '/overlay?view=pass',
       json = base .. '/live.json',
       drivers = base .. '/drivers.json',
       stream = base .. '/stream',
@@ -1267,6 +1342,8 @@ local function indexPage()
       'Overlay: banner ticker (turns through pages, then the running order)' },
     { '/overlay?view=results', 'Overlay: results' },
     { '/overlay?view=ticker', 'Overlay: event ticker' },
+    { '/overlay?view=bracket', 'Overlay: drag racing bracket' },
+    { '/overlay?view=pass', 'Overlay: the drag pass on the strip' },
     { '/live.json', 'live.json: everything' },
     { '/drivers.json', 'drivers.json: the running order' },
     { '/grid.json', 'grid.json: the starting grid' },
@@ -1275,6 +1352,8 @@ local function indexPage()
     { '/stream', 'stream: live updates (Server-Sent Events)' },
     { '/teams.json', 'teams.json: the league\'s teams' },
     { '/camera.json', 'camera.json: the driver this PC\'s camera is on' },
+    { '/derby.json', 'derby.json: the demo derby' },
+    { '/drag.json', 'drag.json: the drag ladder' },
     { '/overlay?view=map', 'Overlay: track map' },
     { '/track.json', 'track.json: the track\'s shape' },
     { '/cars.json', 'cars.json: where every car is' },
@@ -2052,6 +2131,8 @@ local function handle(cl, head, rest)
   elseif path == '/events.json' then body, ctype = parts.events, JSON
   elseif path == '/teams.json' then body, ctype = parts.teams or '[]', JSON
   elseif path == '/camera.json' then body, ctype = parts.camera or 'null', JSON
+  elseif path == '/derby.json' then body, ctype = parts.derby, JSON
+  elseif path == '/drag.json' then body, ctype = parts.drag, JSON
   elseif path == '/track.json' then body, ctype = Map.freshTrack(), JSON
   elseif path == '/cars.json' then
     Map.polledAt = S.clock
@@ -2296,8 +2377,55 @@ function D.feedCountdown(n)
   refreshSafely()
 end
 
+-- Every RM_DerbyUpdate, decoded (derby.lua). Held while off, as the race is.
+function D.feedDerby(data)
+  if type(data) ~= 'table' then return end
+  S.derbyRaw = data
+  if data.derbyPhase ~= 'forming' and data.derbyPhase ~= 'countdown' then S.derbyCountdown = nil end
+  if S.running then refreshSafely() end
+end
+
+-- RM_DerbyCountdown: 3, 2, 1, then 0 for GO or -1 for an abort.
+function D.feedDerbyCountdown(n)
+  n = tonumber(n)
+  if not n then return end
+  S.derbyCountdown = n > 0 and n or nil
+  if not S.running then return end
+  pcall(function ()
+    if n > 0 then addEvent('countdown', { count = n, text = 'Derby: ' .. tostring(n) })
+    elseif n == 0 then addEvent('go', { text = 'Derby: GO' })
+    else addEvent('abort', { text = 'Derby start aborted' }) end
+  end)
+  refreshSafely()
+end
+
+-- Every RM_DragUpdate, decoded (drag.lua). A pass-only send (no entrants)
+-- lands on the last whole one, as the panel merges it; `current` is always
+-- the newest, absent meaning none.
+function D.feedDrag(data)
+  if type(data) ~= 'table' then return end
+  if data.entrants == nil and type(S.dragRaw) == 'table' then
+    local merged = {}
+    for k, v in pairs(S.dragRaw) do merged[k] = v end
+    for k, v in pairs(data) do merged[k] = v end
+    merged.current = data.current
+    data = merged
+  end
+  S.dragRaw = data
+  if S.running then refreshSafely() end
+end
+
+-- The christmas tree as this PC's game shows it (drag.lua pushTree).
+function D.feedTree(t)
+  local stage = type(t) == 'table' and t.stage or nil
+  if type(stage) ~= 'string' or stage == S.dragLights then return end
+  S.dragLights = stage
+  if S.running then refreshSafely() end
+end
+
 -- Left the server: readers see "not connected" rather than a frozen race.
 function D.feedOffline()
+  S.derbyRaw, S.dragRaw, S.derbyCountdown, S.dragLights, S.show = nil, nil, nil, 'off', nil
   S.last, S.connected, S.countdown, S.teams, S.layouts = nil, false, nil, nil, nil
   Looks.state.list, Looks.state.broken = nil, nil
   if S.running then refreshSafely() end

@@ -5,7 +5,8 @@
 -- (tests/safety_car_test.lua says who is). Until then it is free to catch up:
 -- no SLOW DOWN, no limiter, and told to close up to the car ahead. In the
 -- pack it is held like any locked car; dropped out of it, it is free again.
--- The pace lap holds everyone either way.
+-- The pace lap holds everyone, except with Leader only: then only the pace
+-- leader (its row inPack) is held and the rest are free to close up.
 --
 -- The vehicle VM is simulated as in tests/speed_limiter_client_test.lua.
 --
@@ -228,6 +229,72 @@ frames(0.5)
 check(vc.active == false and noticed('FREE TO CLOSE UP') ~= nil,
   'passed back: free again, and told so')
 update({ flag = 'green' })
+
+frames(0.5)
+
+-- ---------------------------------------------------------------------------
+-- 7. LEADER ONLY ON THE PACE LAP: the leader held, the field free
+-- ---------------------------------------------------------------------------
+local PACE = { flag = 'yellow', pacing = true, paceLap = true, cautionSpeed = ONLY }
+local function pace(row)
+  local t = {}
+  for k, v in pairs(PACE) do t[k] = v end
+  update(t, row)
+end
+veh.speed = 80 * MPH
+notices = {}
+pace({})
+frames(1)
+pace({})
+check(vc.active == false, 'pace lap, leader only: a car behind the leader has no limiter')
+check(lastUpdate.mySlow == nil, 'and no SLOW DOWN at 80 MPH')
+check(lastUpdate.myPaceFree == true, 'the panel shows it free to close up')
+n = noticed('PACE LAP')
+check(n and n.sub == 'Only the leader is held: close up, no overtaking',
+  'the pace lap notice says only the leader is held (got ' .. tostring(n and n.sub) .. ')')
+check(hud() == 'PACE LAP - only the leader is held to 50 MPH (80 KM/H). Close up, no overtaking. '
+  .. 'GET READY comes before the green.', 'and so does the HUD (got ' .. tostring(hudLine) .. ')')
+-- The pole sitter retires and we lead the pace lap now.
+notices = {}
+veh.speed = 40 * MPH
+pace({ inPack = true })
+frames(1)
+check(vc.active == true and near(vc.limit, 50 * MPH - UNDER), 'the pace leader is held')
+check(lastUpdate.myPaceFree == nil, 'and not shown free')
+n = noticed('YOU LEAD THE FIELD')
+check(n and n.sub == 'You lead the field: hold 50 MPH (80 KM/H), the field closes up behind you',
+  'and told it leads the field (got ' .. tostring(n and n.sub) .. ')')
+check(hud() == 'PACE LAP - you lead the field: hold 50 MPH (80 KM/H). GET READY comes before the green.',
+  'the HUD says so (got ' .. tostring(hudLine) .. ')')
+notices = {}
+pace({})
+frames(0.5)
+check(vc.active == false and noticed('FREE TO CLOSE UP') ~= nil, 'no longer the leader: free, and told so')
+update({ flag = 'green' })
+frames(0.5)
+check(vc.active == false, 'the green takes it off')
+-- The leader from the release push.
+notices = {}
+pace({ inPack = true })
+frames(0.5)
+check(vc.active == true, 'on pole: held from the release')
+n = noticed('PACE LAP')
+check(n and n.sub == 'You lead the field: hold 50 MPH (80 KM/H), the field closes up behind you',
+  'and told it leads the field (got ' .. tostring(n and n.sub) .. ')')
+check(noticed('YOU LEAD THE FIELD') == nil, 'with no second notice on the release')
+update({ flag = 'green' })
+frames(0.5)
+-- Warn off: nobody is held, so nobody is told the leader is.
+notices = {}
+update({ flag = 'yellow', pacing = true, paceLap = true,
+  cautionSpeed = { v = 50, unit = 'mph', warn = false, limiter = true, leader = true, only = true } })
+frames(0.5)
+n = noticed('PACE LAP')
+check(n and n.sub == 'Hold position - 50 MPH (80 KM/H)', 'warn off: the plain pace lap notice (got '
+  .. tostring(n and n.sub) .. ')')
+check(lastUpdate.myPaceFree == nil, 'and no free badge')
+update({ flag = 'green' })
+frames(0.5)
 
 print(string.format('safety_car_client_test: %d checks, %d failures', checks, fails))
 if fails > 0 then os.exit(1) end

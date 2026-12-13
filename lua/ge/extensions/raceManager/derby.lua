@@ -951,6 +951,7 @@ D.onDerbyUpdate = function (rawData)
   derbyStandDown(D.derbyState.over and newPhase == 'running'
     and not D.derbyState.out)
 
+  if host.feedDerby then host.feedDerby(data) end
   guihooks.trigger('RaceManagerDerby', data)
 end
 
@@ -1029,6 +1030,7 @@ D.onDerbyCountdown = function (rawData)
   if count and count <= 0 then host.releaseGridHold('derby') end
   guihooks.trigger('RaceManagerCountdown', data)
   if host.lightsCountdown then host.lightsCountdown(count) end
+  if host.feedDerbyCountdown then host.feedDerbyCountdown(count) end
 end
 
 -- The map's arena list.

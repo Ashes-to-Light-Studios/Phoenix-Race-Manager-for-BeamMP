@@ -18,9 +18,15 @@
     ?view=ticker   what just happened (laps, the joker, pit stops, flags)
     ?view=map      the track from above with every car on it (Record Map in
                    the editor gives a layout its real shape; else its gates)
+    ?view=bracket  the drag ladder, round by round  &rounds=N (the latest N)
+    ?view=pass     the drag pass on the strip: the tree, and each lane's times
+  The views follow the feed's `show`: during a demo derby or a drag ladder the
+  tower, grid, banner, results and map show that instead of the last race.
+  &mode=race|derby|drag pins a view to one.
   And for any view: &class=GT3 (one class), &scale=1.5, &theme=light,
   &poll=1 (no stream), &src=http://192.168.1.20:8128 (another PC's feed),
-  &demo=1 (a sample race, to style with no session running).
+  &demo=1 (a sample race, to style with no session running; &demo=derby and
+  &demo=drag for the others, and bracket and pass are always the drag one).
 
   THE LOOK comes from the feed's /style.json, edited on the style page
   (/style, opened from the Feed panel). It arrives at start, then live
@@ -40,7 +46,10 @@
   .name .gap .badges .badge .slot .banner .results .toast .sponsor.
   The banner's root has data-page, each of its cells data-item (lap, order...),
   and the turning part is .page. The tower's columns are .col with data-col
-  (gap, last...), and their names are in .colheads.
+  (gap, last...), and their names are in .colheads. A derby or ladder tower
+  has data-mode and a .sub line. The bracket: .bk .bk-side .bk-col (data-side
+  w, l or f) .bk-rhead .match .mlane (data-seed; .win .lose) .mtag .bk-lines
+  .bk-champ. The pass: .vs .vlane .tree .bulb .vstats .vstat .prow .treebar.
 -->
 <html lang="en">
 <head>
@@ -292,6 +301,123 @@
   .map .car text { font-weight: var(--w-strong); text-anchor: middle; dominant-baseline: central; }
   .map .car.cam circle { stroke: var(--accent); stroke-width: calc(3px * var(--scale)); }
   .map .car.free { opacity: 0.55; }
+
+  /* Derby and drag rows on the tower: the line under the head, lives as
+     pips, a winner's badge. A car still in a running derby has no place yet. */
+  .sub {
+    display: flex; gap: 1em; background: var(--bg); padding: 0.3em 0.7em; border-top: 1px solid var(--line);
+    font-size: 0.72em; font-weight: var(--w-strong); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted);
+  }
+  .sub b { color: var(--fg); }
+  .pos.alive::before {
+    content: ""; display: inline-block; width: 0.5em; height: 0.5em; border-radius: 50%;
+    background: var(--gain); vertical-align: middle;
+  }
+  .pips { display: flex; gap: 0.2em; align-items: center; justify-content: flex-end; }
+  .pip { width: 0.5em; height: 0.5em; border-radius: 50%; background: var(--line); box-shadow: inset 0 0 0 1px var(--muted); }
+  .pip.on { background: var(--gain); box-shadow: none; }
+  .badge.win { background: var(--accent); color: var(--on-accent); }
+  .c-record, .c-et { min-width: 3.6em; }
+  .c-status .reason { color: var(--muted); }
+  .c-status .at { color: var(--fg); margin-left: 0.4em; }
+
+  /* ?view=bracket: rounds left to right, a card a pass, the losers bracket
+     under the winners. Lines follow each entrant from the pass they came
+     through (the ladder is redrawn by seed every round). */
+  .panel.bracket { min-width: 0; }
+  .bk { position: relative; background: var(--bg); padding: 0.6em 0.8em 0.8em; }
+  .bk-side + .bk-side { margin-top: 0.7em; padding-top: 0.6em; border-top: 1px solid var(--line); }
+  .bk-sidehead { font-size: 0.68em; font-weight: var(--w-strong); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); margin-bottom: 0.35em; }
+  .bk-cols { position: relative; display: flex; gap: 2.4em; align-items: stretch; }
+  .bk-col { display: flex; flex-direction: column; min-width: 12.5em; max-width: calc(var(--name-w) + 6em); }
+  .bk-rhead {
+    font-size: 0.72em; font-weight: var(--w-strong); letter-spacing: 0.08em; text-transform: uppercase;
+    color: var(--muted); padding: 0 0.15em 0.45em; white-space: nowrap;
+  }
+  .bk-col.live .bk-rhead { color: var(--accent); }
+  .bk-cards { flex: 1; display: flex; flex-direction: column; justify-content: space-around; gap: 0.7em; }
+  .match {
+    position: relative; z-index: 1; background: var(--bg-alt); border-radius: calc(var(--radius) * 0.8);
+    overflow: hidden; box-shadow: inset 0 0 0 1px var(--line);
+  }
+  .match.live { box-shadow: inset 0 0 0 2px var(--accent), 0 0 0.9em var(--accent-glow); }
+  .match.tbd { opacity: 0.45; }
+  .mlane { display: flex; align-items: center; gap: 0.35em; height: 1.75em; padding-right: 0.55em; border-top: 1px solid var(--line); }
+  .mlane:first-child { border-top: 0; }
+  .mlane .sd { flex: none; width: 1.7em; text-align: center; font-size: 0.72em; font-weight: var(--w-strong); color: var(--muted); }
+  .mlane .bar { height: 60%; }
+  .mlane .carno, .mlane .tlogo { margin-left: 0; }
+  .mlane .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--w); text-transform: var(--case); }
+  .mlane .t { flex: none; font-size: 0.85em; color: var(--muted); }
+  .mlane .badge { flex: none; }
+  .mlane.win { background: linear-gradient(90deg, var(--accent-soft), transparent 75%); }
+  .mlane.win .nm, .mlane.win .t { color: var(--fg); font-weight: var(--w-strong); }
+  .mlane.lose { opacity: 0.5; }
+  .mlane.empty .nm { color: var(--muted); }
+  .mtag {
+    padding: 0.15em 0.6em; font-size: 0.58em; font-weight: var(--w-strong); letter-spacing: 0.12em; text-transform: uppercase;
+    background: var(--accent); color: var(--on-accent);
+  }
+  .match:not(.live) .mtag { background: var(--line); color: var(--muted); }
+  .match.live .mtag { animation: pulse 1.4s ease-in-out infinite; }
+  .bk-lines { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+  .bk-lines path { fill: none; stroke: var(--muted); stroke-opacity: 0.4; stroke-width: calc(1.5px * var(--scale)); }
+  .bk-lines path.live { stroke: var(--accent); stroke-opacity: 0.95; }
+  .bk-lines path.tbd { stroke-dasharray: 0.3em 0.35em; stroke-opacity: 0.3; }
+  .bk-champ {
+    align-self: center; display: flex; flex-direction: column; align-items: center; gap: 0.3em;
+    padding: 0.6em 1em; border-radius: var(--radius); background: var(--accent); color: var(--on-accent); text-align: center;
+  }
+  .bk-champ .k { font-size: 0.68em; font-weight: var(--w-strong); letter-spacing: 0.12em; }
+  .bk-champ .who { display: flex; align-items: center; gap: 0.4em; font-size: 1.15em; font-weight: var(--w-strong); text-transform: var(--case); }
+  .bk-champ .carno, .bk-champ .tlogo { margin-left: 0; }
+  .bk-empty { padding: 0.5em 0.2em; color: var(--muted); font-weight: var(--w); }
+
+  /* ?view=pass: the pass on the strip. Two lanes face each other across the
+     tree; more go one under another under a strip of ambers. */
+  .panel.pass { min-width: 0; }
+  .vs { display: flex; align-items: stretch; background: var(--bg); }
+  .vlane { flex: 1; min-width: 14em; display: flex; flex-direction: column; gap: 0.4em; padding: 0.65em 0.9em 0.75em; border-top: 0.22em solid var(--accent); }
+  .vlane.right { align-items: flex-end; text-align: right; }
+  .vlane .who { display: flex; align-items: center; gap: 0.45em; font-size: 1.3em; font-weight: var(--w-strong); text-transform: var(--case); white-space: nowrap; }
+  .vlane.right .who { flex-direction: row-reverse; }
+  .vlane .carno, .vlane .tlogo { margin-left: 0; }
+  .vlane .sd { color: var(--muted); font-size: 0.6em; font-weight: var(--w-strong); }
+  .vlane.win { background: linear-gradient(180deg, var(--accent-soft), transparent 80%); }
+  .vlane.lose .who, .vlane.lose .vstats { opacity: 0.55; }
+  .vstats { display: flex; gap: 1.1em; }
+  .vstat { display: flex; flex-direction: column; }
+  .vstat .k { font-size: 0.62em; font-weight: var(--w); letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+  .vstat .v { font-size: 1.35em; font-weight: var(--w-strong); }
+  .vstat .v.none { color: var(--muted); }
+  .vstat.et .v { font-size: 1.6em; }
+  .vnote { min-height: 1.3em; display: flex; gap: 0.35em; }
+  .vnote .badge { font-size: 0.75em; }
+  .tree { flex: none; display: flex; flex-direction: column; justify-content: center; gap: 0.28em; padding: 0.6em 0.75em; background: var(--bg-alt); }
+  .tree .tr { display: flex; justify-content: center; gap: 0.7em; }
+  .bulb { width: 1.05em; height: 1.05em; border-radius: 50%; background: rgba(128, 128, 128, 0.22); box-shadow: inset 0 0 0 1px var(--line); }
+  .bulb.small { width: 0.7em; height: 0.7em; margin: 0.175em; }
+  .bulb.on { box-shadow: 0 0 0.6em var(--glow, transparent); }
+  .bulb.stage.on { background: #fff6c8; --glow: rgba(255, 246, 200, 0.7); }
+  .bulb.amber.on { background: #ffb300; --glow: rgba(255, 179, 0, 0.8); }
+  .bulb.green.on { background: var(--flag-green); --glow: var(--flag-green); }
+  .bulb.red.on { background: var(--flag-red); --glow: var(--flag-red); }
+  .treebar { display: flex; gap: 0.35em; align-items: center; padding: 0.35em 0.7em; background: var(--bg-alt); }
+  .prow { display: flex; align-items: center; gap: 0.5em; padding: 0.35em 0.7em; background: var(--bg); border-top: 1px solid var(--line); }
+  .prow .lights { display: flex; gap: 0.15em; flex: none; }
+  .prow .who { display: flex; align-items: center; gap: 0.4em; flex: 1; min-width: 0; font-weight: var(--w-strong); text-transform: var(--case); white-space: nowrap; overflow: hidden; }
+  .prow .carno, .prow .tlogo { margin-left: 0; }
+  .prow .vstats { gap: 0.9em; }
+  .prow .vstat .v { font-size: 1em; }
+  .prow.win { background: linear-gradient(90deg, var(--accent-soft), transparent 70%), var(--bg); }
+  .prow.lose > * { opacity: 0.55; }
+
+  /* Ticker: the derby's and the ladder's news. */
+  .toast.derby, .toast.dragRound { border-left-color: var(--muted); }
+  .toast.derbyOut { border-left-color: var(--flag-red); }
+  .toast.derbyLife { border-left-color: var(--flag-yellow); }
+  .toast.derbyWinner, .toast.dragChampion { border-left-color: var(--gain); }
+  .toast.dragPass { border-left-color: var(--accent); }
 </style>
 </head>
 <body>
@@ -325,7 +451,18 @@
   var URL_SCALE = parseFloat(q.get('scale'));
   if (!(URL_SCALE > 0 && URL_SCALE < 10)) { URL_SCALE = 0; }
   var LIGHT = (q.get('theme') || '').toLowerCase() === 'light';
-  var DEMO = q.get('demo') === '1';
+  // What a view is about: the feed's `show`, unless &mode= pins one.
+  var MODE = (q.get('mode') || '').toLowerCase();
+  if (['race', 'derby', 'drag'].indexOf(MODE) < 0) { MODE = ''; }
+  // The bracket and the pass are the ladder's whatever the feed shows.
+  var DRAG_ONLY = VIEW === 'bracket' || VIEW === 'pass';
+  // How many of the ladder's latest rounds the bracket shows (0: all).
+  var ROUNDS = Math.max(0, Math.min(32, parseInt(q.get('rounds'), 10) || 0));
+  // &demo=1 is a sample race (a ladder on the drag views); derby and drag pick.
+  var DEMO_KIND = (q.get('demo') || '').toLowerCase();
+  var DEMO = DEMO_KIND === '1' || DEMO_KIND === 'derby' || DEMO_KIND === 'drag';
+  if (DEMO && (DRAG_ONLY || DEMO_KIND === 'drag')) { DEMO_KIND = 'drag'; }
+  else if (DEMO && DEMO_KIND !== 'derby') { DEMO_KIND = 'race'; }
   var PREVIEW = q.get('preview') === '1';
 
   var rootEl = document.documentElement;
@@ -362,7 +499,10 @@
       colGained: 'Gained', colLed: 'Led', colPits: 'Pits', colJoker: 'Joker', colResets: 'Resets',
       colStatus: 'Status', colTeam: 'Team', colClass: 'Class',
       waiting: 'Waiting for Phoenix Race Manager…',
-      pit: 'PIT', fl: 'FL', joker: 'J'
+      pit: 'PIT', fl: 'FL', joker: 'J',
+      derby: 'Demo Derby', standing: 'Still in', lives: 'Lives', winner: 'WINNER',
+      drag: 'Drag racing', pass: 'Pass', upNext: 'Up next', bye: 'BYE',
+      et: 'ET', rt: 'RT', speed: 'MPH', dial: 'Dial', lowET: 'Low ET'
     },
     css: ''
   };
@@ -370,7 +510,7 @@
   // are its frame: on every page, wherever they are named.
   var BANNER_ITEMS = ['logo', 'flag', 'session', 'title', 'track', 'lap', 'togo', 'time', 'clock',
     'left', 'countdown', 'fastest', 'leader', 'margin', 'order', 'onboard', 'heat', 'field',
-    'joker', 'pits', 'latest', 'sponsor'];
+    'joker', 'pits', 'latest', 'pass', 'sponsor'];
   var BANNER_FRAME = { logo: true, flag: true, sponsor: true };
   // The tower's columns (feedstyle.lua D.TOWER_COLUMNS), and the word above each.
   var TOWER_COLUMNS = ['gap', 'interval', 'last', 'best', 'lap', 'gained', 'led', 'pits', 'joker',
@@ -590,6 +730,7 @@
     set('--muted', muted);
     set('--line', rgba(fg, 0.08));
     set('--accent', c.accent); set('--on-accent', onColor(c.accent));
+    set('--accent-soft', rgba(c.accent, 0.24)); set('--accent-glow', rgba(c.accent, 0.45));
     set('--fastest', c.fastest); set('--on-fastest', onColor(c.fastest));
     set('--gain', c.gain); set('--loss', c.loss);
     set('--pit', c.pit); set('--on-pit', onColor(c.pit));
@@ -801,6 +942,9 @@
   // --------------------------------------------------------------- the views
   var lastPos = {};      // id -> position, for the moved flash
   function tower(doc) {
+    var mode = showing(doc);
+    if (mode === 'derby') { return derbyTower(doc); }
+    if (mode === 'drag') { return dragTower(doc); }
     var s = doc.session;
     var p = panel('tower');
     var title = s.kind === 'quali' ? L.qualifying : (s.phase === 'finished' ? L.result : (s.layout || L.race));
@@ -904,10 +1048,26 @@
 
   function grid(doc) {
     var s = doc.session;
+    var mode = showing(doc);
+    var title = s.gridSource === 'quali' ? L.provisionalGrid : L.startingGrid, meta = s.layout || '';
+    var list = (doc.grid || []).filter(inClass);
+    // A derby forming up: its slots. A ladder: the pass on the line, by lane.
+    if (mode === 'derby') {
+      var dy = derbyOf(doc);
+      title = L.derby; meta = dy.arena || dy.phaseText;
+      list = dy.players.map(function (d, i) {
+        return gridRow(d, d.slot || i + 1, dy.phase === 'forming' ? d.statusText : '');
+      }).sort(function (a, b) { return a.slot - b.slot; });
+    } else if (mode === 'drag') {
+      var dg = dragOf(doc), c = dg.current;
+      title = (c && c.roundLabel) || L.drag;
+      meta = c && c.count > 1 ? L.pass + ' ' + c.index + '/' + c.count : dg.phaseText;
+      list = (c ? c.lanes : []).map(function (l) { return gridRow(l, l.lane, l.dialText ? L.dial + ' ' + l.dialText : ''); });
+    }
+    list = list.slice(0, ROWS);
     var p = panel('grid');
-    p.appendChild(header(s.gridSource === 'quali' ? L.provisionalGrid : L.startingGrid, s.layout || '', 'none'));
+    p.appendChild(header(title, meta, 'none'));
     var box = el('div', 'gridbox');
-    var list = (doc.grid || []).filter(inClass).slice(0, ROWS);
     if (!list.length) { box.appendChild(el('div', 'slot', L.noGrid)); }
     for (var i = 0; i < list.length; i += 2) {
       var row = el('div', 'gridrow');
@@ -993,8 +1153,15 @@
     var s = doc.session, n = 0, field = null;
     function put(item, k, v, cls) { if (bannerCell(parent, item, k, v, cls)) { n += 1; } }
     function fieldNow() { if (!field) { field = running(doc); } return field; }
+    var mode = showing(doc);
     bTurn.more = false;
     items.forEach(function (it) {
+      // A derby or a ladder answers its own items; null: as for a race.
+      if (mode !== 'race') {
+        var took = modeItem(parent, doc, mode, it, put);
+        if (took === 'cell') { n += 1; }
+        if (took !== null) { return; }
+      }
       if (it === 'session') {
         put(it, s.kind === 'quali' ? L.qualifying : L.session, s.flagText && s.flag !== 'green' ? s.flagText : s.phaseText);
       } else if (it === 'title') {
@@ -1058,18 +1225,28 @@
 
   // The running order, PER drivers at a time from bTurn.offset: a turning
   // banner steps through the field before it moves on to the next page.
-  function orderCell(parent, doc, list) {
+  function stepCell(parent, item, label, list, fill) {
     if (!list.length) { return false; }
     if (bTurn.offset >= list.length) { bTurn.offset = 0; }
-    var from = bTurn.offset, part = list.slice(from, from + PER), quali = doc.session.kind === 'quali';
-    var c = el('div', 'sep order');
-    c.setAttribute('data-item', 'order');
+    var from = bTurn.offset, part = list.slice(from, from + PER);
+    var c = el('div', 'sep ' + item);
+    c.setAttribute('data-item', item);
     var range = list.length > PER ? (from + 1) + '–' + (from + part.length) : '';
-    c.appendChild(el('span', 'k', L.order && range ? L.order + ' ' + range : (L.order || range)));
+    c.appendChild(el('span', 'k', label && range ? label + ' ' + range : (label || range)));
     var row = el('span', 'v ents');
     part.forEach(function (d, i) {
-      var at = from + i;
       var e = el('span', 'ent');
+      fill(e, d, from + i);
+      row.appendChild(e);
+    });
+    c.appendChild(row);
+    parent.appendChild(c);
+    bTurn.more = from + PER < list.length;
+    return true;
+  }
+  function orderCell(parent, doc, list) {
+    var quali = doc.session.kind === 'quali';
+    return stepCell(parent, 'order', L.order, list, function (e, d, at) {
       var pos = CLASS && d.classPos ? d.classPos : (d.position || at + 1);
       tag(e, d, pos);
       e.appendChild(el('span', 'p', pos));
@@ -1084,12 +1261,7 @@
         var bs = badges(d, doc.session);
         if (bs.firstChild) { e.appendChild(bs); }
       }
-      row.appendChild(e);
     });
-    c.appendChild(row);
-    parent.appendChild(c);
-    bTurn.more = from + PER < list.length;
-    return true;
   }
 
   function banner(doc) {
@@ -1106,7 +1278,7 @@
       var logo = picture(ST.logo, null);
       if (logo) { var lc = el('div', 'pic'); lc.appendChild(logo); b.appendChild(lc); }
     }
-    if (cfg.frame.flag && ST.flagStripe) { b.appendChild(el('div', 'flag ' + (s.flag || 'none'))); }
+    if (cfg.frame.flag && ST.flagStripe) { b.appendChild(el('div', 'flag ' + (modeFlag(doc) || s.flag || 'none'))); }
     // A page with nothing to say now (no camera, no order yet) is passed over
     // for the next that has, rather than leaving an empty banner up.
     var pg = null;
@@ -1172,6 +1344,9 @@
   }
 
   function results(doc) {
+    var mode = showing(doc);
+    if (mode === 'derby') { return derbyResults(doc); }
+    if (mode === 'drag') { return dragResults(doc); }
     var s = doc.session;
     var p = panel('results');
     var over = s.phase === 'finished';
@@ -1222,8 +1397,10 @@
       var who = null;
       if (e.id !== null && e.id !== undefined) {
         doc.drivers.forEach(function (d) { if (d.id === e.id) { who = d; } });
+        // A derby's or a ladder's own: their rows carry the same number and team.
+        if (!who) { who = rowById(derbyOf(doc).players, e.id) || rowById(dragOf(doc).entrants, e.id); }
       }
-      if (CLASS && who && who.class !== CLASS) { return; }
+      if (CLASS && who && who.class && who.class !== CLASS) { return; }
       var node = el('div', 'toast ' + e.type);
       if (who) { tag(node, who, null); identity(node, who); }
       node.appendChild(el('span', 'tx', e.text));
@@ -1391,14 +1568,582 @@
   function map(doc) {
     mapBuild();
     var byId = {};
-    (doc.drivers || []).forEach(function (d) { if (isObj(d) && d.id !== null && d.id !== undefined) { byId[String(d.id)] = d; } });
+    var mode = showing(doc), rows = doc.drivers || [];
+    // A derby car still in has no place to print on its dot; an eliminated one does.
+    if (mode === 'derby') {
+      rows = derbyOf(doc).players.map(function (d) { return Object.assign({}, d, { position: d.posText ? d.position : null }); });
+    } else if (mode === 'drag') {
+      rows = dragOf(doc).entrants;
+    }
+    rows.forEach(function (d) { if (isObj(d) && d.id !== null && d.id !== undefined) { byId[String(d.id)] = d; } });
     MAP.drivers = byId;
     MAP.camera = isObj(doc.camera) && doc.camera.id !== null && doc.camera.id !== undefined ? String(doc.camera.id) : null;
     mapPaint();
     return mapBox;
   }
 
-  var VIEWS = { tower: tower, grid: grid, banner: banner, results: results, ticker: ticker, map: map };
+  // ------------------------------------------------- the derby and the ladder
+  // What a view is about: the feed's `show`, unless &mode= pins one. The drag
+  // views are the ladder's whatever it says.
+  function showing(doc) {
+    if (DRAG_ONLY) { return 'drag'; }
+    if (MODE) { return MODE; }
+    return doc.show === 'derby' || doc.show === 'drag' ? doc.show : 'race';
+  }
+  // A feed from before them (&src= another PC) has neither: an idle one stands in.
+  function derbyOf(doc) {
+    var d = isObj(doc.derby) ? doc.derby : (doc.derby = {});
+    if (typeof d.phase !== 'string') { d.phase = 'idle'; }
+    if (!Array.isArray(d.players)) { d.players = []; }
+    return d;
+  }
+  function dragOf(doc) {
+    var d = isObj(doc.drag) ? doc.drag : (doc.drag = {});
+    if (typeof d.phase !== 'string') { d.phase = 'idle'; }
+    if (!Array.isArray(d.entrants)) { d.entrants = []; }
+    if (!Array.isArray(d.rounds)) { d.rounds = []; }
+    if (!isObj(d.current) || !Array.isArray(d.current.lanes)) { d.current = null; }
+    return d;
+  }
+  function rowById(list, id) {
+    if (id === null || id === undefined) { return null; }
+    for (var i = 0; i < list.length; i += 1) { if (isObj(list[i]) && list[i].id === id) { return list[i]; } }
+    return null;
+  }
+  function gridRow(d, slot, sub) { return Object.assign({}, d, { slot: slot, qualiBestText: sub || '' }); }
+  function barInto(parent, d) {
+    var bar = barColor(d);
+    if (bar === false) { return; }
+    var b = el('div', 'bar');
+    if (bar) { b.style.background = bar; }
+    parent.appendChild(b);
+  }
+  // One of a tower row's columns: lined up down the tower by alignColumns.
+  function colCell(name, first, content) {
+    var c = content && content.nodeType ? content : el('div', null, content || '');
+    c.classList.add('col', 'c-' + name);
+    if (first) { c.classList.add('first'); }
+    c.setAttribute('data-col', name);
+    return c;
+  }
+  function pips(left, of) {
+    var box = el('div', 'pips');
+    for (var i = 0; i < of && i < 9; i += 1) { box.appendChild(el('span', 'pip' + (i < left ? ' on' : ''))); }
+    return box;
+  }
+  function subLine(parts) {
+    var s = el('div', 'sub');
+    parts.forEach(function (p) {
+      if (!p || !p[1]) { return; }
+      var span = el('span', null, p[0] ? p[0] + ' ' : '');
+      span.appendChild(el('b', null, p[1]));
+      s.appendChild(span);
+    });
+    return s.firstChild ? s : null;
+  }
+  function derbyFlag(dy) {
+    if (dy.phase === 'finished' || dy.over) { return 'checkered'; }
+    return dy.phase === 'running' ? 'green' : 'none';
+  }
+  function dragFlag(dg) {
+    if (dg.lights === 'red') { return 'red'; }
+    if (dg.phase === 'complete') { return 'checkered'; }
+    if (dg.phase === 'running') { return 'green'; }
+    return (dg.phase === 'tree' || dg.phase === 'staging') ? 'yellow' : 'none';
+  }
+  function modeFlag(doc) {
+    var mode = showing(doc);
+    if (mode === 'derby') { return derbyFlag(derbyOf(doc)); }
+    return mode === 'drag' ? dragFlag(dragOf(doc)) : null;
+  }
+  function dragMeta(dg) {
+    if (dg.phase === 'idle' || dg.phase === 'complete' || !dg.roundLabel) { return dg.phaseText || ''; }
+    return dg.roundLabel + (dg.passText ? ' · ' + (L.pass ? L.pass + ' ' : '') + dg.passText : '');
+  }
+  function derbyCount(dy) {
+    if (!(dy.entrants > 0)) { return null; }
+    return (dy.phase === 'running' || dy.phase === 'finished')
+      ? [L.standing, dy.standing + '/' + dy.entrants] : [L.field, String(dy.entrants)];
+  }
+  function dragStill(dg) {
+    var n = dg.entrants.filter(function (e) { return !e.out; }).length;
+    if (!dg.entrants.length) { return null; }
+    return dg.phase === 'complete' ? [L.field, String(dg.entrants.length)] : [L.standing, n + '/' + dg.entrants.length];
+  }
+
+  function derbyStatus(d) {
+    var c = el('div');
+    if (d.status === 'winner') { if (L.winner) { c.appendChild(el('span', 'badge win', L.winner)); } }
+    else if (d.out) {
+      c.appendChild(el('span', 'reason', d.outReason || d.statusText));
+      if (d.outAtText) { c.appendChild(el('span', 'at', d.outAtText)); }
+    } else if (d.ready === false) { c.textContent = d.statusText; c.className = 'loss'; }
+    return c;
+  }
+
+  function derbyTower(doc) {
+    var dy = derbyOf(doc);
+    var p = panel('tower');
+    p.setAttribute('data-mode', 'derby');
+    p.appendChild(header(dy.arena || L.derby, dy.timeText || dy.phaseText, derbyFlag(dy)));
+    var sub = subLine([derbyCount(dy), ['', dy.formatText], dy.format === 'dm' ? [L.lives, String(dy.lives)] : null,
+      dy.countdown ? [L.start, String(dy.countdown)] : null]);
+    if (sub) { p.appendChild(sub); }
+    var lives = dy.format === 'dm' && dy.lives > 1;
+    var rows = el('div', 'rows');
+    dy.players.slice(0, ROWS).forEach(function (d) {
+      var r = el('div', 'row' + (d.out ? ' out' : ''));
+      tag(r, d, d.posText ? d.position : null);
+      r.appendChild(el('div', 'pos' + (d.posText ? '' : ' alive'), d.posText ? String(d.position) : ''));
+      barInto(r, d);
+      identity(r, d);
+      r.appendChild(el('div', 'name', nameOf(d.name)));
+      if (lives) { r.appendChild(colCell('lives', true, d.out ? '' : pips(d.lives, dy.lives))); }
+      r.appendChild(colCell('status', !lives, derbyStatus(d)));
+      rows.appendChild(r);
+    });
+    p.appendChild(rows);
+    return finish(p);
+  }
+
+  function dragStatus(e) {
+    var c = el('div');
+    if (e.status === 'champion') { if (L.winner) { c.appendChild(el('span', 'badge win', L.winner)); } }
+    else if (e.out || !e.online) { c.appendChild(el('span', 'reason', e.statusText)); }
+    return c;
+  }
+
+  function dragTower(doc) {
+    var dg = dragOf(doc);
+    var p = panel('tower');
+    p.setAttribute('data-mode', 'drag');
+    p.appendChild(header(L.drag, dragMeta(dg), dragFlag(dg)));
+    var sub = subLine([dragStill(dg), ['', dg.phase !== 'idle' ? dg.formatText : '']]);
+    if (sub) { p.appendChild(sub); }
+    var rows = el('div', 'rows');
+    dg.entrants.slice(0, ROWS).forEach(function (e) {
+      var r = el('div', 'row' + (e.out ? ' out' : ''));
+      tag(r, e, e.status === 'withdrawn' ? null : e.position);
+      r.appendChild(el('div', 'pos', e.status === 'withdrawn' ? '–' : String(e.position)));
+      barInto(r, e);
+      identity(r, e);
+      r.appendChild(el('div', 'name', nameOf(e.name)));
+      r.appendChild(colCell('record', true, e.recordText));
+      r.appendChild(colCell('et', false, e.bestETText ? (L.et ? L.et + ' ' : '') + e.bestETText : ''));
+      r.appendChild(colCell('status', false, dragStatus(e)));
+      rows.appendChild(r);
+    });
+    p.appendChild(rows);
+    return finish(p);
+  }
+
+  function derbyResults(doc) {
+    var dy = derbyOf(doc);
+    var p = panel('results');
+    p.appendChild(header(dy.phase === 'finished' ? L.result : L.standings, dy.arena || L.derby, derbyFlag(dy)));
+    var t = el('table', 'results');
+    dy.players.slice(0, ROWS).forEach(function (d) {
+      var tr = el('tr');
+      tag(tr, d, d.posText ? d.position : null);
+      tr.appendChild(el('td', 'p', d.posText ? d.position : ''));
+      var idc = el('td', 'id');
+      identity(idc, d);
+      tr.appendChild(idc);
+      tr.appendChild(el('td', 'nm', nameOf(d.name)));
+      tr.appendChild(el('td', 'num', d.status === 'winner' ? L.winner : d.statusText));
+      tr.appendChild(el('td', 'num', d.outAtText));
+      t.appendChild(tr);
+    });
+    p.appendChild(t);
+    return finish(p);
+  }
+
+  function dragResults(doc) {
+    var dg = dragOf(doc);
+    var p = panel('results');
+    p.appendChild(header(dg.phase === 'complete' ? L.result : L.standings, L.drag, dragFlag(dg)));
+    var t = el('table', 'results');
+    var head = el('tr', 'heads');
+    ['', '', '', '', L.et, L.rt, L.speed].forEach(function (w) { head.appendChild(el('th', null, w)); });
+    t.appendChild(head);
+    dg.entrants.slice(0, ROWS).forEach(function (e) {
+      var tr = el('tr');
+      tag(tr, e, e.status === 'withdrawn' ? null : e.position);
+      tr.appendChild(el('td', 'p', e.status === 'withdrawn' ? '–' : e.position));
+      var idc = el('td', 'id');
+      identity(idc, e);
+      tr.appendChild(idc);
+      tr.appendChild(el('td', 'nm', nameOf(e.name)));
+      tr.appendChild(el('td', 'num', e.status === 'champion' ? L.winner : (e.out ? e.statusText : e.recordText)));
+      tr.appendChild(el('td', 'num best' + (e.status === 'champion' ? ' fast' : ''), e.bestETText));
+      tr.appendChild(el('td', 'num', e.bestRTText));
+      tr.appendChild(el('td', 'num', e.bestSpeedText));
+      t.appendChild(tr);
+    });
+    p.appendChild(t);
+    return finish(p);
+  }
+
+  // The banner's items in a derby or a ladder. null: as for a race (the title,
+  // the camera, the news); 'put': put() drew it or there was nothing to say;
+  // 'cell': drawn here.
+  function modeItem(parent, doc, mode, it, put) {
+    if (mode === 'derby') {
+      var dy = derbyOf(doc);
+      if (it === 'session') { put(it, L.derby, dy.phaseText); }
+      else if (it === 'track') { put(it, L.track, dy.arena); }
+      else if (it === 'time' || it === 'clock') { put(it, L.time, dy.timeText); }
+      else if (it === 'countdown') { if (dy.countdown) { put(it, L.start, String(dy.countdown)); } }
+      else if (it === 'leader') {
+        var w = rowById(dy.players, dy.winnerId);
+        if (w) { put(it, L.winner, who(w)); }
+      } else if (it === 'field') {
+        var cnt = derbyCount(dy);
+        if (cnt) { put(it, cnt[0], cnt[1]); }
+      } else if (it === 'order') {
+        var still = dy.phase === 'finished' ? dy.players : dy.players.filter(function (d) { return !d.out; });
+        return stepCell(parent, 'order', L.standing, still.slice(0, ROWS), function (e, d) {
+          tag(e, d, d.posText ? d.position : null);
+          if (d.posText) { e.appendChild(el('span', 'p', d.position)); }
+          identity(e, d);
+          e.appendChild(el('span', 'nm', nameOf(d.name)));
+          if (dy.format === 'dm' && dy.lives > 1 && !d.out) { e.appendChild(pips(d.lives, dy.lives)); }
+          if (d.status === 'winner' && L.winner) { e.appendChild(el('span', 'badge win', L.winner)); }
+        }) ? 'cell' : 'put';
+      } else if (it === 'title' || it === 'onboard' || it === 'latest') { return null; }
+      return 'put';
+    }
+    var dg = dragOf(doc);
+    if (it === 'session') { put(it, L.drag, dg.roundLabel && dg.phase !== 'complete' ? dg.roundLabel : dg.phaseText); }
+    else if (it === 'fastest') {
+      var low = null;
+      dg.entrants.forEach(function (e) { if (e.bestET !== null && e.bestET !== undefined && (!low || e.bestET < low.bestET)) { low = e; } });
+      if (low) {
+        var lw = who(low);
+        lw.appendChild(el('span', 'g', low.bestETText));
+        put(it, L.lowET, lw, 'fast');
+      }
+    } else if (it === 'leader') {
+      var champ = rowById(dg.entrants, dg.championId);
+      if (champ) { put(it, L.winner, who(champ)); }
+    } else if (it === 'field') {
+      var st = dragStill(dg);
+      if (st) { put(it, st[0], st[1]); }
+    } else if (it === 'order') {
+      var field = dg.phase === 'complete' ? dg.entrants : dg.entrants.filter(function (e) { return !e.out; });
+      return stepCell(parent, 'order', L.order, field.slice(0, ROWS), function (e, d) {
+        tag(e, d, d.position);
+        e.appendChild(el('span', 'p', d.position));
+        identity(e, d);
+        e.appendChild(el('span', 'nm', nameOf(d.name)));
+        e.appendChild(el('span', 'g', d.recordText));
+      }) ? 'cell' : 'put';
+    } else if (it === 'pass') {
+      return passCell(parent, dg) ? 'cell' : 'put';
+    } else if (it === 'track' || it === 'title' || it === 'onboard' || it === 'latest') { return null; }
+    return 'put';
+  }
+
+  // The pass on the strip, on one line: each lane's driver and, once home, time.
+  function passCell(parent, dg) {
+    var c = dg.current;
+    if (!c || !c.lanes.length || dg.phase === 'complete') { return false; }
+    var cell = el('div', 'sep pass');
+    cell.setAttribute('data-item', 'pass');
+    var key = (c.roundLabel || L.pass) + (c.count > 1 ? ' ' + c.index + '/' + c.count : '');
+    if (dg.phase === 'ready' && L.upNext) { key += ' · ' + L.upNext; }
+    cell.appendChild(el('span', 'k', key));
+    var row = el('span', 'v ents');
+    var settled = dg.phase === 'result';
+    c.lanes.forEach(function (l) {
+      var e = el('span', 'ent');
+      tag(e, l, null);
+      identity(e, l);
+      e.appendChild(el('span', 'nm', nameOf(l.name)));
+      if (l.etText) { e.appendChild(el('span', 'g', l.etText)); }
+      if (l.note) { e.appendChild(el('span', 'badge out', l.note)); }
+      else if (settled && l.pos === 1 && L.winner) { e.appendChild(el('span', 'badge win', L.winner)); }
+      row.appendChild(e);
+    });
+    cell.appendChild(row);
+    parent.appendChild(cell);
+    return true;
+  }
+
+  // ------------------------------------------------------------ the bracket
+  // The rounds still to come in a single-elimination ladder, sketched as the
+  // server will draw them (serpentine, `advance` out of each pass, a field
+  // that fits one pass runs the final), so the bracket reads to the end.
+  function projectRounds(dg) {
+    var rs = dg.rounds, last = rs[rs.length - 1];
+    if (dg.format !== 'single' || dg.phase === 'complete' || !last || last.passes.length <= 1) { return []; }
+    var lanes = Math.max(2, dg.lanes || 2), adv = Math.max(1, dg.advance || 1);
+    function through(size) { return size <= 1 ? 1 : Math.min(adv, size - 1); }
+    var n = 0;
+    last.passes.forEach(function (ps) { n += ps.bye ? 1 : through(ps.lanes.length); });
+    var out = [], k = rs.length;
+    while (n > 1 && out.length < 8) {
+      k += 1;
+      if (n <= lanes) { out.push(tbdRound(k, 'Final', [n])); break; }
+      var count = Math.ceil(n / lanes), sizes = [], next = 0;
+      for (var i = 0; i < count; i += 1) { sizes.push(Math.floor(n / count) + (i < n % count ? 1 : 0)); }
+      sizes.forEach(function (s) { next += through(s); });
+      out.push(tbdRound(k, next <= lanes ? 'Semifinal' : 'Round ' + k, sizes));
+      n = next;
+    }
+    return out;
+  }
+  function tbdRound(n, label, sizes) {
+    return { n: n, side: 'w', label: label, tbd: true, passes: sizes.map(function (s, i) {
+      var lanes = [];
+      for (var j = 0; j < s; j += 1) { lanes.push({ lane: j + 1 }); }
+      return { index: i + 1, tbd: true, bye: s === 1, lanes: lanes };
+    }) };
+  }
+
+  function matchCard(ps, dg) {
+    var m = el('div', 'match' + (ps.live ? ' live' : '') + (ps.tbd ? ' tbd' : ''));
+    if (ps.live) { m.appendChild(el('div', 'mtag', dg.phase === 'ready' ? (L.upNext || dg.phaseText) : dg.phaseText)); }
+    else if (ps.bye && L.bye && !ps.tbd) { m.appendChild(el('div', 'mtag', L.bye)); }
+    var points = dg.format === 'points';
+    ps.lanes.forEach(function (l) {
+      if (ps.tbd || !l.name) {
+        var empty = el('div', 'mlane empty');
+        empty.appendChild(el('span', 'sd', ''));
+        empty.appendChild(el('span', 'nm', '–'));
+        m.appendChild(empty);
+        return;
+      }
+      var win = ps.done && (points ? l.pos === 1 : l.through);
+      var lose = ps.done && !win;
+      var row = el('div', 'mlane' + (win ? ' win' : '') + (lose ? ' lose' : ''));
+      if (l.seed) { row.setAttribute('data-seed', String(l.seed)); }
+      tag(row, l, null);
+      row.appendChild(el('span', 'sd', l.seed || ''));
+      barInto(row, l);
+      identity(row, l);
+      row.appendChild(el('span', 'nm', nameOf(l.name)));
+      if (l.note && (ps.done || ps.live)) { row.appendChild(el('span', 'badge out', l.note)); }
+      if (l.etText) { row.appendChild(el('span', 't', l.etText)); }
+      m.appendChild(row);
+    });
+    return m;
+  }
+
+  function champCard(dg) {
+    var e = rowById(dg.entrants, dg.championId) || { name: dg.champion || '' };
+    var c = el('div', 'bk-champ');
+    if (L.winner) { c.appendChild(el('span', 'k', L.winner)); }
+    var w = el('div', 'who');
+    identity(w, e);
+    w.appendChild(el('span', 'nm', nameOf(e.name)));
+    c.appendChild(w);
+    if (e.bestETText) { c.appendChild(el('span', 'k', (L.et ? L.et + ' ' : '') + e.bestETText)); }
+    return c;
+  }
+
+  function bracket(doc) {
+    var dg = dragOf(doc);
+    var p = panel('bracket');
+    p.setAttribute('data-format', dg.format || 'single');
+    p.appendChild(header(L.drag, dragMeta(dg), dragFlag(dg)));
+    var sub = subLine([dragStill(dg), ['', dg.phase !== 'idle' ? dg.formatText : '']]);
+    if (sub) { p.appendChild(sub); }
+    var box = el('div', 'bk');
+    if (!dg.rounds.length) {
+      box.appendChild(el('div', 'bk-empty', dg.phaseText || ''));
+      p.appendChild(box);
+      return finish(p);
+    }
+    // The winners side (and the final) above, the losers bracket under it.
+    var sides = { w: [], l: [] };
+    dg.rounds.forEach(function (r) { sides[r.side === 'l' ? 'l' : 'w'].push(r); });
+    if (ROUNDS) { sides.w = sides.w.slice(-ROUNDS); sides.l = sides.l.slice(-ROUNDS); }
+    sides.w = sides.w.concat(projectRounds(dg));
+    ['w', 'l'].forEach(function (key) {
+      if (!sides[key].length) { return; }
+      var side = el('div', 'bk-side');
+      side.setAttribute('data-side', key);
+      var cols = el('div', 'bk-cols');
+      sides[key].forEach(function (r) {
+        var col = el('div', 'bk-col' + (r.live ? ' live' : '') + (r.tbd ? ' tbd' : ''));
+        col.setAttribute('data-side', r.side === 'l' || r.side === 'f' ? r.side : 'w');
+        col.appendChild(el('div', 'bk-rhead', r.label));
+        var cards = el('div', 'bk-cards');
+        r.passes.forEach(function (ps) { cards.appendChild(matchCard(ps, dg)); });
+        col.appendChild(cards);
+        cols.appendChild(col);
+      });
+      if (key === 'w' && dg.champion) { cols.appendChild(champCard(dg)); }
+      side.appendChild(cols);
+      box.appendChild(side);
+    });
+    p.appendChild(box);
+    return finish(p);
+  }
+
+  // Each entrant's path: from the pass they came through to the one they are
+  // in, measured once drawn. A final also draws from the losers bracket.
+  // Rounds still to come get dashed lines card to card. Not on a points
+  // night: everybody runs every round.
+  function bracketLines(root) {
+    var box = root.querySelector('.bk');
+    if (!box || root.getAttribute('data-format') === 'points') { return; }
+    var base = box.getBoundingClientRect();
+    var svg = svgEl('svg', 'bk-lines');
+    svg.setAttribute('width', String(Math.ceil(base.width)));
+    svg.setAttribute('height', String(Math.ceil(base.height)));
+    function link(from, card, to, cls) {
+      var a = card.getBoundingClientRect(), s = from.getBoundingClientRect(), b = to.getBoundingClientRect();
+      var x1 = a.right - base.left, y1 = s.top + s.height / 2 - base.top;
+      var x2 = b.left - base.left, y2 = b.top + b.height / 2 - base.top;
+      var mx = x1 + Math.max(12, (x2 - x1) / 2);
+      svgEl('path', cls, svg).setAttribute('d', 'M ' + r1(x1) + ' ' + r1(y1) + ' C ' + r1(mx) + ' ' + r1(y1)
+        + ' ' + r1(mx) + ' ' + r1(y2) + ' ' + r1(x2) + ' ' + r1(y2));
+    }
+    var cols = Array.prototype.slice.call(box.querySelectorAll('.bk-col'));
+    var lastL = null, prev = { w: null, l: null };
+    cols.forEach(function (c) { if (c.getAttribute('data-side') === 'l') { lastL = c; } });
+    cols.forEach(function (col) {
+      var side = col.getAttribute('data-side'), row = side === 'l' ? 'l' : 'w';
+      var from = side === 'f' ? [prev.w, lastL] : [prev[row]];
+      if (col.classList.contains('tbd') && prev[row]) {
+        var was = prev[row].querySelectorAll('.match'), now = col.querySelectorAll('.match');
+        for (var i = 0; i < was.length && now.length; i += 1) {
+          link(was[i], was[i], now[Math.min(now.length - 1, Math.floor(i * now.length / was.length))], 'tbd');
+        }
+      }
+      // The lane they went through from first: a grand final's loser-bracket
+      // driver also has the winners-bracket pass they lost.
+      Array.prototype.forEach.call(col.querySelectorAll('.mlane[data-seed]'), function (ln) {
+        var seed = ln.getAttribute('data-seed');
+        var picks = ['.mlane.win[data-seed="' + seed + '"]', '.mlane[data-seed="' + seed + '"]'];
+        for (var q = 0; q < picks.length; q += 1) {
+          for (var k = 0; k < from.length; k += 1) {
+            var src = from[k] && from[k].querySelector(picks[q]);
+            if (src) { link(src, src.closest('.match'), ln.closest('.match'), ln.closest('.match.live') ? 'live' : null); return; }
+          }
+        }
+      });
+      prev[row] = col;
+    });
+    var champ = box.querySelector('.bk-champ');
+    var won = champ && prev.w ? prev.w.querySelector('.mlane.win') : null;
+    if (won) { link(won, won.closest('.match'), champ, 'live'); }
+    if (svg.firstChild) { box.insertBefore(svg, box.firstChild); }
+  }
+
+  // --------------------------------------------------------------- the pass
+  // The christmas tree as the game serving the feed shows it, and each lane's
+  // own stage bulbs and red light. The ambers stay lit as they step down, as
+  // the game's own tree draws them (a pro tree goes straight to amber3).
+  function amberOn(dg, i) {
+    var m = /^amber([123])$/.exec(dg.lights || '');
+    return !!m && Number(m[1]) >= i;
+  }
+  function bulb(cls, on, small) { return el('span', 'bulb ' + cls + (small ? ' small' : '') + (on ? ' on' : '')); }
+  function treeCol(lanes, dg) {
+    var t = el('div', 'tree');
+    var a = lanes[0], b = lanes[1];
+    function row(cls, small, x, y) {
+      var r = el('div', 'tr');
+      r.appendChild(bulb(cls, x, small));
+      r.appendChild(bulb(cls, y, small));
+      t.appendChild(r);
+    }
+    row('stage', true, a.prestaged || a.staged, b.prestaged || b.staged);
+    row('stage', true, a.staged, b.staged);
+    for (var i = 1; i <= 3; i += 1) { row('amber', false, amberOn(dg, i), amberOn(dg, i)); }
+    var green = dg.lights === 'green';
+    row('green', false, green && !a.foul, green && !b.foul);
+    row('red', false, a.foul, b.foul);
+    return t;
+  }
+  function laneStats(l, dg) {
+    var s = el('div', 'vstats');
+    function stat(cls, k, v) {
+      if (!k) { return; }
+      var x = el('div', 'vstat ' + cls);
+      x.appendChild(el('span', 'k', k));
+      x.appendChild(el('span', 'v' + (v ? '' : ' none'), v || '–'));
+      s.appendChild(x);
+    }
+    if (dg.dialIn) { stat('dial', L.dial, l.dialText); }
+    stat('rt', L.rt, l.rtText);
+    stat('et', L.et, l.etText);
+    stat('speed', L.speed, l.speedText);
+    return s;
+  }
+  function laneNote(l, won) {
+    var n = el('div', 'vnote');
+    if (won && L.winner) { n.appendChild(el('span', 'badge win', L.winner)); }
+    if (l.note) { n.appendChild(el('span', 'badge out', l.note)); }
+    return n;
+  }
+  function vLane(l, dg, settled, right) {
+    var won = settled && l.pos === 1, lost = settled && l.pos > 1;
+    var v = el('div', 'vlane' + (right ? ' right' : '') + (won ? ' win' : '') + (lost ? ' lose' : ''));
+    tag(v, l, null);
+    var bar = barColor(l);
+    if (bar === false) { v.style.borderTopColor = 'transparent'; } else if (bar) { v.style.borderTopColor = bar; }
+    var w = el('div', 'who');
+    if (l.seed) { w.appendChild(el('span', 'sd', '#' + l.seed)); }
+    identity(w, l);
+    w.appendChild(el('span', 'nm', nameOf(l.name)));
+    v.appendChild(w);
+    v.appendChild(laneStats(l, dg));
+    v.appendChild(laneNote(l, won));
+    return v;
+  }
+  function pRow(l, dg, settled) {
+    var won = settled && l.pos === 1, lost = settled && l.pos > 1;
+    var r = el('div', 'prow' + (won ? ' win' : '') + (lost ? ' lose' : ''));
+    tag(r, l, null);
+    var lights = el('span', 'lights');
+    lights.appendChild(bulb('stage', l.prestaged || l.staged, true));
+    lights.appendChild(bulb('stage', l.staged, true));
+    lights.appendChild(bulb('red', l.foul, true));
+    r.appendChild(lights);
+    barInto(r, l);
+    var w = el('span', 'who');
+    identity(w, l);
+    w.appendChild(el('span', 'nm', nameOf(l.name)));
+    r.appendChild(w);
+    r.appendChild(laneNote(l, won));
+    r.appendChild(laneStats(l, dg));
+    return r;
+  }
+  function passView(doc) {
+    var dg = dragOf(doc), c = dg.current;
+    var p = panel('pass');
+    var meta = dg.phase === 'ready' ? (L.upNext || dg.phaseText) : dg.phaseText;
+    if (c && c.count > 1) { meta = (L.pass ? L.pass + ' ' : '') + c.index + '/' + c.count + ' · ' + meta; }
+    p.appendChild(header((c && c.roundLabel) || L.drag, meta, dragFlag(dg)));
+    if (!c || !c.lanes.length || dg.phase === 'complete') {
+      var box = el('div', 'bk');
+      box.appendChild(dg.champion ? champCard(dg) : el('div', 'bk-empty', dg.phaseText || ''));
+      p.appendChild(box);
+      return finish(p);
+    }
+    var settled = dg.phase === 'result';
+    if (c.lanes.length === 2) {
+      var vs = el('div', 'vs');
+      vs.appendChild(vLane(c.lanes[0], dg, settled, false));
+      vs.appendChild(treeCol(c.lanes, dg));
+      vs.appendChild(vLane(c.lanes[1], dg, settled, true));
+      p.appendChild(vs);
+    } else {
+      var bar = el('div', 'treebar');
+      for (var i = 1; i <= 3; i += 1) { bar.appendChild(bulb('amber', amberOn(dg, i))); }
+      bar.appendChild(bulb('green', dg.lights === 'green'));
+      p.appendChild(bar);
+      c.lanes.forEach(function (l) { p.appendChild(pRow(l, dg, settled)); });
+    }
+    return finish(p);
+  }
+
+  var VIEWS = { tower: tower, grid: grid, banner: banner, results: results, ticker: ticker, map: map,
+    bracket: bracket, pass: passView };
   var render = VIEWS[VIEW] || tower;
 
   // ------------------------------------------------------------ the data
@@ -1416,6 +2161,7 @@
       viewEl.appendChild(out);
     }
     if (render === tower) { alignColumns(out); }
+    if (render === bracket) { bracketLines(out); }
   }
   function rerender() { if (lastDoc) { draw(lastDoc); } }
   function show(doc) {
@@ -1507,18 +2253,50 @@
   // ?demo=1: eight cars in two classes and four teams lapping a made-up
   // track, four times real speed, so a style can be seen with no session.
   // The league's own teams and the style's classes are used when there are.
+  var DEMO_TEAMS = [
+    { short: 'PHX', name: 'Phoenix Racing', color: '#ff7a1a', logo: '' },
+    { short: 'BLU', name: 'Blue Comet', color: '#3b82f6', logo: '' },
+    { short: 'VRD', name: 'Verde Motorsport', color: '#22c55e', logo: '' },
+    { short: 'VLT', name: 'Volt Works', color: '#c084fc', logo: '' }
+  ];
+  var DEMO_PEOPLE = [
+    ['Alex Carter', '7'], ['Mia Lindqvist', '12'], ['Jonas Weber', '3'], ['Sofia Reyes', '21'],
+    ['Kenji Mori', '44'], ['Liam Doyle', '8'], ['Ana Costa', '16'], ['Theo Laurent', '99']
+  ];
+  // The league's own teams, when it has some.
+  function demoLeague() {
+    fetch(SRC + '/teams.json', { cache: 'no-store' })
+      .then(function (r) { return r.json(); })
+      .then(function (list) {
+        if (!Array.isArray(list)) { return; }
+        var real = list.filter(function (t) { return isObj(t) && teamShortOk(t.short) && color(t.color, null); })
+          .slice(0, 4).map(function (t) {
+            return { short: t.short, name: String(t.name || t.short), color: t.color.toLowerCase(),
+              logo: typeof t.logo === 'string' ? t.logo : '' };
+          });
+        if (real.length) { DEMO_TEAMS = real; }
+      })
+      .catch(function () { /* the sample teams stay */ });
+  }
+  // Driver `i`'s number and team, as the feed puts them on every row.
+  function demoWho(i, row) {
+    var team = DEMO_TEAMS[i % DEMO_TEAMS.length];
+    return Object.assign(row, { number: DEMO_PEOPLE[i][1], team: (i % DEMO_TEAMS.length) + 1, teamName: team.name,
+      teamShort: team.short, teamColor: team.color, teamLogo: team.logo, color: null });
+  }
+  // A document with no race on: what the feed sends during a derby or a ladder.
+  function demoShell(seq, show, events) {
+    return {
+      feed: 1, epoch: 'demo', seq: seq, connected: true, show: show,
+      session: { phase: 'idle', phaseText: 'No session', kind: 'race', layout: '', flag: 'none', flagText: '',
+        lapText: '', clockText: '', timeLeftText: '', countdown: null, jokerEnabled: false, pitStopsRequired: 0,
+        gridSource: 'quali', entrants: 0, heat: null, fastestLap: null },
+      drivers: [], grid: [], camera: null, events: events.slice()
+    };
+  }
+
   function demo() {
-    var teams = [
-      { short: 'PHX', name: 'Phoenix Racing', color: '#ff7a1a', logo: '' },
-      { short: 'BLU', name: 'Blue Comet', color: '#3b82f6', logo: '' },
-      { short: 'VRD', name: 'Verde Motorsport', color: '#22c55e', logo: '' },
-      { short: 'VLT', name: 'Volt Works', color: '#c084fc', logo: '' }
-    ];
     var classes = ['GT3', 'GT4'];
-    var people = [
-      ['Alex Carter', '7'], ['Mia Lindqvist', '12'], ['Jonas Weber', '3'], ['Sofia Reyes', '21'],
-      ['Kenji Mori', '44'], ['Liam Doyle', '8'], ['Ana Costa', '16'], ['Theo Laurent', '99']
-    ];
     var LAPS = 12, SPEED = 4;
     var cars, events, evSeq = 0, seq = 0, clock, fastest, leaderId, yellowUntil;
     function fmt(t) {
@@ -1527,7 +2305,7 @@
       return m + ':' + (s < 10 ? '0' : '') + s + '.' + ('00' + f).slice(-3);
     }
     function reset() {
-      cars = people.map(function (p, i) {
+      cars = DEMO_PEOPLE.map(function (p, i) {
         var cls = i < 4 ? 0 : 1;
         return { id: i + 1, name: p[0], number: p[1], team: i % 4, cls: cls, grid: i + 1,
           pace: 101.8 + cls * 3.2 + i * 0.12, dist: -i * 0.011, lapStart: 0, last: null, best: null,
@@ -1584,7 +2362,7 @@
       var lead = order[0], classPos = {}, prev = null;
       var drivers = order.map(function (c, i) {
         classPos[c.cls] = (classPos[c.cls] || 0) + 1;
-        var team = teams[c.team % teams.length];
+        var team = DEMO_TEAMS[c.team % DEMO_TEAMS.length];
         var behind = lead.dist - c.dist, down = Math.floor(behind);
         var iv = prev ? prev.dist - c.dist : 0;
         prev = c;
@@ -1606,7 +2384,7 @@
         };
       });
       var grid = cars.slice().sort(function (a, b) { return a.grid - b.grid; }).map(function (c) {
-        var team = teams[c.team % teams.length];
+        var team = DEMO_TEAMS[c.team % DEMO_TEAMS.length];
         return { slot: c.grid, id: c.id, name: c.name, class: classes[c.cls], qualiBestText: fmt(c.quali),
           number: c.number, team: c.team + 1, teamName: team.name, teamShort: team.short,
           teamColor: team.color, teamLogo: team.logo };
@@ -1675,30 +2453,318 @@
     draw(build());
     demoMap();
     setInterval(function () { step(); draw(build()); demoMap(); }, 1000);
-    // The league's own teams, and the classes the style colors.
-    fetch(SRC + '/teams.json', { cache: 'no-store' })
-      .then(function (r) { return r.json(); })
-      .then(function (list) {
-        if (!Array.isArray(list)) { return; }
-        var real = list.filter(function (t) { return isObj(t) && teamShortOk(t.short) && color(t.color, null); })
-          .slice(0, 4).map(function (t) {
-            return { short: t.short, name: String(t.name || t.short), color: t.color.toLowerCase(),
-              logo: typeof t.logo === 'string' ? t.logo : '' };
-          });
-        if (real.length) { teams = real; }
-      })
-      .catch(function () { /* the sample teams stay */ });
+    // The classes the style colors.
     classesFromStyle = function () {
       var named = Object.keys(ST.classColors);
       if (named.length) { classes = [named[0], named[1] || 'GT4']; }
     };
   }
+  function demoClock(t) { return ('0' + Math.floor(t / 60)).slice(-2) + ':' + ('0' + Math.floor(t % 60)).slice(-2); }
+  function demoEvents() {
+    var list = [], n = 0;
+    return {
+      list: list,
+      add: function (type, who, text, extra, clock) {
+        n += 1;
+        list.push(Object.assign({ seq: n, type: type, ts: Date.now() / 1000, clock: clock === undefined ? null : clock,
+          id: who ? who.id : null, name: who ? who.name : null, text: text }, extra || {}));
+        if (list.length > 20) { list.shift(); }
+      }
+    };
+  }
+
+  // &demo=derby: eight cars, one knocked out every few seconds; every other
+  // derby is a deathmatch on three lives.
+  function demoDerby() {
+    var ev = demoEvents(), seq = 0, cycle = 0;
+    var P, phase, t, time, countdown, over, overAt, format, lives;
+    var TEXT = { forming: 'Forming up', countdown: 'Countdown', running: 'Live', finished: 'Finished' };
+    function alive() { return P.filter(function (p) { return !p.out; }); }
+    function reset() {
+      format = cycle % 2 ? 'dm' : 'lms';
+      lives = format === 'dm' ? 3 : 1;
+      P = DEMO_PEOPLE.map(function (p, i) {
+        return { i: i, id: i + 1, name: p[0], slot: i + 1, lives: lives, out: false, reason: null, at: null,
+          winner: false, resets: 0, readyAt: 1 + i * 0.6 };
+      });
+      phase = 'forming'; t = 0; time = 0; countdown = null; over = false; overAt = 0;
+      ev.add('derby', null, 'Demo derby: forming up', { state: 'forming' });
+    }
+    function knock(p, reason) {
+      p.out = true; p.reason = reason; p.at = time; p.lives = 0;
+      var left = alive().length;
+      ev.add('derbyOut', p, p.name + ' is out: ' + reason + ' (' + left + ' left)',
+        { reason: reason, position: left + 1, standing: left }, time);
+      if (left === 1) {
+        var w = alive()[0];
+        w.winner = true; over = true; overAt = t;
+        ev.add('derby', null, 'Demo derby: decided', { state: 'decided' }, time);
+        ev.add('derbyWinner', w, w.name + ' wins the demo derby', null, time);
+      }
+    }
+    function step() {
+      t += 1;
+      if (phase === 'forming') { if (t >= 7) { phase = 'countdown'; countdown = 3; } }
+      else if (phase === 'countdown') {
+        countdown -= 1;
+        if (countdown <= 0) { phase = 'running'; countdown = null; ev.add('derby', null, 'Demo derby: under way', { state: 'running' }, 0); }
+      } else if (phase === 'running') {
+        time += 1;
+        if (!over && time % (format === 'dm' ? 2 : 4) === 0) {
+          var a = alive(), hit = a[Math.floor(Math.random() * a.length)];
+          if (format === 'dm' && hit.lives > 1) {
+            hit.lives -= 1; hit.resets += 1;
+            ev.add('derbyLife', hit, hit.name + ' counted out: ' + hit.lives + (hit.lives === 1 ? ' life' : ' lives') + ' left',
+              { lives: hit.lives }, time);
+          } else {
+            knock(hit, Math.random() < 0.8 ? 'Demolished' : 'Disqualified');
+          }
+        }
+        if (over && t - overAt >= 4) { phase = 'finished'; ev.add('derby', null, 'Demo derby: over', { state: 'finished' }, time); }
+      } else if (phase === 'finished' && t - overAt >= 16) { cycle += 1; reset(); }
+    }
+    function build() {
+      seq += 1;
+      var placed = function (p) { return p.out || p.winner || phase === 'finished'; };
+      var order = P.filter(function (p) { return p.winner; })
+        .concat(P.filter(function (p) { return !p.out && !p.winner; }))
+        .concat(P.filter(function (p) { return p.out; }).sort(function (a, b) { return b.at - a.at; }));
+      var cam = alive()[2] || alive()[0];
+      var players = order.map(function (p, i) {
+        var ready = t >= p.readyAt;
+        return demoWho(p.i, {
+          id: p.id, name: p.name, account: p.name, position: i + 1, posText: placed(p) ? 'P' + (i + 1) : '',
+          slot: p.slot, status: p.winner ? 'winner' : (p.out ? 'eliminated' : 'alive'),
+          statusText: p.winner ? 'WINNER' : (p.out ? p.reason : (phase === 'forming' ? (ready ? 'Ready' : 'Not ready') : 'In arena')),
+          out: p.out, outReason: p.reason, outAt: p.at, outAtText: p.out ? demoClock(p.at) : '',
+          lives: p.lives, resets: p.resets, ready: phase === 'forming' ? ready : null, onCamera: p === cam
+        });
+      });
+      var winner = players[0] && players[0].status === 'winner' ? players[0] : null;
+      var doc = demoShell(seq, 'derby', ev.list);
+      doc.derby = {
+        phase: phase, phaseText: phase === 'running' && over ? 'Decided' : TEXT[phase],
+        format: format, formatText: format === 'dm' ? 'Deathmatch' : 'Last man standing', lives: lives,
+        time: phase === 'running' || phase === 'finished' ? time : null,
+        timeText: phase === 'running' || phase === 'finished' ? demoClock(time) : '', over: over,
+        countdown: phase === 'countdown' ? countdown : null, arena: 'Demo Arena',
+        entrants: players.length, standing: alive().length,
+        winner: winner ? winner.name : null, winnerId: winner ? winner.id : null,
+        oobLimit: 10, stopLimit: 20, players: players
+      };
+      doc.camera = players.filter(function (p) { return p.onCamera; })[0] || null;
+      return doc;
+    }
+    reset();
+    for (var i = 0; i < 26; i += 1) { step(); }
+    draw(build());
+    setInterval(function () { step(); draw(build()); }, 1000);
+  }
+
+  // &demo=drag (and the bracket and pass views): eight cars down a single-
+  // elimination ladder, a pass every few seconds. Every other ladder runs
+  // three lanes on a pro tree, so the multi-lane pass is seen too.
+  function demoDrag() {
+    var ev = demoEvents(), seq = 0, cycle = 0;
+    var E, rounds, cfg, phase, k, lights, ri, pi, hold;
+    var TEXT = { ready: 'Ready', staging: 'Staging', tree: 'Tree', running: 'On the strip', result: 'Result',
+      complete: 'Complete' };
+    function f3(v) { return v === null || v === undefined ? '' : v.toFixed(3); }
+    function f1(v) { return v === null || v === undefined ? '' : v.toFixed(1); }
+    function bySeed(a, b) { return a.seed - b.seed; }
+    function serpentine(list, lanes) {
+      var count = Math.ceil(list.length / lanes), groups = [];
+      for (var g = 0; g < count; g += 1) { groups.push([]); }
+      list.forEach(function (e, i) {
+        var row = Math.floor(i / count), col = i % count;
+        groups[row % 2 ? count - 1 - col : col].push(e);
+      });
+      return groups;
+    }
+    function reset() {
+      cfg = cycle % 2 ? { lanes: 3, tree: 'pro' } : { lanes: 2, tree: 'sportsman' };
+      E = DEMO_PEOPLE.map(function (p, i) {
+        return { i: i, id: i + 1, name: p[0], seed: i + 1, status: 'in', wins: 0, losses: 0, passes: 0, outRound: null,
+          base: 7.55 + i * 0.09, best: null, last: null };
+      });
+      rounds = []; ri = -1; phase = 'ready'; hold = 0;
+      nextRound();
+    }
+    function nextRound() {
+      var live = E.filter(function (e) { return e.status === 'in'; }).sort(bySeed);
+      // One through from each pass.
+      var groups = serpentine(live, cfg.lanes);
+      var n = rounds.length + 1;
+      var label = groups.length === 1 ? 'Final' : (groups.length <= cfg.lanes ? 'Semifinal' : 'Round ' + n);
+      rounds.push({ n: n, label: label, done: false, passes: groups.map(function (g) {
+        return { bye: g.length === 1, done: g.length === 1, lanes: g.map(function (e, j) {
+          return { lane: j + 1, e: e, prestaged: false, staged: false, home: false, rt: null, et: null, speed: null,
+            foul: false, pos: g.length === 1 ? 1 : null, through: g.length === 1 };
+        }) };
+      }) });
+      ri = rounds.length - 1; pi = 0;
+      ev.add('dragRound', null, 'Drag racing: ' + label, { round: n, roundLabel: label });
+      skipByes();
+    }
+    function skipByes() { while (pi < rounds[ri].passes.length && rounds[ri].passes[pi].bye) { pi += 1; } }
+    function pass() { return rounds[ri].passes[pi]; }
+    function settle(ps) {
+      var timed = ps.lanes.slice().sort(function (a, b) {
+        if (a.foul !== b.foul) { return a.foul ? 1 : -1; }
+        return a.et - b.et;
+      });
+      timed.forEach(function (l, j) {
+        l.pos = j + 1; l.through = j === 0;
+        var e = l.e;
+        e.passes += 1;
+        e.last = { et: l.et, rt: l.rt, speed: l.speed };
+        if (!l.foul && (!e.best || l.et < e.best.et)) { e.best = { et: l.et, rt: l.rt, speed: l.speed }; }
+        if (j === 0) { e.wins += 1; } else { e.losses += 1; e.status = 'out'; e.outRound = rounds[ri].n; }
+      });
+      ps.done = true;
+      var a = timed[0], b = timed[1];
+      var how = ' ' + f3(a.et) + ' @ ' + f1(a.speed) + ' mph';
+      var text = rounds[ri].label + ': ' + a.e.name + (timed.length === 2 ? ' beats ' + b.e.name + ',' : ' wins,') + how
+        + (b && b.foul ? ' (' + b.e.name + ' red-lit)' : '');
+      ev.add('dragPass', a.e, text, { round: rounds[ri].n, roundLabel: rounds[ri].label, pass: pi + 1, et: a.et,
+        etText: f3(a.et), speed: a.speed, speedText: f1(a.speed) });
+    }
+    // One tick: ready, staging (prestage, stage), the tree, the run, the result.
+    function step() {
+      var ps = phase === 'complete' ? null : pass();
+      k += 1;
+      if (phase === 'ready') { lights = 'off'; if (k >= 2) { phase = 'staging'; k = 0; } }
+      else if (phase === 'staging') {
+        ps.lanes.forEach(function (l, j) { if (k > j * 0.5) { l.prestaged = true; } if (k > 1 + j * 0.5) { l.staged = true; } });
+        if (ps.lanes.every(function (l) { return l.staged; })) { phase = 'tree'; k = 0; lights = 'staged'; }
+      } else if (phase === 'tree') {
+        var seqs = cfg.tree === 'pro' ? ['amber3', 'green'] : ['amber1', 'amber2', 'amber3', 'green'];
+        lights = seqs[Math.min(k - 1, seqs.length - 1)];
+        if (lights === 'green') {
+          phase = 'running'; k = 0;
+          // The third pass of every ladder has a red light.
+          var redPass = ri === 0 && pi === 2;
+          ps.lanes.forEach(function (l, j) {
+            l.foul = redPass && j === ps.lanes.length - 1;
+            l.rt = l.foul ? -(0.01 + Math.random() * 0.04) : 0.015 + Math.random() * 0.16;
+            l.et = l.e.base + Math.random() * 0.35 - 0.12;
+            l.speed = 181 - (l.et - 7.4) * 22 + Math.random() * 2;
+          });
+          if (redPass) { lights = 'red'; }
+        }
+      } else if (phase === 'running') {
+        ps.lanes.forEach(function (l) { if (k >= 2 + (l.et - 7.5) * 2) { l.home = true; } });
+        if (k >= 4) { ps.lanes.forEach(function (l) { l.home = true; }); settle(ps); phase = 'result'; k = 0; lights = 'off'; }
+      } else if (phase === 'result') {
+        if (k >= 4) {
+          pi += 1; skipByes();
+          if (pi >= rounds[ri].passes.length) {
+            rounds[ri].done = true;
+            if (rounds[ri].label === 'Final') {
+              var champ = E.filter(function (e) { return e.status === 'in'; })[0];
+              champ.status = 'champion';
+              ev.add('dragChampion', champ, champ.name + ' wins the drag ladder');
+              phase = 'complete'; hold = 0; k = 0;
+              return;
+            }
+            nextRound();
+          }
+          phase = 'ready'; k = 0;
+        }
+      } else if (phase === 'complete') {
+        hold += 1;
+        if (hold >= 14) { cycle += 1; reset(); k = 0; }
+      }
+    }
+    function laneRow(l, live) {
+      var e = l.e, shown = !live || l.home || phase === 'result';
+      var row = demoWho(e.i, {
+        lane: l.lane, seed: e.seed, id: e.id, name: e.name, dial: null, dialText: '', rt: l.rt,
+        et: shown ? l.et : null, speed: shown ? l.speed : null,
+        foul: l.foul, brokeOut: false, dnf: false, pos: l.pos, through: l.through
+      });
+      row.rtText = f3(row.rt); row.etText = f3(row.et); row.speedText = f1(row.speed);
+      row.note = l.foul ? 'RED LIGHT' : '';
+      if (live) {
+        row.delay = 0; row.ready = true; row.prestaged = l.prestaged; row.staged = l.staged; row.home = l.home;
+      }
+      return row;
+    }
+    function build() {
+      seq += 1;
+      var r = rounds[ri], ps = phase === 'complete' ? null : r.passes[pi];
+      var entrants = E.map(function (e) {
+        return demoWho(e.i, {
+          id: e.id, name: e.name, seed: e.seed, status: e.status, out: e.status === 'out', online: true,
+          statusText: e.status === 'champion' ? 'WINNER' : (e.status === 'out' ? 'Out (R' + e.outRound + ')' : 'In'),
+          wins: e.wins, losses: e.losses, points: 0, recordText: e.wins + '-' + e.losses, passes: e.passes,
+          outRound: e.outRound, dial: null, dialText: '',
+          bestET: e.best ? e.best.et : null, bestRT: e.best ? e.best.rt : null, bestSpeed: e.best ? e.best.speed : null,
+          lastET: e.last ? e.last.et : null, lastRT: e.last ? e.last.rt : null, lastSpeed: e.last ? e.last.speed : null
+        });
+      });
+      entrants.forEach(function (e) {
+        ['bestET', 'bestRT', 'lastET', 'lastRT'].forEach(function (key) { e[key + 'Text'] = f3(e[key]); });
+        e.bestSpeedText = f1(e.bestSpeed); e.lastSpeedText = f1(e.lastSpeed);
+      });
+      entrants.sort(function (a, b) {
+        var ao = a.status === 'out' ? a.outRound : 1e9, bo = b.status === 'out' ? b.outRound : 1e9;
+        if (ao !== bo) { return bo - ao; }
+        if (a.wins !== b.wins) { return b.wins - a.wins; }
+        var ea = a.bestET === null ? 1e9 : a.bestET, eb = b.bestET === null ? 1e9 : b.bestET;
+        return ea !== eb ? ea - eb : a.seed - b.seed;
+      });
+      entrants.forEach(function (e, i) { e.position = i + 1; e.posText = 'P' + (i + 1); });
+      var current = ps ? {
+        round: r.n, roundLabel: r.label, index: pi + 1, count: r.passes.length, practice: false, time: null,
+        lanes: ps.lanes.map(function (l) { return laneRow(l, true); })
+      } : null;
+      var champ = E.filter(function (e) { return e.status === 'champion'; })[0];
+      var doc = demoShell(seq, 'drag', ev.list);
+      doc.session.layout = 'Demo Strip';
+      doc.drag = {
+        phase: phase, phaseText: TEXT[phase], format: 'single', formatText: 'Single elimination',
+        lanes: cfg.lanes, advance: 1, tree: cfg.tree, dialIn: false, practice: false,
+        round: r.n, roundLabel: r.label, roundCount: rounds.length,
+        passIndex: ps ? pi + 1 : null, passCount: r.passes.length, passText: ps ? (pi + 1) + '/' + r.passes.length : '',
+        champion: champ ? champ.name : null, championId: champ ? champ.id : null, lights: lights || 'off',
+        entrants: entrants,
+        rounds: rounds.map(function (rd, n) {
+          var live = phase !== 'complete' && n === ri;
+          return { n: rd.n, side: 'w', label: rd.label, done: rd.done, live: live, passes: rd.passes.map(function (p, j) {
+            var on = live && j === pi;
+            var winner = p.lanes.filter(function (l) { return l.pos === 1; })[0];
+            return { index: j + 1, bye: p.bye, done: p.done, live: on, winner: p.done && winner ? winner.e.name : null,
+              lanes: on && !p.done && current ? current.lanes : p.lanes.map(function (l) { return laneRow(l, false); }) };
+          }) };
+        }),
+        current: current
+      };
+      var cam = current && current.lanes[0] ? current.lanes[0].id : null;
+      entrants.forEach(function (e) { e.onCamera = e.id === cam; });
+      doc.camera = entrants.filter(function (e) { return e.onCamera; })[0] || null;
+      return doc;
+    }
+    k = 0;
+    reset();
+    // Warm up: into the second round, so the bracket has lines to draw.
+    for (var i = 0; i < 70; i += 1) { step(); }
+    draw(build());
+    setInterval(function () { step(); draw(build()); }, 800);
+  }
+
   function teamShortOk(s) { return typeof s === 'string' && /^[A-Z0-9]{2,4}$/.test(s); }
   var classesFromStyle = function () {};
 
   // ------------------------------------------------------------- start
   fetchStyle();
-  if (DEMO) { demo(); }
+  // The map has only the sample race to show: its cars move.
+  if (DEMO) {
+    demoLeague();
+    if (DEMO_KIND === 'derby' && VIEW !== 'map') { demoDerby(); }
+    else if (DEMO_KIND === 'drag' && VIEW !== 'map') { demoDrag(); }
+    else { demo(); }
+  }
   // A sample race previewed on the style page needs nothing more from the
   // feed; anything else keeps listening (a demo for the style events only).
   if (!(DEMO && PREVIEW)) { connect(); }

@@ -177,7 +177,7 @@
          they come and go mid-session, so with them in the run above they were
          what moved the corner controls around while you were reaching for one. -->
     <span class="rm-bar-break"></span>
-    <span class="rm-ghost-badge" ng-if="phase === 'qualifying' && ghostQuali" title="Rival cars are ghosted this session">GHOST</span>
+    <span class="rm-ghost-badge" ng-if="phase === 'qualifying' && ghostQuali" title="{{ ghostQualiInvisible ? 'Rival cars are invisible ghosts this session' : 'Rival cars are ghosted this session' }}">GHOST</span>
     <!-- Only while THIS driver still owes theirs. It used to stand for the whole
          session, announcing a rule about a lap that was long gone -- which on a
          race reads as qualifying leaking into it, because the out lap used to be
@@ -275,8 +275,11 @@
     <!-- ONE BADGE FOR THE WHOLE FORMATION LAP: what it is, what to do, and that
          it does not count. Three badges used to carry those between them and a
          driver forming up has no time to read three. -->
-    <span class="rm-pace-badge" ng-if="pacing &amp;&amp; !greenReady"
+    <span class="rm-pace-badge" ng-if="pacing &amp;&amp; !greenReady &amp;&amp; !myPaceFree"
           title="Pace lap: hold position, no overtaking, {{ mySpeedText }}. It is not timed and is not one of the race laps. GET READY comes as the P1 starter nears the line, then the green at a random point before it.">PACE LAP &middot; HOLD &middot; {{ mySpeedText }} &middot; NOT SCORED</span>
+    <!-- Leader only on the pace lap: the leader is held, this car is not. -->
+    <span class="rm-pace-badge" ng-if="pacing &amp;&amp; !greenReady &amp;&amp; myPaceFree"
+          title="Pace lap, leader only: only the leader is held to {{ mySpeedText }}. Close up to the car ahead, no overtaking. It is not timed and is not one of the race laps.">PACE LAP &middot; LEADER HELD &middot; CLOSE UP &middot; NOT SCORED</span>
     <span class="rm-ready-badge" ng-if="greenReady &amp;&amp; (pacing || restartPending)"
           title="The run to the line has begun: the green flag falls at a random point before it. Hold position until it does.">GET READY &middot; HOLD UNTIL THE GREEN FLAG</span>
     <span class="rm-p2p-badge" ng-if="pointToPoint &amp;&amp; !dragStrip"
@@ -1400,6 +1403,16 @@
         {{ ghostQuali ? '✓ Enabled' : 'Disabled' }}
       </button>
     </span>
+    <!-- INVISIBLE GHOSTS: the same ghost, drawn at alpha 0. A spectator still
+         sees every car. -->
+    <span class="rm-setting" ng-if="ghostQuali"
+          title="Each driver sees no rival cars at all in qualifying, not even see-through ones. Spectators still see every car. BeamMP's nametags still show over them.">
+      <label>Invisible ghosts</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': ghostQualiInvisible}"
+              ng-click="toggleGhostQualiInvisible()">{{ ghostQualiInvisible ? '&#10003; On' : 'Off' }}</button>
+      <span class="rm-setting-val" ng-if="ghostQualiInvisible">Rivals are not drawn at all</span>
+      <span class="rm-setting-val" ng-if="!ghostQualiInvisible">Off: rivals are see-through</span>
+    </span>
     <!-- START FROM THE PIT STALLS. The server decides at the grid whether the
          stalls can take the field (a stall each, and the pit start's first
          checkpoint running between none of them) and says so in chat if not. -->
@@ -2059,7 +2072,7 @@
     <div class="rm-fold">
       <button type="button" class="rm-fold-head" ng-click="toggleFold('tires')">
         <span class="rm-fold-caret">{{ foldOpen('tires') ? '▾' : '▸' }}</span>
-        <span class="rm-fold-name">Tires</span>
+        <span class="rm-fold-name">Tires and drafting</span>
         <span class="rm-fold-sum" ng-if="!foldOpen('tires')">{{ foldSummary('tires') }}</span>
       </button>
       <div class="rm-fold-body" ng-if="foldOpen('tires')">
@@ -2165,6 +2178,15 @@
         </div>
       </div>
       <span class="rm-setting-val">The smallest change a driver may pick</span>
+    </span>
+    <!-- DRAFTING: BeamNG's own (core_interAero), on or off for every driver,
+         in and out of sessions. Locked during a session, like tire wear. -->
+    <span class="rm-setting" title="BeamNG's drafting: a car close behind or beside another gets a tow from its slipstream. Off for every driver, in and out of sessions. Ghosts give and take a tow too while it is on.">
+      <label>Drafting</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': drafting}"
+              ng-click="toggleDrafting()" ng-disabled="!canSetRules()">{{ drafting ? '&#10003; On' : 'Off' }}</button>
+      <span class="rm-setting-val" ng-if="drafting">The game's slipstream, as in single player</span>
+      <span class="rm-setting-val" ng-if="!drafting">Off: no car gets a tow</span>
     </span>
       </div>
     </div>
@@ -2328,7 +2350,7 @@
          (the leader, then each car as it catches the car ahead: the server's
          pack), or the leader alone, the rest free to close up. Needs the
          warning on. -->
-    <span class="rm-setting" title="Who a caution holds to the caution speed. Whole field: every car once its place locks. Safety car: the leader first, then each car as it catches the car ahead. Leader only: the leader alone, every other car free to close up.">
+    <span class="rm-setting" title="Who a caution holds to the caution speed. Whole field: every car once its place locks. Safety car: the leader first, then each car as it catches the car ahead. Leader only: the leader alone, every other car free to close up, on the pace lap too.">
       <label>Caution holds</label>
       <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('cautionHold')}">
         <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('cautionHold')"
@@ -2344,7 +2366,7 @@
       </div>
       <span class="rm-setting-val" ng-if="!cautionSpeed.warn">Needs the warning on</span>
       <span class="rm-setting-val" ng-if="cautionSpeed.warn &amp;&amp; cautionSpeed.leader &amp;&amp; cautionSpeed.only">
-        Only the leader is held; every other car closes up freely, no overtaking
+        Only the leader is held, on the pace lap too; every other car closes up freely, no overtaking
       </span>
       <span class="rm-setting-val" ng-if="cautionSpeed.warn &amp;&amp; cautionSpeed.leader &amp;&amp; !cautionSpeed.only">
         The leader is held first; each car once it is within
@@ -5931,8 +5953,11 @@
     <!-- ONE BADGE FOR THE WHOLE FORMATION LAP: what it is, what to do, and that
          it does not count. Three badges used to carry those between them and a
          driver forming up has no time to read three. -->
-    <span class="rm-pace-badge" ng-if="pacing &amp;&amp; !greenReady"
+    <span class="rm-pace-badge" ng-if="pacing &amp;&amp; !greenReady &amp;&amp; !myPaceFree"
           title="Pace lap: hold position, no overtaking, {{ mySpeedText }}. It is not timed and is not one of the race laps. GET READY comes as the P1 starter nears the line, then the green at a random point before it.">PACE LAP &middot; HOLD &middot; {{ mySpeedText }} &middot; NOT SCORED</span>
+    <!-- Leader only on the pace lap: the leader is held, this car is not. -->
+    <span class="rm-pace-badge" ng-if="pacing &amp;&amp; !greenReady &amp;&amp; myPaceFree"
+          title="Pace lap, leader only: only the leader is held to {{ mySpeedText }}. Close up to the car ahead, no overtaking. It is not timed and is not one of the race laps.">PACE LAP &middot; LEADER HELD &middot; CLOSE UP &middot; NOT SCORED</span>
     <span class="rm-ready-badge" ng-if="greenReady &amp;&amp; (pacing || restartPending)"
           title="The run to the line has begun: the green flag falls at a random point before it. Hold position until it does.">GET READY &middot; HOLD UNTIL THE GREEN FLAG</span>
     <span class="rm-driverbar-label" ng-if="jokerEnabled">
@@ -6068,35 +6093,59 @@
          broadcaster has no lap clock, no joker and no reset allowance. -->
     <div class="rm-bc-bar">
       <span class="rm-phase rm-bc-phase" ng-class="'rm-phase-' + phase"
-            ng-if="!derbyOnBoard()">{{ phaseLabel() }}</span>
-      <span class="rm-phase rm-bc-phase rm-phase-racing" ng-if="derbyOnBoard()">{{ derbyPhaseLabel() }}</span>
+            ng-if="raceOnBoard()">{{ phaseLabel() }}</span>
+      <span class="rm-phase rm-bc-phase" ng-if="bcDerbyOnBoard()"
+            ng-class="derby.phase === 'finished' ? 'rm-phase-finished' : 'rm-phase-racing'">{{ derbyPhaseLabel() }}</span>
+      <span class="rm-phase rm-bc-phase" ng-if="dragOnBoard()"
+            ng-class="drag.phase === 'complete' ? 'rm-phase-finished' : 'rm-phase-racing'">{{ dragPhaseLabel() }}</span>
       <span class="rm-bc-stat" ng-if="broadcastLap()">LAP <b>{{ broadcastLap() }}</b></span>
-      <span class="rm-bc-stat" ng-if="!derbyOnBoard() && (phase === 'racing' || phase === 'finished')">
+      <span class="rm-bc-stat" ng-if="raceOnBoard() && (phase === 'racing' || phase === 'finished')">
         {{ sessionClockDown() ? 'LEFT' : '' }}
         <b ng-class="{'rm-clock-down': sessionClockDown(), 'rm-clock-stopped': clockStopped}"
            title="{{ clockStopped ? 'Race clock stopped: red flag' : (sessionClockDown() ? 'Time remaining' : 'Time elapsed') }}">{{ sessionClock() }}</b>
       </span>
       <!-- A DERBY OWNS THE STRIP WHILE ONE IS ON, unless a race session is:
-           derbyOnBoard(), the same rule the driver's leaderboard follows, and
-           every readout above and below honors it. The server refuses to run
-           the two together now, but a derby left formed up behind a race once
-           blanked every guest's board, so the race wins if it ever happens. -->
-      <span class="rm-bc-stat rm-bc-derby" ng-if="derbyOnBoard()">
+           bcDerbyOnBoard(), the driver's leaderboard rule (derbyOnBoard) plus
+           a derby this board saw decided, held with its winner until a race
+           or a ladder goes live. Every readout above and below honors it. The
+           server refuses to run the two together now, but a derby left formed
+           up behind a race once blanked every guest's board, so the race wins
+           if it ever happens. -->
+      <span class="rm-bc-stat rm-bc-derby" ng-if="bcDerbyOnBoard()">
         DERBY <b>{{ formatDerbyTime(derby.time) }}</b>
+      </span>
+      <span class="rm-bc-stat" ng-if="bcDerbyOnBoard() && derby.phase !== 'finished' && derby.players.length"
+            title="Cars still in the arena">IN <b>{{ bcDerbyIn.length }}/{{ derby.players.length }}</b></span>
+      <span class="rm-bc-stat rm-bc-final" ng-if="bcDerbyOnBoard() && derby.phase === 'finished' && derby.winner">WINNER <b>{{ derby.winner }}</b></span>
+      <span class="rm-bc-stat rm-bc-mode" ng-if="bcDerbyOnBoard()">{{ bcDerbyMode() }}</span>
+      <!-- A LADDER OWNS IT THE SAME WAY, under the same rule as the feed's
+           `show`: dragOnBoard(). The round and the pass being run, how many are
+           still in, and the low ET where a race would put its fastest lap. -->
+      <span class="rm-bc-stat rm-bc-drag" ng-if="dragOnBoard() && drag.phase !== 'complete' && (drag.practice || drag.roundLabel)">
+        {{ drag.practice ? 'PRACTICE' : drag.roundLabel }}<b ng-if="!drag.practice && drag.passCount > 1"> {{ drag.passIndex }}/{{ drag.passCount }}</b>
+      </span>
+      <span class="rm-bc-stat" ng-if="dragOnBoard() && drag.phase !== 'complete' && bcDrag.total"
+            title="Drivers still in the ladder">IN <b>{{ bcDrag.still }}/{{ bcDrag.total }}</b></span>
+      <span class="rm-bc-stat rm-bc-drag" ng-if="dragOnBoard() && drag.phase === 'complete' && bcDrag.champion">
+        WINNER <b>{{ bcDrag.champion.name }}</b>
+      </span>
+      <span class="rm-bc-stat rm-bc-fastest" ng-if="dragOnBoard() && bcDrag.low"
+            title="Quickest elapsed time of the ladder">
+        LOW ET <b>{{ bcDrag.low.name }}</b> {{ dragET(bcDrag.low.bestET) }}
       </span>
       <!-- Qualifying runs to a clock rather than a distance, so it gets the
            clock the field is actually racing, and FINAL LAP when it expires -
            the session is still running under it and the board must not read as
            a session that has ended. -->
-      <span class="rm-bc-stat" ng-if="!derbyOnBoard() && phase === 'qualifying' && qualiLeft !== null && !finalLap">
+      <span class="rm-bc-stat" ng-if="raceOnBoard() && phase === 'qualifying' && qualiLeft !== null && !finalLap">
         Q <b>{{ qualiClock() }}</b>
       </span>
-      <span class="rm-bc-stat rm-bc-final" ng-if="!derbyOnBoard() && phase === 'qualifying' && finalLap">FINAL LAP</span>
+      <span class="rm-bc-stat rm-bc-final" ng-if="raceOnBoard() && phase === 'qualifying' && finalLap">FINAL LAP</span>
       <!-- THE SESSION's flag, not this client's. driverFlag is a fact about one
            driver's own lap (a white flag is theirs alone) and a spectator has no
            lap for it to be about; what a broadcaster needs is the condition the
            field is running under. -->
-      <span class="rm-bc-stat rm-bc-fastest" ng-if="bcFastest"
+      <span class="rm-bc-stat rm-bc-fastest" ng-if="raceOnBoard() && bcFastest"
             title="Fastest lap of the session">
         FL <b>{{ bcFastest.name }}</b> {{ formatLap(bcFastest.time) }}
       </span>
@@ -6105,7 +6154,7 @@
            name of any length, which is exactly why nothing after it may depend
            on where it happens to end. -->
       <span class="rm-bar-corner">
-      <span class="rm-flag rm-flag-{{ flag }}" ng-if="flag !== 'green'"
+      <span class="rm-flag rm-flag-{{ flag }}" ng-if="flag !== 'green' && raceOnBoard()"
             title="{{ flag === 'red' ? 'Red flag: the session is stopped' : 'Yellow flag: caution' }}">&#x2691;&#xFE0E;</span>
       <button class="rm-driverbar-btn" ng-click="resetBroadcastSize()"
               title="Reset the board size">&#x2922;</button>
@@ -6133,11 +6182,11 @@
 </div>
 
     <!-- ---------------- Race view ----------------
-         NOT DURING A DERBY. `drivers` is the racing state machine's field and a
-         derby never touches it, so what it holds while an arena is running is
-         the LAST RACE - the same trap the admin's board fell into once, showing
-         a finished race's results under the derby panel. -->
-    <table class="rm-table rm-bc-table" ng-if="broadcastView('race') && !derbyOnBoard()">
+         NOT DURING A DERBY OR A LADDER: raceOnBoard(). `drivers` is the racing
+         state machine's field and neither mode touches it, so what it holds
+         while one runs is the LAST RACE - the same trap the admin's board fell
+         into once, showing a finished race's results under the derby panel. -->
+    <table class="rm-table rm-bc-table" ng-if="broadcastView('race') && raceOnBoard()">
       <thead>
         <tr>
           <th class="rm-bc-col-pos" title="Live position, and places gained or lost since the grid">Pos</th>
@@ -6148,6 +6197,7 @@
                the car they are being compared against have both reached. -->
           <th class="rm-bc-col-time" title="{{ sessionKind === 'quali' ? 'Time behind the fastest lap of the session' : 'Time behind the leader, at the last checkpoint this driver reached' }}">Gap</th>
           <th class="rm-bc-col-time" title="Time behind the car directly ahead">Int</th>
+          <th class="rm-bc-col-time" title="Last lap: gold the session's fastest, green a personal best">Last</th>
           <th class="rm-bc-col-time">Best</th>
           <th class="rm-bc-col-note"></th>
         </tr>
@@ -6171,18 +6221,24 @@
                every client; the client Lua turns it into a local car. -->
           <td class="rm-bc-col-name rm-bc-pick" ng-click="watchDriver(row)"
               title="Watch {{ driverName(row) }}">
-            <span class="rm-bc-eye" ng-if="isWatching(row)">&#x1F441;</span>{{ driverName(row) }}
+            <span class="rm-bc-eye" ng-if="isWatching(row)">&#x1F441;</span><span class="rm-bc-teambar" ng-if="bcColor(row)" ng-style="{'background-color': bcColor(row)}"></span><span class="rm-bc-carno" ng-if="bcNumber(row)" ng-style="bcChip(row)">{{ bcNumber(row) }}</span>{{ driverName(row) }}
           </td>
           <td class="rm-bc-col-lap">{{ lapLabel(row) }}</td>
           <td class="rm-bc-col-time rm-bc-gap" ng-class="{'rm-bc-lapped': lapsDown(row)}">{{ bcGapLabel(row, $index) }}</td>
-          <td class="rm-bc-col-time rm-bc-int" ng-class="{'rm-bc-lapped': lapsDown(row)}">{{ intervalLabel(row) }}</td>
+          <td class="rm-bc-col-time rm-bc-int" ng-class="{'rm-bc-lapped': lapsDown(row), 'rm-bc-battle': bcBattle(row)}"
+              title="{{ bcBattle(row) ? 'Inside a second of the car ahead' : '' }}">{{ intervalLabel(row) }}</td>
+          <td class="rm-bc-col-time rm-bc-last" ng-class="bcLastClass(row)">{{ row.lastLap ? formatLap(row.lastLap) : '' }}</td>
           <td class="rm-bc-col-time" ng-class="{'rm-best-lap': row.id === bestLapPid}">{{ formatLap(row.raceBest || row.qualiBest) }}</td>
+          <!-- Tags for what a commentator mentions: the joker, the stops, a
+               penalty, a black flag. Each only once it has happened. -->
           <td class="rm-bc-col-note">
+            <span class="rm-bc-tag rm-bc-tag-joker" ng-if="row.jokerTaken > 0"
+                  title="Joker taken{{ row.jokerLap ? ' on lap ' + row.jokerLap : '' }}">J</span><span class="rm-bc-tag" ng-if="row.pitStops > 0" title="Pit stops">P{{ row.pitStops }}</span><span class="rm-bc-tag rm-bc-tag-pen" ng-if="row.penaltySeconds > 0" title="Penalty seconds">+{{ row.penaltySeconds }}s</span><span class="rm-bc-tag rm-bc-tag-black" ng-if="row.blackFlag != null" title="Black flag{{ row.blackWhy ? ': ' + row.blackWhy : '' }}">BLACK</span>
             <span class="rm-finished-flag" ng-if="row.status === 'finished'">&#x1F3C1;</span>{{ bcNote(row) }}
           </td>
         </tr>
         <tr ng-if="!bcRunning.length">
-          <td colspan="7" class="rm-empty">Nobody in the field yet.</td>
+          <td colspan="8" class="rm-empty">Nobody in the field yet.</td>
         </tr>
       </tbody>
     </table>
@@ -6192,7 +6248,7 @@
          it. A retirement is a story of its own on a broadcast, and the ruling
          that caused it is the part worth reading - which is why this shows the
          server's own reason text, the same string the results file records. -->
-    <div class="rm-bc-out" ng-if="broadcastView('race') && !derbyOnBoard() && bcOut.length">
+    <div class="rm-bc-out" ng-if="broadcastView('race') && raceOnBoard() && bcOut.length">
       <div class="rm-bc-out-head">Out &middot; {{ bcOut.length }}</div>
       <table class="rm-table rm-bc-table">
         <tbody>
@@ -6205,13 +6261,13 @@
                  wreck is often the shot. -->
             <td class="rm-bc-col-name rm-bc-pick" ng-click="watchDriver(row)"
                 title="Watch {{ driverName(row) }}">
-              <span class="rm-bc-eye" ng-if="isWatching(row)">&#x1F441;</span>{{ driverName(row) }}
+              <span class="rm-bc-eye" ng-if="isWatching(row)">&#x1F441;</span><span class="rm-bc-carno" ng-if="bcNumber(row)" ng-style="bcChip(row)">{{ bcNumber(row) }}</span>{{ driverName(row) }}
             </td>
             <!-- The place they were RUNNING IN when they stopped, which the live
                  order does not keep: a car that retires is sorted to the bottom
                  on the very next broadcast. -->
             <td class="rm-bc-col-lap" title="The place they were running in when they stopped">{{ row.heldPos ? 'P' + row.heldPos : '-' }}</td>
-            <td class="rm-bc-col-note" colspan="4">{{ outcomeLabel(row) }}</td>
+            <td class="rm-bc-col-note" colspan="5">{{ outcomeLabel(row) }}</td>
           </tr>
         </tbody>
       </table>
@@ -6220,43 +6276,203 @@
     <!-- Sitting the session out is not the same as being out of it, so they are
          counted rather than listed: a board that put them among the runners
          would be claiming a bigger field than the one on track. -->
-    <div class="rm-bc-foot" ng-if="broadcastView('race') && !derbyOnBoard() && bcWatchers">
+    <div class="rm-bc-foot" ng-if="broadcastView('race') && raceOnBoard() && bcWatchers">
       {{ bcWatchers }} spectating
+    </div>
+
+    <!-- ---------------- Race control ----------------
+         What just happened, newest first: the lead changing hands, the fastest
+         lap, a car out and why, stops, jokers, penalties, the flags. The last
+         few only; the board is a graphic, not a log file. -->
+    <div class="rm-bc-log" ng-if="broadcastView('race') && raceOnBoard() && bcLog.race.length">
+      <div class="rm-bc-log-head">Race control</div>
+      <div class="rm-bc-log-row" ng-repeat="e in bcLog.race | limitTo: 5 track by e.seq"
+           ng-class="'rm-bc-log-' + e.kind">
+        <span class="rm-bc-log-clock">{{ e.clock }}</span><span class="rm-bc-log-text">{{ e.text }}</span>
+      </div>
     </div>
 
     <!-- ---------------- Derby view ----------------
          A derby is a parallel game mode with its own field, its own clock and
-         its own way of going out, so it gets its own table rather than being
-         squeezed into the race one. Names click through exactly the same way:
-         a derby player row carries the same BeamMP id a driver row does, and
-         the wreck is most of the show. -->
-    <table class="rm-table rm-bc-table" ng-if="broadcastView('race') && derbyOnBoard()">
+         its own way of going out, so it gets its own tables rather than being
+         squeezed into the race one: the cars still in, then the ones out in
+         the order they went with why, as the race view keeps its retirements.
+         Names click through exactly the same way: a derby player row carries
+         the same BeamMP id a driver row does, and the wreck is most of the
+         show. -->
+    <table class="rm-table rm-bc-table" ng-if="broadcastView('race') && bcDerbyOnBoard()">
       <thead>
         <tr>
           <th class="rm-bc-col-pos">#</th>
           <th class="rm-bc-col-name">Driver</th>
-          <th class="rm-bc-col-lap" ng-if="derbyLivesOn()" title="Lives left">Liv</th>
-          <th class="rm-bc-col-time">Out At</th>
+          <th class="rm-bc-col-lives" ng-if="derbyLivesOn()" title="Lives left">Lives</th>
+          <th class="rm-bc-col-lap" ng-if="derby.maxResets > 0" title="Resets used of those allowed">Rst</th>
           <th class="rm-bc-col-note">Status</th>
         </tr>
       </thead>
       <tbody>
-        <tr ng-repeat="p in derby.players track by p.id"
-            ng-class="{'rm-derby-row-out': p.status === 'eliminated', 'rm-derby-row-winner': p.status === 'winner', 'rm-bc-watched': isWatching(p)}">
-          <td class="rm-bc-col-pos"><span class="rm-pos" ng-class="{'rm-pos-leader': p.status === 'winner'}">{{ $index + 1 }}</span></td>
+        <tr ng-repeat="p in bcDerbyIn track by p.id"
+            ng-class="{'rm-derby-row-winner': p.status === 'winner', 'rm-bc-watched': isWatching(p)}">
+          <td class="rm-bc-col-pos"><span class="rm-pos" ng-class="{'rm-pos-leader': p.status === 'winner'}">{{ p.status === 'winner' ? 1 : '&middot;' }}</span></td>
           <td class="rm-bc-col-name rm-bc-pick" ng-click="watchDriver(p)"
               title="Watch {{ driverName(p) }}">
-            <span class="rm-bc-eye" ng-if="isWatching(p)">&#x1F441;</span>{{ driverName(p) }}
+            <span class="rm-bc-eye" ng-if="isWatching(p)">&#x1F441;</span><span class="rm-bc-teambar" ng-if="bcColor(bcRowOf[p.id])" ng-style="{'background-color': bcColor(bcRowOf[p.id])}"></span><span class="rm-bc-carno" ng-if="bcNumber(bcRowOf[p.id])" ng-style="bcChip(bcRowOf[p.id])">{{ bcNumber(bcRowOf[p.id]) }}</span>{{ driverName(p) }}
           </td>
-          <td class="rm-bc-col-lap" ng-if="derbyLivesOn()">{{ p.status === 'eliminated' ? '-' : (p.lives == null ? '-' : p.lives) }}</td>
-          <td class="rm-bc-col-time">{{ p.status === 'eliminated' ? formatDerbyTime(p.elimTime) : '-' }}</td>
-          <td class="rm-bc-col-note">{{ derbyStatusLabel(p) }}</td>
+          <td class="rm-bc-col-lives" ng-if="derbyLivesOn()" title="{{ p.lives }} of {{ derby.lives }}">{{ bcLives(p, true) }}<span class="rm-bc-lost">{{ bcLives(p, false) }}</span></td>
+          <td class="rm-bc-col-lap" ng-if="derby.maxResets > 0">{{ p.resets || 0 }}/{{ derby.maxResets }}</td>
+          <td class="rm-bc-col-note" ng-class="{'rm-bc-winner': p.status === 'winner'}">{{ derbyStatusLabel(p) }}</td>
         </tr>
-        <tr ng-if="!derby.players.length">
+        <tr ng-if="!bcDerbyIn.length">
           <td colspan="5" class="rm-empty">No participants recorded.</td>
         </tr>
       </tbody>
     </table>
+    <!-- Out, latest first: their finishing place, why, and when. -->
+    <div class="rm-bc-out" ng-if="broadcastView('race') && bcDerbyOnBoard() && bcDerbyOut.length">
+      <div class="rm-bc-out-head">Out &middot; {{ bcDerbyOut.length }}</div>
+      <table class="rm-table rm-bc-table">
+        <tbody>
+          <tr ng-repeat="p in bcDerbyOut track by p.id" ng-class="{'rm-bc-watched': isWatching(p)}">
+            <td class="rm-bc-col-pos" title="Where they finished">P{{ bcDerbyIn.length + $index + 1 }}</td>
+            <td class="rm-bc-col-name rm-bc-pick" ng-click="watchDriver(p)"
+                title="Watch {{ driverName(p) }}">
+              <span class="rm-bc-eye" ng-if="isWatching(p)">&#x1F441;</span><span class="rm-bc-carno" ng-if="bcNumber(bcRowOf[p.id])" ng-style="bcChip(bcRowOf[p.id])">{{ bcNumber(bcRowOf[p.id]) }}</span>{{ driverName(p) }}
+            </td>
+            <td class="rm-bc-col-time" title="When they went out">{{ formatDerbyTime(p.elimTime) }}</td>
+            <td class="rm-bc-col-note">{{ derbyStatusLabel(p) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="rm-bc-log" ng-if="broadcastView('race') && bcDerbyOnBoard() && bcLog.derby.length">
+      <div class="rm-bc-log-head">Arena</div>
+      <div class="rm-bc-log-row" ng-repeat="e in bcLog.derby | limitTo: 5 track by e.seq"
+           ng-class="'rm-bc-log-' + e.kind">
+        <span class="rm-bc-log-clock">{{ e.clock }}</span><span class="rm-bc-log-text">{{ e.text }}</span>
+      </div>
+    </div>
+
+    <!-- ---------------- Drag ladder view ----------------
+         The pass on the strip, the bracket, then the field: what the overlay's
+         pass and bracket views show a stream, for somebody watching in game.
+         The tree is the one this game shows (a spectator is sent it too); the
+         driver's own tree is folded away with the rest of the app. Names click
+         through to the camera like every other row on this board. -->
+    <div class="rm-bc-drag-view" ng-if="broadcastView('race') && dragOnBoard()">
+      <div class="rm-bc-pass" ng-if="drag.current.lanes.length">
+        <div class="rm-bc-pass-head">
+          <span class="rm-bc-tree" title="The christmas tree">
+            <span class="rm-bc-bulb rm-bc-bulb-amber" ng-class="{'rm-bc-lit': bcAmber(1)}"></span>
+            <span class="rm-bc-bulb rm-bc-bulb-amber" ng-class="{'rm-bc-lit': bcAmber(2)}"></span>
+            <span class="rm-bc-bulb rm-bc-bulb-amber" ng-class="{'rm-bc-lit': bcAmber(3)}"></span>
+            <span class="rm-bc-bulb rm-bc-bulb-green" ng-class="{'rm-bc-lit': dragLight.stage === 'green'}"></span>
+            <span class="rm-bc-bulb rm-bc-bulb-red" ng-class="{'rm-bc-lit': dragLight.stage === 'red'}"></span>
+          </span>
+          <span class="rm-bc-pass-label">{{ drag.current.practice ? 'Practice pass' : drag.current.roundLabel }}</span>
+          <span class="rm-bc-round" ng-if="!drag.current.practice && drag.current.count > 1">pass {{ drag.current.index }} of {{ drag.current.count }}</span>
+          <span class="rm-bc-pass-tag" ng-if="drag.phase === 'ready'">Up next</span>
+        </div>
+        <table class="rm-table rm-bc-table">
+          <thead>
+            <tr>
+              <th class="rm-bc-col-lane" title="Lane, with its prestage and stage bulbs">Ln</th>
+              <th class="rm-bc-col-name">Driver</th>
+              <th class="rm-bc-col-num" ng-if="drag.dialIn">Dial</th>
+              <th class="rm-bc-col-num" title="Reaction time">RT</th>
+              <th class="rm-bc-col-num" title="Elapsed time">ET</th>
+              <th class="rm-bc-col-num" title="Trap speed">MPH</th>
+              <th class="rm-bc-col-note"></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr ng-repeat="ln in drag.current.lanes track by ln.lane"
+                ng-class="{'rm-bc-pass-win': ln.through || ln.pos === 1, 'rm-bc-pass-lose': ln.pos && !ln.through && ln.pos !== 1, 'rm-bc-watched': isWatching(ln)}">
+              <td class="rm-bc-col-lane">
+                <span class="rm-bc-stage" ng-class="{'rm-bc-stage-on': ln.prestaged}"></span><span class="rm-bc-stage" ng-class="{'rm-bc-stage-on': ln.staged}"></span>
+                {{ ln.lane }}
+              </td>
+              <td class="rm-bc-col-name rm-bc-pick" ng-click="dragWatchLane(ln)" title="Watch {{ ln.name }}">
+                <span class="rm-bc-eye" ng-if="isWatching(ln)">&#x1F441;</span><span class="rm-bc-seed">{{ ln.seed }}</span>{{ ln.name }}
+              </td>
+              <td class="rm-bc-col-num" ng-if="drag.dialIn">{{ dragET(ln.dial) }}</td>
+              <td class="rm-bc-col-num" ng-class="{'rm-bc-red': ln.foul}">{{ dragET(ln.rt) }}</td>
+              <td class="rm-bc-col-num rm-bc-et">{{ dragET(ln.et) }}</td>
+              <td class="rm-bc-col-num">{{ dragMPH(ln.speed) }}</td>
+              <td class="rm-bc-col-note" ng-class="{'rm-bc-red': ln.foul}">{{ bcLaneResult(ln) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- The bracket. Rounds left to right, the losers bracket under the
+           winners, the rounds still to be drawn dashed. The lines are drawn
+           from the cards once they are on screen (drawBracketLines). -->
+      <div class="rm-bc-bk" ng-if="bcDrag.w.length">
+        <div class="rm-bc-bk-inner">
+          <div class="rm-bc-bk-lines"></div>
+          <div class="rm-bc-bk-side" ng-repeat="side in ['w', 'l']" ng-if="bcDrag[side].length">
+            <div class="rm-bc-bk-col" ng-repeat="col in bcDrag[side] track by col.key"
+                 data-side="{{ col.side }}" ng-class="{'rm-bc-bk-tbd': col.tbd, 'rm-bc-bk-colive': col.live}">
+              <div class="rm-bc-bk-head">{{ col.label }}</div>
+              <div class="rm-bc-bk-cards">
+                <div class="rm-bc-match" ng-repeat="p in col.passes track by p.key"
+                     ng-class="{'rm-bc-match-live': p.live, 'rm-bc-match-done': p.done, 'rm-bc-match-tbd': p.tbd}">
+                  <div class="rm-bc-mlane" ng-repeat="ln in p.lanes track by ln.key"
+                       data-seed="{{ ln.seed }}"
+                       ng-class="{'rm-bc-mlane-win': ln.win, 'rm-bc-mlane-lose': ln.lose, 'rm-bc-watched': isWatching(ln)}">
+                    <span class="rm-bc-seed">{{ ln.seed || '' }}</span>
+                    <span class="rm-bc-mname" ng-class="{'rm-bc-pick': ln.seed}" ng-click="ln.seed && dragWatchLane(ln)"
+                          title="{{ ln.name }}">{{ ln.name || 'TBD' }}</span>
+                    <span class="rm-bc-met" ng-if="ln.note">{{ ln.note }}</span>
+                    <span class="rm-bc-met" ng-if="!ln.note && ln.et != null">{{ dragET(ln.et) }}</span>
+                  </div>
+                  <div class="rm-bc-mlane rm-bc-bye" ng-if="p.bye && !p.tbd">BYE</div>
+                </div>
+              </div>
+            </div>
+            <div class="rm-bc-bk-col rm-bc-bk-champcol" ng-if="side === 'w' && bcDrag.champion && drag.format !== 'points'">
+              <div class="rm-bc-bk-head">Winner</div>
+              <div class="rm-bc-bk-cards">
+                <div class="rm-bc-champ">{{ bcDrag.champion.name }}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- The field, in the order the driver's board reads it. -->
+      <table class="rm-table rm-bc-table" ng-if="drag.entrants.length">
+        <thead>
+          <tr>
+            <th class="rm-bc-col-lane" title="Seed">Sd</th>
+            <th class="rm-bc-col-name">Driver</th>
+            <th class="rm-bc-col-lap" ng-if="drag.format === 'points'">Pts</th>
+            <th class="rm-bc-col-lap" ng-if="drag.format !== 'points'" title="Passes won and lost">W-L</th>
+            <th class="rm-bc-col-num" title="Best elapsed time">ET</th>
+            <th class="rm-bc-col-num" title="Best reaction time">RT</th>
+            <th class="rm-bc-col-num" title="Best trap speed">MPH</th>
+            <th class="rm-bc-col-note">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr ng-repeat="e in dragStandings() track by e.seed"
+              ng-class="{'rm-derby-row-out': e.status === 'out' || e.status === 'withdrawn', 'rm-derby-row-winner': e.status === 'champion', 'rm-bc-watched': isWatching(e)}">
+            <td class="rm-bc-col-lane">{{ e.seed }}</td>
+            <td class="rm-bc-col-name" ng-class="{'rm-bc-pick': e.online}" ng-click="watchDriver(e)"
+                title="{{ e.online ? 'Watch ' + e.name : e.name + ' is not on the server' }}">
+              <span class="rm-bc-eye" ng-if="isWatching(e)">&#x1F441;</span>{{ e.name }}
+            </td>
+            <td class="rm-bc-col-lap" ng-if="drag.format === 'points'">{{ e.points }}</td>
+            <td class="rm-bc-col-lap" ng-if="drag.format !== 'points'">{{ e.wins }}-{{ e.losses }}</td>
+            <td class="rm-bc-col-num" ng-class="{'rm-best-lap': bcDrag.low && e.seed === bcDrag.low.seed}">{{ dragET(e.bestET) }}</td>
+            <td class="rm-bc-col-num">{{ dragET(e.bestRT) }}</td>
+            <td class="rm-bc-col-num">{{ dragMPH(e.bestSpeed) }}</td>
+            <td class="rm-bc-col-note">{{ dragEntrantStatus(e) }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="rm-empty" ng-if="!drag.entrants.length">The ladder is being drawn.</div>
+    </div>
 
     <!-- ---------------- Points view ----------------
          Read-only, and it computes nothing: the server ranks the standings and
@@ -9552,6 +9768,263 @@
   }
   .rm-bc-round { color: var(--rm-muted, #9aa0a6); font-weight: 400; }
   .rm-bc-points { font-weight: 700; color: #e8eaed; }
+
+  /* Identity: the team color as a bar, the car number as a chip. */
+  .rm-bc-teambar {
+    display: inline-block;
+    width: 3px;
+    height: 11px;
+    margin-right: 4px;
+    border-radius: 1px;
+    vertical-align: -1px;
+  }
+  .rm-bc-carno {
+    display: inline-block;
+    min-width: 15px;
+    margin-right: 5px;
+    padding: 0 3px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.14);
+    color: #e8eaed;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 13px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    box-sizing: border-box;
+  }
+  .rm-bc-last { color: var(--rm-soft, #bdc1c6); }
+  .rm-bc-pb { color: #7ee2a8; }
+  /* Inside a second of the car ahead: the gap a commentator calls a fight. */
+  .rm-bc-battle { color: #ffb380; font-weight: 700; }
+  .rm-bc-tag {
+    display: inline-block;
+    margin-right: 3px;
+    padding: 0 3px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.12);
+    color: #e8eaed;
+    font-size: 8px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    line-height: 12px;
+    vertical-align: 1px;
+  }
+  .rm-bc-tag-joker { background: rgba(168, 85, 247, 0.35); }
+  .rm-bc-tag-pen { background: rgba(253, 214, 99, 0.25); color: #fdd663; }
+  .rm-bc-tag-black { background: #000; color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4); }
+  .rm-bc-col-lives { width: 54px; text-align: left; color: #f28b82; letter-spacing: 1px; font-size: 10px; }
+  .rm-bc-lost { color: rgba(255, 255, 255, 0.18); }
+  .rm-bc-winner { color: #fdd663; font-weight: 700; }
+  .rm-bc-mode { color: var(--rm-muted, #9aa0a6); font-size: 9px; }
+  /* Race control: the latest few events, newest on top. */
+  .rm-bc-log { border-top: 1px solid rgba(255, 255, 255, 0.15); padding-bottom: 2px; }
+  .rm-bc-log-head {
+    padding: 3px 8px;
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: var(--rm-muted, #9aa0a6);
+  }
+  .rm-bc-log-row {
+    display: flex;
+    gap: 8px;
+    padding: 1px 8px;
+    font-size: 10px;
+    line-height: 14px;
+  }
+  .rm-bc-log-head + .rm-bc-log-row .rm-bc-log-text { color: #e8eaed; }
+  .rm-bc-log-clock {
+    flex: none;
+    width: 38px;
+    color: var(--rm-muted, #9aa0a6);
+    font-variant-numeric: tabular-nums;
+  }
+  .rm-bc-log-text { color: var(--rm-soft, #bdc1c6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rm-bc-log-row::before {
+    content: '';
+    flex: none;
+    width: 3px;
+    margin: 2px 0;
+    border-radius: 1px;
+    background: rgba(255, 255, 255, 0.2);
+  }
+  .rm-bc-log-lead::before, .rm-bc-log-win::before { background: #fdd663; }
+  .rm-bc-log-fastest::before { background: #c58af9; }
+  .rm-bc-log-out::before, .rm-bc-log-red::before { background: #f28b82; }
+  .rm-bc-log-life::before { background: #ffb380; }
+  .rm-bc-log-caution::before, .rm-bc-log-penalty::before { background: #fdd663; }
+  .rm-bc-log-flag::before { background: #7ee2a8; }
+  .rm-bc-log-pit::before { background: #8ab4f8; }
+  .rm-bc-log-joker::before { background: #a855f7; }
+
+  /* The drag ladder on the board: the pass, the bracket, the field. */
+  .rm-bc-drag, .rm-bc-drag b { color: #ffb380; }
+  .rm-bc-col-lane { width: 34px; text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .rm-bc-col-num  { width: 50px; text-align: right; font-variant-numeric: tabular-nums; }
+  .rm-bc-seed {
+    display: inline-block;
+    min-width: 14px;
+    margin-right: 4px;
+    font-size: 9px;
+    color: var(--rm-muted, #9aa0a6);
+    font-variant-numeric: tabular-nums;
+  }
+  .rm-bc-red { color: #f28b82; font-weight: 700; }
+  .rm-bc-pass { border-bottom: 1px solid rgba(255, 255, 255, 0.15); }
+  .rm-bc-pass-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px 2px;
+    font-size: 10px;
+  }
+  .rm-bc-pass-label { font-weight: 600; letter-spacing: 0.5px; color: #e8eaed; }
+  .rm-bc-pass-tag {
+    margin-left: auto;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: #ffb380;
+  }
+  .rm-bc-pass .rm-bc-et { font-weight: 700; color: #e8eaed; }
+  .rm-bc-pass-win td { background: linear-gradient(90deg, rgba(52, 168, 83, 0.22), transparent 80%); }
+  .rm-bc-pass-win .rm-bc-col-note { color: #7ee2a8; font-weight: 700; }
+  .rm-bc-pass-lose td { opacity: 0.55; }
+  /* The tree, sideways and small: the same lamps as the driver's, in a row. */
+  .rm-bc-tree {
+    display: inline-flex;
+    gap: 3px;
+    padding: 2px 4px;
+    border-radius: 7px;
+    background: rgba(0, 0, 0, 0.45);
+  }
+  .rm-bc-bulb {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #23252b;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  }
+  .rm-bc-bulb-amber { background: #3a2a12; }
+  .rm-bc-bulb-green { background: #12301c; }
+  .rm-bc-bulb-red   { background: #3a1512; }
+  .rm-bc-bulb-amber.rm-bc-lit { background: #ff9d1f; box-shadow: 0 0 6px 1px rgba(255, 138, 0, 0.75); }
+  .rm-bc-bulb-green.rm-bc-lit { background: #3ee06f; box-shadow: 0 0 6px 1px rgba(24, 210, 75, 0.75); }
+  .rm-bc-bulb-red.rm-bc-lit   { background: #ff4433; box-shadow: 0 0 6px 1px rgba(255, 43, 28, 0.75); }
+  /* Each lane's own prestage and stage bulbs, ahead of its number. */
+  .rm-bc-stage {
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    margin-right: 2px;
+    border-radius: 50%;
+    vertical-align: middle;
+    background: #3a3624;
+  }
+  .rm-bc-stage-on { background: #fff3b0; box-shadow: 0 0 4px rgba(255, 243, 176, 0.8); }
+  /* The bracket. Fixed card widths so the columns never reflow under the
+     lines; a wide ladder scrolls sideways inside the board. */
+  .rm-bc-bk {
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+  }
+  .rm-bc-bk-inner {
+    position: relative;
+    width: max-content;
+    padding: 4px 8px 6px;
+  }
+  .rm-bc-bk-lines {
+    position: absolute;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+  }
+  /* Block, or the inline baseline gap makes the layer taller than the ladder. */
+  .rm-bc-bk-lines svg { display: block; }
+  .rm-bc-bk-lines path {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.28);
+    stroke-width: 1.2;
+  }
+  .rm-bc-bk-lines path.rm-bc-bk-live { stroke: #ff8a3d; stroke-opacity: 0.8; }
+  .rm-bc-bk-lines path.rm-bc-bk-tbdline { stroke-dasharray: 3 3.5; stroke-opacity: 0.5; }
+  .rm-bc-bk-side { display: flex; gap: 22px; }
+  .rm-bc-bk-side + .rm-bc-bk-side {
+    margin-top: 6px;
+    padding-top: 4px;
+    border-top: 1px dashed rgba(255, 255, 255, 0.12);
+  }
+  .rm-bc-bk-col { display: flex; flex-direction: column; width: 128px; }
+  .rm-bc-bk-head {
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: var(--rm-muted, #9aa0a6);
+    padding: 0 2px 3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rm-bc-bk-colive .rm-bc-bk-head { color: #ffb380; }
+  /* Later rounds sit centred between the passes that feed them. */
+  .rm-bc-bk-cards {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    gap: 5px;
+  }
+  .rm-bc-match {
+    position: relative;
+    z-index: 1;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 3px;
+    background: rgba(20, 22, 28, 0.92);
+    overflow: hidden;
+  }
+  .rm-bc-match-live {
+    border-color: #ff8a3d;
+    box-shadow: 0 0 0 1px rgba(255, 138, 61, 0.35), 0 0 8px rgba(255, 102, 0, 0.35);
+  }
+  .rm-bc-match-tbd { border-style: dashed; background: rgba(20, 22, 28, 0.55); }
+  .rm-bc-mlane {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 15px;
+    padding: 0 4px;
+    font-size: 10px;
+  }
+  .rm-bc-mlane + .rm-bc-mlane { border-top: 1px solid rgba(255, 255, 255, 0.07); }
+  .rm-bc-mname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rm-bc-match-tbd .rm-bc-mname { color: var(--rm-muted, #9aa0a6); font-style: italic; }
+  .rm-bc-met { font-size: 9px; color: var(--rm-soft, #bdc1c6); font-variant-numeric: tabular-nums; }
+  .rm-bc-mlane-win { background: linear-gradient(90deg, rgba(52, 168, 83, 0.25), transparent 85%); }
+  .rm-bc-mlane-win .rm-bc-mname { font-weight: 700; color: #e8eaed; }
+  .rm-bc-mlane-lose > * { opacity: 0.5; }
+  .rm-bc-mlane.rm-bc-watched { background: rgba(255, 102, 0, 0.18); }
+  .rm-bc-bye { color: var(--rm-muted, #9aa0a6); font-size: 9px; letter-spacing: 0.8px; }
+  .rm-bc-bk-champcol { width: 112px; }
+  .rm-bc-champ {
+    position: relative;
+    z-index: 1;
+    padding: 5px 6px;
+    border: 1px solid #fdd663;
+    border-radius: 3px;
+    background: rgba(253, 214, 99, 0.14);
+    color: #fdd663;
+    font-weight: 700;
+    font-size: 11px;
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
 
   /* ===================== DEMO DERBY (isolated module) ===================== */
   .rm-btn-tab-derby { margin-left: auto; }

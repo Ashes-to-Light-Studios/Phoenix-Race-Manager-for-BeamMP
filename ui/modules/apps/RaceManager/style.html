@@ -323,6 +323,19 @@
       <div class="field" data-key="labels.colStatus" data-type="text" data-max="24"><span class="lbl">Tower column: status</span></div>
       <div class="field" data-key="labels.colTeam" data-type="text" data-max="24"><span class="lbl">Tower column: team</span></div>
       <div class="field" data-key="labels.colClass" data-type="text" data-max="24"><span class="lbl">Tower column: class</span></div>
+      <div class="field" data-key="labels.derby" data-type="text" data-max="24"><span class="lbl">Derby: title</span></div>
+      <div class="field" data-key="labels.standing" data-type="text" data-max="24"><span class="lbl">Derby and ladder: cars still in</span></div>
+      <div class="field" data-key="labels.lives" data-type="text" data-max="24"><span class="lbl">Derby: lives</span></div>
+      <div class="field" data-key="labels.winner" data-type="text" data-max="24"><span class="lbl">Derby and ladder: winner badge</span></div>
+      <div class="field" data-key="labels.drag" data-type="text" data-max="24"><span class="lbl">Ladder: title</span></div>
+      <div class="field" data-key="labels.pass" data-type="text" data-max="24"><span class="lbl">Ladder: pass</span></div>
+      <div class="field" data-key="labels.upNext" data-type="text" data-max="24"><span class="lbl">Ladder: the pass called next</span></div>
+      <div class="field" data-key="labels.bye" data-type="text" data-max="24"><span class="lbl">Ladder: bye</span></div>
+      <div class="field" data-key="labels.et" data-type="text" data-max="24"><span class="lbl">Ladder: elapsed time</span></div>
+      <div class="field" data-key="labels.rt" data-type="text" data-max="24"><span class="lbl">Ladder: reaction time</span></div>
+      <div class="field" data-key="labels.speed" data-type="text" data-max="24"><span class="lbl">Ladder: trap speed</span></div>
+      <div class="field" data-key="labels.dial" data-type="text" data-max="24"><span class="lbl">Ladder: dial-in</span></div>
+      <div class="field" data-key="labels.lowET" data-type="text" data-max="24"><span class="lbl">Ladder banner: low ET</span></div>
       <div class="field" data-key="labels.pit" data-type="text" data-max="24"><span class="lbl">Pit badge (PIT 1/2 with stops required)</span></div>
       <div class="field" data-key="labels.fl" data-type="text" data-max="24"><span class="lbl">Fastest lap badge</span></div>
       <div class="field" data-key="labels.joker" data-type="text" data-max="24"><span class="lbl">Joker badge</span></div>
@@ -419,7 +432,10 @@
       colGained: 'Gained', colLed: 'Led', colPits: 'Pits', colJoker: 'Joker', colResets: 'Resets',
       colStatus: 'Status', colTeam: 'Team', colClass: 'Class',
       waiting: 'Waiting for Phoenix Race Manager…',
-      pit: 'PIT', fl: 'FL', joker: 'J'
+      pit: 'PIT', fl: 'FL', joker: 'J',
+      derby: 'Demo Derby', standing: 'Still in', lives: 'Lives', winner: 'WINNER',
+      drag: 'Drag racing', pass: 'Pass', upNext: 'Up next', bye: 'BYE',
+      et: 'ET', rt: 'RT', speed: 'MPH', dial: 'Dial', lowET: 'Low ET'
     },
     css: ''
   };
@@ -462,7 +478,9 @@
     { v: 'banner', name: 'Banner', h: 96 },
     { v: 'grid', name: 'Grid', h: 340 },
     { v: 'results', name: 'Results', h: 420 },
-    { v: 'ticker', name: 'Ticker', h: 240 }
+    { v: 'ticker', name: 'Ticker', h: 240 },
+    { v: 'bracket', name: 'Bracket', h: 340 },
+    { v: 'pass', name: 'Pass', h: 200 }
   ];
 
   // ------------------------------------------------------------ helpers
@@ -716,7 +734,7 @@
     ['heat', 'Heat 2/3'], ['field', 'Drivers in the session'],
     ['joker', 'How many of the field have taken the joker: 5/8'],
     ['pits', 'Pit stops made; with stops required, how many have made them all: 5/8'],
-    ['latest', 'What just happened'],
+    ['latest', 'What just happened'], ['pass', 'The drag pass on the strip'],
     ['sponsor', 'The sponsor (always last)']
   ];
   var BANNER_NAMES = BANNER_ITEMS.map(function (x) { return x[0]; });
