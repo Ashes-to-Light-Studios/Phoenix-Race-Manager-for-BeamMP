@@ -138,6 +138,11 @@ local drag = {
   -- Seconds the result stands before the next pass, or the board blinks through
   -- a round.
   holdResult = 8,
+  -- Putting a car on the strip is a vehicle reset, which repairs and refuels
+  -- it. Off, the car arrives as it left the last pass (the client moves it
+  -- without a reset), so damage and fuel carry through the night.
+  repair = true,
+  refuel = true,
 }
 
 local ladder = {
@@ -174,6 +179,13 @@ local pass = { lanes = {}, times = {}, time = 0, greenAt = nil }
 -- find a dial-in). The REAL machinery, on a round NOT in ladder.rounds; only the
 -- three places that write a result need to know.
 local practice = { on = false, round = nil }
+
+-- THE GRID: start positions 1..lanes are the strip; the positions past them
+-- hold the passes still to run, a group of `lanes` spots per pass in running
+-- order, so the next pairs wait held on the grid beside their opponent.
+-- ids[pid] = the spot that car was sent to; base = the first spot of the plan
+-- (1 after Generate Drag Grid, lanes + 1 once a pass is on the strip).
+local lineup = { ids = {}, base = nil }
 
 -- The round the current pass belongs to (practice is not in the ladder).
 local function activeRound()
@@ -377,6 +389,8 @@ local function entrantRow(e)
     online = e.id ~= nil,
     -- The id, so each client can mark its own row in a broadcast to everyone.
     id = e.id,
+    -- Their spot on the drag grid, while one is lined up.
+    grid = e.id and lineup.ids[e.id] or nil,
   }
 end
 
@@ -472,6 +486,7 @@ local function broadcastDragState()
     dialIn = drag.dialIn, breakout = drag.breakout, timeout = drag.timeout,
     holdResult = drag.holdResult, stageMode = drag.stageMode,
     autoStart = drag.autoStart, stageWait = drag.stageWait,
+    repair = drag.repair, refuel = drag.refuel,
     -- What the LOADED TRACK offers, so the panel can say "this strip has four
     -- lanes" instead of letting an admin set eight and find out at staging.
     stripLanes = stripLanes(), stripGates = stripGates(),
@@ -517,7 +532,7 @@ local function ladderToDisk()
       end
       passes[#passes + 1] = { seeds = seeds, bye = p.bye, done = p.done,
                               winner = p.winner, label = p.label,
-                              delay = p.delay,
+                              delay = p.delay, before = p.before,
                               results = p.results and results or nil }
     end
     rounds[#rounds + 1] = { n = r.n, side = r.side, label = r.label,
@@ -531,6 +546,7 @@ local function ladderToDisk()
       dialIn = drag.dialIn, breakout = drag.breakout, timeout = drag.timeout,
       holdResult = drag.holdResult, stageMode = drag.stageMode,
       autoStart = drag.autoStart, stageWait = drag.stageWait,
+      repair = drag.repair, refuel = drag.refuel,
     },
     ladder = {
       entrants = entrants, rounds = rounds,
@@ -581,6 +597,8 @@ local function loadLadder()
   drag.holdResult = clampInt(cfg.holdResult, 0, 60, drag.holdResult)
   drag.dialIn   = cfg.dialIn == true
   drag.breakout = cfg.breakout ~= false
+  drag.repair   = cfg.repair ~= false
+  drag.refuel   = cfg.refuel ~= false
 
   local saved = type(data.ladder) == 'table' and data.ladder or {}
   if type(saved.entrants) ~= 'table' or #saved.entrants == 0 then return end
@@ -617,6 +635,7 @@ local function loadLadder()
           passes[#passes + 1] = { lanes = lanes, bye = p.bye == true,
                                   done = p.done == true, winner = p.winner,
                                   label = p.label, delay = p.delay,
+                                  before = type(p.before) == 'table' and p.before or nil,
                                   results = p.results }
         end
       end
@@ -797,6 +816,24 @@ local function eliminate(e, roundIndex, reason)
   end
 end
 
+-- An entrant's record, field by field: what a pass changes and a rerun undoes.
+drag.RECORD = { 'wins', 'losses', 'passes', 'points', 'status', 'outRound',
+                'bestET', 'bestRT', 'bestSpeed', 'lastET', 'lastRT', 'lastSpeed' }
+
+-- Void a pass's result: every record it touched back as it was, the pass
+-- offered again.
+function drag.unrun(p)
+  local b = type(p.before) == 'table' and p.before or nil
+  for i, e in ipairs(p.lanes) do
+    local row = b and type(b.rows) == 'table' and b.rows[i] or nil
+    if type(row) == 'table' then
+      for _, k in ipairs(drag.RECORD) do e[k] = row[k] end
+    end
+  end
+  if b then ladder.resetPending = b.resetPending == true end
+  p.done, p.results, p.winner, p.delay, p.before = false, nil, nil, nil, nil
+end
+
 local function applyResult(p, r, isFinal)
   local ranked = rankPass(p.results)
   -- A practice pass is ranked and then forgotten: no win, loss, elimination or
@@ -807,6 +844,15 @@ local function applyResult(p, r, isFinal)
     p.done = true
     return
   end
+  -- What this pass is about to change, so a rerun can put it back (drag.unrun).
+  -- In lane order, so it saves as a JSON list.
+  local rows = {}
+  for i, e in ipairs(p.lanes) do
+    local row = {}
+    for _, k in ipairs(drag.RECORD) do row[k] = e[k] end
+    rows[i] = row
+  end
+  p.before = { rows = rows, resetPending = ladder.resetPending == true }
   local through = p.bye and 1 or passAdvanceCount(#p.lanes, isFinal)
   local winner = ranked[1]
   p.winner = winner and winner.entrant.name or nil
@@ -1019,6 +1065,7 @@ finishTournament = function (reason)
   -- Everybody gets their car and their camera back. Scoped to the 'drag'
   -- source, so a racing DNF's spectator lock is untouched by a ladder ending.
   releaseSpectators('drag')
+  drag.lineUp({})
   saveLadder()
   broadcastDragState()
   print('[RaceManager] Drag tournament over: ' .. tostring(reason))
@@ -1151,7 +1198,69 @@ function drag.sendLane(i, e, p, order, count)
     stageAt = rollup and DRAG_STAGE_AT or nil,
     stagePast = rollup and DRAG_STAGE_PAST or nil,
     dial = e.dial, delay = p.delay[i],
+    repair = drag.repair, refuel = drag.refuel,
   }))
+end
+
+-- The grid for round `r`, starting at spot `base`: one group of drag.lanes
+-- spots per pass still to run, in running order, leaving out pass `skip` (the
+-- one on the strip), as many whole groups as the strip has spots for. A pass
+-- of fewer cars keeps its group, so every pair stays level with its lane.
+-- { e, slot, pass, vs } per car.
+function drag.gridPlan(r, skip, base)
+  local plan = {}
+  if not r then return plan end
+  local slot = base
+  for j = 1, #r.passes do
+    local q = r.passes[j]
+    if not q.done and j ~= skip then
+      if slot + drag.lanes - 1 > stripLanes() then break end
+      for i, e in ipairs(q.lanes) do
+        if e.id then
+          local vs = {}
+          for k, o in ipairs(q.lanes) do
+            if k ~= i then vs[#vs + 1] = o.name end
+          end
+          plan[#plan + 1] = { e = e, slot = slot + i - 1, pass = j,
+                              vs = table.concat(vs, ', ') }
+        end
+      end
+      slot = slot + drag.lanes
+    end
+  end
+  return plan
+end
+
+-- Put the grid on the start positions: each car in `plan` not on its spot
+-- already is placed there and held. Anybody lined up before and not in the
+-- plan is let go, except the ids in `keep` (the pass going onto the strip,
+-- whose lane placement takes over). `order` staggers behind the lane cars.
+-- Returns the ids let go, for a caller with a pass on the strip to stand down.
+function drag.lineUp(plan, keep, order)
+  keep = keep or {}
+  local want, dropped = {}, {}
+  for _, a in ipairs(plan) do want[a.e.id] = a.slot end
+  for id in pairs(lineup.ids) do
+    if not want[id] and not keep[id] then
+      MP.TriggerClientEvent(id, 'RM_DragLane', Util.JsonEncode({ release = true }))
+      dropped[#dropped + 1] = id
+    end
+  end
+  local count = (order or 0) + #plan
+  for n, a in ipairs(plan) do
+    if lineup.ids[a.e.id] ~= a.slot then
+      -- Stood down for an earlier pass: their car and camera come back first.
+      releaseSpectators('drag', a.e.id)
+      MP.TriggerClientEvent(a.e.id, 'RM_DragLane', Util.JsonEncode({
+        lineup = true, slot = a.slot, hold = true,
+        order = (order or 0) + n, count = count, vs = a.vs,
+        repair = drag.repair, refuel = drag.refuel,
+      }))
+    end
+  end
+  lineup.ids = want
+  if #plan == 0 then lineup.base = nil end
+  return dropped
 end
 
 -- Put this pass's cars on their lanes and hold them there.
@@ -1170,12 +1279,20 @@ local function stagePass(index)
   releaseSpectators('drag')   -- a fresh pass: nobody carries a stale lock
   -- The strip is closed while a pass is on it: everyone else stands down until
   -- it settles, under the 'drag' source (a racing lock is never touched).
+  -- The passes after this one wait on the grid instead (never for practice).
   local inPass = {}
   for _, e in ipairs(p.lanes) do
     if e.id then inPass[e.id] = true end
   end
+  local plan = {}
+  if not practice.on then
+    lineup.base = drag.lanes + 1
+    plan = drag.gridPlan(r, index, lineup.base)
+  end
+  local lined = {}
+  for _, a in ipairs(plan) do lined[a.e.id] = true end
   for id in pairs(onlinePlayers()) do
-    if not inPass[id] then
+    if not inPass[id] and not lined[id] then
       forceSpectate(id, 'A drag pass is on the strip', 'drag')
     end
   end
@@ -1198,6 +1315,7 @@ local function stagePass(index)
                         foul = false, brokeOut = false }
     end
   end
+  drag.lineUp(plan, inPass, #p.lanes)
   local names = {}
   for _, e in ipairs(p.lanes) do names[#names + 1] = e.name end
   MP.SendChatMessage(-1, practice.on
@@ -1493,6 +1611,8 @@ end
 
 local function clearLadder()
   MP.CancelEventTimer('RM_DragTick')
+  -- A rebuild clears too: a car held on the old grid would stay frozen.
+  drag.lineUp({})
   practice.on, practice.round = false, nil
   ladder.entrants, ladder.rounds = {}, {}
   ladder.round, ladder.pass = 0, 0
@@ -1528,15 +1648,18 @@ function RM_onDragSetConfig(pid, rawData)
   drag.holdResult = clampInt(data.holdResult, 0, 60, drag.holdResult)
   if type(data.dialIn)   == 'boolean' then drag.dialIn   = data.dialIn end
   if type(data.breakout) == 'boolean' then drag.breakout = data.breakout end
+  if type(data.repair)   == 'boolean' then drag.repair   = data.repair end
+  if type(data.refuel)   == 'boolean' then drag.refuel   = data.refuel end
   -- Advance must stay below the lane count, or a pass narrows nothing. After
   -- both assignments, so it wins in either order.
   if drag.advance > drag.lanes - 1 then drag.advance = drag.lanes - 1 end
   saveLadder()
   broadcastDragState()
   print(string.format('[RaceManager] Drag config by %s: %s, %d lane(s), %d through, '
-    .. '%s tree, seed %s, dial-in %s',
+    .. '%s tree, seed %s, dial-in %s, repair %s, refuel %s',
     MP.GetPlayerName(pid) or pid, drag.format, drag.lanes, drag.advance,
-    drag.tree, drag.seed, drag.dialIn and 'on' or 'off'))
+    drag.tree, drag.seed, drag.dialIn and 'on' or 'off',
+    drag.repair and 'on' or 'off', drag.refuel and 'on' or 'off'))
 end
 
 function RM_onDragBuild(pid, rawData)
@@ -1623,8 +1746,9 @@ function RM_onDragPractice(pid)
     return
   end
   table.sort(list, function (a, b) return a.id < b.id end)
-  -- Capped by the strip's lanes, not the configured count.
-  local room = math.min(stripLanes(), DRAG_MAX_LANES)
+  -- The configured lanes, capped by the strip: the spots past them are the
+  -- grid, not lanes.
+  local room = math.min(stripLanes(), drag.lanes, DRAG_MAX_LANES)
   local lanes = {}
   for i = 1, math.min(#list, room) do
     local c = list[i]
@@ -1646,13 +1770,28 @@ function RM_onDragPractice(pid)
     MP.GetPlayerName(pid) or pid, #lanes, #lanes == 1 and '' or 's'))
 end
 
-function RM_onDragStage(pid)
+-- Stage the next pass, or {"pass":n}: any pass of the round still to run,
+-- out of running order.
+function RM_onDragStage(pid, rawData)
   if not requireAuth(pid) then return end
   if drag.phase ~= 'ready' then
     if drag.phase == 'idle' then
       MP.SendChatMessage(pid, '[RaceManager] Build the ladder first.')
     end
     return
+  end
+  if type(rawData) == 'string' and rawData ~= '' then
+    local ok, data = pcall(Util.JsonDecode, rawData)
+    local want = ok and type(data) == 'table' and tonumber(data.pass) or nil
+    local r = ladder.rounds[ladder.round]
+    local p = want and r and r.passes[want]
+    if p and not p.done then
+      stagePass(want)
+      return
+    elseif want then
+      MP.SendChatMessage(pid, '[RaceManager] Pass ' .. want .. ' is not one still to run.')
+      return
+    end
   end
   local index = nextPassIndex()
   if not index then
@@ -1662,6 +1801,127 @@ function RM_onDragStage(pid)
     return
   end
   stagePass(index)
+end
+
+-- GENERATE DRAG GRID: the round's passes onto the start positions, paired, in
+-- running order. The next pass on the lanes (1..lanes), the one after on the
+-- next group of spots, as far as the strip has spots for whole passes. Held
+-- there; Stage then takes the front pair and moves the rest up.
+function RM_onDragGrid(pid)
+  if not requireAuth(pid) then return end
+  if drag.phase ~= 'ready' then
+    if drag.phase == 'idle' then
+      MP.SendChatMessage(pid, '[RaceManager] Build the ladder first.')
+    end
+    return
+  end
+  local r = ladder.rounds[ladder.round]
+  local plan = drag.gridPlan(r, nil, 1)
+  if #plan == 0 then
+    MP.SendChatMessage(pid, '[RaceManager] No pass fits on the grid: the strip has '
+      .. stripLanes() .. ' start position(s) for ' .. drag.lanes .. ' lane(s) a pass.')
+    return
+  end
+  lineup.base = 1
+  drag.lineUp(plan, {}, 0)
+  local passes = {}
+  for _, a in ipairs(plan) do passes[a.pass] = true end
+  local n = 0
+  for _ in pairs(passes) do n = n + 1 end
+  broadcastDragState()
+  MP.SendChatMessage(-1, string.format('[RaceManager] Drag grid: %d car%s lined up, %d pass%s paired.',
+    #plan, #plan == 1 and '' or 's', n, n == 1 and '' or 'es'))
+  print(string.format('[RaceManager] Drag grid generated by %s: %d car(s), %d pass(es)',
+    MP.GetPlayerName(pid) or pid, #plan, n))
+end
+
+-- RERUN a pass of the round: its result is void, every record it changed goes
+-- back, and it is offered again. From the result hold (the pass just run,
+-- before the ladder moves on: the last pass of a round draws the next one
+-- then) or between passes (any run pass of the round).
+function RM_onDragRerun(pid, rawData)
+  if not requireAuth(pid) then return end
+  if practice.on or type(rawData) ~= 'string' or rawData == '' then return end
+  local ok, data = pcall(Util.JsonDecode, rawData)
+  if not ok or type(data) ~= 'table' then return end
+  local idx = tonumber(data.pass)
+  local r = ladder.rounds[ladder.round]
+  local p = idx and r and r.passes[idx]
+  if not p or not p.done then return end
+  -- A pass saved before reruns existed has no record of what it changed.
+  if type(p.before) ~= 'table' then
+    MP.SendChatMessage(pid, '[RaceManager] That pass cannot be rerun: it was run '
+      .. 'before this server kept what a pass changes.')
+    return
+  end
+  if drag.phase == 'result' then
+    if idx ~= ladder.pass then return end
+    MP.CancelEventTimer('RM_DragTick')
+    pass = { lanes = {}, times = {}, staged = {}, time = 0 }
+    releaseSpectators('drag')
+  elseif drag.phase ~= 'ready' then
+    MP.SendChatMessage(pid, '[RaceManager] Not while a pass is on the strip.')
+    return
+  end
+  drag.unrun(p)
+  r.done = false
+  ladder.pass = idx
+  drag.phase = 'ready'
+  saveLadder()
+  broadcastDragState()
+  local names = {}
+  for _, e in ipairs(p.lanes) do names[#names + 1] = e.name end
+  MP.SendChatMessage(-1, string.format('[RaceManager] Drag %s pass %d (%s) will be run '
+    .. 'again: its result is void.', r.label, idx, table.concat(names, ' vs ')))
+  print(string.format('[RaceManager] Drag: %s pass %d rerun by %s',
+    r.label, idx, MP.GetPlayerName(pid) or pid))
+end
+
+-- Re-pair: two drivers in passes still to run trade places (a lane in the same
+-- pass, or an opponent in another). The pass on the strip is fixed: its cars
+-- are placed and its head starts handed out. A grid on the start positions is
+-- redrawn to match.
+function RM_onDragSwap(pid, rawData)
+  if not requireAuth(pid) then return end
+  if practice.on or type(rawData) ~= 'string' or rawData == '' then return end
+  local ok, data = pcall(Util.JsonDecode, rawData)
+  if not ok or type(data) ~= 'table' then return end
+  local sa, sb = tonumber(data.a), tonumber(data.b)
+  local r = ladder.rounds[ladder.round]
+  if not sa or not sb or sa == sb or not r then return end
+  if drag.phase == 'idle' or drag.phase == 'complete' then return end
+  local function find(seed)
+    for pi, p in ipairs(r.passes) do
+      if not p.done and not (dragActive() and pi == ladder.pass) then
+        for li, e in ipairs(p.lanes) do
+          if e.seed == seed then return p, li end
+        end
+      end
+    end
+  end
+  local pa, la = find(sa)
+  local pb, lb = find(sb)
+  if not pa or not pb then
+    MP.SendChatMessage(pid, '[RaceManager] Only drivers in passes still to run can be '
+      .. 'moved, and not the pass on the strip.')
+    return
+  end
+  pa.lanes[la], pb.lanes[lb] = pb.lanes[lb], pa.lanes[la]
+  -- Head starts are drawn at staging, from whoever is in the lanes then.
+  pa.delay, pb.delay = nil, nil
+  if next(lineup.ids) and lineup.base then
+    local skip = dragActive() and ladder.pass or nil
+    local dropped = drag.lineUp(drag.gridPlan(r, skip, lineup.base), {}, 0)
+    if dragActive() then
+      for _, id in ipairs(dropped) do
+        forceSpectate(id, 'A drag pass is on the strip', 'drag')
+      end
+    end
+  end
+  saveLadder()
+  broadcastDragState()
+  print(string.format('[RaceManager] Drag: %s and %s swapped by %s',
+    pa.lanes[la].name, pb.lanes[lb].name, MP.GetPlayerName(pid) or pid))
 end
 
 function RM_onDragRun(pid)
@@ -1757,6 +2017,9 @@ function drag.waveOff(why)
   -- round it belonged to was built for it and exists nowhere else.
   local wasPractice = practice.on
   practice.on, practice.round = false, nil
+  -- RM_DragAborted below lets every held car go, the grid's too: re-staging
+  -- lines it up again.
+  lineup.ids, lineup.base = {}, nil
   drag.phase = wasPractice
     and ((#ladder.entrants > 0)
       and (ladder.champion and 'complete' or 'ready') or 'idle')
@@ -1791,6 +2054,10 @@ function RM_onDragWithdraw(pid, rawData)
   for _, e in ipairs(ladder.entrants) do
     if e.seed == seed and e.status ~= 'withdrawn' then
       e.status = 'withdrawn'
+      if e.id and lineup.ids[e.id] then
+        MP.TriggerClientEvent(e.id, 'RM_DragLane', Util.JsonEncode({ release = true }))
+        lineup.ids[e.id] = nil
+      end
       if e.id then forceSpectate(e.id, 'Withdrawn from the drag ladder', 'drag') end
       print('[RaceManager] Drag: ' .. e.name .. ' withdrawn by '
         .. (MP.GetPlayerName(pid) or pid))
@@ -1932,6 +2199,7 @@ function RM_onDragRequestState(pid)
     dialIn = drag.dialIn, breakout = drag.breakout, timeout = drag.timeout,
     holdResult = drag.holdResult, stageMode = drag.stageMode,
     autoStart = drag.autoStart, stageWait = drag.stageWait,
+    repair = drag.repair, refuel = drag.refuel,
     stripLanes = stripLanes(), stripGates = stripGates(),
     round = ladder.round, roundLabel = r and r.label or nil,
     roundSide = r and r.side or nil, roundCount = #ladder.rounds,
@@ -1986,6 +2254,7 @@ function RM_Drag_onPlayerDisconnect(pid)
       end
     end
   end
+  lineup.ids[pid] = nil
   local e = entrantFor(pid)
   if not e and not settled then return end
   if e then e.id = nil end
