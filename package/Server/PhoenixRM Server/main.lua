@@ -555,6 +555,10 @@ local race = {
   gridKind       = 'grid',
   -- Qualifying session rules.
   ghostQuali     = false,    -- rivals are ghosts during qualifying
+  ghostQualiInvisible = false, -- ...drawn at alpha 0 instead of see-through
+  -- BeamNG's drafting (core_interAero), which every client runs for its own
+  -- car. Locked while a session is under way, as tire wear is.
+  drafting       = true,
   -- qualiLapLimit counts TIMED laps: the out lap is extra.
   qualiLapLimit  = 0,        -- timed laps allowed per driver (0 = unlimited)
   qualiTimeLimit = 0,        -- seconds the session runs for (0 = unlimited)
@@ -1584,8 +1588,8 @@ local DRIVER_WIRE_FIELDS = {
   -- record whose driver has disconnected. nil otherwise.
   'joinOut', 'away',
   -- Laps down at the caution, and the cars this one passed under it and has
-  -- not given back (names, or nil). inPack: held behind the safety car
-  -- (race.packWatch), nil otherwise.
+  -- not given back (names, or nil). inPack: held behind the safety car, or as
+  -- Leader only's leader, the pace lap's too (race.packWatch); nil otherwise.
   'cautionDown', 'ucPassed', 'inPack',
   -- Laps back under the caution: owed until the car is at the tail, the car it
   -- must drop behind until then (OUT OF POSITION), and laps credited once there.
@@ -1738,7 +1742,7 @@ local RM_PROTOCOL = 2
 --   tools/deploy.py                      RELEASE_NAME
 --
 -- tests/wiring_test.lua fails if they disagree.
-local RM_BUILD = '0.34.0'
+local RM_BUILD = '0.34.1'
 
 -- The ghost roster on the wire: absolute END times on race.time, so a late
 -- client works out a shorter remainder, never a longer one.
@@ -1981,6 +1985,8 @@ local function broadcastState(targetPid)
     autoPracticeNow = race.practiceAutoNow and race.practiceAutoNow(),
     -- Qualifying rules and clock.
     ghostQuali     = race.ghostQuali,
+    ghostQualiInvisible = race.ghostQualiInvisible,
+    drafting       = race.drafting,
     -- Start from the pit stalls: the two switches, and the grid in force.
     qualiFromPits  = race.qualiFromPits,
     raceFromPits   = race.raceFromPits,
@@ -2850,6 +2856,7 @@ local function buildResultsText(cupRound)
     race.racePaceLapRun and ' + pace lap (not counted in Laps)' or '',
     ran and string.format(', %d lap%s run', leaderLaps, leaderLaps == 1 and '' or 's') or '',
     #final))
+  if race.drafting == false then add(' Drafting: off') end
   -- A distance that moved during the race, and why.
   if (race.extraLaps or 0) ~= 0 then
     local byControl = race.extraLaps - race.extraCaution - race.extraGwc
@@ -2937,7 +2944,8 @@ local function buildResultsText(cupRound)
   add('--- QUALIFYING RESULTS ---')
   -- The lap limit counts TIMED laps; the out lap is said separately.
   add(string.format(' Format: %s%s%s%s',
-    race.ghostQuali and 'ghost mode' or 'standard',
+    race.ghostQuali and (race.ghostQualiInvisible and 'ghost mode, rivals invisible' or 'ghost mode')
+      or 'standard',
     race.qualiOutLapRun and ', out lap not timed' or '',
     race.qualiLapLimit > 0 and (', ' .. race.qualiLapLimit .. ' timed lap limit') or '',
     race.qualiTimeLimit > 0 and (', ' .. race.qualiTimeLimit .. 's limit') or ''))
@@ -3821,12 +3829,35 @@ function RM_onSetTireWear(pid, rawData)
 end
 
 -- Ghost qualifying: enforced client-side; the server holds the switch.
+-- { enabled, invisible }: invisible missing leaves it as it is.
 function RM_onSetGhostQuali(pid, rawData)
   local data = adminPayload(pid, rawData)
   if not data then return end
   race.ghostQuali = data.enabled == true or data.enabled == 1
+  if data.invisible ~= nil then
+    race.ghostQualiInvisible = data.invisible == true or data.invisible == 1
+  end
   broadcastState()
   print('[RaceManager] Ghost qualifying ' .. (race.ghostQuali and 'ENABLED' or 'disabled')
+    .. (race.ghostQualiInvisible and ' (rivals invisible)' or '')
+    .. ' by ' .. (MP.GetPlayerName(pid) or pid))
+end
+
+-- Drafting: { enabled }. Enforced client-side. Locked while a session is
+-- under way: a race is driven on the air it started with.
+function RM_onSetDrafting(pid, rawData)
+  if not requireAuth(pid) then return end
+  if sessionUnderWay() then
+    MP.SendChatMessage(pid, '[RaceManager] Drafting is locked while a session is running. '
+      .. 'Change it before the next one.')
+    broadcastState(pid)
+    return
+  end
+  local data = adminPayload(pid, rawData, true)
+  if not data then return end
+  race.drafting = data.enabled == true or data.enabled == 1
+  broadcastState()
+  print('[RaceManager] Drafting ' .. (race.drafting and 'on' or 'OFF')
     .. ' by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
@@ -5549,9 +5580,13 @@ local function releaseField(pacing)
   -- The pace lap gets the first word: it is an instruction (both speed units:
   -- drivers on both sides of the Atlantic).
   if race.pacing then
-    notifyField('flag', 'PACE LAP', 'Maintain position and limit '
-      .. 'your speed to ' .. race.cautionSpeedText() .. '. No overtaking. The GREEN FLAG can fall '
-      .. 'anywhere on the run to the start/finish line: be ready.', 'yellow')
+    local only = race.cautionSpeedWarn and race.cautionSpeedLeader and race.cautionLeaderOnly
+    notifyField('flag', 'PACE LAP', (only
+      and ('Only the leader is held to ' .. race.cautionSpeedText() .. ': every other car '
+        .. 'is free to close up. ')
+      or ('Maintain position and limit your speed to ' .. race.cautionSpeedText() .. '. '))
+      .. 'No overtaking. The GREEN FLAG can fall anywhere on the run to the '
+      .. 'start/finish line: be ready.', 'yellow')
   elseif outLapOwed() and isQualiSession() then
     notifyField('flag', 'GO! Your first lap is an OUT LAP', 'It is '
       .. 'not timed and does not count. Timing starts as you cross the line.', 'green')
@@ -6244,7 +6279,17 @@ end
 -- LEADER ONLY (cautionLeaderOnly): the front car, picked the same way, is the
 -- only car ever held; there is no pack to join. Needs no route: without one
 -- the front car is the frozen leader.
+-- ON THE PACE LAP, Leader only holds the pace leader (paceLeader) alone. The
+-- safety car without it holds the whole field there, as the switch off does:
+-- the field starts nose to tail, so there is nothing to catch up.
 function race.packWatch()
+  if race.pacing then
+    race.packNoRoute = nil
+    local lead = race.cautionSpeedLeader and race.cautionLeaderOnly
+      and race.cautionSpeedWarn and paceLeader()
+    for _, rec in pairs(players) do rec.inPack = rec == lead or nil end
+    return
+  end
   local on = race.caution and race.cautionSpeedLeader and race.cautionSpeedWarn
   if not on then race.packNoRoute = nil end
   local field = {}
@@ -13542,6 +13587,7 @@ function onInit()
   MP.RegisterEvent('RM_SetPitStart',      'RM_onSetPitStart')
   MP.RegisterEvent('RM_SetPitStopRule',   'RM_onSetPitStopRule')
   MP.RegisterEvent('RM_SetTireWear',      'RM_onSetTireWear')
+  MP.RegisterEvent('RM_SetDrafting',      'RM_onSetDrafting')
   MP.RegisterEvent('RM_SetQualiLimits',   'RM_onSetQualiLimits')
   -- Module 1: vehicle reset ruleset + forced spectator reports
   MP.RegisterEvent('RM_SetMaxResets',     'RM_onSetMaxResets')
