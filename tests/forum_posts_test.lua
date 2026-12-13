@@ -24,8 +24,9 @@ for _, name in ipairs(names) do
   local f = io.open('docs/forum/' .. name, 'rb')
   local text = f:read('a')
   f:close()
-  -- What gets pasted: Discord drops the trailing newline.
-  text = text:gsub('%s+$', '')
+  -- What gets pasted: Discord drops the trailing newline, and a Windows
+  -- checkout's carriage returns are not characters to it.
+  text = text:gsub('\r\n', '\n'):gsub('%s+$', '')
   local length = utf8.len(text) or #text
   check(length <= LIMIT, string.format('%s is %d characters, over the %d of one message',
     name, length, LIMIT))
