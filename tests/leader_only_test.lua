@@ -2,12 +2,14 @@
 -- (race.packWatch with cautionLeaderOnly): under a caution the front car is
 -- the only one held to the caution speed, ever. Every other car is free to
 -- close up, however close it gets. The verdict is `inPack` on each row, as for
--- the safety car (tests/safety_car_test.lua).
+-- the safety car (tests/safety_car_test.lua). On the pace lap Leader only holds
+-- the pace leader alone the same way.
 --
 -- Run from the repo root: lua5.3 tests/leader_only_test.lua
 local connected = { [0] = 'Admin', [1] = 'Alice', [2] = 'Bob', [3] = 'Cara', [4] = 'Dan' }
 local lastState = nil
 local chatLog   = {}
+local notices   = {}
 MP = {
   GetPlayerName = function (pid) return connected[pid] end,
   SendChatMessage = function (target, msg) chatLog[#chatLog + 1] = { to = target, msg = msg } end,
@@ -18,6 +20,7 @@ MP = {
   end,
   TriggerClientEvent = function (target, event, payload)
     if event == 'RM_Update' then lastState = payload end
+    if event == 'RM_Notice' then notices[#notices + 1] = payload end
   end,
   RegisterEvent = function () end,
   CreateEventTimer = function () end,
@@ -167,6 +170,58 @@ check(pack() == '. 2 . .', 'and on (got ' .. pack() .. ')')
 RM_onSetFlag(0, '{"flag":"green"}')
 seconds(0.5)
 check(lastState.caution ~= true and pack() == '. . . .', 'the green ends it (got ' .. pack() .. ')')
+
+-- ---------------------------------------------------------------------------
+-- 6. THE PACE LAP: the pace leader alone is held, from the release
+-- ---------------------------------------------------------------------------
+local function notice(msg)
+  for _, n in ipairs(notices) do
+    if n.msg == msg then return n end
+  end
+end
+RM_onResetLeaderboard(0)
+RM_onSetSpectating(0, '{"spectating":true}')
+RM_onSetPaceLap(0, '{"enabled":true}')
+check(lastState.paceLap == true, 'the pace lap is armed')
+RM_onGenerateGrid(0)
+local pole = nil
+for pid = 1, 4 do if driver(pid).gridPos == 1 then pole = pid end end
+check(pole ~= nil, 'somebody is on pole')
+local function only(pid)
+  local t = {}
+  for p = 1, 4 do t[p] = p == pid and tostring(p) or '.' end
+  return table.concat(t, ' ')
+end
+notices = {}
+RM_onStartRace(0)
+check(lastState.pacing == true, 'released behind the pace car')
+check(pack() == only(pole), 'the pole sitter alone is held, on the release push (got ' .. pack() .. ')')
+local n = notice('PACE LAP')
+check(n and n.sub:find('Only the leader is held to 50 MPH', 1, true) ~= nil
+  and n.sub:find('free to close up', 1, true) ~= nil,
+  'the field is told only the leader is held (got ' .. tostring(n and n.sub) .. ')')
+-- The pole sitter retires: the leader on the road paces the field.
+local others = {}
+for pid = 1, 4 do if pid ~= pole then others[#others + 1] = pid end end
+report(others[1], 1, 1, 80.0)
+report(others[2], 1, 2, 90.0)
+report(others[3], 1, 1, 40.0)
+seconds(0.5)
+check(pack() == only(pole), 'still the pole sitter while it is on the pace lap (got ' .. pack() .. ')')
+RM_onRetire(pole)
+seconds(0.5)
+check(pack() == only(others[2]), 'P1 retired: the leader on the road is held (got ' .. pack() .. ')')
+-- The safety car without Leader only holds the whole field (the client's own
+-- rule), so nobody is singled out.
+RM_onSetCautionSpeed(0, '{"only":false}')
+check(pack() == '. . . .', 'the safety car alone singles nobody out on the pace lap (got ' .. pack() .. ')')
+RM_onSetCautionSpeed(0, '{"only":true,"warn":false}')
+check(pack() == '. . . .', 'nor does Leader only with the warning off (got ' .. pack() .. ')')
+RM_onSetCautionSpeed(0, '{"warn":true}')
+check(pack() == only(others[2]), 'warned again: the leader is held (got ' .. pack() .. ')')
+RM_onSetFlag(0, '{"flag":"green"}')
+seconds(0.5)
+check(lastState.pacing ~= true and pack() == '. . . .', 'the green ends it (got ' .. pack() .. ')')
 
 print(string.format('leader_only_test: %d checks, %d failures', checks, fails))
 if fails > 0 then os.exit(1) end

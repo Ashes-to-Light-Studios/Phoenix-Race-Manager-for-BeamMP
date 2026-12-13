@@ -2450,7 +2450,8 @@ as shipped.
 - **Shown in every driver's own units, with the other beside it**: `50 MPH (80
   KM/H)` on imperial, `80 KM/H (50 MPH)` on metric. Chat goes to everybody, so
   it carries both, in the unit it was set in first.
-- **Who it holds, and when.** The pace lap holds everyone from the release.
+- **Who it holds, and when.** The pace lap holds everyone from the release
+  (only its leader with **Leader only**, below).
   A caution holds a car **once its own place has locked**:
   - **Race back to the line**: the leader first, as their crossing makes the
     caution official, then each car as it completes that lap. A car still on its
@@ -2473,7 +2474,8 @@ as shipped.
   **Warning only** tells cars to slow down and slows nobody. The caution call
   in chat adds *Speed limiters hold it.* while they do.
 - **On the pace lap the limiter holds every car**, the cars at the back too: a
-  gap to the car ahead closes only as fast as the speed allows.
+  gap to the car ahead closes only as fast as the speed allows. **Leader only**
+  holds the pace leader alone instead.
 - **In the pit lane under a caution**, the lower of the two speeds holds.
 - **Safety car** (off as shipped; **Safety car** in Race settings, **Leader
   paces**, needs Warn on). Under a caution only the leader is held to the speed
@@ -2488,7 +2490,7 @@ as shipped.
   from the position reports, a third of a second old, so a car arriving fast is
   held a few metres late. With no saved layout loaded there is no route to
   measure along: every locked car is held as usual, and race control is told
-  so. The pace lap holds everyone either way. `"cautionCatchGap": 20` in
+  so. The pace lap holds everyone. `"cautionCatchGap": 20` in
   config.json sets the server's default.
 - **Leader only** (the third choice of **Caution holds** in Race settings,
   beside **Whole field** and **Safety car**). Under a caution only the leader
@@ -2497,7 +2499,12 @@ as shipped.
   NO OVERTAKING**. The leader is told **YOU LEAD THE FIELD**. Passes under
   yellow still count against a car, as ever. If the leader pits and the field
   goes by, the car at the front on the road is held instead. Unlike the safety
-  car it needs no saved layout. The pace lap holds everyone either way.
+  car it needs no saved layout.
+  **On the pace lap too**: only the pace leader (the car that started P1, or
+  the leader on the road once it is off the pace lap) is held, and every other
+  car is free to close up behind it. The start notice says so, the leader is
+  told **YOU LEAD THE FIELD** and the rest see
+  **PACE LAP · LEADER HELD · CLOSE UP · NOT SCORED**. No overtaking.
   `"cautionLeaderOnly": true` (with `"cautionSpeedLeader": true`) in config.json
   sets the server's default.
 - **Nobody is penalised or reported for speed.** A red flag outranks it (the
@@ -3182,7 +3189,9 @@ Press it and:
    your speed to 50 MPH (80 KM/H)*, and the driver bar carries a
    `PACE LAP · HOLD · 50 MPH (80 KM/H)` badge for as long as it lasts. The
    speed is the [caution speed](#caution-speed), 50 MPH unless an admin changes
-   it, and each driver reads it in their own units first.
+   it, and each driver reads it in their own units first. With **Caution
+   holds** set to **Leader only**, only the leader is held and the rest close
+   up behind it.
 2. The field runs a **formation lap**.
 3. **GET READY** is called as the **car that started P1** comes within
    **50 m** of the line. It is a **statement, not a signal**: the notice and the

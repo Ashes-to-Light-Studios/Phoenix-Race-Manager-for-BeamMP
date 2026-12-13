@@ -1584,8 +1584,8 @@ local DRIVER_WIRE_FIELDS = {
   -- record whose driver has disconnected. nil otherwise.
   'joinOut', 'away',
   -- Laps down at the caution, and the cars this one passed under it and has
-  -- not given back (names, or nil). inPack: held behind the safety car
-  -- (race.packWatch), nil otherwise.
+  -- not given back (names, or nil). inPack: held behind the safety car, or as
+  -- Leader only's leader, the pace lap's too (race.packWatch); nil otherwise.
   'cautionDown', 'ucPassed', 'inPack',
   -- Laps back under the caution: owed until the car is at the tail, the car it
   -- must drop behind until then (OUT OF POSITION), and laps credited once there.
@@ -5549,9 +5549,13 @@ local function releaseField(pacing)
   -- The pace lap gets the first word: it is an instruction (both speed units:
   -- drivers on both sides of the Atlantic).
   if race.pacing then
-    notifyField('flag', 'PACE LAP', 'Maintain position and limit '
-      .. 'your speed to ' .. race.cautionSpeedText() .. '. No overtaking. The GREEN FLAG can fall '
-      .. 'anywhere on the run to the start/finish line: be ready.', 'yellow')
+    local only = race.cautionSpeedWarn and race.cautionSpeedLeader and race.cautionLeaderOnly
+    notifyField('flag', 'PACE LAP', (only
+      and ('Only the leader is held to ' .. race.cautionSpeedText() .. ': every other car '
+        .. 'is free to close up. ')
+      or ('Maintain position and limit your speed to ' .. race.cautionSpeedText() .. '. '))
+      .. 'No overtaking. The GREEN FLAG can fall anywhere on the run to the '
+      .. 'start/finish line: be ready.', 'yellow')
   elseif outLapOwed() and isQualiSession() then
     notifyField('flag', 'GO! Your first lap is an OUT LAP', 'It is '
       .. 'not timed and does not count. Timing starts as you cross the line.', 'green')
@@ -6244,7 +6248,17 @@ end
 -- LEADER ONLY (cautionLeaderOnly): the front car, picked the same way, is the
 -- only car ever held; there is no pack to join. Needs no route: without one
 -- the front car is the frozen leader.
+-- ON THE PACE LAP, Leader only holds the pace leader (paceLeader) alone. The
+-- safety car without it holds the whole field there, as the switch off does:
+-- the field starts nose to tail, so there is nothing to catch up.
 function race.packWatch()
+  if race.pacing then
+    race.packNoRoute = nil
+    local lead = race.cautionSpeedLeader and race.cautionLeaderOnly
+      and race.cautionSpeedWarn and paceLeader()
+    for _, rec in pairs(players) do rec.inPack = rec == lead or nil end
+    return
+  end
   local on = race.caution and race.cautionSpeedLeader and race.cautionSpeedWarn
   if not on then race.packNoRoute = nil end
   local field = {}

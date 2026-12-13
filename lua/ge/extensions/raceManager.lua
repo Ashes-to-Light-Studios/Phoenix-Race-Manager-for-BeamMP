@@ -1736,6 +1736,10 @@ local function stickyMessage()
     return 'ready', 'GET READY: hold position until the green flag falls.'
   end
   if session.pacing then
+    if session.slow.paceLeaderOnly() then
+      local line = session.inPack and session.slow.paceLeadLine or session.slow.paceFreeLine
+      if line then return 'pace', line end
+    end
     return 'pace', session.slow.paceLine
       or 'PACE LAP - hold position. GET READY comes before the green.'
   end
@@ -2611,6 +2615,16 @@ function slow.refresh()
   slow.freeLine = 'CAUTION - only the leader is held to ' .. text
     .. '. Close up to the car ahead, no overtaking.'
   slow.leadSub = 'You lead the field: hold ' .. text .. ', the field closes up behind you'
+  -- Leader only on the pace lap.
+  slow.paceLeadLine = 'PACE LAP - you lead the field: hold ' .. text
+    .. '. GET READY comes before the green.'
+  slow.paceFreeLine = 'PACE LAP - only the leader is held to ' .. text
+    .. '. Close up, no overtaking. GET READY comes before the green.'
+end
+
+-- Leader only on the pace lap: the field is free and only the leader is held.
+function slow.paceLeaderOnly()
+  return session.pacing and session.cautionSpeed.only and session.cautionSpeed.warn
 end
 
 -- The HUD line for SLOW DOWN: the speed that is holding the car.
@@ -2629,12 +2643,13 @@ end
 
 -- Held to the caution speed now: the pace lap, or a caution once our place has
 -- locked. Racing back is racing. A red outranks it: the field is stopped.
--- Behind the safety car, a locked car only once it is in the pack.
+-- Behind the safety car, a locked car only once it is in the pack. Leader only
+-- holds the pace lap's leader alone too (its row is inPack).
 function slow.applies()
   if not session.cautionSpeed.warn or session.phase ~= 'racing' then return false end
   if session.spectatorLock or isBystander or session.myStatus ~= 'racing' then return false end
   if session.raceFlag == 'red' then return false end
-  if session.pacing then return true end
+  if session.pacing then return not session.cautionSpeed.only or session.inPack end
   if not (session.caution and session.cautionLocked) then return false end
   return not session.cautionSpeed.leader or session.inPack
 end
@@ -10688,7 +10703,8 @@ local function onServerUpdate(rawData)
   session.cautionLocked = false
   session.inPack = false
   do
-    local me = session.caution and localServerId()
+    -- The pace lap's too: Leader only holds its leader by the same flag.
+    local me = (session.caution or session.pacing) and localServerId()
     if me and type(data.drivers) == 'table' then
       for _, d in ipairs(data.drivers) do
         if tonumber(d.id) == me then
@@ -10786,9 +10802,18 @@ local function onServerUpdate(rawData)
   end
   -- ...and the pace lap's, over the yellow: the caution speed, this driver's
   -- units first.
+  -- Leader only: the leader is told it is held, the field that it is free.
   if session.pacing and not wasPacing then
-    pushNotice('flag', 'PACE LAP',
-      { sub = 'Hold position - ' .. session.slow.text, color = 'yellow' })
+    local sub = 'Hold position - ' .. session.slow.text
+    if session.slow.paceLeaderOnly() then
+      sub = session.inPack and session.slow.leadSub or session.slow.freeSub
+    end
+    pushNotice('flag', 'PACE LAP', { sub = sub, color = 'yellow' })
+  elseif session.pacing and session.inPack ~= wasInPack and session.slow.paceLeaderOnly()
+      and session.raceFlag ~= 'red' and session.myStatus == 'racing' then
+    -- The pace leader changed (it pitted or left): we lead now, or no longer.
+    pushNotice('flag', session.inPack and 'YOU LEAD THE FIELD' or 'FREE TO CLOSE UP',
+      { sub = session.inPack and session.slow.leadSub or session.slow.freeSub, color = 'yellow' })
   end
   -- A STATEMENT, NOT A FLASH. Drivers took a flash here for the green and
   -- jumped the start: nothing may flash before the green flag does.
@@ -11142,6 +11167,7 @@ local function onServerUpdate(rawData)
     data.myUnits      = sw.imperial == false and 'kmh' or (sw.imperial and 'mph' or nil)
     data.myRacingBack = sw.racingBack() or nil
     data.myCatchUp    = sw.catchingUp() or nil
+    data.myPaceFree   = (sw.paceLeaderOnly() and not session.inPack) or nil
     data.mySlow = sw.over and { speed = sw.speedText(sw.mps), limit = sw.short } or nil
     data.myPitSpeedText = sw.pitText
     -- The speed limiter holding our car: what holds it ('pit', 'pace',

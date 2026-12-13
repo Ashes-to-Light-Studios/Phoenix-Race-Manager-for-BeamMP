@@ -199,6 +199,8 @@ angular.module('beamng.apps')
       $scope.myRacingBack = false;
       // Behind the safety car, locked and not caught up yet.
       $scope.myCatchUp = false;
+      // Leader only on the pace lap, and this car is not the leader.
+      $scope.myPaceFree = false;
       $scope.cautionLucky = null;
       // How a caution freezes the order: 'line' (race back to it) or 'call'
       // (where the field is when it is called).
@@ -2934,6 +2936,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           $scope.mySlow = data.mySlow || null;
           $scope.myRacingBack = data.myRacingBack === true;
           $scope.myCatchUp = data.myCatchUp === true;
+          $scope.myPaceFree = data.myPaceFree === true;
           if (data.cautionSpeed && typeof data.cautionSpeed.v === 'number') {
             var csp = data.cautionSpeed;
             $scope.cautionSpeed = { v: csp.v, unit: csp.unit === 'kmh' ? 'kmh' : 'mph', warn: csp.warn === true,
@@ -7693,7 +7696,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         cautionHold: [
           { v: 'field', t: 'Whole field', tip: 'Every car is held to the caution speed once its place locks.' },
           { v: 'pack', t: 'Safety car', tip: 'The leader is held first; each car is held once it has caught the car ahead, so the field closes up.' },
-          { v: 'leader', t: 'Leader only', tip: 'Only the leader is held. Every other car is free to close up for the whole caution, no overtaking.' }],
+          { v: 'leader', t: 'Leader only', tip: 'Only the leader is held, under a caution and on the pace lap. Every other car is free to close up, no overtaking.' }],
         cpSkipType: [
           { v: 'time', t: 'Time', tip: 'Seconds added to the driver\'s race time. Shown on the board, and counted in the final classification.' },
           { v: 'lift', t: 'Lift', tip: 'The driver lifts off the throttle for a few seconds at racing speed, then races on. Not served in time, or still owed at the flag, it becomes the seconds instead.' },

@@ -275,8 +275,11 @@
     <!-- ONE BADGE FOR THE WHOLE FORMATION LAP: what it is, what to do, and that
          it does not count. Three badges used to carry those between them and a
          driver forming up has no time to read three. -->
-    <span class="rm-pace-badge" ng-if="pacing &amp;&amp; !greenReady"
+    <span class="rm-pace-badge" ng-if="pacing &amp;&amp; !greenReady &amp;&amp; !myPaceFree"
           title="Pace lap: hold position, no overtaking, {{ mySpeedText }}. It is not timed and is not one of the race laps. GET READY comes as the P1 starter nears the line, then the green at a random point before it.">PACE LAP &middot; HOLD &middot; {{ mySpeedText }} &middot; NOT SCORED</span>
+    <!-- Leader only on the pace lap: the leader is held, this car is not. -->
+    <span class="rm-pace-badge" ng-if="pacing &amp;&amp; !greenReady &amp;&amp; myPaceFree"
+          title="Pace lap, leader only: only the leader is held to {{ mySpeedText }}. Close up to the car ahead, no overtaking. It is not timed and is not one of the race laps.">PACE LAP &middot; LEADER HELD &middot; CLOSE UP &middot; NOT SCORED</span>
     <span class="rm-ready-badge" ng-if="greenReady &amp;&amp; (pacing || restartPending)"
           title="The run to the line has begun: the green flag falls at a random point before it. Hold position until it does.">GET READY &middot; HOLD UNTIL THE GREEN FLAG</span>
     <span class="rm-p2p-badge" ng-if="pointToPoint &amp;&amp; !dragStrip"
@@ -2328,7 +2331,7 @@
          (the leader, then each car as it catches the car ahead: the server's
          pack), or the leader alone, the rest free to close up. Needs the
          warning on. -->
-    <span class="rm-setting" title="Who a caution holds to the caution speed. Whole field: every car once its place locks. Safety car: the leader first, then each car as it catches the car ahead. Leader only: the leader alone, every other car free to close up.">
+    <span class="rm-setting" title="Who a caution holds to the caution speed. Whole field: every car once its place locks. Safety car: the leader first, then each car as it catches the car ahead. Leader only: the leader alone, every other car free to close up, on the pace lap too.">
       <label>Caution holds</label>
       <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('cautionHold')}">
         <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('cautionHold')"
@@ -2344,7 +2347,7 @@
       </div>
       <span class="rm-setting-val" ng-if="!cautionSpeed.warn">Needs the warning on</span>
       <span class="rm-setting-val" ng-if="cautionSpeed.warn &amp;&amp; cautionSpeed.leader &amp;&amp; cautionSpeed.only">
-        Only the leader is held; every other car closes up freely, no overtaking
+        Only the leader is held, on the pace lap too; every other car closes up freely, no overtaking
       </span>
       <span class="rm-setting-val" ng-if="cautionSpeed.warn &amp;&amp; cautionSpeed.leader &amp;&amp; !cautionSpeed.only">
         The leader is held first; each car once it is within
@@ -5931,8 +5934,11 @@
     <!-- ONE BADGE FOR THE WHOLE FORMATION LAP: what it is, what to do, and that
          it does not count. Three badges used to carry those between them and a
          driver forming up has no time to read three. -->
-    <span class="rm-pace-badge" ng-if="pacing &amp;&amp; !greenReady"
+    <span class="rm-pace-badge" ng-if="pacing &amp;&amp; !greenReady &amp;&amp; !myPaceFree"
           title="Pace lap: hold position, no overtaking, {{ mySpeedText }}. It is not timed and is not one of the race laps. GET READY comes as the P1 starter nears the line, then the green at a random point before it.">PACE LAP &middot; HOLD &middot; {{ mySpeedText }} &middot; NOT SCORED</span>
+    <!-- Leader only on the pace lap: the leader is held, this car is not. -->
+    <span class="rm-pace-badge" ng-if="pacing &amp;&amp; !greenReady &amp;&amp; myPaceFree"
+          title="Pace lap, leader only: only the leader is held to {{ mySpeedText }}. Close up to the car ahead, no overtaking. It is not timed and is not one of the race laps.">PACE LAP &middot; LEADER HELD &middot; CLOSE UP &middot; NOT SCORED</span>
     <span class="rm-ready-badge" ng-if="greenReady &amp;&amp; (pacing || restartPending)"
           title="The run to the line has begun: the green flag falls at a random point before it. Hold position until it does.">GET READY &middot; HOLD UNTIL THE GREEN FLAG</span>
     <span class="rm-driverbar-label" ng-if="jokerEnabled">
