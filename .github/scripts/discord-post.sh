@@ -46,7 +46,12 @@ message=$(jq -c \
   --arg name "$POST_AS_NAME" \
   --arg avatar "$POST_AS_AVATAR" '
   def trunc(n): if length > n then .[0:n-1] + "…" else . end;
-  def body(n): (. // "") | gsub("\r"; "") | trunc(n);
+  # DISCORD STOPS AT ###: a deeper heading (the CHANGELOG's "#### Added") shows
+  # its hashes. Bold reads as the same thing.
+  def headings: split("\n")
+    | map(if test("^#{4,} ") then "**" + sub("^#{4,} +"; "") + "**" else . end)
+    | join("\n");
+  def body(n): (. // "") | gsub("\r"; "") | headings | trunc(n);
 
   # --- what: null means "nothing worth a post" ---
   # Pull requests, issues and releases, nothing else. Pushes and comments fall
