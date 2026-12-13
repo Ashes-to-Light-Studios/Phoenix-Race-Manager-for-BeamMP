@@ -14,3 +14,4 @@ pasted into Discord as it stands: Discord markdown, no front matter.
 |---|---|
 | `broadcast-feed.md` | Broadcast Feed: live race data for your stream |
 | `drag-racing.md` | Drag Racing in Phoenix Race Manager |
+| `joker-lap.md` | Rallycross Joker Lap |
