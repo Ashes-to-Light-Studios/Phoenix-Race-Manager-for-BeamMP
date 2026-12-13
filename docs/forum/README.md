@@ -13,6 +13,7 @@ pasted into Discord as it stands: Discord markdown, no front matter.
 | File | Forum post |
 |---|---|
 | `broadcast-feed.md` | Broadcast Feed: live race data for your stream |
+| `demolition-derby.md` | Demolition Derby |
 | `drag-racing.md` | Drag Racing in Phoenix Race Manager |
 | `first-race.md` | Run your first race |
 | `joker-lap.md` | Rallycross Joker Lap |
