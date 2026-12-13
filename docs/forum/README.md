@@ -19,4 +19,5 @@ pasted into Discord as it stands: Discord markdown, no front matter.
 | `joker-lap.md` | Rallycross Joker Lap |
 | `pit-lane.md` | Set up a pit lane |
 | `place-mode.md` | Using Place Mode |
+| `sharing-layouts.md` | Sharing layouts |
 | `updating-prm.md` | Updating PRM |
