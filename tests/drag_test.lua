@@ -560,7 +560,7 @@ fieldOf(4)
 RM_onDragClear(ADMIN)
 config('{"format":"single","lanes":2,"advance":1,"seed":"order","holdResult":0,"timeout":30}')
 build()
-spectated, released = {}, {}
+spectated, released, laneAssign = {}, {}, {}
 RM_onDragStage(ADMIN)
 local onStrip = {}
 for _, l in ipairs(current().lanes) do onStrip[seedToPid[l.seed]] = true end
@@ -569,8 +569,18 @@ for pid in pairs(connected) do
   if spectated[pid] then stoodDown = stoodDown + 1 end
   if onStrip[pid] and spectated[pid] then onLine = onLine + 1 end
 end
-check(stoodDown == 2, 'everybody not in the pass stands down, got ' .. stoodDown)
-check(onLine == 0, 'and nobody in it does')
+-- Eight spots, two lanes: the other pass waits on the grid (spots 3 and 4)
+-- rather than standing down. tests/drag_grid_test.lua stands a field down on
+-- a strip with no spare spots.
+local gridded = 0
+for pid in pairs(connected) do
+  if not onStrip[pid] and laneAssign[pid] and laneAssign[pid].lineup then
+    gridded = gridded + 1
+  end
+end
+check(stoodDown == 0, 'nobody in the next pass stands down, got ' .. stoodDown)
+check(gridded == 2, 'they wait on the grid, got ' .. gridded)
+check(onLine == 0, 'and nobody in the pass stands down')
 RM_onDragRun(ADMIN)
 runTree()
 released = {}

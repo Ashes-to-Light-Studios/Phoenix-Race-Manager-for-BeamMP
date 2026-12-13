@@ -193,5 +193,25 @@ n = noticed('GIVE THE PLACE BACK')
 check(n and n.sub:find('when the red is lifted', 1, true) ~= nil,
   'a pass under the red is given back after it, not now')
 
+-- ---------------------------------------------------------------------------
+-- A race that ENDS under caution is not a restart
+-- ---------------------------------------------------------------------------
+-- The server ends the session with the caution off and the phase 'finished'
+-- in one update. That read as a caution lifted mid-race, and RESTART - GREEN
+-- FLAG flashed over the results, after the checkered.
+update({ flag = 'green' })
+update({ flag = 'yellow', caution = true })
+notices = {}
+update({ flag = 'green', phase = 'finished' })
+check(noticed('RESTART - GREEN FLAG') == nil and noticed('GREEN FLAG') == nil,
+  'a race ending under caution flashes no restart and no green')
+update({ phase = 'waiting', flag = 'green' })
+-- A real restart still says so.
+update({ flag = 'green' })
+update({ flag = 'yellow', caution = true })
+notices = {}
+update({ flag = 'green' })
+check(noticed('RESTART - GREEN FLAG') ~= nil, 'a restart mid-race still flashes RESTART - GREEN FLAG')
+
 print(string.format('caution_client_test: %d checks, %d failures', checks, fails))
 if fails > 0 then os.exit(1) end

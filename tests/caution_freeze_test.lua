@@ -145,8 +145,21 @@ check(chatTo(0, 'Not while a caution is out') ~= nil, 'and the admin is told why
 -- Side by side is not a pass: Bob draws level with Alice, 2 m up the road.
 report(2, 3, 2, 98.0)
 seconds(2)
-check(driver(2).ucPassed == nil, 'two cars alongside, inside the margin, are not a pass')
+check(driver(2).ucPassed == nil, 'two cars alongside, through the same gate, are not a pass')
 report(2, 3, 1, 50.0)
+
+-- THE BUG THIS WAS: on a leg that bends away from its gate the car behind reads
+-- closer to it. A pack through such bends logged every car passing every other
+-- and giving it back, and buried the board. Cara reads 40 m up on Bob for two
+-- seconds, then back: nothing.
+chatClear()
+report(3, 3, 1, 10.0)
+seconds(2)
+check(driver(3).ucPassed == nil, 'closer to the next gate on the same leg is not a pass')
+report(3, 3, 1, 300.0)
+seconds(1)
+check(lastState.cautionPasses == nil, 'and nothing goes on the list')
+check(chatTo(3, 'PASSED') == nil and chatTo(3, 'given back') == nil, 'and Cara is told nothing')
 
 -- Cara goes by Bob (a checkpoint further round), still behind Alice.
 chatClear()
@@ -169,10 +182,15 @@ report(4, 2, 3, 10.0)
 seconds(2)
 check(driver(4).ucPassed == nil, 'a car a lap down ahead on the road has passed nobody')
 
--- Cara drops back behind Bob: the place is given back.
+-- Cara lets Bob back by, and he is through the next gate first: the place is
+-- given back. Alice is further on, so Bob passes nobody doing it.
 chatClear()
-report(3, 3, 1, 100.0)
-seconds(0.5)
+report(1, 3, 4, 100.0)
+report(2, 3, 3, 100.0)
+seconds(0.3)
+check(driver(3).ucPassed == 'Bob', 'Bob a moment ahead at a gate is not yet the place back')
+seconds(1)
+check(driver(2).ucPassed == nil, 'Bob owes nobody')
 check(driver(3).ucPassed == nil, 'back behind Bob, Cara owes nothing')
 check(chatTo(3, 'Place given back to Bob') ~= nil, 'Cara is told')
 check(chatTo(0, 'Cara gave the place back to Bob') ~= nil, 'and so is race control')
@@ -189,7 +207,7 @@ check(lastState.cautionLaps == 1, 'one lap under the first caution')
 -- Cara goes by again and keeps it. The green thaws the board to the road, so
 -- this is the place she takes with her: nothing can take it away, but race
 -- control hears of it before the order thaws.
-report(3, 3, 2, 140.0)
+report(3, 3, 4, 140.0)
 seconds(1.5)
 check(driver(3).ucPassed == 'Bob', 'Cara passes Bob a second time')
 chatClear()
@@ -308,7 +326,7 @@ check(chatTo(-1, 'frozen where you stand') ~= nil, 'and the field is told so')
 -- A car driving past a stopped field under the red, over a caution, is caught,
 -- and told to give it back once the red is lifted rather than now.
 chatClear()
-report(3, 3, 2, 30.0)
+report(3, 3, 3, 90.0)
 seconds(2)
 check(driver(3).ucPassed == 'Bob', 'a pass under the red over a caution is seen')
 check(chatTo(3, 'give the place back when the red is lifted') ~= nil,
@@ -316,8 +334,8 @@ check(chatTo(3, 'give the place back when the red is lifted') ~= nil,
 check(chatTo(0, 'Cara passed Bob under the red flag') ~= nil, 'race control is told it was under the red')
 RM_onSetFlag(0, '{"flag":"green"}')
 check(lastState.flag == 'yellow' and lastState.caution == true, 'lifting the red returns to the caution')
-report(3, 3, 2, 90.0)
-seconds(0.5)
+report(2, 3, 4, 50.0)
+seconds(1)
 check(driver(3).ucPassed == nil, 'and the place can be given back under it')
 RM_onSetFlag(0, '{"flag":"green"}')
 check(lastState.caution == false, 'then the green restarts the race')

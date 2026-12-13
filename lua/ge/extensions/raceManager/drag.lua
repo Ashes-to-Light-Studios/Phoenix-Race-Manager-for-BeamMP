@@ -38,6 +38,10 @@ local DRAG_SLIP_SECONDS = 25
 -- SOLO PRACTICE: the server's numbers (server drag.lua), copied because no
 -- server is asked. Pre-roll range, the settle before the tree, the roll-up gap.
 local SOLO = { prerollMin = 1.5, prerollMax = 2.5, settle = 1.2, back = 5.0 }
+-- AUTO PRACTICE (no button, no teleport): how far short of a lane's line a car
+-- is in that lane, how far to either side, how square to the lane it must
+-- face (a dot product), and how still it must sit for the tree to drop.
+local AUTO = { reach = 8.0, side = 2.0, facing = 0.7, still = 0.5 }
 
 -- One table, for the locals ceiling.
 D.dragState = {
@@ -76,9 +80,18 @@ D.dragState = {
   -- SOLO PRACTICE: this client stages, trees and times its own pass and sends
   -- nothing. soloWait is true until the tree drops; soloArm counts the settle.
   solo = false, soloWait = false, soloArm = 0, soloPass = 0,
+  -- AUTO PRACTICE: a solo pass from whichever lane the car pulls up to.
+  -- autoExit holds the next one until the car has left the lanes.
+  auto = false, autoExit = false,
+  -- On the drag grid (a start position past the lanes), held for a pass to
+  -- come. The spot, or nil.
+  lineupSlot = nil,
+  -- Our entrant row is 'in'. Full broadcasts only: the pass one has no rows.
+  inLadder = false,
   -- The ladder's rules from the last full broadcast, so practice runs what the
   -- night will. The pass-only broadcast carries none of them.
-  cfg = { tree = 'sportsman', stageMode = 'rollup', timeout = 60 },
+  cfg = { tree = 'sportsman', stageMode = 'rollup', timeout = 60, lanes = 2,
+          repair = true, refuel = true },
 }
 
 local S = D.dragState
@@ -181,6 +194,9 @@ local function reportResult(et, speed)
   })
   local solo = S.solo
   endRun(S.foul and 'red' or 'off')
+  -- Auto practice arms again once the car has left the lanes, not while it is
+  -- still sitting in the beams it timed out in.
+  if solo and S.auto then S.autoExit, S.lane, S.soloWait = true, nil, false end
   -- Last: reaching the pass target stops practice, which ends the solo run.
   if solo and host.practicePass then
     host.practicePass({ rt = rt, et = et, speed = speed, foul = S.foul })
@@ -262,6 +278,15 @@ local function soloArmUpdate(dt)
     S.soloArm = 0
     return
   end
+  -- Auto practice: a car crawling through the beams is not staged.
+  if S.auto then
+    local veh = host.sampledVehicle()
+    local ok, vel = pcall(function () return veh:getVelocity() end)
+    if ok and vel and (vel.x * vel.x + vel.y * vel.y) > AUTO.still * AUTO.still then
+      S.soloArm = 0
+      return
+    end
+  end
   S.soloArm = S.soloArm + dt
   if S.soloArm < SOLO.settle then return end
   S.soloWait = false
@@ -269,6 +294,57 @@ local function soloArmUpdate(dt)
     pattern = S.cfg.tree, delay = 0, lane = S.lane, timeout = S.cfg.timeout,
     preroll = SOLO.prerollMin + math.random() * (SOLO.prerollMax - SOLO.prerollMin),
   })
+end
+
+-- The lane this car has pulled up to, or nil: short of its line by at most
+-- AUTO.reach, beside it by at most AUTO.side, facing down it. Only the lanes
+-- (start positions 1..lanes); the spots past them are the drag grid.
+local function autoLane()
+  local veh, pos = host.sampledVehicle()
+  if not pos then return nil end
+  local okDir, dir = pcall(function () return veh:getDirectionVector() end)
+  if not okDir then dir = nil end
+  local slots = host.startPositions()
+  local n = #slots
+  local lanes = tonumber(S.cfg.lanes)
+  if lanes and lanes >= 1 and lanes < n then n = lanes end
+  local best, off = nil, nil
+  for i = 1, n do
+    local sp = slots[i]
+    local hx, hy = sp.hx or 0, sp.hy or 1
+    local dx, dy = pos.x - sp.x, pos.y - sp.y
+    local along = dx * hx + dy * hy
+    local side = math.abs(dy * hx - dx * hy)
+    local facing = not dir or (dir.x * hx + dir.y * hy) >= AUTO.facing
+    if facing and side <= AUTO.side and along >= -AUTO.reach and along <= S.pastAt
+        and (not off or side < off) then
+      best, off = i, side
+    end
+  end
+  return best
+end
+
+-- Auto practice, before the tree: follow the car into a lane and out of it.
+-- The beams are that lane's; stagingUpdate and soloArmUpdate do the rest.
+local function autoUpdate()
+  local lane = autoLane()
+  if S.autoExit then
+    if lane then return end
+    S.autoExit = false
+  end
+  if lane == S.lane then return end
+  S.lane = lane
+  S.preStaged, S.inBeams, S.soloArm = false, false, 0
+  local sp = lane and host.startPositions()[lane]
+  if sp then
+    S.rollup, S.soloWait = true, true
+    S.line = { x = sp.x, y = sp.y, hx = sp.hx or 0, hy = sp.hy or 1 }
+    stageHint('LANE ' .. lane .. ': creep forward slowly until the PRE-STAGE light comes on.')
+    pushTree('staged', true)
+  else
+    S.rollup, S.line, S.soloWait, S.anchor = false, nil, false, nil
+    pushTree('off')
+  end
 end
 
 -- ===========================================================================
@@ -297,6 +373,7 @@ function D.dragUpdate(dt)
   end
   -- Creeping up to the line, before any of the timing exists.
   if not S.running then
+    if S.auto then autoUpdate() end
     stagingUpdate()
     if S.solo then soloArmUpdate(dt) end
     return
@@ -375,12 +452,16 @@ D.onDragUpdate = function (rawData)
   local ok, data = pcall(jsonDecode, rawData)
   if not ok or type(data) ~= 'table' then return end
   if not host.fromCurrentServer(data) then return end
+  local wasBlocked = D.resetsBlocked()
   local newPhase = data.dragPhase or 'idle'
   if data.tree == 'pro' or data.tree == 'sportsman' then S.cfg.tree = data.tree end
   if data.stageMode == 'hold' or data.stageMode == 'rollup' then
     S.cfg.stageMode = data.stageMode
   end
   if tonumber(data.timeout) then S.cfg.timeout = tonumber(data.timeout) end
+  if tonumber(data.lanes) then S.cfg.lanes = tonumber(data.lanes) end
+  if type(data.repair) == 'boolean' then S.cfg.repair = data.repair end
+  if type(data.refuel) == 'boolean' then S.cfg.refuel = data.refuel end
   -- A pass on the strip ends free practice, as a derby forming does.
   if (newPhase == 'staging' or newPhase == 'tree' or newPhase == 'running')
      and host.practiceStop then
@@ -396,7 +477,9 @@ D.onDragUpdate = function (rawData)
       S.watching = false
       endRun('off')
     end
-    if S.phase == 'staging' or S.phase == 'tree' or S.phase == 'running' then
+    -- A car on the drag grid stays held for its own pass.
+    if (S.phase == 'staging' or S.phase == 'tree' or S.phase == 'running')
+       and not S.lineupSlot then
       host.releaseGridHold('drag')
       S.lane, S.delay = nil, 0
     end
@@ -406,10 +489,16 @@ D.onDragUpdate = function (rawData)
   S.phase = newPhase
   -- Mark our own row: the board is one broadcast to everybody.
   local me = host.localServerId()
-  if me and type(data.entrants) == 'table' then
+  if type(data.entrants) == 'table' then
+    S.inLadder = false
     for _, row in ipairs(data.entrants) do
-      row.you = (row.id ~= nil and row.id == me) or nil
+      row.you = (me ~= nil and row.id ~= nil and row.id == me) or nil
+      if row.you and row.status == 'in' then S.inLadder = true end
     end
+  end
+  if D.resetsBlocked() and not wasBlocked then
+    host.pushNotice('reset', 'No resets in the drag ladder',
+      { sub = 'A reset would repair and refuel the car', color = 'amber' })
   end
   -- ...and our lane, for the Ready button; the HUD says when we are first called.
   local wasReady = S.myReady
@@ -432,12 +521,36 @@ end
 -- Put this car on its lane: placed through the shared queue, ghosted and
 -- staggered by lane number. From the server's RM_DragLane, or a solo pass.
 local function placeLane(data)
-  -- Not ready any more: off the strip, hold released.
+  -- Not ready any more, or off the drag grid: hold released.
   if data.release == true then
     host.releaseGridHold('drag')
-    S.lane, S.delay = nil, 0
+    S.lane, S.delay, S.lineupSlot = nil, 0, nil
     endRun('off')
     return
+  end
+  -- REPAIR AND REFUEL OFF: the move is not a reset, so the car keeps its damage
+  -- and its fuel (field placement, keepDamage and keepFuel).
+  local keepDamage, keepFuel = data.repair == false, data.refuel == false
+  -- THE DRAG GRID: a spot past the lanes, held there until this pass is up.
+  if data.lineup == true then
+    local slot = tonumber(data.slot)
+    local slots = host.startPositions()
+    if not (slot and slots[slot]) then return end
+    S.lineupSlot, S.lane = slot, nil
+    host.queueFieldPlacement({
+      slot = slot, slots = slots, hold = true, holdSource = 'drag',
+      order = tonumber(data.order) or 1, count = tonumber(data.count) or 1,
+      keepDamage = keepDamage, keepFuel = keepFuel,
+    })
+    host.pushNotice('drag', 'ON THE DRAG GRID: spot ' .. slot, {
+      sub = (data.vs and data.vs ~= '') and ('Your pass is against ' .. tostring(data.vs)) or nil })
+    return
+  end
+  -- Off the grid onto the strip: the grid's hold comes off first, or a roll-up
+  -- car would land frozen.
+  if S.lineupSlot then
+    host.releaseGridHold('drag')
+    S.lineupSlot = nil
   end
   S.lane  = tonumber(data.lane)
   S.dial  = tonumber(data.dial)
@@ -474,6 +587,7 @@ local function placeLane(data)
       hold  = false,
       holdSource = 'drag',
       order = tonumber(data.order) or slot, count = count,
+      keepDamage = keepDamage, keepFuel = keepFuel,
     })
     host.pushNotice('drag', 'Roll up into the beams: creep forward until PRE and '
       .. 'STAGE are both lit.')
@@ -489,6 +603,7 @@ local function placeLane(data)
       holdSource = 'drag',
       order = tonumber(data.order) or slot,
       count = count,
+      keepDamage = keepDamage, keepFuel = keepFuel,
     })
   end
   pushTree('staged', true)
@@ -530,7 +645,7 @@ D.onDragAborted = function (rawData)
   host.releaseGridHold('drag')
   S.watching = false
   S.reported = true          -- nothing to report: the pass never counted
-  S.lane, S.delay = nil, 0
+  S.lane, S.delay, S.lineupSlot = nil, 0, nil
   endRun('off')
   clearSlip()
 end
@@ -553,15 +668,45 @@ function D.soloStage()
   S.watching = false
   local rollup = S.cfg.stageMode == 'rollup'
   placeLane({ lane = 1, slot = 1, count = 1, order = 1,
-              hold = not rollup, rollup = rollup, back = SOLO.back })
+              hold = not rollup, rollup = rollup, back = SOLO.back,
+              repair = S.cfg.repair, refuel = S.cfg.refuel })
   return true
+end
+
+-- AUTO PRACTICE on a drag strip: nothing is placed. The car is watched for
+-- pulling up to a lane (autoUpdate), staged by its own creep, and the tree
+-- drops once it sits still in the beams.
+function D.autoWatch()
+  if S.running then endRun('off') end
+  S.solo, S.auto, S.autoExit = true, true, false
+  S.soloWait, S.soloArm, S.watching = false, 0, false
+  S.lane, S.line, S.rollup = nil, nil, false
+end
+
+-- May auto practice run on the strip? Not while a pass is on it, nor with
+-- this car held on the drag grid.
+-- A live ladder this driver is still in: no resets, stood down or not. A reset
+-- repairs and refuels, which undoes Repair and Refuel off. Out, withdrawn and
+-- the champion are done with the strip.
+function D.resetsBlocked()
+  local p = S.phase
+  return S.inLadder and p ~= 'idle' and p ~= 'complete'
+end
+
+function D.autoFree()
+  local p = S.phase
+  return p ~= 'staging' and p ~= 'tree' and p ~= 'running' and p ~= 'result'
+    and S.lineupSlot == nil
 end
 
 -- Practice is over: off the strip, hold released. The slip runs out by itself.
 function D.soloStop()
   if not S.solo then return end
+  local wasAuto = S.auto
   S.solo, S.soloWait, S.soloArm, S.soloPass = false, false, 0, 0
-  host.releaseGridHold('drag')
+  S.auto, S.autoExit = false, false
+  -- Auto practice never placed or held the car: nothing of its to let go.
+  if not wasAuto then host.releaseGridHold('drag') end
   S.lane, S.delay = nil, 0
   endRun('off')
 end
@@ -612,9 +757,32 @@ function D.dragSetStaging(mode, autoStart, wait)
     stageWait = tonumber(wait),
   }))
 end
+-- Repair and refuel when a car is put on the strip; its own call, as above.
+function D.dragSetService(repair, refuel)
+  send('RM_DragSetConfig', jsonEncode({
+    repair = repair == true or repair == 1,
+    refuel = refuel == true or refuel == 1,
+  }))
+end
 function D.dragBuild()           send('RM_DragBuild', '') end
+-- The round onto the start positions, paired.
+function D.dragGrid()            send('RM_DragGrid') end
+-- Two seeds trade places in the passes still to run.
+function D.dragSwap(a, b)
+  a, b = tonumber(a), tonumber(b)
+  if a and b then send('RM_DragSwap', string.format('{"a":%d,"b":%d}', a, b)) end
+end
 function D.dragClear()           send('RM_DragClear') end
-function D.dragStage()           send('RM_DragStage') end
+-- The next pass, or pass `n` of the round out of running order.
+function D.dragStage(n)
+  n = tonumber(n)
+  send('RM_DragStage', n and string.format('{"pass":%d}', n) or '')
+end
+-- Void a run pass's result and offer it again.
+function D.dragRerun(n)
+  n = tonumber(n)
+  if n then send('RM_DragRerun', string.format('{"pass":%d}', n)) end
+end
 -- One unscored pass, staged and held in one press.
 function D.dragPractice()        send('RM_DragPractice') end
 function D.dragRun()             send('RM_DragRun') end

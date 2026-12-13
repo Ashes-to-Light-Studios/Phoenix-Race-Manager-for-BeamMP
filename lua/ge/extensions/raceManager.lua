@@ -305,7 +305,7 @@ local TUNE = {
 
 -- Build stamp, pushed to the UI. Must match the server plugin and app.js -- see
 -- the note in main.lua for why a mismatch is otherwise invisible.
-local RM_BUILD = '0.33.4'
+local RM_BUILD = '0.34.0'
 
 -- ---------------------------------------------------------------------------
 -- State
@@ -1094,6 +1094,9 @@ block.TELEPORT_WINDOW = 0.6      -- seconds an echo of our own teleport can arri
 block.TELEPORT_RADIUS = 2.0      -- meters from where we put the car
 -- A held key fires reset repeatedly: feedback is throttled, the block is not.
 block.noticeLeft = 0
+-- A live drag ladder with this driver in it: no resets. Assigned under the drag
+-- module's require, which is below every reader.
+block.dragLive = function () return false end
 block.NOTICE_EVERY = 1.0   -- seconds between blocked-reset reports
 
 -- ONE RECOVER PRESS IS ONE RESET. From v0.40 a held Recover resets in place at
@@ -4642,9 +4645,11 @@ local function resetInputBlockUpdate()
   setTeleportInputsBlocked(sessionRunning() and not session.spectatorLock and not isBystander)
   -- Not while a Recover press is open: from v0.40 its last allowed reset lands
   -- with the key still down, and a filter armed then can swallow the release.
-  local wantBlocked = not session.spectatorLock
+  local wantBlocked = (not session.spectatorLock
     and ((resetsEnforced() and session.resetsUsed >= session.maxResets and not block.press)
-      or (derbyResetsEnforced() and derbyResets.used >= derbyResets.max))
+      or (derbyResetsEnforced() and derbyResets.used >= derbyResets.max)))
+    -- A drag driver stood down for a pass is still in the ladder.
+    or block.dragLive()
   -- ...and while a derby stands its cars down: a reset would reload the car out
   -- from under the freeze.
   setResetInputsBlocked(wantBlocked or spectate.derbyStoodDown())
@@ -4658,8 +4663,10 @@ end
 -- Rolling "last good position", for the whole of a live session: the recovery
 -- undo needs it even with unlimited resets.
 local function snapshotUpdate(dt)
-  local wanted = resetsEnforced() or derbyResetsEnforced() or sessionRunning()
-  if not wanted or session.spectatorLock or session.gridFrozen then return end
+  local dragLive = block.dragLive()
+  local wanted = resetsEnforced() or derbyResetsEnforced() or sessionRunning() or dragLive
+  if not wanted or session.gridFrozen then return end
+  if session.spectatorLock and not dragLive then return end
   snapshot.left = snapshot.left - dt
   if snapshot.left > 0 then return end
   snapshot.left = snapshot.EVERY
@@ -5482,6 +5489,22 @@ function session.refuel.onRead(read)
   rf.read = { veh = read.veh, ratios = ratios, at = localTime }
 end
 
+-- A placement that reset the car and may not refuel it (drag refuel off), in
+-- or out of a session: `read` (an M.onPitRead) goes back in, and the restore
+-- window runs even though the rule above is off.
+function session.refuel.keep(read)
+  local rf = session.refuel
+  local ratios = {}
+  for _, s in ipairs(read.list or {}) do
+    if type(s) == 'table' and type(s[1]) == 'string' and tonumber(s[2]) then
+      ratios[s[1]] = math.min(math.max(tonumber(s[2]), 0), 1)
+    end
+  end
+  if next(ratios) == nil then return end
+  rf.force = TUNE.REFUEL_HOLD + TUNE.PIT_FUEL_EVERY
+  rf.restore({ veh = read.veh, ratios = ratios, at = localTime }, 'a drag placement')
+end
+
 -- A pit stop ended: whatever it put in is the car's fuel from here.
 function session.refuel.afterStop()
   local rf = session.refuel
@@ -5493,7 +5516,10 @@ end
 -- needed while the pit stalls read the car already).
 function session.refuel.update(dt)
   local rf = session.refuel
-  if not rf.on() or pit.active then
+  -- session.refuel.keep's window, which the session rule does not gate.
+  local forced = (rf.force or 0) > 0
+  if forced then rf.force = rf.force - dt end
+  if (not rf.on() and not forced) or pit.active then
     rf.target, rf.left = nil, 0
     if not rf.on() then rf.read = nil end
     return
@@ -5508,6 +5534,7 @@ function session.refuel.update(dt)
     if rf.left <= 0 then rf.target = nil end
     return
   end
+  if not rf.on() then return end
   rf.pollIn = rf.pollIn - dt
   if rf.pollIn > 0 then return end
   rf.pollIn = TUNE.PIT_FUEL_EVERY
@@ -6163,6 +6190,17 @@ local function restoreLastGoodPosition()
   return ok
 end
 
+-- A reset in a live drag ladder that the filter did not see (the Pause menu's):
+-- the car goes back where it was. The repair stands: nothing undoes one.
+function block.dragRefuse()
+  local restored = restoreLastGoodPosition()
+  if block.noticeLeft > 0 then return end
+  block.noticeLeft = block.NOTICE_EVERY
+  pushNotice('reset', 'RESET BLOCKED: no resets in the drag ladder', { color = 'amber' })
+  log('W', 'raceManager', 'Drag reset blocked (position '
+    .. (restored and 'restored' or 'NOT restored') .. ')')
+end
+
 -- BeamNG's recovery hooks, queued from the vehicle VM: they bracket one Recover
 -- press (see block.press).
 function M.onStartRecovering()
@@ -6214,6 +6252,8 @@ function M.onVehicleResetted(vehId)
     spectate.setInputsBlocked(false)   -- force the next call to re-apply
     spectate.setInputsBlocked(session.spectatorLock == 'derby')
     if session.spectatorLock ~= 'derby' then ghost.setFinished(true) end
+    -- ...but not a drag driver stood down for a pass: still in the ladder.
+    if block.dragLive() then block.dragRefuse() end
     return
   end
   -- A bystander is out of the race too: never counted, refused, ghosted again
@@ -6225,6 +6265,11 @@ function M.onVehicleResetted(vehId)
   if holdWanted then
     hold.restore('driver reset while held on the grid')
     pushNotice('grid', 'Reset on the grid: you are back on your slot and held')
+    return
+  end
+
+  if block.dragLive() then
+    block.dragRefuse()
     return
   end
 
@@ -6488,11 +6533,13 @@ end
 
 -- Put our car on a start position, facing down the track (headingRot).
 -- Returns ok and the height used, which is what a hold puts the car back to.
-placeOnStartPosition = function (sp)
+placeOnStartPosition = function (sp, keep)
   local veh = ownVehicle()      -- a teleport: see relocateToGate
   if not veh or not sp then return false end
   local rot = headingRot(sp.hx, sp.hy)
   local z = hold.carZ(sp, veh)
+  -- `keep`: damage and fuel stay as they are (hold.moveKeep).
+  if keep and hold.moveKeep(veh, sp.x, sp.y, z, rot) then return true, z end
   -- Our own teleport: being gridded never costs an allowance.
   noteSelfTeleport(sp.x, sp.y, z)
   local ok = pcall(function ()
@@ -6518,6 +6565,25 @@ local function requestHold(source)
   return ok
 end
 
+-- KEEP THE DAMAGE: setPositionRotation is a vehicle reset, which repairs the
+-- car and refuels it. This moves the ref node's cluster instead, as the game's
+-- own drop-at-camera-without-reset does (server/commands.lua); a part already
+-- broken off stays where it fell. Nothing to echo, so no noteSelfTeleport.
+-- False when the engine refused, and the caller resets the car after all.
+function hold.moveKeep(veh, x, y, z, rot)
+  local ok, err = pcall(function ()
+    local ref = veh:getRefNodeId()
+    local turn = quat(veh:getClusterRotationSlow(ref)):inversed() * rot
+    veh:setClusterPosRelRot(ref, x, y, z, turn.x, turn.y, turn.z, turn.w)
+    veh:applyClusterVelocityScaleAdd(ref, 0, 0, 0, 0)
+    veh:setOriginalTransform(x, y, z, rot.x, rot.y, rot.z, rot.w)
+  end)
+  if not ok then
+    log('W', 'raceManager', 'Move without a reset failed, resetting instead: ' .. tostring(err))
+  end
+  return ok
+end
+
 -- Put a held car back on its slot, facing down the track, frozen. Shared by the
 -- drift watch, a grid reset, a grid respawn and the server's correction. A
 -- table field: onVehicleResetted, far above, calls it.
@@ -6529,11 +6595,14 @@ function hold.restore(reason)
   local to = hold.anchor or hold.slot
   if to then
     local rot = hold.rot or quat(0, 0, 0, 1)
-    noteSelfTeleport(to.x, to.y, to.z)
-    local ok = pcall(function ()
-      veh:setPositionRotation(to.x, to.y, to.z, rot.x, rot.y, rot.z, rot.w)
-    end)
-    if not ok then block.selfTeleport.left = 0 end
+    -- Placed without a reset (drag repair off): put back the same way.
+    if not (hold.keep and hold.moveKeep(veh, to.x, to.y, to.z, rot)) then
+      noteSelfTeleport(to.x, to.y, to.z)
+      local ok = pcall(function ()
+        veh:setPositionRotation(to.x, to.y, to.z, rot.x, rot.y, rot.z, rot.w)
+      end)
+      if not ok then block.selfTeleport.left = 0 end
+    end
     -- Dropped again, so it settles again before anything measures it.
     hold.anchor = nil
     hold.settleLeft = TUNE.HOLD_SETTLE_GRACE
@@ -6668,6 +6737,7 @@ local function releaseGridHold(source)
     hold.anchor = nil
     hold.slot = nil
     hold.rot = nil
+    hold.keep = nil
     hold.settleLeft = 0
     hold.reportLeft = 0
   end
@@ -6740,6 +6810,9 @@ local FIELD = {
   SETTLE      = 1.2,    -- seconds after the last car lands
   SPAWN_GRACE = 0.5,    -- seconds for a spawned vehicle to exist
   TIMEOUT     = 15.0,   -- hard cap: collisions come back regardless
+  -- keepFuel with a reset: how long the placement waits for the fuel read it
+  -- puts back afterwards.
+  FUEL_WAIT   = 1.0,
   -- Re-coupling a trailer after the placement ghost lifts; the lift is itself
   -- queued, so the attempt is retried over a window.
   COUPLE_FOR   = 3.0,   -- seconds the retry window stays open
@@ -6763,6 +6836,9 @@ local field = {
   slots   = nil,     -- which slot list that indexes (race grid or derby arena)
   hold    = false,   -- freeze once placed
   holdSource = nil,  -- 'race' | 'derby': only the owner releases the hold
+  -- Drag repair / refuel off: placed without a reset (keepDamage), or with
+  -- one and the tanks put back as read before it (keepFuel, fuelRead).
+  keepDamage = false, keepFuel = false, fuelAskAt = 0, fuelRead = nil,
 }
 
 -- Stand the car on its slot. Only from the scheduler: placing is what has to be
@@ -6780,10 +6856,18 @@ local function placeOnAssignedSlot()
     log('W', 'raceManager', 'Grid slot ' .. tostring(slot) .. ' has no start position')
     return
   end
-  local placed, dropZ = placeOnStartPosition(sp)
+  local placed, dropZ = placeOnStartPosition(sp, field.keepDamage)
   if not placed then
     log('W', 'raceManager', 'Could not place the car on grid slot ' .. tostring(slot))
     return
+  end
+  -- Repair off and refuel on: no reset refilled it, so fill it here. Repair on
+  -- and refuel off: the reset did, so the tanks as read go back in.
+  local veh = ownVehicle()
+  if field.keepDamage and not field.keepFuel and veh then
+    pcall(veh.queueLuaCommand, veh, string.format(pit.READ, 'true'))
+  elseif field.keepFuel and not field.keepDamage and field.fuelRead then
+    session.refuel.keep(field.fuelRead)
   end
   -- The car's drop height, not sp.z: a slot's z is the ground under it.
   dropZ = dropZ or sp.z
@@ -6791,6 +6875,7 @@ local function placeOnAssignedSlot()
   -- rules' sample, which moves as the driver laps).
   if field.hold then
     -- The slot is the DROP point; the anchor is captured once the car settles.
+    hold.keep   = field.keepDamage or nil
     hold.anchor = nil
     hold.slot   = vec3(sp.x, sp.y, dropZ)
     hold.rot    = headingRot(sp.hx, sp.hy)
@@ -6821,6 +6906,7 @@ local function endFieldOperation()
   field.respawn = false
   field.spawned = false
   field.holdSource = nil
+  field.keepDamage, field.keepFuel, field.fuelRead = false, false, nil
   if setGhostReason then setGhostReason('placement', false) end
   -- The trailer goes back on from HERE, as collisions come back: a ghosted car
   -- has nothing for a coupler to find. Retried, since the lift is queued.
@@ -6828,6 +6914,14 @@ local function endFieldOperation()
     field.coupleLeft = FIELD.COUPLE_FOR
     field.coupleNext = 0
   end
+end
+
+-- Read the tanks before a placement that resets the car and must not refuel
+-- it. The answer lands on pit.tanks (M.onPitRead); the place step waits for it.
+function field.askFuel()
+  field.fuelAskAt, field.fuelRead = localTime, nil
+  local veh = ownVehicle()
+  if veh then pcall(veh.queueLuaCommand, veh, string.format(pit.READ, 'false')) end
 end
 
 -- Queue a placement. A release and a grid slot arriving on one tick are ONE
@@ -6847,6 +6941,8 @@ queueFieldPlacement = function (opts)
       field.slots = opts.slots
       field.hold  = opts.hold == true
       field.holdSource = opts.holdSource
+      field.keepDamage, field.keepFuel = opts.keepDamage == true, opts.keepFuel == true
+      if field.keepFuel and not field.keepDamage then field.askFuel() end
     end
     if field.step == 'wait' then field.delay = math.max(field.delay, delay) end
     field.settle  = math.max(field.settle, settle)
@@ -6866,6 +6962,9 @@ queueFieldPlacement = function (opts)
   field.slots   = opts.slots
   field.hold    = opts.hold == true
   field.holdSource = opts.holdSource
+  field.keepDamage, field.keepFuel = opts.keepDamage == true, opts.keepFuel == true
+  field.fuelRead = nil
+  if field.keepFuel and not field.keepDamage then field.askFuel() end
   if setGhostReason then setGhostReason('placement', true) end
   -- Was a trailer on the back? Asked before anything moves (see the same check
   -- in noteSelfTeleport).
@@ -6961,6 +7060,15 @@ local function fieldUpdate(dt)
   end
 
   if field.step == 'place' then
+    -- keepFuel with a reset: the read from before it, or FUEL_WAIT without.
+    if field.keepFuel and not field.keepDamage and not field.fuelRead then
+      local t, veh = pit.tanks, ownVehicle()
+      if t and veh and t.veh == vehicleId(veh) and t.at >= field.fuelAskAt then
+        field.fuelRead = t
+      elseif localTime - field.fuelAskAt < FIELD.FUEL_WAIT then
+        return
+      end
+    end
     if field.slot then placeOnAssignedSlot() end
     -- After placing or respawning OUR car the game's camera pick is arbitrary.
     -- Nothing of ours moved (a spectator at a grid forming): leave the camera
@@ -7950,6 +8058,7 @@ end
 
 
 local drag = require('raceManager/drag')
+block.dragLive = drag.resetsBlocked
 
 drag.init({
   -- Plain functions.
@@ -7983,6 +8092,7 @@ for _, name in ipairs({
   'dragAbort', 'dragBuild', 'dragClear', 'dragPractice', 'dragRequestState',
   'dragRun', 'dragSetConfig', 'dragSetDial', 'dragSetStaging', 'dragStage',
   'dragWithdraw', 'dragReady', 'dragReadyDriver', 'dragReadyAll',
+  'dragGrid', 'dragSwap', 'dragSetService', 'dragRerun',
 }) do
   M[name] = drag[name]
 end
@@ -10327,7 +10437,8 @@ function practice.passDone(r)
   practice.lapsDone = practice.lapsDone + 1
   log('I', 'raceManager', string.format('Practice pass %d: RT %s, ET %s',
     practice.lapsDone, tostring(r and r.rt), tostring(r and r.et)))
-  if practice.lapTarget > 0 and practice.lapsDone >= practice.lapTarget then
+  -- Auto practice has no target: it runs until a session or a pass.
+  if not practice.auto and practice.lapTarget > 0 and practice.lapsDone >= practice.lapTarget then
     practice.stop('complete')
     return
   end
@@ -10336,7 +10447,8 @@ end
 
 -- Drag practice: back to the line for the next pass.
 function M.practiceNextPass()
-  if practice.on and practice.drag then drag.soloStage() end
+  -- Never under auto practice: it places nothing, the car drives back.
+  if practice.on and practice.drag and not practice.auto then drag.soloStage() end
 end
 
 -- Admin: auto practice on or off for the whole server (server practice.lua).
@@ -10350,24 +10462,30 @@ end
 -- the server allows it. Never over a run the driver started or one the lap
 -- target finished, nor with the editor open. A sprint has no line to lap.
 function practice.autoCheck()
+  -- A DRAG STRIP is timed pass by pass from whichever lane the car pulls up
+  -- to (drag.autoWatch), while no pass is on the strip and the car is not
+  -- held on the drag grid.
+  local strip = track.dragStrip == true and #track.startPositions > 0 and drag.autoFree()
   local fits = practice.allowed and not edit.open and session.phase == 'waiting'
-    and #track.route > 0 and not track.pointToPoint
+    and #track.route > 0 and (not track.pointToPoint or strip)
   if practice.on then
-    if practice.auto and not fits then practice.stop('auto') end
+    if practice.auto and (not fits or practice.drag ~= strip) then practice.stop('auto') end
     return
   end
   if not fits or practice.complete then return end
-  practice.on, practice.auto, practice.outLap = true, true, true
+  practice.on, practice.auto, practice.outLap = true, true, not strip
   practice.run      = practice.run + 1
   practice.layout   = track.name or 'this track'
   practice.lapsDone = 0
-  practice.drag     = false
+  practice.drag     = strip
   session.localLap  = 1
   session.lapStart  = localTime
   -- The line, not CP 1: the car can be anywhere, and the drive there is no lap.
   session.armedWp   = #track.route
   timingReset()
-  log('I', 'raceManager', 'Auto practice on "' .. practice.layout .. '": timed from the line')
+  if strip then drag.autoWatch() end
+  log('I', 'raceManager', 'Auto practice on "' .. practice.layout .. '": '
+    .. (strip and 'a pass from any lane' or 'timed from the line'))
   pushRouteState()
 end
 
@@ -10633,10 +10751,15 @@ local function onServerUpdate(rawData)
   session.extraLaps   = tonumber(data.extraLaps) or 0
   -- The flag, and a notice the moment it CHANGES.
   local wasFlag = session.raceFlag
+  -- STILL RUNNING AFTER THIS UPDATE. session.phase is only brought up to date
+  -- further down, so a race that ends under caution (caution off and phase
+  -- 'finished' on the same update) read as a caution lifted mid-race and
+  -- flashed RESTART - GREEN FLAG over the results.
+  local runningOn = sessionRunning() and (data.phase == 'racing' or data.phase == 'qualifying')
   if data.flag == 'green' or data.flag == 'yellow' or data.flag == 'red' then
     session.raceFlag = data.flag
   end
-  if session.raceFlag ~= wasFlag and sessionRunning() then
+  if session.raceFlag ~= wasFlag and runningOn then
     -- The flag is the headline; the instruction is the second line.
     if session.raceFlag == 'red' then
       pushNotice('flag', 'RED FLAG',
@@ -10711,7 +10834,7 @@ local function onServerUpdate(rawData)
   elseif wasRestart and not session.restartPending and session.caution then
     pushNotice('flag', 'RESTART WAVED OFF',
       { sub = 'Stay under caution, hold your position', color = 'yellow' })
-  elseif wasCaution and not session.caution and sessionRunning() then
+  elseif wasCaution and not session.caution and runningOn then
     -- The restart gets its own word: the one green a driver must be READY for.
     pushNotice('flag', 'RESTART - GREEN FLAG',
       { sub = 'Racing resumes', color = 'green' })
@@ -12625,6 +12748,10 @@ function M.onFilteredInputChanged(devName, action, value)
   if not wanted then return end
   if block.noticeLeft > 0 then return end
   block.noticeLeft = block.NOTICE_EVERY
+  if block.dragLive() then
+    pushNotice('reset', 'RESET BLOCKED: no resets in the drag ladder', { color = 'amber' })
+    return
+  end
   -- Recorded on the server too, like any refused reset.
   if inMultiplayer() then TriggerServerEvent('RM_ResetDenied', '') end
   if derbyResetsEnforced() then

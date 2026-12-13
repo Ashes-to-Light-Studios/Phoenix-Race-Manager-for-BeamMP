@@ -357,7 +357,8 @@ RM_onSaveLayout(ADMIN, '{"name":"Strip","width":20,"height":8,"depth":2,'
   .. '"startPositions":[{"x":0,"y":4,"z":0,"hx":0,"hy":1},{"x":0,"y":8,"z":0,"hx":0,"hy":1},'
   .. '{"x":0,"y":12,"z":0,"hx":0,"hy":1},{"x":0,"y":16,"z":0,"hx":0,"hy":1}]}')
 RM_onLoadLayout(ADMIN, '{"name":"Strip"}')
-RM_onDragSetConfig(ADMIN, '{"stageMode":"hold"}')
+-- Four lanes: a practice pass fills the configured lanes, not the grid spots.
+RM_onDragSetConfig(ADMIN, '{"stageMode":"hold","lanes":4}')
 local function lane(pid)
   for _, ln in ipairs(lastDrag.current and lastDrag.current.lanes or {}) do
     if ln.id == pid then return ln end

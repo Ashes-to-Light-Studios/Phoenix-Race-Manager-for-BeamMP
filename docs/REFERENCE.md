@@ -2403,18 +2403,24 @@ is make sure a pass gains nothing, and make sure everyone knows about it.
 
 - **While the yellow is out, a pass does not count.** The board holds the
   frozen order whatever happens on the road.
-- **Every pass is spotted.** Under caution, each car locked behind another is
-  compared with it on the road. Getting ahead by more than 5 m and staying
-  there for a second is a pass. The margin and the wait stop two cars running
-  side by side from being reported as passes.
+- **Every pass is spotted, at the gates.** Under caution, each car locked
+  behind another is compared with it at every checkpoint. Going through one
+  half a second or more before that car is a pass, so two cars side by side
+  through a gate are not reported. A pass is seen at the first gate after it,
+  not the moment it happens. Being nearer the next gate in a straight line is
+  never a pass: on a bend that leads away from the gate the car behind can be
+  nearer, and a caution pack used to log every car passing every other.
 - **The driver is told to give it back**: a **GIVE THE PLACE BACK** notice,
   a line on the HUD that stays until they do, and a chat message.
 - **Race control is told**: every logged-in admin and moderator gets a chat
   line naming who passed whom and on which lap. The board marks the passer
   **⚠ owes a place**, and a **Passed under caution** list under the race
-  controls shows every pass this race.
-- **Dropping back behind the car is giving it back.** The driver, race control
-  and the list all say so.
+  controls shows the passes still owed. The ones given back are a count,
+  **N given back**: click it to list them too. The strip scrolls once it is a
+  few lines tall, so it never pushes the board off the panel.
+- **Letting the car back by is giving it back**, once it is through the next
+  gate half a second or more ahead. The driver, race control and the list all
+  say so.
 - **Only real race passes count.** Cars are compared by race distance, so a
   lead-lap car going by a backmarker, or a backmarker getting ahead on the road,
   is no pass. A car still owed laps back (the free pass, or laps back) is never
@@ -4086,7 +4092,7 @@ the same way:
 | Caution | **Caution**, then **Restart** or **Cancel restart** |
 | End | **End Session**, **Restart from grid** and **Reset**, each a second tap to confirm |
 | Steward | During a race: pick a driver, then **Black flag** (with the stop's seconds and a reason), **Clear**, or **Disqualify** (a second tap) |
-| Passed under caution | Every pass this race, and whether it was given back |
+| Passed under caution | The passes still owed; **Show** lists the ones given back |
 | Field | Place, name, lap and gap. **Watch** puts your game's camera on that driver, as clicking a name on the broadcast board does. On the grid, **Place** puts a called driver on their slot; **Remove** takes back an Add |
 | Not in the field | Drivers left off a grid or with no car: **Place** (has a car, on the grid), **Add** or **Remove** |
 | Caution rules | **Race back to the line** or **Freeze at the call**, **Free pass**, **Laps back** |
@@ -5037,8 +5043,17 @@ Practice and kept after **End Practice**.
   again and the next one starts, with an empty list.
 - **The panel** stays out of the way until you have a lap to show, then lists
   your laps as practice does.
-- **Circuits only.** A sprint stage or a drag strip has no line to lap: use
-  Start Practice on one.
+- **On a drag strip, pull up and go.** Nobody is moved and there is no button:
+  drive up behind one of the strip's lanes facing down it, creep into the beams
+  until **PRE** and **STAGE** are lit, and sit still. The tree drops by itself
+  on the ladder's tree, and the pass is timed for you alone (RT, ET, trap
+  speed), listed in the Practice panel as passes. Drive back round for the next
+  one: it arms once the car has left the lanes, so a car that timed out in the
+  beams does not loop. Only the lanes count (start positions 1 to the ladder's
+  **Lanes**); the spots behind them are the [drag grid](#the-drag-grid). It
+  stops while a pass is on the strip and while your car is held on the grid.
+- **Not on a sprint stage**, which has no line to lap: use Start Practice on
+  one.
 - **The loaded track is kept over a restart.** While auto practice is on, the
   server loads the track each map was last on again at boot and on a map switch,
   so there is something to time. Clearing the track, or deleting its layout,
@@ -5844,7 +5859,9 @@ already something the Track editor builds:
   last rather than lapped;
 - its **last gate is the finish line** - the client detects the crossing with
   the same test it uses for a lap;
-- its **start positions are the lanes** - one per lane, in lane order.
+- its **start positions are the lanes** - one per lane, in lane order. Start
+  positions past the ladder's **Lanes** setting are the
+  [drag grid](#the-drag-grid), where the next pairs wait.
 
 So: build a sprint stage in **Track** with a start line, a finish line and two
 to eight start positions, set its type to **Drag**, save it, and load it from
@@ -5910,6 +5927,72 @@ it needs nothing new: the ladder draws itself off the times.
    runs out under whoever is left.
 
 **Wave Off** cancels a pass without scoring it and offers the same pass again.
+
+**Out of running order.** Stage runs the round's passes in order. Each pass
+still to run has its own **Stage** button on the ladder (admins, between
+passes), which stages that one next instead: a driver who is not back yet, a
+car being fixed.
+
+**Rerun a pass.** **Rerun Pass** (beside Wave Off while a result is up) voids
+the result just in and offers the pair again; between passes each run pass of
+the current round has a **Rerun** button on the ladder. Every record the pass
+changed goes back as it was: the win and the loss, a knockout, points, best and
+last numbers. The last pass of a round can only be rerun while its result is
+up, because the next round is drawn from it when the result hold ends.
+
+### The drag grid
+
+Start positions **1 to Lanes** are the strip. Any start positions past them
+are the **drag grid**: a group of Lanes spots per pass (spots 3 and 4, 5 and 6,
+and so on on a two-lane strip), where the pairs still to run wait, held, beside
+the opponent they face.
+
+- **Generate Drag Grid** (between passes) puts every pass of the round on the
+  start positions, paired, in running order: the next pass on the lanes, the
+  one after it on the next group, as far as the strip has spots for whole
+  passes. Each driver is told their spot and who they face. Drivers left over
+  keep their cars where they are.
+- **Stage** takes the pass onto the strip and moves every pair behind it up a
+  group, so the next pair is always waiting at the front of the grid. With
+  spare spots the next pairs wait on the grid instead of standing down; drivers
+  past the last spot stand down as before.
+- **Re-pairing.** On the ladder, an admin clicks a driver in a pass still to
+  run, then another: the two trade places, a lane in the same pass or an
+  opponent in another. The pass on the strip cannot be re-paired. The grid
+  follows at once. The first round's pairs come from **Seeding** (Qualifying
+  seeds the classic 1 v 8, 2 v 7 ladder); re-pairing is for everything else.
+- The ladder shows which spots each pass of the round takes (**lanes 1-2**,
+  **grid 3-4**), and the standings show each driver's grid spot.
+- The grid places cars with the ready check on too: Ready is what moves a
+  driver from the grid onto the strip.
+- A **Practice Pass** uses the lanes only, never the grid.
+
+### Repair and refuel
+
+Putting a car on the strip or the grid is a teleport, and a teleport in BeamNG
+is a vehicle reset: the car arrives repaired and refuelled. **On the strip:
+Repair / Refuel** (both on by default) switch that:
+
+| Repair | Refuel | The car arrives |
+|---|---|---|
+| on | on | Fixed and refuelled, as before |
+| off | off | As it left the last pass: damage and fuel carry through the night |
+| off | on | With its damage, tanks filled |
+| on | off | Fixed, with the fuel it had |
+
+With repair off the car is moved without a reset, the way the game's own
+"drop vehicle at camera without reset" does: a part that has fallen off stays
+where it fell. Solo drag practice follows the same switches.
+
+**No resets in the ladder.** From the moment a ladder is built until it is
+complete, a driver still in it has the reset and recover keys (and Home and
+drop-at-camera) switched off, waiting on the grid or stood down for a pass
+alike: a reset repairs and refuels, which would undo the switches above. Each
+driver is told once when their ladder starts. A reset from somewhere the key
+filter cannot reach, such as the Pause menu, puts the car back where it was,
+but the repair it made stands. A driver knocked out or withdrawn has their keys
+back, and so does everybody once the ladder is complete or cleared. The rule
+holds whatever the switches are set to.
 
 ### Staging: roll up, or hold
 
@@ -6029,7 +6112,11 @@ and losing four rounds of it to a restart means running the whole thing again.
 
 **The pass in front of you is not saved.** A pass interrupted by a restart has
 to be run again: the cars are no longer staged and the tree is no longer
-running. The ladder comes back at the pass boundary before it.
+running. The ladder comes back at the pass boundary before it. The drag grid is
+not saved either: Generate Drag Grid again after a restart.
+
+What each run pass changed is saved with it, so a pass can still be rerun after
+a restart. A pass run on a server from before reruns existed cannot be.
 
 Entrants come back **by name**, because a BeamMP session id is not one. A
 restored entrant nobody on the server answers to is kept, shown offline, and can
@@ -6084,7 +6171,8 @@ drag-only view beside the race and derby ones.
 ### A practice pass
 
 **One pass down the strip that scores nothing.** Press **Practice Pass** and
-everybody eligible, up to the number of lanes the strip has, is staged, held,
+everybody eligible, up to the ladder's **Lanes** (never more than the strip
+has), is staged, held,
 given the tree and timed exactly as a real pass. Two presses instead of three:
 Practice puts them on the line, Run drops the tree.
 
@@ -6107,7 +6195,8 @@ takes the elapsed time you just ran.
 **While a pass is on the strip, everybody who is not in it stands down** - the
 drivers waiting for a later pass, the ones already knocked out, and anybody who
 wandered over to watch. They get their car and their camera back the moment the
-pass settles.
+pass settles. The exception is a pair waiting on the
+[drag grid](#the-drag-grid): they stay in their cars, held on their spots.
 
 **Being knocked out does not cost you your car.** That is where a ladder differs
 from a derby: a derby ends within minutes of your elimination, so standing you
