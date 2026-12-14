@@ -5961,6 +5961,22 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       $scope.prmLeague = null;
       $scope.prlmTest = function () { bngApi.engineLua('raceManager.prlmTest()'); };
       $scope.prlmRetry = function () { bngApi.engineLua('raceManager.prlmRetry()'); };
+      // Tonight's race (Load tonight's race): results the server sends arrive
+      // in the League Manager with that race chosen. The admin tier's.
+      $scope.prlmTonight = function () { bngApi.engineLua('raceManager.prlmTonight()'); };
+      $scope.prlmTonightClear = function () { bngApi.engineLua('raceManager.prlmTonightClear()'); };
+      $scope.prlmTonightText = function () {
+        var t = $scope.prmLeague && $scope.prmLeague.tonight;
+        if (!t) { return ''; }
+        var bits = [t.name];
+        if (t.track) { bits.push('at ' + t.track); }
+        if (t.date) { bits.push('(' + t.date + ')'); }
+        var s = bits.join(' ');
+        if (t.season) { s += ', ' + t.season; }
+        s += ', ' + (t.entered || 0) + ' entered';
+        if (t.heats) { s += '. A heat night: staff match each session in the League Manager'; }
+        return s;
+      };
       $scope.prlmStatusText = function () {
         var d = $scope.prmLeague;
         if (!d) { return ''; }

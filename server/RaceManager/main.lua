@@ -13823,6 +13823,8 @@ function onInit()
   -- The League Manager link (optional add-on; see prlm.lua). RM_PrlmTick is its timer.
   MP.RegisterEvent('RM_PrlmTest',         'RM_onPrlmTest')
   MP.RegisterEvent('RM_PrlmRetry',        'RM_onPrlmRetry')
+  MP.RegisterEvent('RM_PrlmTonight',      'RM_onPrlmTonight')
+  MP.RegisterEvent('RM_PrlmTonightClear', 'RM_onPrlmTonightClear')
   MP.RegisterEvent('RM_PrlmTick',         'RM_PrlmTick')
   -- Teams and car numbers (teams.lua).
   MP.RegisterEvent('RM_TeamsSet',         'RM_onTeamsSet')

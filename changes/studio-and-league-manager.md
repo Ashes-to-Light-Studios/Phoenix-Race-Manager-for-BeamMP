@@ -12,3 +12,8 @@
 - **Results as JSON.** A linked server writes each session's results as
   `prm-results/1` JSON beside the text file, and sends it to admins' PCs with
   the text copy. The League Manager's Smart Import reads it.
+- **Tonight's race from the League Manager.** A linked server's admin row has
+  **Load tonight's race**: results sent afterwards name that race, so they
+  arrive in the league's inbox with it chosen (and, where the league saves
+  automatically, can save themselves). The League Manager page on the feed has
+  the same button for rented servers.

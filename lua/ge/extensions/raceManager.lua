@@ -8201,6 +8201,14 @@ function M.prlmRetry()
   if inMultiplayer() then TriggerServerEvent('RM_PrlmRetry', '') end
 end
 
+function M.prlmTonight()
+  if inMultiplayer() then TriggerServerEvent('RM_PrlmTonight', '') end
+end
+
+function M.prlmTonightClear()
+  if inMultiplayer() then TriggerServerEvent('RM_PrlmTonightClear', '') end
+end
+
 -- Teams and car numbers (server/RaceManager/teams.lua), the same way: the
 -- list rides RM_Update, and the server checks every field and either admin
 -- tier may edit.

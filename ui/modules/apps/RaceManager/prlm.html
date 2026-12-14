@@ -71,6 +71,12 @@
       <button id="forgetBtn">Forget this link</button>
       <span id="testOut" class="note"></span>
     </div>
+    <div class="row">
+      <button id="tonightBtn">Load tonight's race</button>
+      <span id="tonightOut" class="note"></span>
+    </div>
+    <label class="switch hidden" id="tonightUse"><input type="checkbox" id="tonightOn" checked>
+      Send this PC's results from that night to it</label>
   </div>
   <div id="unlinked">
     <p class="note" style="margin-top:0">
@@ -178,6 +184,7 @@
   };
   $('forgetBtn').onclick = function () {
     if (!confirm('Forget the link to ' + link.league.name + '? You will need the link file again.')) { return; }
+    tonight = null; text($('tonightOut'), ''); $('tonightUse').classList.add('hidden');
     link = null; auto = null;
     localStorage.removeItem(LINK_KEY); localStorage.removeItem(AUTO_KEY);
     draw();
@@ -216,12 +223,56 @@
     });
   };
 
+  // Tonight's race (GET /api/v1/prm/tonight), for a server that cannot ask
+  // itself: files from that night that name no race are sent naming it, so
+  // they arrive in the League Manager with the race chosen. Kept for this
+  // page's visit only.
+  var tonight = null;
+  $('tonightBtn').onclick = function () {
+    text($('tonightOut'), 'Loading…'); $('tonightOut').className = 'note';
+    api('/api/v1/prm/tonight').then(function (res) {
+      var r = res.status === 200 && res.data ? res.data.race : undefined;
+      if (r && typeof r.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(r.id)) {
+        tonight = { id: r.id, date: String(r.date || '').slice(0, 10) };
+        var bits = [r.name || 'Race'];
+        if (r.track) { bits.push('at ' + r.track); }
+        if (r.date) { bits.push('(' + r.date + ')'); }
+        var n = Array.isArray(res.data.entries) ? res.data.entries.length : 0;
+        text($('tonightOut'), 'Tonight: ' + bits.join(' ') + (r.season ? ', ' + r.season : '') + ', ' + n + ' entered.');
+        $('tonightOut').className = 'note ok';
+      } else if (res.status === 200) {
+        tonight = null;
+        text($('tonightOut'), 'The League Manager has no BeamNG race coming up.');
+      } else {
+        tonight = null;
+        text($('tonightOut'), why(res)); $('tonightOut').className = 'note bad';
+      }
+      $('tonightUse').classList.toggle('hidden', !tonight);
+    }, function () {
+      text($('tonightOut'), 'Could not reach ' + link.site + '. Is this PC online?'); $('tonightOut').className = 'note bad';
+    });
+  };
+
+  // The file, naming tonight's race when it names none and ended within a day
+  // and a half of the race's date. Anything else is sent exactly as written.
+  function withTonight(body) {
+    if (!tonight || !$('tonightOn').checked) { return body; }
+    var doc;
+    try { doc = JSON.parse(body); } catch (e) { return body; }
+    if (!doc || typeof doc !== 'object' || doc.prlm_race_id) { return body; }
+    var ended = Date.parse(doc.ended_at || '');
+    var day = Date.parse(tonight.date + 'T12:00:00Z');
+    if (!isFinite(ended) || !isFinite(day) || Math.abs(ended - day) > 36 * 3600 * 1000) { return body; }
+    doc.prlm_race_id = tonight.id;
+    return JSON.stringify(doc);
+  }
+
   function send(name) {
     if (!link || busy[name]) { return Promise.resolve(); }
     busy[name] = true; draw();
     return fetch('/prlm/file?name=' + encodeURIComponent(name), { cache: 'no-store' })
       .then(function (res) { if (!res.ok) { throw new Error('gone'); } return res.text(); })
-      .then(function (body) { return api('/api/v1/prm/submissions', body); })
+      .then(function (body) { return api('/api/v1/prm/submissions', withTonight(body)); })
       .then(function (res) {
         var mine = sentFor();
         if (res.status >= 200 && res.status < 300) {

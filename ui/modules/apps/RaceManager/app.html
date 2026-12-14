@@ -5180,6 +5180,15 @@
               ng-click="prlmTest()" title="Ask the League Manager which league this server is linked to">Test</button>
       <button class="rm-btn rm-btn-mini rm-btn-start" ng-if="prmLeague.stalled"
               ng-click="prlmRetry()" title="Send the results waiting on the server again">Retry</button>
+      <button class="rm-btn rm-btn-mini" ng-if="prmLeague.canTest && !prmLeague.loading"
+              ng-click="prlmTonight()"
+              title="Ask the League Manager for tonight's race, so results arrive with that race chosen">Load tonight's race</button>
+      <span class="rm-layouts-hint" ng-if="prmLeague.loading">Loading tonight's race…</span>
+      <span class="rm-layouts-hint" ng-if="prmLeague.tonight">
+        Tonight: {{ prlmTonightText() }}.
+        <button class="rm-btn rm-btn-mini" ng-if="prmLeague.canTest" ng-click="prlmTonightClear()"
+                title="Send results without a race chosen">Clear</button>
+      </span>
       <span class="rm-layouts-hint" ng-if="prmLeague.checked && prmLeague.checked.ok">
         Test: linked to {{ prmLeague.checked.league || 'the League Manager' }}.
       </span>

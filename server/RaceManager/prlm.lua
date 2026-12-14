@@ -53,6 +53,8 @@ M.sys = { popen = io.popen, execute = os.execute }
 M.job     = nil   -- what curl is doing: { kind = 'send' | 'ping', name, ... }
 M.last    = nil   -- { ok, what, at, error, url }: the last send that finished
 M.checked = nil   -- { ok, league, at, error }: the last Test
+M.tonight = nil   -- { id, name, track, date, season, series, entered, at }: the race loaded
+M.TONIGHT_HOURS = 18 -- a loaded race tags results this long, so next week's never get it
 M.tries   = {}    -- outbox name -> { n, notBefore }
 M.stalled = false -- the outbox stopped after its tries: Retry starts it again
 M.build   = {}
@@ -397,7 +399,7 @@ function M.document(sessions, data)
     ended_at = iso(),
     results_file = type(data.name) == 'string' and data.name or nil,
     -- Phase 4: the PRLM race this session was loaded from, so it arrives attached.
-    prlm_race_id = type(host.race.prlmRaceId) == 'string' and host.race.prlmRaceId or nil,
+    prlm_race_id = M.tonightId(),
     sessions = sessions,
   }
 end
@@ -553,6 +555,10 @@ end
 
 local timerOn, timerOff
 
+local PATHS = {
+  send = '/api/v1/prm/submissions', ping = '/api/v1/prm/ping', tonight = '/api/v1/prm/tonight',
+}
+
 local function start(job, link)
   if not M.online() then return false, 'this server does not go online by itself' end
   local cwd = M.cwd()
@@ -561,7 +567,7 @@ local function start(job, link)
   host.makeDirectory(at(baseDir()))
   host.makeDirectory(at(dir))
   clearJob()
-  local path = job.kind == 'send' and '/api/v1/prm/submissions' or '/api/v1/prm/ping'
+  local path = PATHS[job.kind]
   local cfg = 'url = "' .. link.site .. path .. '"\n'
     .. 'header = "Authorization: Bearer ' .. link.key .. '"\n'
     .. (job.kind == 'send' and 'header = "Content-Type: application/json"\n' or '')
@@ -598,6 +604,58 @@ local function pinged(job, why, body)
     print('[RaceManager] League Manager: the test reached ' .. tostring(M.checked.league))
     notice(job.notify, 'Linked to ' .. (M.checked.league or 'the League Manager') .. '.')
   end
+  push()
+end
+
+-- The race a loaded "tonight" names, while it is fresh: results the server
+-- sends carry it, and arrive in the League Manager with that race chosen.
+function M.tonightId()
+  local t = M.tonight
+  if not t or os.time() - (t.at or 0) > M.TONIGHT_HOURS * 3600 then return nil end
+  return t.id
+end
+
+-- GET /api/v1/prm/tonight has answered.
+local function loadedTonight(job, why, body)
+  if not why then
+    local parsed, doc = false, nil
+    if type(body) == 'string' then parsed, doc = pcall(host.jsonParse, body) end
+    if not parsed then doc = nil end
+    local race = type(doc) == 'table' and type(doc.race) == 'table' and doc.race or nil
+    local id = race and type(race.id) == 'string' and race.id or nil
+    if type(doc) ~= 'table' then
+      why = 'the League Manager answered with something unreadable'
+    elseif not race then
+      M.tonight = nil
+      local link = M.link()
+      notice(job.notify, 'The League Manager has no BeamNG race coming up for '
+        .. (link and link.league.name or 'this league') .. '.')
+      return push()
+    elseif not id or not id:match('^[%w_%-]+$') or #id > 64 then
+      why = 'the League Manager named its race oddly'
+    else
+      local function opt(v, max)
+        local c = type(v) == 'string' and clean(v, max) or ''
+        return c ~= '' and c or nil
+      end
+      M.tonight = {
+        id = id, at = os.time(),
+        name = opt(race.name, 60) or 'Race', track = opt(race.track, 60),
+        date = opt(race.date, 10), season = opt(race.season, 60), series = opt(race.series, 60),
+        heats = race.heat_format == true or nil,
+        entered = type(doc.entries) == 'table' and #doc.entries or 0,
+      }
+      print('[RaceManager] League Manager: tonight is ' .. M.tonight.name
+        .. (M.tonight.track and (' at ' .. M.tonight.track) or '')
+        .. (M.tonight.date and (' (' .. M.tonight.date .. ')') or '')
+        .. ', ' .. M.tonight.entered .. ' entered')
+      notice(job.notify, 'Results will go to ' .. M.tonight.name
+        .. (M.tonight.date and (' (' .. M.tonight.date .. ')') or '') .. '.')
+      return push()
+    end
+  end
+  print('[RaceManager] League Manager: could not load tonight\'s race: ' .. why)
+  notice(job.notify, 'Could not load tonight\'s race: ' .. why .. '.')
   push()
 end
 
@@ -654,6 +712,7 @@ local function poll()
     clearJob()
     local why = 'no answer from curl after ' .. (M.SECONDS + 30) .. ' seconds'
     if job.kind == 'ping' then return pinged(job, why) end
+    if job.kind == 'tonight' then return loadedTonight(job, why) end
     return sent(job, why, true, false)
   end
   M.job = nil
@@ -662,6 +721,7 @@ local function poll()
   clearJob()
   local why, again, never = M.sendError(code, http and http:match('%d+'), body)
   if job.kind == 'ping' then return pinged(job, why, body) end
+  if job.kind == 'tonight' then return loadedTonight(job, why, body) end
   sent(job, why, again, never, body)
 end
 
@@ -690,6 +750,13 @@ function M.tick()
     M.pingWanted = nil
     local ok, why = start({ kind = 'ping', what = 'test', notify = pid }, link)
     if not ok then pinged({ notify = pid }, why) end
+    return push()
+  end
+  if M.tonightWanted then
+    local pid = M.tonightWanted
+    M.tonightWanted = nil
+    local ok, why = start({ kind = 'tonight', what = 'tonight', notify = pid }, link)
+    if not ok then loadedTonight({ notify = pid }, why) end
     return push()
   end
   if M.stalled then return timerOff() end
@@ -807,6 +874,12 @@ function M.snapshot(pid)
     checked  = M.checked,
     canTest  = host.isFull(pid) == true and M.online(),
     refused  = #listed(refusedDir()),
+    loading  = (M.job ~= nil and M.job.kind == 'tonight') or M.tonightWanted ~= nil or nil,
+    tonight  = M.tonightId() and {
+      name = M.tonight.name, track = M.tonight.track, date = M.tonight.date,
+      season = M.tonight.season, series = M.tonight.series, entered = M.tonight.entered,
+      heats = M.tonight.heats,
+    } or nil,
   }
 end
 
@@ -826,6 +899,29 @@ function M.test(pid)
   end
   M.pingWanted = pid
   timerOn()
+  push()
+end
+
+-- The admin tier's, like Test: asks the League Manager for tonight's race, so
+-- what this server sends arrives with that race chosen (and, where the league
+-- saves automatically, can save itself).
+function M.loadTonight(pid)
+  if not host.requireFull(pid) then return end
+  local link, why = M.link()
+  if not link then return refuse(pid, why or 'This server is not linked to a league.') end
+  if not M.online() then
+    return refuse(pid, 'This server does not go online by itself (Online features). '
+      .. 'The League Manager page on the feed loads tonight\'s race from your PC instead.')
+  end
+  M.tonightWanted = pid
+  timerOn()
+  push()
+end
+
+function M.clearTonight(pid)
+  if not host.requireFull(pid) then return end
+  M.tonight = nil
+  notice(pid, 'Results go to the League Manager\'s inbox without a race chosen.')
   push()
 end
 
@@ -874,6 +970,8 @@ function M.init(h)
   M.host = h
   function RM_onPrlmTest(pid) M.test(pid) end
   function RM_onPrlmRetry(pid) M.retry(pid) end
+  function RM_onPrlmTonight(pid) M.loadTonight(pid) end
+  function RM_onPrlmTonightClear(pid) M.clearTonight(pid) end
   function RM_PrlmTick() M.tick() end
 end
 

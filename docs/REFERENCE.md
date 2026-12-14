@@ -6135,9 +6135,22 @@ IP address is ever sent. When results are saved on the server, the same JSON is
 written beside the `.txt`, and Smart Import in the League Manager takes that
 file too.
 
+**Tonight's race.** **Load tonight's race** on the row (full admins; a server
+with Online features on) asks the League Manager for the league's next BeamNG
+race and shows it: *Tonight: Round 5 at Gridmap Club (2026-12-14), Beam Cup S1,
+14 entered*. Every session the server sends for the next 18 hours names that
+race, so it arrives in the inbox with the race chosen. **Clear** sends without
+one. On a rented server, the League Manager page has the same button: files
+from that night that name no race are sent naming it (untick *Send this PC's
+results from that night to it* to stop).
+
 **Nothing is scored on its own.** Results wait in the league's inbox until
-staff attach them to the race and press Save, unless the league turned on
-saving automatically in League Setup.
+staff open them in Smart Import and press Save. A league can turn on **saving
+automatically** in League Setup: then a file that names its race, holds a
+qualifying and one race (not heats, class-split results, a demo derby or a
+drag tournament), and whose every driver is exactly one driver on the roster
+saves itself, as long as that session has no results yet. Anything else waits
+in the inbox with the reason.
 
 **The key is a secret.** It is never sent to a game, never printed and never on
 curl's command line; the row shows its last four characters. Whoever has the

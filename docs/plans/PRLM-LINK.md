@@ -192,6 +192,13 @@ serves the feed. A **League Manager** page beside the race control page:
 
 ### Phase 4: tonight's race from PRLM
 
+**Built, first part:** **Load tonight's race** (admin row, and the League
+Manager page for rented servers) reads `GET /api/v1/prm/tonight` and tags
+results with the race's id for 18 hours; PRLM files them with the race chosen
+and, where the league turned it on, saves the ones that need nobody. **Not
+yet:** applying the track, distance and entry list (numbers, classes, teams,
+car locks) as PRM settings; the answer already carries the entry list.
+
 **Load from League Manager** on the Admin tab (server route, or a button on the
 bridge page that hands the answer to the game): PRLM's next scheduled race for
 that league, applied as settings the admin can still change:

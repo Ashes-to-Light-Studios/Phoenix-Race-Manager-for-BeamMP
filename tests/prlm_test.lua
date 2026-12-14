@@ -379,6 +379,34 @@ check((lastNotice(0) or ''):find('Linked to Prodigy Racing Association', 1, true
 RM_onRequestState(0)
 check(lastState(0).prmLeague.checked.ok == true, 'the row shows it')
 
+-- Load tonight's race: results then name it.
+RM_onPrlmTonight(3)
+check(prlm.tonightWanted == nil, 'a moderator cannot load tonight\'s race')
+RM_onPrlmTonight(0)
+RM_PrlmTick()
+check(prlm.job and prlm.job.kind == 'tonight', 'Load tonight\'s race asks the League Manager')
+check((read(JOB .. '/send.cfg') or ''):find('/api/v1/prm/tonight', 1, true), 'at its tonight address')
+check(not (read(JOB .. '/send.sh') or read(JOB .. '/send.cmd') or ''):find('data-binary', 1, true),
+  'with nothing posted')
+answer(0, '200', '{"race":{"id":"../evil","name":"X"},"entries":[]}')
+check(prlm.tonight == nil and (lastNotice(0) or ''):find('oddly', 1, true), 'an odd race id is refused')
+RM_onPrlmTonight(0); RM_PrlmTick()
+answer(0, '200', '{"race":null,"entries":[]}')
+check(prlm.tonight == nil and (lastNotice(0) or ''):find('no BeamNG race', 1, true), 'no race coming up, said so')
+RM_onPrlmTonight(0); RM_PrlmTick()
+answer(0, '200', '{"race":{"id":"race_77","name":"Round 5","track":"Gridmap Club","date":"2026-12-14",'
+  .. '"season":"Beam Cup S1","heat_format":false},"entries":[{"name":"Guest_A"},{"name":"Guest_B"}]}')
+check((lastNotice(0) or ''):find('Round 5', 1, true), 'the admin is told which race results will go to')
+RM_onRequestState(0)
+local tn = lastState(0).prmLeague.tonight or {}
+check(tn.name == 'Round 5' and tn.track == 'Gridmap Club' and tn.entered == 2 and tn.season == 'Beam Cup S1',
+  'the row shows tonight\'s race')
+check(prlm.tonightId() == 'race_77', 'and results will name it')
+local loadedAt = prlm.tonight.at
+prlm.tonight.at = os.time() - 19 * 3600
+check(prlm.tonightId() == nil, 'a race loaded yesterday no longer tags results')
+prlm.tonight.at = loadedAt
+
 -- ---------------------------------------------------------------------------
 -- 8. A restart: the stopped race sends nothing; the rerun is marked
 -- ---------------------------------------------------------------------------
@@ -397,6 +425,11 @@ local files = ls(OUTBOX)
 local rerun = files[1] and host.jsonParse(read(OUTBOX .. '/' .. files[1]) or '{}') or {}
 local last = rerun.sessions and rerun.sessions[#rerun.sessions] or {}
 check(#files == 1 and last.restart == true, 'the rerun goes once, marked as a restart')
+check(rerun.prlm_race_id == 'race_77', 'and names tonight\'s race')
+RM_onPrlmTonightClear(3)
+check(prlm.tonight ~= nil, 'a moderator cannot clear it')
+RM_onPrlmTonightClear(0)
+check(prlm.tonight == nil and prlm.tonightId() == nil, 'Clear sends results without a race')
 emptyDir(OUTBOX)
 
 -- ---------------------------------------------------------------------------
