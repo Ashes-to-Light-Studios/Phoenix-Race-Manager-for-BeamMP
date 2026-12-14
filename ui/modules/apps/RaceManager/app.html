@@ -860,6 +860,18 @@
         These links can run the race and its rules. Keep them off stream. New key makes them stop working.
       </div>
     </div>
+    <!-- THE LEAGUE MANAGER PAGE (feedprlm.lua): sends this PC's results to the
+         league's League Manager from a browser. Only on a server linked to a
+         league that does not go online by itself (prlm.lua). -->
+    <div class="rm-mapvote-row" ng-if="feed.running && isAdmin && prmLeague && !prmLeague.error && !prmLeague.online">
+      <span class="rm-layouts-hint">League Manager page:</span>
+      <button class="rm-btn rm-btn-mini rm-btn-start" ng-click="feedCopyPrlm()"
+              title="Open it in a browser on this PC to send results to {{ prmLeague.league }}">Copy link</button>
+      <span class="rm-layouts-hint" ng-if="feedUi.copied && feedUi.copiedWhat === 'prlm'">Copied: paste it into a browser on this PC.</span>
+      <input type="text" class="rm-login-input rm-feed-url-input" readonly ng-if="feedUi.showPrlm"
+             value="{{ feed.urls.prlm }}" ng-click="feedSelect($event)" title="Click to select, then copy">
+      <span class="rm-layouts-hint">Sends this PC's results to {{ prmLeague.league }}.</span>
+    </div>
     <div class="rm-cup-hint" ng-if="feed.running && isAdmin && feed.control && !feed.lan">
       For a phone or another PC, allow Other PCs above: the network link appears here.
     </div>
@@ -5154,6 +5166,36 @@
               title="Attach the full results file to each post">Results file</button>
       <span class="rm-layouts-hint">
         Lit means posted. In Discord: Edit Channel, Integrations, Webhooks, Copy Webhook URL.
+      </span>
+    </div>
+    <!-- THE LEAGUE MANAGER LINK (server/RaceManager/prlm.lua). Only on a
+         server linked to a league, by the link file the league made in the
+         League Manager: a league that does not use it has no row. The key is
+         never sent here. -->
+    <div class="rm-adminbar rm-discord" ng-if="isAdmin && prmLeague">
+      <span class="rm-adminbar-label">League Manager</span>
+      <span class="rm-maps-error" ng-if="prmLeague.error">{{ prmLeague.error }}</span>
+      <span class="rm-layouts-hint" ng-if="!prmLeague.error">{{ prlmStatusText() }}</span>
+      <button class="rm-btn rm-btn-mini" ng-if="prmLeague.canTest && !prmLeague.testing"
+              ng-click="prlmTest()" title="Ask the League Manager which league this server is linked to">Test</button>
+      <button class="rm-btn rm-btn-mini rm-btn-start" ng-if="prmLeague.stalled"
+              ng-click="prlmRetry()" title="Send the results waiting on the server again">Retry</button>
+      <span class="rm-layouts-hint" ng-if="prmLeague.checked && prmLeague.checked.ok">
+        Test: linked to {{ prmLeague.checked.league || 'the League Manager' }}.
+      </span>
+      <span class="rm-maps-error" ng-if="prmLeague.checked && !prmLeague.checked.ok">
+        Test failed: {{ prmLeague.checked.error }}.
+      </span>
+      <span class="rm-maps-error" ng-if="prmLeague.last && !prmLeague.last.ok">
+        The {{ prmLeague.last.what }} were not sent: {{ prmLeague.last.error }}.
+      </span>
+      <span class="rm-layouts-hint" ng-if="prmLeague.last && prmLeague.last.ok">
+        Last sent: {{ prmLeague.last.what }}, {{ updateWhen(prmLeague.last.at) }}.
+      </span>
+      <span class="rm-layouts-hint" ng-if="prmLeague.refused">
+        {{ prmLeague.refused }} file{{ prmLeague.refused === 1 ? '' : 's' }} the League Manager
+        refused {{ prmLeague.refused === 1 ? 'is' : 'are' }} in Data/prlm/refused: drop
+        {{ prmLeague.refused === 1 ? 'it' : 'them' }} into Smart Import.
       </span>
     </div>
     <!-- SAVE RESULTS: where a closing session's results go. Both off as

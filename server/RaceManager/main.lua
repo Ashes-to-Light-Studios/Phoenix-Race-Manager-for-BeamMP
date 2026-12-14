@@ -2084,6 +2084,9 @@ local function broadcastState(targetPid)
     prmUpdate    = selfAdmin and race.updateSnapshot and race.updateSnapshot(targetPid) or nil,
     -- Admin sends only: the Discord add-on, never its webhook URL.
     prmDiscord   = selfAdmin and race.discordSnapshot and race.discordSnapshot(targetPid) or nil,
+    -- Admin sends only, and only on a server linked to a league: the League
+    -- Manager link (prlm.lua), never its key.
+    prmLeague    = selfAdmin and race.prlmSnapshot and race.prlmSnapshot(targetPid) or nil,
     -- The league's teams (teams.lua): on targeted sends and the one broadcast
     -- after a change, never the 3 Hz ticks. Admins also get every entry.
     teams        = race.teamsWire and race.teamsWire(targetPid) or nil,
@@ -3557,6 +3560,11 @@ local function finishSession(reason)
   if race.discordPost and not race.voided then
     posted = race.discordPost('race', { reason = reason, file = out and out.path,
       results = out and { name = out.name, text = out.text } })
+  end
+  -- The League Manager link, when this server has one (prlm.lua).
+  if race.prlmSession and not race.voided then
+    posted = race.prlmSession('race', { reason = reason, file = out and out.path,
+      name = out and out.name, restart = out and out.appended }) or posted
   end
   -- A stopped race is kept for its rerun, which is the one that says so.
   if not race.voided then resultsOut.noteUnsaved(out, posted) end
@@ -11443,6 +11451,56 @@ end)()
 end)()
 
 -- ===========================================================================
+-- THE LEAGUE MANAGER LINK: an optional add-on, installed the same way. Inert
+-- unless Data/prlm.json holds a league's link file (prlm.lua); without the
+-- module every race.prlm* is nil.
+-- ===========================================================================
+;(function ()
+  local ok, mod = pcall(require, 'prlm')
+  if not (ok and type(mod) == 'table') then
+    print('[RaceManager] prlm.lua did not load, so nothing goes to the League Manager: ' .. tostring(mod))
+    return
+  end
+  mod.paths.data = DATA_DIR
+  mod.init({
+    RM_BUILD = RM_BUILD, CFG = CFG, race = race, players = players,
+    requireAuth = requireAuth, requireFull = auth.requireFull, isFull = auth.isFull,
+    pushAdmins = function ()
+      for pid in pairs(authenticatedPlayers) do broadcastState(pid) end
+    end,
+    tellAdmins = function (msg)
+      for pid in pairs(authenticatedPlayers) do MP.SendChatMessage(pid, msg) end
+    end,
+    sendToAdmins = sendResultsToAdmins,
+    raceClassification = raceClassification, sessionAwards = sessionAwards,
+    lapsDone = function (rec) return progress.lapsDone(rec) end,
+    flagTime = function (rec) return progress.flagTime(rec) end,
+    raceDistance = raceDistance,
+    -- The account of a record whose connection is still the one it was made for.
+    accountOf = function (rec)
+      if rec.account then return rec.account end
+      if rec.id ~= nil and MP.GetPlayerName(rec.id) == rec.name then return auth.accountOf(rec.id) end
+      return nil
+    end,
+    teamOf = function (rec) if race.teamOf then race.teamOf(rec) end end,
+    teamName = function (id) return race.teamName and race.teamName(id) or nil end,
+    displayName = displayName, getCurrentMap = getCurrentMap,
+    mapLabel = function (map) return race.mapLabel and race.mapLabel(map) or map end,
+    jsonParse = jsonParse, jsonStringify = jsonStringify,
+    makeDirectory = makeDirectory, listDirectory = listDirectory,
+  })
+  race.prlmSnapshot = mod.snapshot
+  race.prlmWarm     = mod.warm
+  -- A League Manager fault must never stop a session closing. True when the
+  -- results were kept by it (on the server, an admin's PC, or on their way).
+  race.prlmSession = function (kind, data)
+    local done, res = pcall(mod.session, kind, data)
+    if not done then print('[RaceManager] League Manager results failed: ' .. tostring(res)) end
+    return done and res == true
+  end
+end)()
+
+-- ===========================================================================
 -- TEAMS AND CAR NUMBERS: its own module, installed the way the others are.
 -- Each driver row carries its team id and number; the list rides RM_Update on
 -- targeted sends and the broadcast after a change (teams.lua).
@@ -11464,6 +11522,10 @@ end)()
   race.teamOf       = mod.lookup
   race.teamsWire    = mod.wire
   race.teamsEntries = mod.entries
+  race.teamName     = function (id)
+    local t = id ~= nil and mod.team(id) or nil
+    return t and t.name or nil
+  end
   race.teamsWarm    = mod.warm
 end)()
 
@@ -13758,6 +13820,10 @@ function onInit()
   MP.RegisterEvent('RM_DiscordTest',      'RM_onDiscordTest')
   MP.RegisterEvent('RM_DiscordRetry',     'RM_onDiscordRetry')
   MP.RegisterEvent('RM_DiscordTick',      'RM_DiscordTick')
+  -- The League Manager link (optional add-on; see prlm.lua). RM_PrlmTick is its timer.
+  MP.RegisterEvent('RM_PrlmTest',         'RM_onPrlmTest')
+  MP.RegisterEvent('RM_PrlmRetry',        'RM_onPrlmRetry')
+  MP.RegisterEvent('RM_PrlmTick',         'RM_PrlmTick')
   -- Teams and car numbers (teams.lua).
   MP.RegisterEvent('RM_TeamsSet',         'RM_onTeamsSet')
   -- Saved rulesets (rules.lua).
@@ -13798,6 +13864,7 @@ function onInit()
   race.dragWarm()    -- and a drag ladder left half-run when it did
   if race.mapsWarm then race.mapsWarm() end  -- and whether a map switch took
   if race.updateWarm then race.updateWarm() end  -- an update too, then ask GitHub
+  if race.prlmWarm then race.prlmWarm() end
   if race.discordWarm then race.discordWarm() end  -- and whether results go to Discord
   if race.teamsWarm then race.teamsWarm() end      -- and the league's teams and numbers
   -- A hot reload forgets every login: listed accounts still connected keep theirs.

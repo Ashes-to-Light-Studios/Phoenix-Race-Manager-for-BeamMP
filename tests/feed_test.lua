@@ -258,6 +258,7 @@ local function race(over)
     youAreAdmin = true, youRole = 'admin', resultsPath = 'C:/Users/secret/results',
     resultsSave = { server = true, admins = true }, onlineFeatures = { on = true },
     prmUpdate = { latest = '1.0.0' }, prmDiscord = { webhookTail = '1234' },
+    prmLeague = { league = 'Linked League Name', hint = 'keytail' },
     cautionPasses = { { passer = 'Bob', passed = 'Cara' } },
     drivers = {
       { id = 1, name = 'Alice', alias = 'Ace', status = 'racing', position = 1, gridPos = 3,
@@ -343,6 +344,7 @@ check(type(doc.seq) == 'number' and doc.seq >= 1 and type(doc.epoch) == 'number'
 -- NOTHING ADMIN-ONLY, anywhere in the body.
 for _, secret in ipairs({ 'youAreAdmin', 'youRole', 'resultsPath', 'C:/Users/secret',
     'resultsSave', 'onlineFeatures', 'prmUpdate', 'prmDiscord', 'webhookTail',
+    'prmLeague', 'Linked League Name', 'keytail',
     'cautionPasses', 'rmProtocol' }) do
   check(not resp.body:find(secret, 1, true), 'the feed never forwards ' .. secret)
 end
@@ -1886,6 +1888,56 @@ do
   check(feed.feedWantsCars() == true, 'a poll keeps the scan going')
   pump(120)
   check(feed.feedWantsCars() == false, 'for a few seconds')
+end
+
+-- ===========================================================================
+-- The League Manager page (/prlm, feedprlm.lua): read only, this PC's results
+-- JSON by the names the server writes, and nothing else.
+-- ===========================================================================
+do
+  local resultsDir = 'settings/raceManager/results'
+  local onDisk = {
+    [resultsDir .. '/results_2026-12-10_20-01-02.json'] = '{"schema":"prm-results/1","n":1}',
+    [resultsDir .. '/derby_results_2026-12-11_21-00-00.json'] = '{"schema":"prm-results/1","n":2}',
+    [resultsDir .. '/notes.json'] = '{"private":true}',
+    [resultsDir .. '/results_2026-12-10_20-01-02.txt'] = 'text',
+  }
+  FS.findFiles = function (_, dir, pattern)
+    local out = {}
+    for path in pairs(onDisk) do
+      if path:sub(1, #dir + 1) == dir .. '/' and (pattern ~= '*.json' or path:match('%.json$')) then
+        out[#out + 1] = '/' .. path
+      end
+    end
+    return out
+  end
+  local before = readFile
+  readFile = function (path)
+    if path:find('prlm.html', 1, true) then return '<!doctype html><title>PRM League Manager</title>' end
+    if onDisk[path] then return onDisk[path] end
+    return before(path)
+  end
+  local fileExists = FS.fileExists
+  FS.fileExists = function (_, path) return path:find('prlm.html', 1, true) ~= nil or fileExists(_, path) end
+
+  local r = get('/prlm')
+  check(r.code == 200 and r.body:find('PRM League Manager', 1, true), 'the League Manager page is served')
+  check((r.headers['x-frame-options'] or '') == 'DENY', 'and no other site may frame it')
+  r = get('/prlm/files.json')
+  local list = parseJson(r.body)
+  check(r.code == 200 and type(list) == 'table' and #list == 2, 'the results JSON on this PC, and only those')
+  check(list[1] == 'derby_results_2026-12-11_21-00-00.json' and list[2] == 'results_2026-12-10_20-01-02.json',
+    'newest first, whatever the session kind')
+  r = get('/prlm/file?name=results_2026-12-10_20-01-02.json')
+  check(r.code == 200 and r.body == onDisk[resultsDir .. '/results_2026-12-10_20-01-02.json'], 'one file')
+  check(get('/prlm/file?name=notes.json').code == 404, 'a file of another shape is not served')
+  check(get('/prlm/file?name=../feed.json').code == 404
+    and get('/prlm/file?name=..%2Ffeed.json').code == 404, 'nor anything outside the folder')
+  check(get('/prlm/other').code == 404, 'an unknown page under /prlm is not found')
+  local w = exchange('POST /prlm/file HTTP/1.1\r\nHost: 127.0.0.1:8128\r\nContent-Length: 2\r\n\r\n{}')
+  check(w.code ~= 200, 'and nothing is written through it')
+  check(lastStatus().urls.prlm == 'http://127.0.0.1:8128/prlm', 'the panel gets its link')
+  readFile = before
 end
 
 print(string.format('feed_test: %d checks, %d failures', checks, fails))

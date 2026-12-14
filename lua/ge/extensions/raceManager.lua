@@ -3902,9 +3902,12 @@ function M.onResultsFile(rawData)
   -- ONLY THE SHAPE THE SERVER WRITES, else a name of our own. This is the folder
   -- My Results opens in Explorer, which hides known extensions, and Clear My
   -- Results deletes .txt only: a results.txt.cmd from a server would sit there.
+  -- The .json beside it is the same session for the League Manager (the
+  -- server's prlm.lua), sent only by a server linked to a league.
   local name = tostring(data.name or '')
-  if #name > 64 or not name:match('^[A-Za-z_]*results_[%d_%-]+%.txt$') then
-    name = 'results_' .. os.date('%Y-%m-%d_%H-%M-%S') .. '.txt'
+  local ext = name:match('%.json$') and '.json' or '.txt'
+  if #name > 64 or not name:match('^[A-Za-z_]*results_[%d_%-]+%' .. ext .. '$') then
+    name = 'results_' .. os.date('%Y-%m-%d_%H-%M-%S') .. ext
     log('W', 'raceManager', 'Results copy: unexpected file name from the server, saved as ' .. name)
   end
 
@@ -3926,7 +3929,8 @@ function M.onResultsFile(rawData)
     return
   end
   log('I', 'raceManager', 'Results saved locally: ' .. path .. ' (' .. #text .. ' bytes)')
-  pushNotice('session', 'Results saved to your own copy: ' .. name)
+  -- One notice for the pair: the text copy says it.
+  if ext == '.txt' then pushNotice('session', 'Results saved to your own copy: ' .. name) end
 end
 
 -- Open this client's results folder (inside BeamNG's files, so it can).
@@ -3945,7 +3949,8 @@ function M.openLocalResults()
 end
 
 -- Delete THIS PC's results copies, and nothing else: the server's record is
--- untouched, so this needs no admin. Depth 0 and *.txt only.
+-- untouched, so this needs no admin. Depth 0, *.txt and the League Manager's
+-- *.json beside them, only.
 function M.clearLocalResults()
   if not (FS and FS.findFiles and FS.removeFile) then
     pushNotice('session', 'This build has no file access, so the copies cannot be removed')
@@ -3953,7 +3958,13 @@ function M.clearLocalResults()
     return
   end
   local okList, files = pcall(function ()
-    return FS:findFiles(M.RESULTS_LOCAL_DIR, '*.txt', 0, false, false)
+    local all = {}
+    for _, pattern in ipairs({ '*.txt', '*.json' }) do
+      for _, path in pairs(FS:findFiles(M.RESULTS_LOCAL_DIR, pattern, 0, false, false) or {}) do
+        all[#all + 1] = path
+      end
+    end
+    return all
   end)
   if not okList or type(files) ~= 'table' then
     pushNotice('session', 'Could not read your results folder')
@@ -8180,6 +8191,16 @@ function M.discordRetry()
   if inMultiplayer() then TriggerServerEvent('RM_DiscordRetry', '') end
 end
 
+-- The League Manager link (server/RaceManager/prlm.lua): its state is
+-- prmLeague on this admin's RM_Update, sent only by a server linked to a league.
+function M.prlmTest()
+  if inMultiplayer() then TriggerServerEvent('RM_PrlmTest', '') end
+end
+
+function M.prlmRetry()
+  if inMultiplayer() then TriggerServerEvent('RM_PrlmRetry', '') end
+end
+
 -- Teams and car numbers (server/RaceManager/teams.lua), the same way: the
 -- list rides RM_Update, and the server checks every field and either admin
 -- tier may edit.
@@ -8313,7 +8334,7 @@ do
     'feedBoot', 'feedSet', 'feedStatus', 'feedState', 'feedCountdown',
     'feedOffline', 'feedStop', 'feedUpdate', 'feedWantsCars', 'feedTrack', 'feedCars',
     'feedNewKey', 'feedOpenStyle', 'feedOpenFolder',
-    'feedSetControl', 'feedNewControlKey', 'feedCopyControl', 'feedBanner', 'feedLooks',
+    'feedSetControl', 'feedNewControlKey', 'feedCopyControl', 'feedCopyPrlm', 'feedBanner', 'feedLooks',
     'feedLayouts', 'feedDerby', 'feedDerbyCountdown', 'feedDrag', 'feedTree',
   }) do
     M[name] = feed[name]

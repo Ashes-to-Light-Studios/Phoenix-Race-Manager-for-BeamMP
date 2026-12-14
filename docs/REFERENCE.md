@@ -6100,6 +6100,54 @@ server.
 `Resources/Server/PhoenixRM Server/discord.lua` also turns it off, but the next
 update puts the file back, still off until a webhook is set.
 
+## Sending results to the League Manager
+
+For a league that runs on **Phoenix Racing League Manager** (phoenixrlm.com):
+each race, heat, feature, demo derby and drag tournament goes to the league's
+review inbox there as it closes. **Per league, and invisible until linked**: a
+server with no link file shows no League Manager row, writes no extra file and
+never contacts the site. A league that does not use the League Manager sees
+nothing of this.
+
+**Linking a server.** In the League Manager, a league Admin opens **League
+Setup**, **BeamMP Race Manager** (shown for leagues that race BeamNG), makes a
+link for this server ("Thursday server") and downloads its **link file**,
+`prlm.json`. Put it in the server's `Data` folder, beside `config.json`, as
+`Data/prlm.json`. Every admin then sees a **League Manager** row on the Admin
+tab (**Save results** section) naming the league. To unlink, delete the file, or
+revoke the link in League Setup.
+
+**How results get there** depends on whether the server goes online by itself
+([Online features](#online-features)):
+
+| Server | What happens |
+|---|---|
+| Your own machine, Online features on | The server sends each session itself, from an outbox in `Data/prlm/outbox`. **Test** on the row asks the League Manager which league the key belongs to. A send that fails is tried again; **Retry** sends what is still waiting. A restart loses nothing; a file is dropped after 7 days unsent |
+| A rented host (Online features off) | Each session's file goes to the logged-in admins' PCs, beside the text copy. On one of those PCs, turn on the [broadcast feed](#broadcast-feed), then **Copy link** on the **League Manager page** row of the Feed panel and open it in a browser. Drop the same `prlm.json` into the page once; it lists this PC's results with **Send**, and can send new ones automatically while it is open. The server never goes online |
+
+**What is sent.** The session as `prm-results/1` JSON (the format is in
+`docs/plans/PRLM-LINK.md`): the finishing order with each driver's racing name,
+BeamMP name and account id, start, laps, laps led, best lap, time, gap in laps,
+penalties, resets, joker and pit stops, team, number, class and car; the awards;
+the track. Qualifying rides with the race it set the grid for. A race stopped
+with **Restart from grid** sends nothing; its rerun is marked as a restart. No
+IP address is ever sent. When results are saved on the server, the same JSON is
+written beside the `.txt`, and Smart Import in the League Manager takes that
+file too.
+
+**Nothing is scored on its own.** Results wait in the league's inbox until
+staff attach them to the race and press Save, unless the league turned on
+saving automatically in League Setup.
+
+**The key is a secret.** It is never sent to a game, never printed and never on
+curl's command line; the row shows its last four characters. Whoever has the
+link file can put results in the league's inbox, so treat it like the
+password. A file the League Manager refuses for good (too large, unreadable) is
+kept in `Data/prlm/refused` for Smart Import.
+
+**What it needs** on a self-hosted server: `curl` and outbound HTTPS to the
+League Manager, as for [Discord](#posting-results-to-discord).
+
 ## Drag racing (parallel game mode)
 
 A tournament ladder run down a drag strip: its own server events, its own

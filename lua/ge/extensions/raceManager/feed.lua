@@ -49,7 +49,8 @@ local OVERLAY_FILE = '/ui/modules/apps/RaceManager/overlay.html'
 local STYLE_PAGE_FILE = '/ui/modules/apps/RaceManager/style.html'
 local CONTROL_PAGE_FILE = '/ui/modules/apps/RaceManager/control.html'
 -- Race control: declared here, filled in after the write path it shares.
-local Ctl = { MAX_BODY = 512 }
+-- Ctl.prlm is the League Manager page (/prlm, feedprlm.lua): read only.
+local Ctl = { MAX_BODY = 512, prlm = require('raceManager/feedprlm') }
 -- Saved looks on the race server, the same way (server/RaceManager/looks.lua).
 local Looks = { MAX_BYTES = 16384, MAX_NAME = 32 }
 local DEFAULT_PORT = 8128
@@ -1130,6 +1131,8 @@ local function status()
       control = (s.control and s.controlKey) and (base .. '/control#key=' .. s.controlKey) or nil,
       lanControl = (s.control and s.controlKey and lanBase)
         and (lanBase .. '/control#key=' .. s.controlKey) or nil,
+      -- The League Manager page: no key, it only reads this PC's results.
+      prlm = base .. '/prlm',
     },
     canOpen = type(openWebBrowser) == 'function',
     styleSeq = S.styleSeq,
@@ -2091,6 +2094,14 @@ local function handle(cl, head, rest)
   if path == '/control' or path == '/control.html' or path == '/control.json' then
     return Ctl.get(cl, path, query, lower, headOnly)
   end
+  -- The League Manager page and this PC's results JSON (feedprlm.lua). Like
+  -- race control, no other site may frame the page.
+  if path == '/prlm' or path == '/prlm.html' or path:sub(1, 6) == '/prlm/' then
+    local code, ctype, body = Ctl.prlm.route(path, query)
+    if not code then return sendOnce(cl, response(404, nil, 'Not found\n', nil, headOnly)) end
+    return sendOnce(cl, response(code, ctype, body,
+      { "Content-Security-Policy: frame-ancestors 'none'", 'X-Frame-Options: DENY' }, headOnly))
+  end
 
   if path == '/stream' and not headOnly then
     cl.state = 'stream'
@@ -2557,6 +2568,16 @@ function D.feedCopyControl(lan)
   if url and type(setClipboard) == 'function' then copied = pcall(setClipboard, url) end
   if type(guihooks) == 'table' and type(guihooks.trigger) == 'function' then
     pcall(guihooks.trigger, 'RaceManagerFeedCopy', { copied = copied, what = 'control' })
+  end
+end
+
+-- The League Manager page's link onto the clipboard, as the style editor's.
+function D.feedCopyPrlm()
+  local url = status().urls.prlm
+  local copied = false
+  if url and type(setClipboard) == 'function' then copied = pcall(setClipboard, url) end
+  if type(guihooks) == 'table' and type(guihooks.trigger) == 'function' then
+    pcall(guihooks.trigger, 'RaceManagerFeedCopy', { copied = copied, what = 'prlm' })
   end
 end
 

@@ -152,17 +152,20 @@ update.
 A module built the way `discord.lua` is, and loaded the same way (`pcall`,
 nothing global at file scope):
 
-- **Settings** in `Data/prlm.json`: the league's **link key** (made in PRLM's
-  League Setup, revocable there), which session kinds to send, on/off. The key
-  is a secret under the same rules as the webhook URL: never sent to a client,
-  never printed, read by curl from a config file, not its command line.
-- **Admin tab row "League Manager"**: paste the key, **Test** (PRLM answers with
-  the league's name, so the admin sees it is the right league), what is sent,
-  the last send and **Retry**. Admin tier only.
-- **One door to the network.** The curl job runner (script, spawn, `.done`
-  polling, retries, error text) moves out of `discord.lua` into a shared
-  `net.lua` that both use, behind the same `onlineFeatures` check. Discord's
-  tests must pass unchanged before anything is added.
+- **Per league, invisible until linked** (decided). The link is a **file**,
+  `Data/prlm.json`, that PRLM's League Setup hands out (`prlm-link/1`: site,
+  league id and name, the server's label, the key). No file, no row, no JSON,
+  no network: a league that does not use PRLM sees nothing. There is nothing to
+  paste on the panel. The key is a secret under the same rules as the webhook
+  URL: never sent to a client, never printed, read by curl from a config file,
+  not its command line.
+- **Admin tab row "League Manager"**, only on a linked server: the league's
+  name, **Test** (PRLM answers with the league's name; admin tier, online
+  servers only), the last send, **Retry** (either tier), and files PRLM refused
+  for good (kept in `Data/prlm/refused` for Smart Import).
+- **Its own curl runner** in `prlm.lua`, built like `discord.lua`'s and behind
+  the same `onlineFeatures` check. (Built that way rather than a shared
+  `net.lua`, so Discord's code is untouched.)
 - **An outbox on disk** (`Data/prlm/outbox/`), not just memory: a restart, or
   PRLM being down for an evening, must not lose a race. Sent one at a time from
   the tick; kept until PRLM answers 2xx, or 7 days.
@@ -174,14 +177,16 @@ nothing global at file scope):
 The admin's game already has every results file (Phase 1 JSON included) and
 serves the feed. A **League Manager** page beside the race control page:
 
-- `http://127.0.0.1:8128/prlm#key=...`, behind the feed's own key, admin only,
-  as the race control page is.
-- Lists the results files on this PC, newest first, each with **Send to League
-  Manager** and what PRLM answered. **Send new results automatically** while the
-  page is open.
-- The PRLM link key is kept in the admin's `settings/raceManager/prlm.json`,
-  never on the server. The page posts straight to phoenixrlm.com; PRLM allows
-  that one route from `127.0.0.1`/`localhost` origins.
+- `http://127.0.0.1:8128/prlm`, read only (the results JSON on this PC, which
+  every driver already saw). The Feed panel shows its link only while the
+  server is linked and does not go online by itself.
+- Lists the results files on this PC, newest first, each with **Send** and what
+  PRLM answered. **Send new results automatically** while the page is open
+  (only results that arrive after it is turned on).
+- The admin drops the **same link file** into the page once; it is kept in that
+  browser's storage for the page, never in the game or on the server. The page
+  posts straight to the League Manager; PRLM allows `/api/v1/prm/*` from
+  `127.0.0.1`, `localhost` and private-network origins.
 - Nothing on the server changes and nothing goes online from it, so it is safe
   on every host.
 
@@ -276,6 +281,8 @@ reaches results.
 - The League Manager link is **free**.
 - **Auto-save** in PRLM is a league option, off until turned on.
 - **Contacts**: worth a spike before any promise.
+- **Per league**: only a server with a league's link file shows or does
+  anything; PRLM offers link files only to leagues that race BeamNG.
 
 ### Open questions for the admins
 

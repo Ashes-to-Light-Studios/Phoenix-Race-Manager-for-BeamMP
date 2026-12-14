@@ -3,3 +3,12 @@
 - **More from Ashes to Light Studios.** The download page has a strip with the
   studio's other projects (the League Manager, the Sim Racing Multiplayer
   Career Mode, the Prodigy Racing Association) and a link to all of them.
+- **Results into the League Manager.** A league that runs on Phoenix Racing
+  League Manager links its server with a link file made in League Setup
+  (`Data/prlm.json`), and each race, heat, feature, derby and drag tournament
+  goes to the league's review inbox as it closes. A server that goes online
+  sends them itself; on a rented host, the feed's new League Manager page sends
+  them from an admin's PC. A server with no link file shows nothing of it.
+- **Results as JSON.** A linked server writes each session's results as
+  `prm-results/1` JSON beside the text file, and sends it to admins' PCs with
+  the text copy. The League Manager's Smart Import reads it.
