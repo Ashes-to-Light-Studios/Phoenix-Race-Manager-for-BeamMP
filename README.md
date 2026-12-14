@@ -21,6 +21,11 @@ your own PC, on Discord, or all three.
 > [Compatibility](docs/COMPATIBILITY.md) (what each BeamNG and BeamMP release
 > changed) and the [Changelog](CHANGELOG.md).
 
+PRM is made by **Ashes to Light Studios**, who also make the
+[Phoenix Racing League Manager](https://phoenixrlm.com/) (league standings,
+stats and sign-ups; a PRM results table pastes straight into its Smart Import)
+and more: see [all our projects](https://phoenixrlm.com/studio).
+
 ## Install
 
 You need a **BeamMP server you control**. Racing is multiplayer-only; offline
@@ -286,6 +291,7 @@ expect without touching any of it.
 | **[Lap records](docs/REFERENCE.md#lap-records)** | Each driver's fastest lap on every saved layout, per map, kept across restarts and open to everyone. Scored from qualifying and races. An admin can take a time off or clear a board in game, or edit the JSON on the server. |
 | **[Where results go](docs/REFERENCE.md#where-results-go)** | A results file for every race, derby and drag tournament, kept on the server, sent to each admin's PC, both or neither. Two switches on the Admin tab, off until you turn them on. |
 | **[Results on Discord](docs/REFERENCE.md#posting-results-to-discord)** | Paste a channel's webhook URL on the Admin tab and every race, derby and drag tournament posts its results there as it closes, with the full results file attached. Qualifying too if you want it. For a server on your own machine (**Online features** on the Admin tab), and off until a webhook is set. |
+| **[Results to the League Manager](docs/REFERENCE.md#sending-results-to-the-league-manager)** | For a league on [Phoenix Racing League Manager](https://phoenixrlm.com/): put the link file the league made there on the server, and every race, derby and drag tournament goes to the league's review inbox as it closes. **Load tonight's race** sends them with the race already chosen. A rented server sends from an admin's PC through the broadcast feed. A server with no link file shows none of it. |
 | **[Drag racing](docs/REFERENCE.md#drag-racing-parallel-game-mode)** | A tournament ladder down a drag strip: single or double elimination, or a points shootout. Two to eight cars a pass with any number going through, a christmas tree with real red lights, reaction times, elapsed times and trap speeds, and dial-in bracket racing. Scores into the cup on a table of its own. The strip is an ordinary point-to-point layout saved with the type Drag, so the track editor already builds one, and a practice pass lets one driver try it before a field turns up. |
 | **[Broadcast board](docs/REFERENCE.md#broadcast-board-spectators)** | A spectator's board for streaming: the whole field with car numbers, team colors and last laps, the drivers who are out and why, a race control log, cup standings, a running derby or drag ladder (with its bracket) in place of the last race, and click a name to put the camera on that car in orbit. |
 | **[Broadcast feed](docs/REFERENCE.md#broadcast-feed)** | Live race data for your stream's overlay software: positions, the starting grid, laps and last laps, gaps, who has taken the joker, pit stops, flags and a feed of what just happened, and the demo derby and drag ladder with a drag bracket view, as JSON and a live stream on `http://127.0.0.1:8128`, plus a ready-made overlay for an OBS Browser Source, styled in your browser with your league's colors, logos and fonts, and team colors and car numbers from the server's [Teams](docs/REFERENCE.md#teams-and-car-numbers) list. Served by your own game, so it works on a rented server: nothing runs on the server for it. |

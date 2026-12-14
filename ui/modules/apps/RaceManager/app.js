@@ -2135,10 +2135,11 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       $scope.$on('RaceManagerFeedCopy', function (event, data) {
         $scope.$evalAsync(function () {
           var ok = !!(data && data.copied);
-          var what = data && data.what === 'control' ? 'control' : 'style';
+          var what = data && (data.what === 'control' || data.what === 'prlm') ? data.what : 'style';
           $scope.feedUi.copied = ok;
           $scope.feedUi.copiedWhat = what;
           if (!ok && what === 'control') { $scope.feedUi.showControl = true; }
+          else if (!ok && what === 'prlm') { $scope.feedUi.showPrlm = true; }
           else if (!ok) { $scope.feedUi.showKey = true; }
           if (feedCopyTimer) { clearTimeout(feedCopyTimer); feedCopyTimer = null; }
           if (ok) {
@@ -2172,6 +2173,12 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         bngApi.engineLua('raceManager.feedCopyControl(' + (lan === true) + ')');
       };
       $scope.feedToggleControlLink = function () { $scope.feedUi.showControl = !$scope.feedUi.showControl; };
+      // The League Manager page (feedprlm.lua): only while the server is linked
+      // to a league and cannot send its results itself.
+      $scope.feedCopyPrlm = function () {
+        $scope.feedUi.copied = false;
+        bngApi.engineLua('raceManager.feedCopyPrlm()');
+      };
       $scope.feedNewControlKeyAsk = function () { $scope.feedUi.newControlKeyConfirm = true; };
       $scope.feedNewControlKeyCancel = function () { $scope.feedUi.newControlKeyConfirm = false; };
       $scope.feedNewControlKey = function () {
@@ -3182,6 +3189,12 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
               $scope.uploadUi.listed = true;
               $scope.uploadRefresh();
             }
+          }
+          // The League Manager link: on every admin send while the server is
+          // linked to a league, and gone (no row) as soon as it is not.
+          if (data.resultsSave) {
+            $scope.prmLeague = (data.prmLeague && typeof data.prmLeague === 'object') ? data.prmLeague : null;
+            $scope.prmContacts = (data.prmContacts && typeof data.prmContacts === 'object') ? data.prmContacts : null;
           }
           // And the Discord add-on, when the server has it.
           if (data.prmDiscord && typeof data.prmDiscord === 'object') {
@@ -5938,6 +5951,48 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         if (d.sending) { return s + '. Sending now…'; }
         if (d.queued) { return s + '. ' + d.queued + ' waiting to send.'; }
         return s + '.';
+      };
+
+      // ------------------------------------------------------------------
+      // The League Manager link (server/RaceManager/prlm.lua, optional)
+      // ------------------------------------------------------------------
+      // prmLeague rides this admin's own RaceManagerUpdate, and only from a
+      // server linked to a league. Nothing here is set from the panel: the
+      // link is the file the league made in the League Manager.
+      $scope.prmLeague = null;
+      // The contacts log (contacts.lua, a test build): full admins only.
+      $scope.prmContacts = null;
+      $scope.contactLogSet = function (on) { bngApi.engineLua('raceManager.contactLogSet(' + (on ? 'true' : 'false') + ')'); };
+      $scope.prlmTest = function () { bngApi.engineLua('raceManager.prlmTest()'); };
+      $scope.prlmRetry = function () { bngApi.engineLua('raceManager.prlmRetry()'); };
+      // Tonight's race (Load tonight's race): results the server sends arrive
+      // in the League Manager with that race chosen. The admin tier's.
+      $scope.prlmTonight = function () { bngApi.engineLua('raceManager.prlmTonight()'); };
+      $scope.prlmTonightClear = function () { bngApi.engineLua('raceManager.prlmTonightClear()'); };
+      $scope.prlmTonightText = function () {
+        var t = $scope.prmLeague && $scope.prmLeague.tonight;
+        if (!t) { return ''; }
+        var bits = [t.name];
+        if (t.track) { bits.push('at ' + t.track); }
+        if (t.date) { bits.push('(' + t.date + ')'); }
+        var s = bits.join(' ');
+        if (t.season) { s += ', ' + t.season; }
+        s += ', ' + (t.entered || 0) + ' entered';
+        if (t.heats) { s += '. A heat night: staff match each session in the League Manager'; }
+        return s;
+      };
+      $scope.prlmStatusText = function () {
+        var d = $scope.prmLeague;
+        if (!d) { return ''; }
+        var s = 'Linked to ' + (d.league || 'a league') + (d.label ? ' (' + d.label + ')' : '') + '.';
+        if (!d.online) {
+          return s + ' This server does not go online by itself, so results go to admins\' PCs:'
+            + ' the League Manager page on the feed sends them.';
+        }
+        if (d.testing) { return s + ' Testing…'; }
+        if (d.sending) { return s + ' Sending now…'; }
+        if (d.queued) { return s + ' ' + d.queued + ' waiting to send.'; }
+        return s + ' Results go to its review inbox as each session closes.';
       };
 
       // ------------------------------------------------------------------

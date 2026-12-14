@@ -1100,6 +1100,12 @@ finishTournament = function (reason)
       format = drag.format, entrants = #ladder.entrants, reason = reason,
       file = out and out.path, results = out and { name = out.name, text = out.text } })
   end
+  -- The League Manager link, when this server has one (prlm.lua).
+  if race.prlmSession then
+    posted = race.prlmSession('drag', { list = ladder.finishOrder, classified = dragClassification(),
+      format = drag.format, entrants = #ladder.entrants, reason = reason,
+      file = out and out.path, name = out and out.name }) or posted
+  end
   noteResultsUnsaved(out, posted)
 end
 

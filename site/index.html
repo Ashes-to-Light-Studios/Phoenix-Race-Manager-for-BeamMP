@@ -146,6 +146,14 @@
   .feature h3 { margin: 0 0 6px; font-size: 16px; color: var(--ember-soft); }
   .feature p { margin: 0; color: var(--muted); font-size: 15px; }
 
+  .studio { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .project { display: flex; flex-direction: column; padding: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; color: var(--text); text-decoration: none; transition: border-color 0.15s ease; }
+  .project:hover { color: var(--text); border-color: var(--ember); }
+  .project img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: 10px; margin-bottom: 12px; }
+  .project h3 { margin: 0 0 6px; font-size: 16px; color: var(--ember-soft); }
+  .project p { margin: 0; color: var(--muted); font-size: 15px; }
+  .more { margin: 16px 0 0; }
+
   footer { padding: 30px 0 46px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
   footer nav { display: flex; flex-wrap: wrap; gap: 8px 22px; margin-bottom: 12px; }
   footer p { margin: 0; }
@@ -155,7 +163,7 @@
     .logo { max-width: 460px; margin: 0 auto; display: block; }
     /* minmax(0, ...), not 1fr: a 1fr column grows to the Linux command's
        unbroken line and pushes the page past the screen. */
-    .cards, .features { grid-template-columns: minmax(0, 1fr); }
+    .cards, .features, .studio { grid-template-columns: minmax(0, 1fr); }
   }
   @media (max-width: 480px) {
     .wrap { padding: 0 16px; }
@@ -224,6 +232,31 @@
     </div>
   </section>
 
+  <!-- The studio's other projects. Written into the page rather than fetched
+       from phoenixrlm.com/api/studio, so the page loads the same with the
+       League Manager down; the full, current list is phoenixrlm.com/studio. -->
+  <section aria-labelledby="studio">
+    <h2 id="studio">More from Ashes to Light Studios</h2>
+    <div class="studio">
+      <a class="project" href="https://phoenixrlm.com/">
+        <img src="studio/prlm.jpg" width="200" height="200" alt="" loading="lazy">
+        <h3>Phoenix Racing League Manager</h3>
+        <p>Standings, stats, sign-ups and stewarding for your league, whatever sims it races. Paste a PRM results table into its Smart Import.</p>
+      </a>
+      <a class="project" href="https://ashes-to-light-studios.github.io/sim-racing-mpcm/">
+        <img src="studio/srmpc.jpg" width="360" height="196" alt="" loading="lazy">
+        <h3>Sim Racing Multiplayer Career Mode</h3>
+        <p>A racing career across 25+ sims, BeamNG.drive included: on your own in the browser, or with your league.</p>
+      </a>
+      <a class="project" href="https://pra.phoenixrlm.com/">
+        <img src="studio/pra.png" width="256" height="256" alt="" loading="lazy">
+        <h3>Prodigy Racing Association</h3>
+        <p>The studio's own racing community: leagues across iRacing, Wreckfest, Gran Turismo 7 and more.</p>
+      </a>
+    </div>
+    <p class="more"><a href="https://phoenixrlm.com/studio">All our projects &rarr;</a></p>
+  </section>
+
   <footer>
     <nav>
       <a id="notes" href="https://github.com/Ashes-to-Light-Studios/Phoenix-Race-Manager-for-BeamMP/releases/latest">What's new</a>
@@ -231,7 +264,7 @@
       <a href="https://github.com/Ashes-to-Light-Studios/Phoenix-Race-Manager-for-BeamMP">Source code</a>
       <a href="https://github.com/Ashes-to-Light-Studios/Phoenix-Race-Manager-for-BeamMP#support-development">Support development</a>
     </nav>
-    <p>Free and open source under the MIT License. Not affiliated with BeamNG GmbH or the BeamMP team.</p>
+    <p>An <a href="https://phoenixrlm.com/studio">Ashes to Light Studios</a> project. Free and open source under the MIT License. Not affiliated with BeamNG GmbH or the BeamMP team.</p>
   </footer>
 
 </main>

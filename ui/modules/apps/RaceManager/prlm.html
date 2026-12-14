@@ -1,0 +1,369 @@
+<!doctype html>
+<!--
+  Phoenix Race Manager: THE LEAGUE MANAGER PAGE, served by the game at /prlm
+  (feedprlm.lua).
+
+  For a race server that does not go online by itself (a rented host). A server
+  linked to a league sends each session's prm-results JSON to the admins' PCs;
+  this page posts those files to the league's Phoenix Racing League Manager,
+  from this browser. They land in the league's review inbox: nothing is scored
+  until staff press Save there.
+
+  The link file (prlm.json, from the League Manager's League Setup) is dropped
+  in once and kept in this browser's storage for this page. Its key goes only to
+  the League Manager's own address, never to the game or the race server.
+
+  Reads /prlm/files.json and /prlm/file?name=..., nothing else from the game.
+  Text is drawn with textContent only.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>PRM League Manager</title>
+<style>
+  :root {
+    --page: #0d0f14; --card: #161a23; --edge: #272c3a; --text: #e9ecf3; --muted: #98a1b3;
+    --accent: #ff8a3d; --green: #3ddc84; --yellow: #ffd23f; --red: #ff4d4f; --blue: #4ea8ff;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: var(--page); color: var(--text); }
+  body { font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; padding: 12px 16px 32px; max-width: 760px; margin: 0 auto; }
+  header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  header h1 { font-size: 18px; margin: 0; flex: 1; letter-spacing: .02em; }
+  .card { background: var(--card); border: 1px solid var(--edge); border-radius: 10px; padding: 12px 14px; margin-bottom: 12px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 0 0 8px; }
+  .note { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+  .ok { color: var(--green); }
+  .bad { color: var(--red); }
+  .warn { color: var(--yellow); }
+  .league { font-size: 18px; font-weight: 700; }
+  button { font: inherit; font-weight: 600; color: var(--text); background: #222837; border: 1px solid var(--edge); border-radius: 8px; padding: 8px 12px; min-height: 38px; cursor: pointer; }
+  button:hover { border-color: #3a4256; }
+  button:disabled { opacity: .4; cursor: default; }
+  button.go { background: rgba(61, 220, 132, .16); border-color: rgba(61, 220, 132, .5); }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 8px; }
+  .drop { border: 2px dashed var(--edge); border-radius: 10px; padding: 18px; text-align: center; color: var(--muted); }
+  .drop.over { border-color: var(--accent); color: var(--text); }
+  textarea { width: 100%; min-height: 70px; background: #0f1219; color: var(--text); border: 1px solid var(--edge); border-radius: 8px; padding: 8px; font: 13px ui-monospace, monospace; }
+  table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+  td { padding: 8px 6px; border-top: 1px solid var(--edge); vertical-align: middle; }
+  td.what { font-weight: 600; }
+  td.what small { display: block; font-weight: 400; color: var(--muted); }
+  td.act { width: 1%; white-space: nowrap; text-align: right; }
+  a { color: var(--blue); }
+  label.switch { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+  .hidden { display: none; }
+</style>
+</head>
+<body>
+<header><h1>Send results to the League Manager</h1></header>
+
+<div class="card" id="linkCard">
+  <h2>League</h2>
+  <div id="linked" class="hidden">
+    <div class="league" id="leagueName"></div>
+    <div class="note" id="leagueSub"></div>
+    <div class="row">
+      <button id="testBtn">Test</button>
+      <button id="forgetBtn">Forget this link</button>
+      <span id="testOut" class="note"></span>
+    </div>
+    <div class="row">
+      <button id="tonightBtn">Load tonight's race</button>
+      <span id="tonightOut" class="note"></span>
+    </div>
+    <label class="switch hidden" id="tonightUse"><input type="checkbox" id="tonightOn" checked>
+      Send this PC's results from that night to it</label>
+  </div>
+  <div id="unlinked">
+    <p class="note" style="margin-top:0">
+      Drop the link file your league made in the League Manager (League Setup, BeamMP Race Manager:
+      <b>prlm.json</b>) here, once. It is kept in this browser, for this page only.
+    </p>
+    <div class="drop" id="drop">Drop prlm.json here, or <button id="pickBtn">choose the file</button>
+      <input type="file" id="pick" accept=".json,application/json" class="hidden"></div>
+    <p class="note">Or paste what is in it:</p>
+    <textarea id="paste" spellcheck="false" placeholder='{"schema":"prlm-link/1", ...}'></textarea>
+    <div class="row"><button id="pasteBtn">Use this link</button><span id="linkErr" class="bad"></span></div>
+  </div>
+</div>
+
+<div class="card">
+  <h2>Results on this PC</h2>
+  <label class="switch"><input type="checkbox" id="auto"> Send new results automatically while this page is open</label>
+  <p class="note" id="autoNote"></p>
+  <table><tbody id="files"></tbody></table>
+  <p class="note" id="filesNote"></p>
+</div>
+
+<p class="note">
+  Results land in your league's review inbox: nothing is scored until staff press Save there
+  (unless your league turned on saving automatically). Each file is sent once; Send again
+  only if staff ask for it.
+</p>
+
+<script>
+(function () {
+  'use strict';
+  var LINK_KEY = 'prm.prlm.link';
+  var SENT_KEY = 'prm.prlm.sent';
+  var AUTO_KEY = 'prm.prlm.auto';
+  var NAME = /^[A-Za-z_]*results_[\d_-]+\.json$/;
+
+  function $(id) { return document.getElementById(id); }
+  function load(k, d) { try { var v = JSON.parse(localStorage.getItem(k)); return v == null ? d : v; } catch (e) { return d; } }
+  function save(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* private mode */ } }
+  function text(el, s) { el.textContent = s == null ? '' : String(s); }
+
+  // The site's origin, or null: https, or a League Manager on this PC for a test.
+  function checkSite(s) {
+    if (typeof s !== 'string') { return null; }
+    s = s.trim().replace(/\/+$/, '');
+    if (/^https:\/\/[a-z0-9.-]+\.[a-z0-9-]+(:\d{1,5})?$/i.test(s)) { return s.toLowerCase(); }
+    if (/^http:\/\/(localhost|127\.0\.0\.1):\d{1,5}$/.test(s)) { return s; }
+    return null;
+  }
+  function checkLink(data) {
+    if (!data || typeof data !== 'object') { return 'That is not a link file from the League Manager.'; }
+    if (typeof data.schema !== 'string' || !/^prlm-link\/\d+$/.test(data.schema)) { return 'That is not a link file from the League Manager.'; }
+    if (data.schema !== 'prlm-link/1') { return 'That link file is from a newer League Manager: update Race Manager.'; }
+    if (!checkSite(data.site)) { return 'The site in that file is not one this page sends to.'; }
+    if (typeof data.key !== 'string' || !/^prm_[A-Za-z0-9]{32,64}$/.test(data.key)) { return 'The key in that file is not a League Manager link key.'; }
+    if (!data.league || typeof data.league.id !== 'string') { return 'That file does not say which league it links.'; }
+    return null;
+  }
+
+  var link = load(LINK_KEY, null);
+  if (link && checkLink(link)) { link = null; }
+  var sent = load(SENT_KEY, {});           // league id -> { file name -> { at, url, error } }
+  var auto = load(AUTO_KEY, null);         // { league, since: [names seen when turned on] } or null
+  var files = [];
+  var busy = {};
+
+  function sentFor() {
+    if (!link) { return {}; }
+    if (!sent[link.league.id]) { sent[link.league.id] = {}; }
+    return sent[link.league.id];
+  }
+
+  function useLink(data) {
+    var why = checkLink(data);
+    if (why) { text($('linkErr'), why); return; }
+    link = { schema: data.schema, site: checkSite(data.site), key: data.key,
+      league: { id: data.league.id, name: String(data.league.name || 'your league').slice(0, 80) },
+      label: typeof data.label === 'string' ? data.label.slice(0, 60) : '' };
+    save(LINK_KEY, link);
+    text($('linkErr'), '');
+    $('paste').value = '';
+    draw();
+  }
+  function readFileInput(file) {
+    if (!file) { return; }
+    if (file.size > 4096) { text($('linkErr'), 'That file is too large to be a link file.'); return; }
+    var r = new FileReader();
+    r.onload = function () {
+      try { useLink(JSON.parse(String(r.result))); } catch (e) { text($('linkErr'), 'That file is not JSON.'); }
+    };
+    r.readAsText(file);
+  }
+
+  $('pickBtn').onclick = function (e) { e.preventDefault(); $('pick').click(); };
+  $('pick').onchange = function () { readFileInput($('pick').files[0]); };
+  var drop = $('drop');
+  drop.addEventListener('dragover', function (e) { e.preventDefault(); drop.classList.add('over'); });
+  drop.addEventListener('dragleave', function () { drop.classList.remove('over'); });
+  drop.addEventListener('drop', function (e) {
+    e.preventDefault(); drop.classList.remove('over');
+    readFileInput(e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]);
+  });
+  $('pasteBtn').onclick = function () {
+    try { useLink(JSON.parse($('paste').value)); } catch (e) { text($('linkErr'), 'That is not JSON.'); }
+  };
+  $('forgetBtn').onclick = function () {
+    if (!confirm('Forget the link to ' + link.league.name + '? You will need the link file again.')) { return; }
+    tonight = null; text($('tonightOut'), ''); $('tonightUse').classList.add('hidden');
+    link = null; auto = null;
+    localStorage.removeItem(LINK_KEY); localStorage.removeItem(AUTO_KEY);
+    draw();
+  };
+
+  function api(path, body) {
+    var opts = { method: body ? 'POST' : 'GET', headers: { Authorization: 'Bearer ' + link.key },
+      mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' };
+    if (body) { opts.headers['Content-Type'] = 'application/json'; opts.body = body; }
+    return fetch(link.site + path, opts).then(function (res) {
+      return res.text().then(function (t) {
+        var data = null;
+        try { data = JSON.parse(t); } catch (e) { data = null; }
+        return { status: res.status, data: data };
+      });
+    });
+  }
+  function why(res) {
+    var msg = res.data && typeof res.data.error === 'string' ? res.data.error : '';
+    if (res.status === 401 || res.status === 403) { return 'The League Manager refused the link key: it was revoked or replaced. Make a new link file in League Setup.'; }
+    if (res.status === 413) { return 'Too large for the League Manager.'; }
+    if (res.status === 429) { return 'The League Manager asked for fewer sends: try again in a while.'; }
+    return 'The League Manager answered ' + res.status + (msg ? ': ' + msg : '') + '.';
+  }
+
+  $('testBtn').onclick = function () {
+    text($('testOut'), 'Testing…'); $('testOut').className = 'note';
+    api('/api/v1/prm/ping').then(function (res) {
+      if (res.status === 200 && res.data && res.data.league) {
+        text($('testOut'), 'Linked to ' + res.data.league.name + '.'); $('testOut').className = 'note ok';
+      } else {
+        text($('testOut'), why(res)); $('testOut').className = 'note bad';
+      }
+    }, function () {
+      text($('testOut'), 'Could not reach ' + link.site + '. Is this PC online?'); $('testOut').className = 'note bad';
+    });
+  };
+
+  // Tonight's race (GET /api/v1/prm/tonight), for a server that cannot ask
+  // itself: files from that night that name no race are sent naming it, so
+  // they arrive in the League Manager with the race chosen. Kept for this
+  // page's visit only.
+  var tonight = null;
+  $('tonightBtn').onclick = function () {
+    text($('tonightOut'), 'Loading…'); $('tonightOut').className = 'note';
+    api('/api/v1/prm/tonight').then(function (res) {
+      var r = res.status === 200 && res.data ? res.data.race : undefined;
+      if (r && typeof r.id === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(r.id)) {
+        tonight = { id: r.id, date: String(r.date || '').slice(0, 10) };
+        var bits = [r.name || 'Race'];
+        if (r.track) { bits.push('at ' + r.track); }
+        if (r.date) { bits.push('(' + r.date + ')'); }
+        var n = Array.isArray(res.data.entries) ? res.data.entries.length : 0;
+        text($('tonightOut'), 'Tonight: ' + bits.join(' ') + (r.season ? ', ' + r.season : '') + ', ' + n + ' entered.');
+        $('tonightOut').className = 'note ok';
+      } else if (res.status === 200) {
+        tonight = null;
+        text($('tonightOut'), 'The League Manager has no BeamNG race coming up.');
+      } else {
+        tonight = null;
+        text($('tonightOut'), why(res)); $('tonightOut').className = 'note bad';
+      }
+      $('tonightUse').classList.toggle('hidden', !tonight);
+    }, function () {
+      text($('tonightOut'), 'Could not reach ' + link.site + '. Is this PC online?'); $('tonightOut').className = 'note bad';
+    });
+  };
+
+  // The file, naming tonight's race when it names none and ended within a day
+  // and a half of the race's date. Anything else is sent exactly as written.
+  function withTonight(body) {
+    if (!tonight || !$('tonightOn').checked) { return body; }
+    var doc;
+    try { doc = JSON.parse(body); } catch (e) { return body; }
+    if (!doc || typeof doc !== 'object' || doc.prlm_race_id) { return body; }
+    var ended = Date.parse(doc.ended_at || '');
+    var day = Date.parse(tonight.date + 'T12:00:00Z');
+    if (!isFinite(ended) || !isFinite(day) || Math.abs(ended - day) > 36 * 3600 * 1000) { return body; }
+    doc.prlm_race_id = tonight.id;
+    return JSON.stringify(doc);
+  }
+
+  function send(name) {
+    if (!link || busy[name]) { return Promise.resolve(); }
+    busy[name] = true; draw();
+    return fetch('/prlm/file?name=' + encodeURIComponent(name), { cache: 'no-store' })
+      .then(function (res) { if (!res.ok) { throw new Error('gone'); } return res.text(); })
+      .then(function (body) { return api('/api/v1/prm/submissions', withTonight(body)); })
+      .then(function (res) {
+        var mine = sentFor();
+        if (res.status >= 200 && res.status < 300) {
+          var url = res.data && typeof res.data.review_url === 'string'
+            && res.data.review_url.indexOf(link.site + '/') === 0 ? res.data.review_url : '';
+          mine[name] = { at: Date.now(), url: url };
+        } else {
+          mine[name] = { at: Date.now(), error: why(res) };
+        }
+        save(SENT_KEY, sent);
+      }, function (e) {
+        sentFor()[name] = { at: Date.now(), error: e && e.message === 'gone'
+          ? 'The file is no longer on this PC.' : 'Could not reach ' + link.site + '. Is this PC online?' };
+        save(SENT_KEY, sent);
+      })
+      .then(function () { busy[name] = false; draw(); });
+  }
+
+  function describe(name) {
+    var m = name.match(/^([A-Za-z_]*?)_?results_(\d{4})-(\d\d)-(\d\d)_(\d\d)-(\d\d)/);
+    var kind = !m || !m[1] ? 'Race' : m[1] === 'derby' ? 'Demo derby' : m[1] === 'drag' ? 'Drag tournament' : m[1];
+    return { kind: kind, when: m ? (m[2] + '-' + m[3] + '-' + m[4] + ' ' + m[5] + ':' + m[6]) : '' };
+  }
+
+  function draw() {
+    $('linked').classList.toggle('hidden', !link);
+    $('unlinked').classList.toggle('hidden', !!link);
+    $('auto').disabled = !link;
+    $('auto').checked = !!(link && auto && auto.league === link.league.id);
+    text($('autoNote'), $('auto').checked ? 'New results are sent as they arrive. Results from before you turned this on are left to you.' : '');
+    if (link) {
+      text($('leagueName'), link.league.name);
+      text($('leagueSub'), (link.label ? link.label + ' · ' : '') + link.site.replace(/^https?:\/\//, '') + ' · key …' + link.key.slice(-4));
+    }
+    var body = $('files');
+    while (body.firstChild) { body.removeChild(body.firstChild); }
+    var mine = sentFor();
+    files.forEach(function (name) {
+      var d = describe(name), s = mine[name];
+      var tr = document.createElement('tr');
+      var what = document.createElement('td'); what.className = 'what';
+      text(what, d.kind);
+      var small = document.createElement('small');
+      text(small, d.when + (s && !s.error ? ' · sent' : ''));
+      what.appendChild(small);
+      if (s && s.error) { var e = document.createElement('small'); e.className = 'bad'; text(e, s.error); what.appendChild(e); }
+      if (s && s.url) {
+        var a = document.createElement('a'); a.href = s.url; a.target = '_blank'; a.rel = 'noopener noreferrer';
+        text(a, 'Review in the League Manager'); var sm = document.createElement('small'); sm.appendChild(a); what.appendChild(sm);
+      }
+      var act = document.createElement('td'); act.className = 'act';
+      var b = document.createElement('button');
+      b.className = s && !s.error ? '' : 'go';
+      b.disabled = !link || !!busy[name];
+      text(b, busy[name] ? 'Sending…' : s && !s.error ? 'Send again' : 'Send');
+      b.onclick = function () {
+        if (s && !s.error && !confirm('Already sent. Send it again? Staff will see it twice.')) { return; }
+        send(name);
+      };
+      act.appendChild(b);
+      tr.appendChild(what); tr.appendChild(act);
+      body.appendChild(tr);
+    });
+    text($('filesNote'), files.length ? '' : 'No results on this PC yet. They arrive here as each session closes on a linked server.');
+  }
+
+  $('auto').onchange = function () {
+    if (!link) { return; }
+    auto = $('auto').checked ? { league: link.league.id, since: files.slice() } : null;
+    save(AUTO_KEY, auto);
+    draw();
+  };
+
+  function refresh() {
+    return fetch('/prlm/files.json', { cache: 'no-store' }).then(function (r) { return r.json(); }).then(function (list) {
+      files = Array.isArray(list) ? list.filter(function (n) { return typeof n === 'string' && NAME.test(n); }) : [];
+      if (link && auto && auto.league === link.league.id) {
+        var mine = sentFor();
+        var next = Promise.resolve();
+        files.forEach(function (name) {
+          if (auto.since.indexOf(name) < 0 && !mine[name] && !busy[name]) { next = next.then(function () { return send(name); }); }
+        });
+      }
+      draw();
+    }, function () { text($('filesNote'), 'The game is not answering: is it running, with the feed on?'); });
+  }
+
+  draw();
+  refresh();
+  setInterval(refresh, 10000);
+})();
+</script>
+</body>
+</html>
