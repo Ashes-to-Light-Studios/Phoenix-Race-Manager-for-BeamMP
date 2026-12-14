@@ -21,6 +21,11 @@ your own PC, on Discord, or all three.
 > [Compatibility](docs/COMPATIBILITY.md) (what each BeamNG and BeamMP release
 > changed) and the [Changelog](CHANGELOG.md).
 
+PRM is made by **Ashes to Light Studios**, who also make the
+[Phoenix Racing League Manager](https://phoenixrlm.com/) (league standings,
+stats and sign-ups; a PRM results table pastes straight into its Smart Import)
+and more: see [all our projects](https://phoenixrlm.com/studio).
+
 ## Install
 
 You need a **BeamMP server you control**. Racing is multiplayer-only; offline
