@@ -8349,6 +8349,19 @@ do
   end
 end
 
+-- The contacts log (a test build): while a full admin has it on, this game
+-- reports its own car's contacts with other players' cars. See contacts.lua.
+do
+  local contacts = require('raceManager/contacts')
+  contacts.init({ inMultiplayer = inMultiplayer })
+  M.contactsUpdate = contacts.update
+  M.contactsOnLog = contacts.onLog
+end
+
+function M.contactLogSet(on)
+  if inMultiplayer() then TriggerServerEvent('RM_ContactLog', on and 'on' or 'off') end
+end
+
 -- Install from this PC: a release zip sent to the server over BeamMP's own
 -- connection, for a server that cannot download it. See upload.lua.
 do
@@ -8448,6 +8461,7 @@ function M.onUpdate(dt)
   M.trackMapUpdate(dt)
   M.splashUpdate(dt)        -- the welcome splash, only while it is up
   M.feedUpdate(dt)          -- the broadcast feed: one comparison while it is off
+  M.contactsUpdate(dt)      -- the contacts log (test): one comparison while it is off
   M.uploadUpdate(dt)        -- Install from this PC: one comparison unless sending
   M.libraryUpdate(dt)       -- A layout import: one lookup unless sending
   -- Props: the world follows props.list; the overlay only on the Props tab.
@@ -12820,6 +12834,8 @@ local DISPATCH = {
   RM_Records         = M.onRecords,
   -- Overlay looks saved on the server, for the style editor (feed.lua).
   RM_Looks           = M.feedLooks,
+  -- The contacts log (a test build): on or off (contacts.lua).
+  RM_ContactLog      = M.contactsOnLog,
 }
 
 local function bindServerHandlers()

@@ -17,3 +17,8 @@
   arrive in the league's inbox with it chosen (and, where the league saves
   automatically, can save themselves). The League Manager page on the feed has
   the same button for rented servers.
+- **Contacts log (test build).** Full admins can start a log of when cars
+  touch: each game reports its own car's contacts, and the server writes a CSV
+  in `Data/contacts` saying which contacts both games saw. Log only; nothing
+  about a race changes. It is there to find out whether contact detection is
+  reliable enough for stewards and results.

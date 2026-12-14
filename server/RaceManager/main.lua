@@ -2087,6 +2087,7 @@ local function broadcastState(targetPid)
     -- Admin sends only, and only on a server linked to a league: the League
     -- Manager link (prlm.lua), never its key.
     prmLeague    = selfAdmin and race.prlmSnapshot and race.prlmSnapshot(targetPid) or nil,
+    prmContacts  = selfAdmin and race.contactsSnapshot and race.contactsSnapshot(targetPid) or nil,
     -- The league's teams (teams.lua): on targeted sends and the one broadcast
     -- after a change, never the 3 Hz ticks. Admins also get every entry.
     teams        = race.teamsWire and race.teamsWire(targetPid) or nil,
@@ -8204,6 +8205,7 @@ function RM_onRequestState(pid, rawData)
   -- A listed account the join could not tell yet (the mod was still loading).
   auth.signInAccount(pid)
   broadcastState(pid)
+  if race.contactsJoined then race.contactsJoined(pid) end
   -- ...and the track, so a late arrival gets the gates. Not to a client that
   -- has one: a UI reload asks again, and the public track would replace its
   -- practice or private editor track.
@@ -11501,6 +11503,28 @@ end)()
 end)()
 
 -- ===========================================================================
+-- CONTACTS LOG (contacts.lua): a test build that logs when cars touch, to find
+-- out whether both games see it. Off until a full admin starts it; it changes
+-- nothing about a race. Without the module there is no row and no logging.
+-- ===========================================================================
+;(function ()
+  local ok, mod = pcall(require, 'contacts')
+  if not (ok and type(mod) == 'table') then
+    print('[RaceManager] contacts.lua did not load, so there is no contacts log: ' .. tostring(mod))
+    return
+  end
+  mod.paths.data = DATA_DIR
+  mod.init({
+    players = players, requireFull = auth.requireFull, isFull = auth.isFull, makeDirectory = makeDirectory,
+    pushAdmins = function ()
+      for pid in pairs(authenticatedPlayers) do broadcastState(pid) end
+    end,
+  })
+  race.contactsSnapshot = mod.snapshot
+  race.contactsJoined = mod.joined
+end)()
+
+-- ===========================================================================
 -- TEAMS AND CAR NUMBERS: its own module, installed the way the others are.
 -- Each driver row carries its team id and number; the list rides RM_Update on
 -- targeted sends and the broadcast after a change (teams.lua).
@@ -13825,6 +13849,8 @@ function onInit()
   MP.RegisterEvent('RM_PrlmRetry',        'RM_onPrlmRetry')
   MP.RegisterEvent('RM_PrlmTonight',      'RM_onPrlmTonight')
   MP.RegisterEvent('RM_PrlmTonightClear', 'RM_onPrlmTonightClear')
+  MP.RegisterEvent('RM_Contact',          'RM_onContact')
+  MP.RegisterEvent('RM_ContactLog',       'RM_onContactLog')
   MP.RegisterEvent('RM_PrlmTick',         'RM_PrlmTick')
   -- Teams and car numbers (teams.lua).
   MP.RegisterEvent('RM_TeamsSet',         'RM_onTeamsSet')

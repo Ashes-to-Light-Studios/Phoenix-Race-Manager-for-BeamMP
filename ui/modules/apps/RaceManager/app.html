@@ -5168,6 +5168,22 @@
         Lit means posted. In Discord: Edit Channel, Integrations, Webhooks, Copy Webhook URL.
       </span>
     </div>
+    <!-- THE CONTACTS LOG (server/RaceManager/contacts.lua): a test build that
+         logs when cars touch, to see whether both games agree. Full admins
+         only; it changes nothing about a race. -->
+    <div class="rm-adminbar rm-discord" ng-if="isAdmin && prmContacts">
+      <span class="rm-adminbar-label">Contacts log (test)</span>
+      <button class="rm-btn rm-btn-mini" ng-if="!prmContacts.on" ng-click="contactLogSet(true)"
+              title="Every game logs its own car's contacts with other players' cars. Nothing about the race changes.">Start</button>
+      <button class="rm-btn rm-btn-mini rm-btn-start" ng-if="prmContacts.on" ng-click="contactLogSet(false)"
+              title="Stop, and print how often both games saw the same contact">Stop</button>
+      <span class="rm-layouts-hint" ng-if="prmContacts.file">
+        {{ prmContacts.on ? 'Logging' : 'Last run' }}: {{ prmContacts.both }} seen by both games,
+        {{ prmContacts.oneSided }} one-sided{{ prmContacts.waiting ? ', ' + prmContacts.waiting + ' waiting' : '' }}.
+        {{ prmContacts.file }}
+      </span>
+      <span class="rm-maps-error" ng-if="prmContacts.unsupported">Cannot tell: {{ prmContacts.unsupported }}</span>
+    </div>
     <!-- THE LEAGUE MANAGER LINK (server/RaceManager/prlm.lua). Only on a
          server linked to a league, by the link file the league made in the
          League Manager: a league that does not use it has no row. The key is

@@ -3194,6 +3194,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           // linked to a league, and gone (no row) as soon as it is not.
           if (data.resultsSave) {
             $scope.prmLeague = (data.prmLeague && typeof data.prmLeague === 'object') ? data.prmLeague : null;
+            $scope.prmContacts = (data.prmContacts && typeof data.prmContacts === 'object') ? data.prmContacts : null;
           }
           // And the Discord add-on, when the server has it.
           if (data.prmDiscord && typeof data.prmDiscord === 'object') {
@@ -5959,6 +5960,9 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // server linked to a league. Nothing here is set from the panel: the
       // link is the file the league made in the League Manager.
       $scope.prmLeague = null;
+      // The contacts log (contacts.lua, a test build): full admins only.
+      $scope.prmContacts = null;
+      $scope.contactLogSet = function (on) { bngApi.engineLua('raceManager.contactLogSet(' + (on ? 'true' : 'false') + ')'); };
       $scope.prlmTest = function () { bngApi.engineLua('raceManager.prlmTest()'); };
       $scope.prlmRetry = function () { bngApi.engineLua('raceManager.prlmRetry()'); };
       // Tonight's race (Load tonight's race): results the server sends arrive

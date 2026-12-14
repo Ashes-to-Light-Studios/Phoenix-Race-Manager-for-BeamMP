@@ -6161,6 +6161,28 @@ kept in `Data/prlm/refused` for Smart Import.
 **What it needs** on a self-hosted server: `curl` and outbound HTTPS to the
 League Manager, as for [Discord](#posting-results-to-discord).
 
+## Contacts log (test build)
+
+A test of whether Race Manager can tell when two cars touch, for a stewards'
+contacts list and, if it proves reliable, an incident count in the results
+(docs/plans/PRLM-LINK.md, *Contacts between cars*). **Log only**: it changes
+nothing about a race, and it is off until a full admin starts it.
+
+**Running a test.** Two or three players on a server, racing close. A full
+admin presses **Start** on the **Contacts log (test)** row of the Admin tab.
+While it runs, each game reports when **its own** car starts touching another
+player's car (a long rub is one contact; the same car counts again after two
+seconds apart). The server pairs the reports: **both** when each car's game
+reported the other within two seconds, **one-sided** when only one did (lag can
+make a hit that only happened on one screen). **Stop** prints the totals and
+how often both games agreed.
+
+Each run is a CSV in `Data/contacts` (`contacts_<date>_<time>.csv`): time
+(UTC), the reporting driver's lap, the two drivers, *both* or *one-sided*, and
+each car's damage figure. A game that cannot see collisions says so once
+(*Cannot tell: …* on the row, `unsupported` in the CSV), which is an answer
+too. Send the CSV to the developers with a note of what happened on track.
+
 ## Drag racing (parallel game mode)
 
 A tournament ladder run down a drag strip: its own server events, its own

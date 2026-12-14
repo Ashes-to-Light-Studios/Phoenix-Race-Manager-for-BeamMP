@@ -259,6 +259,7 @@ local function race(over)
     resultsSave = { server = true, admins = true }, onlineFeatures = { on = true },
     prmUpdate = { latest = '1.0.0' }, prmDiscord = { webhookTail = '1234' },
     prmLeague = { league = 'Linked League Name', hint = 'keytail' },
+    prmContacts = { on = true, file = 'Data/contacts/contacts_secret.csv' },
     cautionPasses = { { passer = 'Bob', passed = 'Cara' } },
     drivers = {
       { id = 1, name = 'Alice', alias = 'Ace', status = 'racing', position = 1, gridPos = 3,
@@ -344,7 +345,7 @@ check(type(doc.seq) == 'number' and doc.seq >= 1 and type(doc.epoch) == 'number'
 -- NOTHING ADMIN-ONLY, anywhere in the body.
 for _, secret in ipairs({ 'youAreAdmin', 'youRole', 'resultsPath', 'C:/Users/secret',
     'resultsSave', 'onlineFeatures', 'prmUpdate', 'prmDiscord', 'webhookTail',
-    'prmLeague', 'Linked League Name', 'keytail',
+    'prmLeague', 'Linked League Name', 'keytail', 'prmContacts', 'contacts_secret',
     'cautionPasses', 'rmProtocol' }) do
   check(not resp.body:find(secret, 1, true), 'the feed never forwards ' .. secret)
 end
