@@ -362,6 +362,9 @@ local session = {
   lapsOwed     = nil,
   tailBehind   = nil,
   myPos        = nil,
+  -- PITTED UNDER CAUTION, off our own row: true from the stop until we are
+  -- back in the order, where we rejoin the field.
+  pitRejoin    = false,
   -- Our caution place has locked: the row carries cautionDown from the lock
   -- to the green. Under Race back to the line, a car still racing back has
   -- none yet.
@@ -1760,6 +1763,11 @@ local function stickyMessage()
     return 'tail', 'OUT OF POSITION: drop back behind ' .. session.tailBehind
       .. '. You restart ' .. (session.myPos and ('P' .. session.myPos) or 'at the tail')
       .. '; your lap back counts once you are there, and not if the green falls first.'
+  end
+  -- PITTED UNDER CAUTION, not back in the order yet.
+  if session.caution and session.pitRejoin then
+    return 'pitrejoin', 'PITTED UNDER CAUTION: you restart where you rejoin the field, '
+      .. 'behind every car that went by while you were stopped.'
   end
   -- A pass under yellow to undo: more urgent than holding station, and the
   -- server keeps it on our row until the place is back.
@@ -10099,6 +10107,39 @@ function M.steward(pid, action, seconds, reason)
   }))
 end
 
+-- Race control's lap on one driver: +n gives laps (a lap back), -n takes them.
+-- The server rules on it and answers a refusal in chat.
+function M.stewardLap(pid, laps, reason)
+  pid, laps = tonumber(pid), tonumber(laps)
+  if not pid or not laps or laps ~= laps or laps == 0 or not inMultiplayer() then return end
+  TriggerServerEvent('RM_Steward', jsonEncode({
+    pid = pid, action = 'lap', laps = math.floor(laps + 0.5),
+    reason = type(reason) == 'string' and reason:sub(1, 60) or nil,
+  }))
+end
+
+-- Race control's time penalty on one driver: +s adds seconds to their race
+-- time, -s takes them off (never below none).
+function M.stewardTime(pid, seconds, reason)
+  pid, seconds = tonumber(pid), tonumber(seconds)
+  if not pid or not seconds or seconds ~= seconds or seconds == 0 or not inMultiplayer() then return end
+  TriggerServerEvent('RM_Steward', jsonEncode({
+    pid = pid, action = 'time', seconds = seconds,
+    reason = type(reason) == 'string' and reason:sub(1, 60) or nil,
+  }))
+end
+
+-- Race control places one driver at P`pos` of the frozen order, under a
+-- caution, within their own lap.
+function M.stewardPlace(pid, pos, reason)
+  pid, pos = tonumber(pid), tonumber(pos)
+  if not pid or not pos or pos ~= pos or pos < 1 or not inMultiplayer() then return end
+  TriggerServerEvent('RM_Steward', jsonEncode({
+    pid = pid, action = 'place', pos = math.floor(pos + 0.5),
+    reason = type(reason) == 'string' and reason:sub(1, 60) or nil,
+  }))
+end
+
 -- The black flag rule: the stop's seconds and the laps to serve it in.
 function M.setBlackFlag(seconds, laps)
   local bf = session.bf
@@ -10977,9 +11018,11 @@ local function onServerUpdate(rawData)
   local wasLapping = session.lappingAhead
   local wasPassed  = session.ucPassed
   local wasOwed    = session.lapsOwed
+  local wasPitRejoin = session.pitRejoin
   session.beingLapped, session.lappingAhead = false, false
   session.ucPassed = nil
   session.lapsOwed, session.tailBehind, session.myPos = nil, nil, nil
+  session.pitRejoin = false
   session.myHeat = nil
   -- Our status and slot, for the Ready button ('called': the grid waits on us).
   local wasStatus = session.myStatus
@@ -11018,6 +11061,7 @@ local function onServerUpdate(rawData)
         session.ucPassed     = type(d.ucPassed) == 'string' and d.ucPassed or nil
         session.lapsOwed     = tonumber(d.lapsOwed)
         session.tailBehind   = type(d.tailBehind) == 'string' and d.tailBehind or nil
+        session.pitRejoin    = d.pitRejoin == true
         session.myPos        = tonumber(d.position)
         session.myHeat       = tonumber(d.heat)
         -- Joker runs owed: 2 once a jump start is ruled that way.
@@ -11082,6 +11126,13 @@ local function onServerUpdate(rawData)
           .. '. It counts once you are there.')
         or  ('You restart ' .. pos .. ' at the tail of the lead lap'),
       color = 'green' })
+  end
+  -- PITTED UNDER CAUTION: told on the edge. The server says where we rejoined
+  -- in chat once we are back in the order.
+  if session.pitRejoin and not wasPitRejoin and session.caution and sessionRunning() then
+    pushNotice('flag', 'PITTED UNDER CAUTION', {
+      sub = 'You restart where you rejoin the field, behind every car that went by',
+      color = 'yellow' })
   end
   -- Passed under caution: told on the edge, and again for each new car. The
   -- sticky line holds it until the place is back.
@@ -11307,7 +11358,8 @@ local function onHoldCorrect(rawData)
   pushNotice('grid', 'Held on the grid, wait for the lights')
 end
 
--- The server credited a lap (the caution's free pass, or laps back). A CORRECTION, not a
+-- The server credited a lap (the caution's free pass, laps back, or race
+-- control's lap, given or taken). A CORRECTION, not a
 -- notice: localLap stamps progress reports (the server drops mismatches),
 -- numbers the joker and times the flags. It sends the lap, not a delta, so a
 -- lost message is corrected by the next.
@@ -11323,11 +11375,25 @@ local function onLapCredit(rawData)
   if data.reason == 'luckydog' then
     pushNotice('flag', 'IN POSITION - FREE PASS LAP BACK',
       { sub = 'You restart ' .. pos .. ' on the lead lap. Hold it until the green', color = 'green' })
-  elseif data.reason == 'lapsback' then
+  elseif data.reason == 'lapsback'
+      or (data.reason == 'racecontrol' and session.caution and (tonumber(data.laps) or 1) > 0) then
+    -- Race control's lap given under a caution is taken at the tail too.
     local laps = math.floor(tonumber(data.laps) or 1)
     pushNotice('flag', laps == 1 and 'IN POSITION - LAP BACK'
         or ('IN POSITION - ' .. laps .. ' LAPS BACK'),
       { sub = 'You restart ' .. pos .. ' on the lead lap. Hold it until the green', color = 'green' })
+  elseif data.reason == 'racecontrol' then
+    -- Race control's lap under green: given back, or taken away.
+    local laps = math.floor(tonumber(data.laps) or 1)
+    if laps < 0 then
+      pushNotice('flag', laps == -1 and 'LAP TAKEN BY RACE CONTROL'
+          or (-laps .. ' LAPS TAKEN BY RACE CONTROL'),
+        { sub = 'You are on lap ' .. lap, color = 'yellow' })
+    else
+      pushNotice('flag', laps == 1 and 'LAP GIVEN BACK BY RACE CONTROL'
+          or (laps .. ' LAPS GIVEN BACK BY RACE CONTROL'),
+        { sub = 'You are on lap ' .. lap, color = 'green' })
+    end
   else
     pushNotice('session', 'Lap credited: you are on lap ' .. lap)
   end
@@ -12902,6 +12968,7 @@ local function resetToIdle(reason)
   session.lappingAhead    = false
   session.ucPassed        = nil
   session.lapsOwed, session.tailBehind, session.myPos = nil, nil, nil
+  session.pitRejoin       = false
   -- Checkpoint skips: the next server says whether it has the rule.
   session.cpSkip.enabled  = false
   session.lapCut          = false

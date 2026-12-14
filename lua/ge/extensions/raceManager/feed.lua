@@ -1682,6 +1682,15 @@ Ctl.ACTIONS = {
   steward         = { fn = 'steward', admin = true, args = { Ctl.PID,
     { 'what', 'enum', { black = true, clear = true, dq = true } },
     { 'seconds', 'int', 0, 120, true }, { 'reason', 'text', 40 } } },
+  -- Race control's lap on one driver (+1 gives, -1 takes) and time penalty
+  -- (+s adds, -s takes off). The server refuses 0 and says why.
+  stewardLap      = { fn = 'stewardLap', admin = true, args = { Ctl.PID,
+    { 'laps', 'int', -10, 10 }, { 'reason', 'text', 40 } } },
+  stewardTime     = { fn = 'stewardTime', admin = true, args = { Ctl.PID,
+    { 'seconds', 'int', -600, 600 }, { 'reason', 'text', 40 } } },
+  -- Under a caution: the driver to P`pos` of the frozen order, on their lap.
+  stewardPlace    = { fn = 'stewardPlace', admin = true, args = { Ctl.PID,
+    { 'pos', 'int', 1, 200 }, { 'reason', 'text', 40 } } },
   -- Between sessions: the track, the distance, the grid and the rules a
   -- marshal reaches for. The server refuses each while a session runs.
   loadLayout      = { fn = 'loadLayout', admin = true, args = { { 'name', 'layout' } } },
@@ -1790,7 +1799,8 @@ end
 -- Driver fields the page acts on beyond the public board's: who is out of the
 -- field and why, an Add, a black flag, a pinned slot.
 Ctl.DRIVER_KEYS = { 'id', 'name', 'status', 'gridPos', 'customGrid', 'spectating',
-  'unlisted', 'noCar', 'adminEntry', 'joinable', 'blackFlag', 'blackWhy' }
+  'unlisted', 'noCar', 'adminEntry', 'joinable', 'blackFlag', 'blackWhy', 'currentLap',
+  'joinOut', 'penaltySeconds', 'pitStopPenalty', 'position', 'cautionDown', 'pitRejoin' }
 Ctl.PASS_KEYS = { 'passer', 'passed', 'lap', 'underRed', 'restored' }
 Ctl.RULE_KEYS = { 'totalLaps', 'raceMode', 'raceTimeLimit', 'qualiLapLimit', 'qualiTimeLimit',
   'gridMode', 'startSlots', 'entrants', 'luckyDog', 'lapsBack', 'cautionMode', 'blueFlags',
@@ -1812,6 +1822,10 @@ function Ctl.driver(r)
     adminEntry = r.adminEntry == true, joinable = r.joinable == true,
     blackFlag = tonumber(r.blackFlag),
     blackWhy = type(r.blackWhy) == 'string' and r.blackWhy or nil,
+    currentLap = tonumber(r.currentLap), joinOut = r.joinOut == true,
+    penaltySeconds = tonumber(r.penaltySeconds), pitStopPenalty = tonumber(r.pitStopPenalty),
+    position = tonumber(r.position), cautionDown = tonumber(r.cautionDown),
+    pitRejoin = r.pitRejoin == true,
   }
 end
 

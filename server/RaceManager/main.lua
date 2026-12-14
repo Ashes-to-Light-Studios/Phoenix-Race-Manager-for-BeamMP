@@ -450,6 +450,9 @@ local race = {
   -- For the results file: a car that finished on the lead lap may not have
   -- driven every lap of it.
   lapCredits = {},
+  -- Cars that pitted under a caution this race, and where they rejoined:
+  -- { caution, lap, name, behind } (race.pitUnderCaution). For the results file.
+  cautionPits = {},
   -- A restart called and not yet taken: the LEADER decides when, as they come
   -- back to the line. Cancellable until the green falls.
   restartPending = false,
@@ -618,6 +621,8 @@ local function thawOrder()
     if rec.lapsOwedNote then rec.lapsOwedNote.forfeit = true end
     rec.lapsOwed, rec.lapsOwedWhy, rec.lapsOwedNote = nil, nil, nil
     rec.tailSeen, rec.tailBehind = nil, nil
+    -- And a stop under it not rejoined yet (race.pitUnderCaution).
+    rec.pitRejoin, rec.pitFrom, rec.pitNote = nil, nil, nil
     -- The pass watch belongs to the caution too (race.checkCautionPasses).
     rec.ucSeen, rec.ucPass, rec.ucPassed = nil, nil, nil
     -- And the safety car's pack (race.packWatch).
@@ -1593,7 +1598,8 @@ local DRIVER_WIRE_FIELDS = {
   'cautionDown', 'ucPassed', 'inPack',
   -- Laps back under the caution: owed until the car is at the tail, the car it
   -- must drop behind until then (OUT OF POSITION), and laps credited once there.
-  'lapsOwed', 'tailBehind', 'cautionCredited',
+  -- pitRejoin: pitted under the caution and not back in the order yet.
+  'lapsOwed', 'tailBehind', 'cautionCredited', 'pitRejoin',
   -- The blue flag, from both ends; each client reads its own row.
   'blue', 'lapping',
   -- The heat program per driver.
@@ -2883,7 +2889,14 @@ local function buildResultsText(cupRound)
     for _, p in ipairs(race.cautionPasses) do
       add(string.format('   Passed under caution: %s on %s, lap %d%s (%s)',
         p.passer, p.passed, p.lap, p.underRed and ', under the red flag' or '',
-        p.restored and 'given back' or 'NOT given back'))
+        p.pitted and 'not owed: pitted' or p.ruled and 'not owed: race control placed them'
+          or p.restored and 'given back' or 'NOT given back'))
+    end
+    -- Stops under caution, and where each car rejoined.
+    for _, c in ipairs(race.cautionPits) do
+      add(string.format('   Pitted under caution %d: %s, lap %d, rejoined %s', c.caution, c.name,
+        c.lap, c.behind and ('behind ' .. c.behind)
+          or c.behind == false and 'at the head of their lap' or 'not at all (session ended)'))
     end
     -- Laps handed back, so a lead-lap finish that was not all driven says so.
     for _, c in ipairs(race.lapCredits) do
@@ -2894,7 +2907,8 @@ local function buildResultsText(cupRound)
           car.forfeit and ' (NOT credited: not at the tail)' or '')
       end
       add(string.format('   %s, caution %d: %s',
-        c.rule == 'laps back' and 'Laps back' or 'Free pass', c.caution,
+        c.rule == 'laps back' and 'Laps back'
+          or c.rule == 'race control' and 'Race control' or 'Free pass', c.caution,
         table.concat(cars, ', ')))
     end
   end
@@ -4557,6 +4571,8 @@ function RM_onPitStop(pid, rawData)
   rec.pitStops = (rec.pitStops or 0) + 1
   race.pitStopBegan(rec)
   race.countRequiredStop(rec)
+  -- Under a caution the stop gives the car's frozen place up.
+  race.pitUnderCaution(rec)
   print(string.format('[RaceManager] %s pitted (stall %s) on lap %s at race time %.1fs: stop #%d (%s)%s%s',
     rec.name, tostring(stall), tostring(rec.currentLap or '?'), race.time, rec.pitStops,
     #services > 0 and table.concat(services, ', ') or 'no service',
@@ -5495,6 +5511,7 @@ local function releaseField(pacing)
   race.restartLap, race.cautionCalledOn = nil, nil
   race.cautionRulesUsed = {}
   race.cautionPasses    = {}
+  race.cautionPits      = {}
   race.stewardLog       = {}
   race.lapCredits       = {}
   thawOrder()
@@ -6072,8 +6089,9 @@ function race.checkTail(final)
     if rec.lapsOwed and onTrack(rec) then
       local block = nil
       for _, other in pairs(players) do
+        -- Nor a car in the pits: its place is the road's once it rejoins.
         if other ~= rec and onTrack(other) and other.cautionPos and not other.lapsOwed
-            and raceOrderLess(other, rec) then
+            and not other.pitRejoin and raceOrderLess(other, rec) then
           local ahead = race.aheadOnRoad(other, rec, MARGIN, rec.lapsOwed)
           -- Unknown (a distance not reported yet) holds the watch where it
           -- was; at the green, a car already seen in place keeps it.
@@ -6093,6 +6111,119 @@ function race.checkTail(final)
       if final and rec.lapsOwed then race.forfeitOwedLaps(rec) end
     end
   end
+end
+
+-- PITTED UNDER CAUTION: a stop in a stall while the order is frozen gives the
+-- car's place up, and it RESTARTS WHERE IT REJOINS THE FIELD: behind every car
+-- of its lap that went by while it was stopped, ahead of those that had not
+-- reached it, as a car coming out of the pits does under any caution. Without
+-- this the frozen board kept the car in its place, every car that drove by it
+-- in the pits was reported as passing under caution and told to give the place
+-- back, and it rejoined where it had stopped.
+--
+-- From the stop until it rejoins it is out of the pass watch, both ways: a car
+-- going by a car in the pits passes nobody. Passes on it still owed are not
+-- owed any more; its own are moot. It REJOINS at the first gate it clears after
+-- the stop (race.checkPitRejoin), or at the green if that comes first. A car
+-- still racing back to the line (its place not locked) has nothing to give up:
+-- its place locks where it crosses.
+function race.pitUnderCaution(rec)
+  if not race.caution or not rec.cautionPos or race.sessionKind ~= 'race' then return end
+  -- Two stalls on one visit is one stop.
+  if rec.pitRejoin then return end
+  rec.pitRejoin = true
+  rec.pitFrom   = { laps = progress.lapsDone(rec), cp = rec.cpCleared or 0 }
+  rec.pitNote   = { caution = race.cautionCount, lap = rec.currentLap or 0, name = displayName(rec) }
+  if #race.cautionPits < 200 then race.cautionPits[#race.cautionPits + 1] = rec.pitNote end
+  rec.ucSeen, rec.ucPass, rec.ucPassed = nil, nil, nil
+  for _, other in pairs(players) do
+    if other.ucSeen then other.ucSeen[rec.id] = nil end
+  end
+  for _, p in ipairs(race.cautionPasses) do
+    if not p.restored and (p.passedId == rec.id or p.passerId == rec.id) then
+      p.restored, p.pitted = true, true
+      local passer = players[p.passerId]
+      if passer and passer.ucPass then passer.ucPass[p.passedId] = nil end
+      if p.passedId == rec.id and passer then
+        MP.SendChatMessage(passer.id, string.format('[RaceManager] No need to give the place '
+          .. 'back to %s: they pitted.', displayName(rec)))
+      end
+    end
+  end
+  MP.SendChatMessage(rec.id, '[RaceManager] PITTED UNDER CAUTION: you restart where you rejoin '
+    .. 'the field, behind every car that went by while you were stopped.')
+  race.tellRaceControl(string.format('[RaceManager] Race control: %s pitted under caution: '
+    .. 'restarts where they rejoin.', displayName(rec)))
+  print(string.format('[RaceManager] %s pitted under caution #%d', rec.name, race.cautionCount))
+end
+
+-- Back out of the pits: a gate cleared since the stop. `final` is the green:
+-- every car still in the pits takes its place from the road now.
+function race.checkPitRejoin(final)
+  if not race.caution then return end
+  for _, rec in pairs(players) do
+    if rec.pitRejoin and onTrack(rec) then
+      local from = rec.pitFrom or { laps = 0, cp = 0 }
+      local laps, cp = progress.lapsDone(rec), rec.cpCleared or 0
+      if final or laps > from.laps or (laps == from.laps and cp > from.cp) then
+        race.pitRejoinSlot(rec)
+      end
+    end
+  end
+end
+
+-- ITS PLACE: directly behind the lowest car on the board, of its own lap, that
+-- is ahead of it on the road; at the head of its lap if none is. Cars a lap
+-- apart are never compared (the board orders laps first), and cars still owed
+-- laps or still in the pits are no guide: their road place is not their board
+-- place. Every caution place is numbered again in the new order.
+function race.pitRejoinSlot(rec)
+  rec.pitRejoin, rec.pitFrom = nil, nil
+  local down = rec.cautionDown or 0
+  local anchor, first = nil, nil
+  local locked = {}
+  for _, other in pairs(players) do
+    if other ~= rec and other.cautionPos then
+      locked[#locked + 1] = other
+      if onTrack(other) and (other.cautionDown or 0) == down and not other.lapsOwed
+          and not other.pitRejoin then
+        if not first or other.cautionPos < first.cautionPos then first = other end
+        if race.aheadOnRoad(other, rec, 0) == true
+            and (not anchor or other.cautionPos > anchor.cautionPos) then
+          anchor = other
+        end
+      end
+    end
+  end
+  table.sort(locked, function (a, b) return a.cautionPos < b.cautionPos end)
+  local seq, placed = 0, false
+  for _, other in ipairs(locked) do
+    if not placed and not anchor and other == first then
+      seq = seq + 1; rec.cautionPos = seq; placed = true
+    end
+    seq = seq + 1; other.cautionPos = seq
+    if not placed and other == anchor then
+      seq = seq + 1; rec.cautionPos = seq; placed = true
+    end
+  end
+  -- Nobody of its lap to rejoin among: its own place stands, last of the rest.
+  if not placed then seq = seq + 1; rec.cautionPos = seq end
+  race.cautionSeq = math.max(race.cautionSeq, seq)
+  -- Watched afresh from its new place.
+  rec.ucSeen, rec.ucPass, rec.ucPassed = nil, nil, nil
+  for _, other in pairs(players) do
+    if other.ucSeen then other.ucSeen[rec.id] = nil end
+  end
+  local behind = anchor and displayName(anchor) or nil
+  if rec.pitNote then rec.pitNote.behind = behind or false end
+  rec.pitNote = nil
+  MP.SendChatMessage(rec.id, behind
+    and string.format('[RaceManager] REJOINED behind %s: that is your place for the restart. '
+      .. 'Hold it until the green.', behind)
+    or  '[RaceManager] REJOINED at the head of your lap: that is your place for the restart. '
+      .. 'Hold it until the green.')
+  race.tellRaceControl(string.format('[RaceManager] Race control: %s rejoined %s after pitting '
+    .. 'under caution.', displayName(rec), behind and ('behind ' .. behind) or 'at the head of their lap'))
 end
 
 -- At the tail: the owed laps are credited.
@@ -6401,12 +6532,14 @@ end
 -- race distance is its place, and a pass from there is a pass like any other.
 function race.checkCautionPasses()
   if not race.caution then return end
-  -- Owed laps first: a car credited on this push is watched from here.
+  -- A car back out of the pits takes its place first, then owed laps: a car
+  -- slotted or credited on this push is watched from here.
+  race.checkPitRejoin()
   race.checkTail()
   local PASS_LEAD = 0.5
   local field = {}
   for _, rec in pairs(players) do
-    if onTrack(rec) and rec.cautionPos and not rec.lapsOwed then
+    if onTrack(rec) and rec.cautionPos and not rec.lapsOwed and not rec.pitRejoin then
       field[#field + 1] = rec
     end
   end
@@ -6481,6 +6614,7 @@ local function restartRace(why)
   -- OWED LAPS ARE SETTLED NOW, before the board thaws to the road: credited to
   -- a car at the tail, not to one still out of position. Either way the road
   -- then says what the board said.
+  race.checkPitRejoin(true)
   race.checkTail(true)
   -- A pass still not given back is kept from here on, because the board goes
   -- back to the road. Nothing here can take it away (there are no penalties to
@@ -6792,6 +6926,7 @@ function RM_onResetLeaderboard(pid)
   race.restartLap, race.cautionCalledOn = nil, nil
   race.cautionRulesUsed = {}
   race.cautionPasses    = {}
+  race.cautionPits      = {}
   race.stewardLog       = {}
   race.lapCredits       = {}
   thawOrder()
@@ -7883,6 +8018,226 @@ function race.disqualify(rec, reason, by)
   return true
 end
 
+-- RACE CONTROL'S LAP: a lap given to one driver (a lap back the free pass or
+-- laps back did not hand over), or taken away. A circuit race, a car on track.
+--
+-- Under green it is credited at once: the lap counter moves, the client is told
+-- the lap it now owns (RM_LapCredit), and the car is placed by its new race
+-- distance. UNDER A CAUTION a lap given is AWARDED as the free pass is, never
+-- credited where the car stands: a lapped car is wherever it is on the road,
+-- often right behind the leader, and a lap it never drove would put it in the
+-- lead by race distance at the green, with every lead-lap car it is now "ahead
+-- of" reported as passed. So it takes the tail of its new lap on the board and
+-- the lap is owed until it is there (race.checkTail), as the free pass's is. A
+-- lap is taken only under green: the frozen board has no place for a car to
+-- drop to that the road agrees with.
+-- true, or nil and why not.
+function race.adjustDriverLaps(rec, laps, why, by)
+  if race.sessionKind ~= 'race' or not sessionRunning() then
+    return nil, 'laps can be given or taken only while a race is running'
+  end
+  if race.pointToPoint then return nil, 'a point-to-point stage has no laps to give' end
+  local n = tonumber(laps)
+  if not n or n ~= n or n == 0 or n ~= math.floor(n) or math.abs(n) > 10 then
+    return nil, 'give or take 1 to 10 laps'
+  end
+  local name = displayName(rec)
+  if rec.status == 'finished' then return nil, name .. ' has finished' end
+  if not onTrack(rec) then return nil, name .. ' is not on track' end
+  if race.pacing then return nil, 'the pace lap is still running: nobody has a lap yet' end
+  if rec.joinOut then return nil, name .. ' is on the way to the line after being put in' end
+  if race.cautionPending then
+    return nil, 'the field is racing back to the line: wait for the caution to go official'
+  end
+  local lap = rec.currentLap or 1
+  if n < 0 then
+    if race.caution then
+      return nil, 'a lap is taken under green: take it after the restart'
+    end
+    if lap + n < 1 then
+      return nil, string.format('%s is on lap %d', name, lap)
+    end
+  end
+  local abs = math.abs(n)
+  local what = string.format('%s%d lap%s', n > 0 and '+' or '-', abs, abs == 1 and '' or 's')
+  local tail = why and (' (' .. why .. ')') or ''
+  if race.caution then
+    if not rec.cautionPos then
+      return nil, name .. ' has not locked its caution place yet: wait until it crosses the line'
+    end
+    local car = { name = name, laps = n }
+    race.awardCautionLaps(rec, n, 'racecontrol', car)
+    race.noteLapCredits('race control', { car })
+    MP.SendChatMessage(-1, string.format('[RaceManager] Race control: %s %s%s. It counts once '
+      .. 'they are at the tail of their new lap.', name, what, tail))
+    race.tellRaceControl(string.format('[RaceManager] Race control: %s awarded %s%s, owed until at '
+      .. 'the tail%s', name, what, tail, by and (', by ' .. by) or ''))
+    race.stewardNote(rec, string.format('%s awarded under caution%s', what, tail))
+    print(string.format('[RaceManager] %s awarded %s by race control%s', rec.name, what,
+      by and (' (' .. by .. ')') or ''))
+    return true
+  end
+  rec.currentLap = lap + n
+  MP.TriggerClientEvent(rec.id, 'RM_LapCredit', Util.JsonEncode({
+    lap = rec.currentLap, laps = n, reason = 'racecontrol',
+  }))
+  MP.SendChatMessage(-1, string.format('[RaceManager] Race control: %s %s%s. Now on lap %d.',
+    name, what, tail, rec.currentLap))
+  race.tellRaceControl(string.format('[RaceManager] Race control: %s %s%s, now on lap %d%s',
+    name, what, tail, rec.currentLap, by and (', by ' .. by) or ''))
+  race.stewardNote(rec, string.format('%s%s', what, tail))
+  print(string.format('[RaceManager] %s %s by race control, now on lap %d%s', rec.name, what,
+    rec.currentLap, by and (' (' .. by .. ')') or ''))
+  return true
+end
+
+-- RACE CONTROL'S TIME PENALTY: seconds added to one driver's race time, or
+-- taken off it. Added, they join the car's penalty seconds (a checkpoint skip's,
+-- a jump start's), so everything that states a penalty says it, the
+-- classification counts it, and Serve in pits covers it like any other. Taken
+-- off, they come off the penalty seconds first, then a missed pit stop's: never
+-- below none, so it is never a time bonus. A car racing or home, while the race
+-- runs. true, or nil and why not.
+function race.adjustPenalty(rec, seconds, why, by)
+  if race.sessionKind ~= 'race' or not sessionRunning() then
+    return nil, 'time penalties can be given only while a race is running'
+  end
+  local n = tonumber(seconds)
+  if not n or n ~= n or n == 0 or math.abs(n) > 600 then
+    return nil, 'add or remove 0.1 to 600 seconds'
+  end
+  n = (n < 0 and -1 or 1) * math.floor(math.abs(n) * 10 + 0.5) / 10
+  if n == 0 then return nil, 'add or remove 0.1 to 600 seconds' end
+  local name = displayName(rec)
+  if rec.status ~= 'racing' and rec.status ~= 'finished' then
+    return nil, name .. ' is not racing or home'
+  end
+  local tail = why and (' (' .. why .. ')') or ''
+  local pen, pit = rec.penaltySeconds or 0, rec.pitStopPenalty or 0
+  if n > 0 then
+    rec.penaltySeconds = pen + n
+    race.owePitTime(rec)
+    local total = rec.penaltySeconds + pit
+    MP.SendChatMessage(-1, string.format('[RaceManager] TIME PENALTY for %s: +%.1fs%s',
+      name, n, tail))
+    race.tellDriver(rec, string.format('TIME PENALTY: +%.1fs%s', n,
+      onTrack(rec) and race.pitServeHint() or ''))
+    race.tellRaceControl(string.format('[RaceManager] Race control: %s +%.1fs time penalty%s, '
+      .. '%.1fs in all%s', name, n, tail, total, by and (', by ' .. by) or ''))
+    race.stewardNote(rec, string.format('+%.1fs time penalty%s', n, tail))
+    print(string.format('[RaceManager] %s +%.1fs time penalty by race control%s', rec.name, n,
+      by and (' (' .. by .. ')') or ''))
+    return true
+  end
+  if pen + pit <= 0 then return nil, name .. ' has no time penalty to take off' end
+  local off = math.min(-n, pen + pit)
+  local fromPen = math.min(off, pen)
+  rec.penaltySeconds = pen - fromPen
+  if rec.penaltySeconds < 0.05 then rec.penaltySeconds = 0 end
+  if rec.penaltySeconds == 0 then rec.pitServeBy = nil end
+  if off > fromPen then
+    rec.pitStopPenalty = math.max(pit - (off - fromPen), 0)
+    if rec.pitStopPenalty < 0.05 then rec.pitStopPenalty = 0 end
+  end
+  local left = (rec.penaltySeconds or 0) + (rec.pitStopPenalty or 0)
+  local still = left > 0 and string.format('%.1fs still on', left) or 'none left'
+  MP.SendChatMessage(-1, string.format('[RaceManager] Time penalty taken off %s: -%.1fs%s',
+    name, off, tail))
+  race.tellDriver(rec, string.format('TIME PENALTY REMOVED: -%.1fs (%s)', off, still))
+  race.tellRaceControl(string.format('[RaceManager] Race control: %s -%.1fs time penalty%s, %s%s',
+    name, off, tail, still, by and (', by ' .. by) or ''))
+  race.stewardNote(rec, string.format('-%.1fs time penalty removed%s', off, tail))
+  print(string.format('[RaceManager] %s -%.1fs time penalty by race control%s', rec.name, off,
+    by and (' (' .. by .. ')') or ''))
+  return true
+end
+
+-- RACE CONTROL PLACES A CAR UNDER CAUTION: one driver moved to P`pos` of the
+-- frozen board, so the restart order is the one race control wants (a car
+-- that lost its place to a wreck, a lock that came out wrong). Within its own
+-- lap only: the board orders laps first, and a place on another lap is a lap
+-- given or taken (race.adjustDriverLaps). The cars it moves past shift one place
+-- the other way, and a pass under caution between it and them is settled: race
+-- control has ruled on that order. At the green the board goes back to the
+-- road as ever, so the field is told, and the pass watch tells any car ahead
+-- of it on the road that is now behind it on the board to give the place.
+-- true, or nil and why not.
+function race.moveCautionPlace(rec, pos, why, by)
+  if race.sessionKind ~= 'race' or not sessionRunning() then
+    return nil, 'a car is placed only while a race is running'
+  end
+  if race.cautionPending then
+    return nil, 'the field is racing back to the line: wait for the caution to go official'
+  end
+  if not race.caution then return nil, 'a car is placed only under a caution' end
+  local name = displayName(rec)
+  if not onTrack(rec) then return nil, name .. ' is not on track' end
+  if not rec.cautionPos then
+    return nil, name .. ' has not locked its caution place yet: wait until it crosses the line'
+  end
+  if rec.pitRejoin then return nil, name .. ' is in the pits: it is placed as it rejoins' end
+  local n = tonumber(pos)
+  if not n or n ~= n or n ~= math.floor(n) or n < 1 then return nil, 'give a place from P1' end
+  local order = raceClassification()
+  local from = nil
+  for i, r in ipairs(order) do
+    if r == rec then from = i break end
+  end
+  if not from then return nil, name .. ' is not on the board' end
+  if n == from then return nil, string.format('%s is already P%d', name, n) end
+  local target = order[n]
+  local down = rec.cautionDown or 0
+  if not target or not onTrack(target) or not target.cautionPos or target.pitRejoin
+      or (target.cautionDown or 0) ~= down then
+    return nil, string.format('P%d is not on the same lap as %s: give or take a lap to move '
+      .. 'a car between laps', n, name)
+  end
+  -- The cars it goes past, and the new numbering: every locked car in its
+  -- order, with this one taken out and put where the target was.
+  local lo, hi = math.min(from, n), math.max(from, n)
+  local past = {}
+  for i = lo, hi do
+    if order[i] ~= rec then past[order[i]] = true end
+  end
+  local locked = {}
+  for _, other in pairs(players) do
+    if other ~= rec and other.cautionPos then locked[#locked + 1] = other end
+  end
+  table.sort(locked, function (a, b) return a.cautionPos < b.cautionPos end)
+  local seq = 0
+  for _, other in ipairs(locked) do
+    if other == target and n < from then seq = seq + 1; rec.cautionPos = seq end
+    seq = seq + 1; other.cautionPos = seq
+    if other == target and n > from then seq = seq + 1; rec.cautionPos = seq end
+  end
+  race.cautionSeq = math.max(race.cautionSeq, seq)
+  -- Passes between it and the cars it went past are race control's to rule,
+  -- and it has. Its watch starts again from the new place.
+  for _, p in ipairs(race.cautionPasses) do
+    if not p.restored and ((p.passerId == rec.id and past[players[p.passedId] or false])
+        or (p.passedId == rec.id and past[players[p.passerId] or false])) then
+      p.restored, p.ruled = true, true
+      local passer = players[p.passerId]
+      if passer and passer.ucPass then passer.ucPass[p.passedId] = nil end
+    end
+  end
+  rec.ucSeen = nil
+  for other in pairs(past) do
+    if other.ucSeen then other.ucSeen[rec.id] = nil end
+  end
+  local tail = why and (' (' .. why .. ')') or ''
+  MP.SendChatMessage(-1, string.format('[RaceManager] Race control: %s placed P%d for the '
+    .. 'restart%s. Hold that order on the road until the green.', name, n, tail))
+  MP.SendChatMessage(rec.id, string.format('[RaceManager] RACE CONTROL: you restart P%d. '
+    .. 'Take that place on the road by the green.', n))
+  race.tellRaceControl(string.format('[RaceManager] Race control: %s moved P%d to P%d under '
+    .. 'caution%s%s', name, from, n, tail, by and (', by ' .. by) or ''))
+  race.stewardNote(rec, string.format('placed P%d under caution (was P%d)%s', n, from, tail))
+  print(string.format('[RaceManager] %s moved P%d to P%d under caution by race control%s',
+    rec.name, from, n, by and (' (' .. by .. ')') or ''))
+  return true
+end
+
 -- A record left by a disconnect, moved onto the connection the driver came
 -- back on (another id): the session's facts are the old record's, the
 -- connection's its own. Returns the record now under the new id.
@@ -8020,6 +8375,12 @@ function RM_onSteward(pid, rawData)
     ok, why = race.disqualify(rec, race.stewardReason(data.reason), by)
   elseif data.action == 'putin' then
     ok, why = race.putIn(rec, by)
+  elseif data.action == 'lap' then
+    ok, why = race.adjustDriverLaps(rec, data.laps, race.stewardReason(data.reason), by)
+  elseif data.action == 'time' then
+    ok, why = race.adjustPenalty(rec, data.seconds, race.stewardReason(data.reason), by)
+  elseif data.action == 'place' then
+    ok, why = race.moveCautionPlace(rec, data.pos, race.stewardReason(data.reason), by)
   else
     return
   end

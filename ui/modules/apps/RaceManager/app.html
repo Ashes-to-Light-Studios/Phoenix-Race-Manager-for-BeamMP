@@ -1064,15 +1064,18 @@
                 ng-class="{'rm-flag-on': flag === 'green'}"
                 title="Green flag: the track is clear.">Green flag</button>
       </span>
-      <!-- THE PACE LAP'S OVERRIDE, and it is the reason the formation lap needs
-           no timeout. A field that has crashed, spun or simply stopped never
-           brings its leader back to the line, and rather than guess how long a
-           formation lap may take, the marshal who can see the track calls it.
-           Offered only while the field is actually forming up: outside that, a
-           race's green is the Restart button. -->
-      <button class="rm-btn rm-btn-green" ng-click="setFlag('green')"
-              ng-if="pacing"
-              title="End the formation lap now and go racing. Use it when the field will never bring its leader back to the line.">Green flag</button>
+      <!-- GREEN NOW: the green called by hand, without waiting for the leader
+           to reach the line. On the pace lap it is the reason the formation lap
+           needs no timeout: a field that has crashed, spun or simply stopped
+           never brings its leader back to the line, and the marshal who can see
+           the track calls it. Under a caution it is the early restart, for a
+           long track where waiting for the line costs minutes: the board thaws
+           to the road at once, as Restart's green would. While the field is
+           still racing back to the line it withdraws the caution. Not under a
+           red: there the red's own button lifts it first. -->
+      <button class="rm-btn rm-btn-green rm-btn-greennow" ng-click="setFlag('green')"
+              ng-if="greenNowShown()"
+              title="{{ greenNowTitle() }}">Green now</button>
     </span>
     <!-- THE CAUTION AND THE RESTART: ONE CONTROL IN FOUR STATES, never two at
          once. A race is racing, racing back to the line, neutralised, or being
@@ -1152,7 +1155,7 @@
              ng-repeat="d in stewardDrivers() track by d.id"
              ng-class="{'rm-layout-option-active': d.id === stewardUi.pid}"
              ng-click="stewardPick(d)">
-          {{ driverName(d) }}<span ng-if="d.status === 'finished'"> (home)</span><span ng-if="d.blackFlag != null"> &middot; black flag</span><span ng-if="d.status === 'dnf'"> &middot; out, lap {{ d.currentLap }}</span><span ng-if="d.status === 'waiting'"> &middot; not in</span><span ng-if="d.joinOut"> &middot; to the line</span>
+          {{ driverName(d) }}<span ng-if="d.status === 'finished'"> (home)</span><span ng-if="d.blackFlag != null"> &middot; black flag</span><span ng-if="stewardPenalty(d) > 0"> &middot; +{{ stewardPenalty(d) | number:1 }}s</span><span ng-if="d.status === 'dnf'"> &middot; out, lap {{ d.currentLap }}</span><span ng-if="d.status === 'waiting'"> &middot; not in</span><span ng-if="d.joinOut"> &middot; to the line</span>
         </div>
       </div>
     </div>
@@ -1166,6 +1169,40 @@
             ng-disabled="!stewardCan('black')" title="{{ stewardBlackTitle() }}">Black flag</button>
     <button class="rm-btn rm-btn-mini" ng-click="steward('clear')" ng-if="sessionKind === 'race'"
             ng-disabled="!stewardCan('clear')" title="Withdraw this driver's black flag">Clear</button>
+    <!-- RACE CONTROL'S LAP on one driver: a lap back the free pass or laps back
+         did not hand over, or a lap taken. Under a caution a lap given is taken
+         at the tail of the lead lap, as the free pass's is; a lap is taken only
+         under green. Not the distance's +1 / -1 lap above: those are the race's. -->
+    <button class="rm-btn rm-btn-mini" ng-click="stewardLap(1)" ng-if="sessionKind === 'race'"
+            ng-disabled="!stewardCan('lapup')" title="{{ stewardLapTitle(1) }}">Give lap</button>
+    <button class="rm-btn rm-btn-mini" ng-click="stewardLap(-1)" ng-if="sessionKind === 'race'"
+            ng-disabled="!stewardCan('lapdown')" title="{{ stewardLapTitle(-1) }}">Take lap</button>
+    <!-- UNDER A CAUTION: this driver to another place in the frozen order, on
+         their own lap, for the restart. Up and down one place, or to the P
+         typed. The cars passed shift one place the other way. -->
+    <span class="rm-steward-place" ng-if="caution &amp;&amp; sessionKind === 'race'">
+      <button class="rm-btn rm-btn-mini" ng-click="stewardPlace(-1)"
+              ng-disabled="!stewardCan('placeup')" title="Move this driver up one place for the restart">&#9650;</button>
+      <button class="rm-btn rm-btn-mini" ng-click="stewardPlace(1)"
+              ng-disabled="!stewardCan('placedown')" title="Move this driver down one place for the restart">&#9660;</button>
+      <input type="number" class="rm-width-num" min="1" max="200" step="1" ng-model="stewardUi.place"
+             placeholder="P" title="The place to move this driver to, on their own lap">
+      <button class="rm-btn rm-btn-mini" ng-click="stewardPlace(0)"
+              ng-disabled="!stewardCan('place')"
+              title="Move this driver to the place typed, for the restart. Within their own lap: give or take a lap to move between laps. At the green the board goes back to the road, so they must be there by then.">Move to P</button>
+    </span>
+    <!-- RACE CONTROL'S TIME PENALTY: seconds on this driver's race time, or off
+         it (never below none). They join the car's other penalty seconds, so
+         the board, the results and Serve in pits all count them. -->
+    <input type="number" class="rm-width-num" min="0.5" max="600" step="0.5" ng-model="stewardUi.penalty"
+           ng-if="sessionKind === 'race'"
+           placeholder="5" title="Seconds for Add time or Remove time. Empty: 5.">
+    <button class="rm-btn rm-btn-mini" ng-click="stewardTime(1)" ng-if="sessionKind === 'race'"
+            ng-disabled="!stewardCan('time')"
+            title="Add these seconds to this driver's race time as a time penalty">Add time</button>
+    <button class="rm-btn rm-btn-mini" ng-click="stewardTime(-1)" ng-if="sessionKind === 'race'"
+            ng-disabled="!stewardCan('untime')"
+            title="Take these seconds off this driver's time penalties (never below none)">Remove time</button>
     <button class="rm-btn rm-btn-mini" ng-click="steward('putin')"
             ng-disabled="!stewardCan('putin')"
             title="Put this driver in the {{ sessionKind === 'race' ? 'race' : 'session' }}: one who left it (a disconnect, a retirement) with the laps they had, anyone else from lap 1. They need a car. Their {{ sessionKind === 'race' ? 'race' : 'session' }} resumes as they cross the start/finish line, a ghost until then.">Put in</button>
@@ -6827,6 +6864,8 @@
               title="Passed {{ row.ucPassed }} under caution and has not given the place back. The board keeps the frozen order until the green.">&#9888; owes a place</span><span
               class="rm-ucpass rm-cp-pen" ng-if="row.lapsOwed && row.tailBehind"
               title="Awarded {{ row.lapsOwed }} lap(s) back: restarts at the tail of the lead lap, and must drop behind {{ row.tailBehind }}. The laps count once there, and not if the green falls first.">&#9888; out of position</span><span
+              class="rm-ucpass rm-cp-lift" ng-if="caution && row.pitRejoin"
+              title="Pitted under caution: restarts where it rejoins the field, behind every car of its lap that went by while it was stopped. Its place is set at the first checkpoint after the stop.">IN PITS</span><span
               class="rm-ucpass rm-pit-done" ng-if="caution && (row.cautionCredited || (row.lapsOwed && !row.tailBehind))"
               title="Laps back taken: at the tail of the lead lap, where the board has this car.">&#10003; in position</span><span
               class="rm-ucpass rm-cp-pen" ng-if="row.penaltySeconds || row.pitStopPenalty"

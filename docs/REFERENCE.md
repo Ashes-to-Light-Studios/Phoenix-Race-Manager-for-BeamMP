@@ -1934,6 +1934,92 @@ session controls: pick a driver, then
 - **Put in** puts a driver in mid-session (races and qualifying): one who
   disconnected and came back, one who retired, or one who joined after the
   start. See [Putting a driver in](#putting-a-driver-in).
+- **Give lap** and **Take lap** change one driver's lap count. See
+  [Giving and taking laps](#giving-and-taking-laps).
+- **Add time** and **Remove time** put seconds on a driver's race time, or take
+  them off. See [Time penalties by hand](#time-penalties-by-hand).
+- Under a caution, **&#9650;**, **&#9660;** and **Move to P** move a driver
+  to another place in the frozen order. See
+  [Placing a car under caution](#placing-a-car-under-caution).
+
+#### Giving and taking laps
+
+A failsafe for the lap counter, for example a lap back the
+[free pass](#the-free-pass-lucky-dog) or [laps back](#laps-back) did not
+hand over. Pick the driver, then **Give lap** (+1) or **Take lap** (&minus;1). It
+is for a car racing on a circuit, after the pace lap. It is not the race
+distance's **+1 lap** and **&minus;1 lap** beside the caution buttons: those
+change the race for everyone.
+
+- **Under green the lap counts at once.** The driver's lap counter moves, and
+  the board places them by their new race distance. They are told
+  `LAP GIVEN BACK BY RACE CONTROL` (or `LAP TAKEN`) with the lap they are on.
+  A lap is never taken below lap 1.
+- **Under a caution a lap given is taken at the tail, as the free pass's is.**
+  A lapped car is wherever it is on the road, often right behind the leader,
+  and a lap it never drove would put it in the lead at the green. So the board
+  puts it at the tail of its new lap at once, the driver gets the
+  **LAP BACK AWARDED** notice and the car to drop behind, and the lap counts
+  once the car is there ([Taken at the tail](#taken-at-the-tail)). If it is not
+  there by the green, the lap is not credited. Give it again after the green
+  and it counts at once.
+- **Not while the field is racing back to the line**, nor to a car whose
+  caution place has not locked. Wait for the caution to go official.
+- **A lap is taken only under green.** The frozen order has no place for a car
+  to drop to that the road agrees with.
+
+The whole field is told, with the reason if one was typed, and the results file
+lists each change in the race control block (`Lap 12: Cara +1 lap (Free pass
+missed)`). A lap given under a caution is also listed with the caution's lap
+credits (`Race control, caution 2: Cara +1 lap`), marked `NOT credited` if the
+car never reached the tail.
+
+#### Time penalties by hand
+
+Type the seconds in the box beside **Add time** (5 when it is empty), then
+**Add time** or **Remove time**. In the race control page the box takes whole
+seconds; in the panel, steps of half a second.
+
+- **Added**, the seconds join the driver's other penalty seconds (a checkpoint
+  skip's, a jump start's). Everything that shows a penalty includes them: the
+  timing table's `+5.0s` badge, the board's order once the driver is home, the
+  results file and Discord. With
+  [Serve in pits](#serving-penalty-seconds-in-the-pits) on, they can be served
+  in a stall like any other penalty seconds, and under **Required** the window
+  starts again.
+- **Removed**, they come off the driver's penalty seconds, then off a missed
+  [mandatory stop](#mandatory-pit-stops)'s, never below none: it is never a
+  time bonus. **Remove time** is off for a driver with no penalty on.
+- **A driver already home can be penalised** while the race runs, and the board
+  places them again on their new time. Once the race is over, it is too late:
+  the results and the cup are written at the end of the session.
+
+The field is told (`TIME PENALTY for Bob: +10.0s (Unsafe rejoin)`), the driver
+gets a penalty notice, race control hears the total, and the results file lists
+it in the race control block.
+
+#### Placing a car under caution
+
+While a caution is official, race control can set the restart order by hand: a
+car that lost its place in a wreck, or a lock that came out wrong. Pick the
+driver, then **&#9650;** or **&#9660;** to move them one place, or type a place and
+press **Move to P**.
+
+- **Within the driver's own lap.** The frozen order puts laps first, so a place
+  on another lap is refused: give or take a lap to move a car between laps.
+- **The cars passed move one place the other way.** Moving P5 to P2 puts the old
+  P2, P3 and P4 at P3, P4 and P5.
+- **A pass under caution between the car moved and the cars it went past is
+  settled.** Race control has ruled on that order, and the results file says
+  `not owed: race control placed them`.
+- **At the green the board goes back to the road**, as at every restart. The
+  field is told the new order, and the driver is told
+  `RACE CONTROL: you restart P2. Take that place on the road by the green.` A
+  car ahead of them on the road that is now behind them on the board is
+  watched as for a pass under caution, and told to give the place.
+- **Not** while the field is racing back to the line, to a car whose place has
+  not locked, or to a car in the pits ([Pitting under
+  caution](#pitting-under-caution)): it is placed as it rejoins.
 
 #### Putting a driver in
 
@@ -2461,6 +2547,39 @@ is told about every pass still owed as the green falls, and **the results file
 lists every pass under caution**, marked *given back* or *NOT given back*, so
 a steward can rule on it afterwards.
 
+#### Pitting under caution
+
+A car that stops in a [pit stall](#pit-stalls) while the order is frozen gives
+its place up, and **restarts where it rejoins the field**: behind every car of
+its lap that went by while it was stopped, ahead of the ones that had not
+reached it. That is how the series run it. Under a caution in NASCAR or
+IndyCar, the cars that stay out keep the front and the cars that pit line up
+behind them in the order they leave the pits. Under a safety car a car simply
+rejoins where it comes out. The frozen board used to keep a car that pitted in
+its place: every car that drove by it in the pits was told it had passed under
+caution and to give the place back, so the car rejoined where it had stopped.
+
+- **From the stop until it rejoins, it is out of the pass watch** both ways. A
+  car going by a car in the pits passes nobody. A pass on it still owed is owed
+  no more: the passer is told `No need to give the place back`, and the results
+  file says `not owed: pitted`.
+- **It rejoins at the first checkpoint it clears after the stop.** It goes
+  directly behind the lowest car on the board, of its own lap, that is ahead of
+  it on the road there. If none is, it heads its lap. Cars on other laps are
+  never compared (the board puts laps first), so a lapped car stays below the
+  lead lap whatever happens in the pits.
+- **Still in the pits at the green**, it is placed from the road then.
+- **The driver is told**: `PITTED UNDER CAUTION` at the stop, and where they
+  rejoined (`REJOINED behind Cara`). Race control is told both. The board shows
+  **IN PITS** beside the name until the car rejoins.
+- **A car still racing back to the line** has nothing to give up: its place
+  locks where it crosses, as ever.
+- **The results file lists each stop**: `Pitted under caution 2: Bob, lap 14,
+  rejoined behind Cara`.
+
+A stop is a stop in a stall, as the server sees it. Driving down the pit lane
+without stopping in a stall is not a stop.
+
 #### Caution speed
 
 The speed the pace lap and a caution hold the field to. Set it under
@@ -2558,6 +2677,9 @@ One car per caution. The whole field is told, and so is the driver's own client:
 the credited lap has to reach both sides, or the driver's live position and gap
 would quietly stop working for the rest of the race.
 
+A lap the free pass or laps back did not hand over can be given by hand: see
+[Giving and taking laps](#giving-and-taking-laps).
+
 #### Laps back
 
 The free pass for the whole field, for leagues that want every caution to bring
@@ -2635,8 +2757,8 @@ frozen at the call), and that lap was green until the call.
 Under caution, with the rule on, no car is shown the white or checkered flag
 on the approach to the line: the leader's crossing will not end the race, so
 the flag would be wrong. When the restart's green falls on the run to the line,
-the leader's crossing is still a lap under caution; a green called with the
-**Green** flag button mid-lap is not.
+the leader's crossing is still a lap under caution; a green called with
+**Green now** mid-lap is not.
 
 #### Green-white-checkered
 
@@ -2671,6 +2793,13 @@ the results file says what changed and why, and the next session is back to the
 race length set.
 
 #### The restart, and calling it off
+
+**Green now** (beside Restart while a caution is out, and on the race control
+page) goes green at once, without waiting for the leader to reach the line: on a
+long track that saves a lap of waiting. It is the same green as Restart's, so
+laps back and owed passes are settled the same way and the board goes back to
+the road at once. While the field is still racing back to the line, it
+withdraws the caution instead. Not under a red: lift the red first.
 
 Pressing **Restart** does not go green. It says **the current lap is the
 restart**: GET READY as the restart leader nears the line and the green at a
@@ -2712,9 +2841,9 @@ Some details worth knowing:
 - **Under a red, the HUD line says RED FLAG - stop where you are.** It takes
   priority over every caution instruction, so a stopped field is never told to
   race back, get ready for a restart or give a place back while the red is out.
-- **The Green flag button is still the restart** where it is reachable (a chat
-  command, an older panel), so a green called by hand can never leave the race
-  running with the order frozen and nothing to unfreeze it.
+- **A green called by hand is the restart**: **Green now**, and the green from
+  any older panel. A green can never leave the race running with the order
+  frozen and nothing to unfreeze it.
 - **Laps run under the caution count** toward the distance, and are counted
   separately. The first is the leader's *next* crossing: the lap the yellow came
   out on is not a lap run under it.
@@ -3272,12 +3401,12 @@ Two things stop a pace lap from hanging:
   race by arriving. **Lifting the red resumes the formation lap** rather than
   ending it -- whatever the field was under before the stoppage, it is under it
   again afterwards. Call the green separately when the track is clear.
-- **The Green flag button ends it at any time.** A field that has crashed,
+- **The Green now button ends it at any time.** A field that has crashed,
   spun or simply stopped never brings its leader back to the line, and rather
   than guess how long a formation lap may take, the marshal who can see the
-  track calls it with the same button they would use for any other green. If
-  every driver has already crossed the line, the green falls on its own: a
-  yellow that nothing can lift is worse than an early green.
+  track calls it with the same button they use to go green early under a
+  caution. If every driver has already crossed the line, the green falls on
+  its own: a yellow that nothing can lift is worse than an early green.
 
 **Races only, and circuits only.** Qualifying has no field to form up -- drivers
 go out when they choose and the lap that matters is a solo one -- so a grid
@@ -4176,10 +4305,10 @@ the same way:
 | Group | What |
 |-------|------|
 | Session | **Start Quali**, **Generate Grid**, then **Start Countdown** (or **Start Race** with a pace lap) and **Ready All** with the ready count |
-| Flags | **Red flag** / **Lift red**; in qualifying **Yellow** and **Green**; on the pace lap **Green flag** to end it |
-| Caution | **Caution**, then **Restart** or **Cancel restart** |
+| Flags | **Red flag** / **Lift red**; in qualifying **Yellow** and **Green**; on the pace lap **Green now** to end it |
+| Caution | **Caution**, then **Restart** or **Cancel restart**, and **Green now** to go green at once |
 | End | **End Session**, **Restart from grid** and **Reset**, each a second tap to confirm |
-| Steward | During a race: pick a driver, then **Black flag** (with the stop's seconds and a reason), **Clear**, or **Disqualify** (a second tap) |
+| Steward | During a race: pick a driver, then **Black flag** (with the stop's seconds and a reason), **Clear**, **Disqualify** (a second tap), **Give lap** or **Take lap**, and **Add time** or **Remove time** (with the seconds). Under a caution, **Up**, **Down** and **Move to P** |
 | Passed under caution | The passes still owed; **Show** lists the ones given back |
 | Field | Place, name, lap and gap. **Watch** puts your game's camera on that driver, as clicking a name on the broadcast board does. On the grid, **Place** puts a called driver on their slot; **Remove** takes back an Add |
 | Not in the field | Drivers left off a grid or with no car: **Place** (has a car, on the grid), **Add** or **Remove** |
