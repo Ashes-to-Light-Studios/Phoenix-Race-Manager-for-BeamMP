@@ -215,11 +215,14 @@ first back to the line first, with the lapped cars at the bottom in their own
 order. From there the board holds station, so closing up under the yellow
 &mdash; which is what drivers have been told to do &mdash; costs and gains
 nobody a place. **Restart** is *called* rather than taken: the green falls as the
-leader reaches the line, and **Cancel restart** waves it off until it does. Turn
+leader reaches the line, and **Cancel restart** waves it off until it does.
+**Green now** goes green at once instead, for a long track. Turn
 **Free pass** on and the first car a lap down gets its lap back before the
 green, or **Laps back** on and every lapped car gets all its laps back: each
 restarts at the tail of the lead lap, told where until it is there, and the
-laps count once it is.
+laps count once it is. A car that pits under the caution restarts where it
+rejoins the field, and race control can move a car to another place in the
+frozen order by hand.
 
 Turn on **Pace lap** and Start Countdown becomes **Start Race** instead. The
 field is released under a **yellow flag** with no countdown, told to hold
@@ -228,7 +231,7 @@ as the car that started P1 nears the line, and the **green flag** falls at a
 random point just before it. The
 pace lap is not scored and is not one of your laps &mdash; a 5-lap race behind
 the pace car is a formation lap plus 5 racing laps, and the board counts the
-racing ones. A red flag holds the green, and the **Green flag** button ends the
+racing ones. A red flag holds the green, and the **Green now** button ends the
 pace lap at any time if the field never makes it round.
 
 **7. Results.** At the flag the server builds a results file, ready for league
@@ -256,7 +259,7 @@ expect without touching any of it.
 | **[Tire wear](docs/REFERENCE.md#tire-wear)** | Optional. Tires wear as they are worked and lose grip, in and out of sessions, with the tread left on each one in the driver bar. A pit stop changes all four, a pair or one tire. An optional [warm-up](docs/REFERENCE.md#tire-warm-up) starts tires cold, with less grip until driven up to heat, and shows each tire's temperature. Each driver's game runs only their own car's tires, so nothing extra crosses the network. |
 | **[Drafting](docs/REFERENCE.md#drafting)** | BeamNG's own slipstream tow, on as shipped. Switch it off and no car on the server gets a tow, ghosts included, which the game's drafting otherwise ignores. |
 | **[Pit lane speed limit](docs/REFERENCE.md#pit-lane-speed-limit)** | A pit lane speed (40 MPH), held by each car's own speed limiter from the Pit In gate to the Pit Out gate, or within a radius of the stalls on a layout without them. It stays on through a pit stop's repair, a stop serving a penalty, and a reset in the lane. |
-| **[Black flags](docs/REFERENCE.md#black-flags) and [race control](docs/REFERENCE.md#race-control)** | Race control can black flag a driver, served by a stop in a pit stall within a set number of laps or they are disqualified, withdraw it, or disqualify a driver outright, with a reason that goes into the results. An unserved lift can be a black flag too. **Put in** brings a driver into a running session, one who disconnected and came back included, on the lap they left. |
+| **[Black flags](docs/REFERENCE.md#black-flags) and [race control](docs/REFERENCE.md#race-control)** | Race control can black flag a driver, served by a stop in a pit stall within a set number of laps or they are disqualified, withdraw it, or disqualify a driver outright, with a reason that goes into the results. An unserved lift can be a black flag too. **Put in** brings a driver into a running session, one who disconnected and came back included, on the lap they left. **Give lap** / **Take lap** fix one driver's lap count, **Add time** / **Remove time** put a time penalty on or take it off, and under a caution a driver can be moved to another place in the frozen order. |
 | **[Reset ghosting](docs/REFERENCE.md#reset-ghosting)** | A driver who resets is intangible for a few seconds rather than reappearing solid in the racing line. Collisions return only once the space around them is provably clear. |
 | **[Branch gates](docs/REFERENCE.md#branch-gates-two-ways-through-a-checkpoint)** | Give a checkpoint a second gate and either one clears it. Split lanes and head-on "suicide" ovals, scored together on one leaderboard, with nothing to assign anyone to. |
 | **[Sectors](docs/REFERENCE.md#sectors)** | Define a track's sectors, such as S1 from the line to CP 3 and S2 from CP 3 to CP 6, and drivers are timed on those instead of on every checkpoint. Each sector time shows against the driver's own best for it. |

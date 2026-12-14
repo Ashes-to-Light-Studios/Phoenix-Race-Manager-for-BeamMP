@@ -158,7 +158,7 @@ angular.module('beamng.apps')
       // driver's own flag (null while clear), and race control's strip.
       $scope.bf = { seconds: 10, laps: 3, stalls: 0 };
       $scope.myBlack = null;
-      $scope.stewardUi = { pid: null, seconds: null, reason: '', confirm: false, menu: false };
+      $scope.stewardUi = { pid: null, seconds: null, penalty: null, place: null, reason: '', confirm: false, menu: false };
       // What a legal reset does: repair in place, or respawn at the last
       // checkpoint the driver crossed. Mirrored from the server.
       $scope.resetMode = 'inplace';
@@ -6146,7 +6146,76 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         if ($scope.sessionKind !== 'race') { return false; }
         if (action === 'black') { return r.status === 'racing' && $scope.bf.stalls > 0; }
         if (action === 'clear') { return r.blackFlag !== undefined && r.blackFlag !== null; }
+        // A lap: a car racing on a circuit, past the pace lap and not on its
+        // way to the line, with the caution official if one is out. Taken
+        // only under green, and never below lap 1.
+        if (action === 'lapup' || action === 'lapdown') {
+          if (r.status !== 'racing' || r.joinOut || $scope.pointToPoint
+              || $scope.pacing || $scope.cautionPending) { return false; }
+          if (action === 'lapdown') { return !$scope.caution && (r.currentLap || 1) > 1; }
+          return true;
+        }
+        if (action === 'untime') {
+          return (r.status === 'racing' || r.status === 'finished') && $scope.stewardPenalty(r) > 0;
+        }
+        // A place under the caution: a car on track whose place has locked,
+        // and not in the pits. Up or down only within its own lap.
+        if (action === 'place' || action === 'placeup' || action === 'placedown') {
+          if (!$scope.caution || r.status !== 'racing' || r.cautionDown === undefined
+              || r.cautionDown === null || r.pitRejoin || !r.position) { return false; }
+          if (action === 'place') { return true; }
+          var near = stewardNeighbour(r, action === 'placeup' ? -1 : 1);
+          return !!near && (near.cautionDown || 0) === (r.cautionDown || 0) && !near.pitRejoin;
+        }
         return r.status === 'racing' || r.status === 'finished';
+      };
+      // Every second of time penalty on a car: its penalty seconds and a missed
+      // pit stop's.
+      $scope.stewardPenalty = function (r) {
+        return r ? (Number(r.penaltySeconds) || 0) + (Number(r.pitStopPenalty) || 0) : 0;
+      };
+      $scope.stewardLapTitle = function (n) {
+        if (n < 0) {
+          return $scope.caution ? 'A lap is taken under green: take it after the restart'
+            : 'Take a lap off this driver: they are placed by their new race distance at once';
+        }
+        return $scope.caution
+          ? 'Give this driver a lap back. Under caution it counts once they are at the tail of their new lap, as the free pass does'
+          : 'Give this driver a lap back (one the free pass or laps back missed). It counts at once: they are placed by their new race distance';
+      };
+      $scope.stewardLap = function (n) {
+        var r = $scope.stewardRow();
+        if (!r || !$scope.stewardCan(n < 0 ? 'lapdown' : 'lapup')) { return; }
+        bngApi.engineLua('raceManager.stewardLap(' + Number(r.id) + ', ' + (n < 0 ? -1 : 1) + ', '
+          + luaStr($scope.stewardUi.reason || '') + ')');
+      };
+      // The car one place above (-1) or below (+1) on the board.
+      function stewardNeighbour(r, step) {
+        var want = (r.position || 0) + step, rows = $scope.everyDriver || [];
+        for (var i = 0; i < rows.length; i++) {
+          if (rows[i].position === want && rows[i].status === 'racing') { return rows[i]; }
+        }
+        return null;
+      }
+      // -1 up one, +1 down one, 0 to the P typed.
+      $scope.stewardPlace = function (step) {
+        var r = $scope.stewardRow();
+        var what = step < 0 ? 'placeup' : (step > 0 ? 'placedown' : 'place');
+        if (!r || !$scope.stewardCan(what)) { return; }
+        var pos = step === 0 ? cpSkipNum($scope.stewardUi.place, true) : r.position + step;
+        if (pos === null || pos < 1) { return; }
+        bngApi.engineLua('raceManager.stewardPlace(' + Number(r.id) + ', ' + Number(pos) + ', '
+          + luaStr($scope.stewardUi.reason || '') + ')');
+        if (step === 0) { $scope.stewardUi.place = null; }
+      };
+      $scope.stewardTime = function (sign) {
+        var r = $scope.stewardRow();
+        if (!r || !$scope.stewardCan(sign < 0 ? 'untime' : 'time')) { return; }
+        var s = cpSkipNum($scope.stewardUi.penalty, false);
+        if (s === null) { s = 5; }
+        s = Math.min(Math.max(Math.abs(s), 0.1), 600);
+        bngApi.engineLua('raceManager.stewardTime(' + Number(r.id) + ', ' + (sign < 0 ? -s : s) + ', '
+          + luaStr($scope.stewardUi.reason || '') + ')');
       };
       $scope.stewardBlackTitle = function () {
         if (!$scope.bf.stalls) { return 'Needs pit stalls: the loaded layout has none to serve one in'; }
@@ -6428,6 +6497,23 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       $scope.cautionAvailable = function () {
         return $scope.phase === 'racing' && $scope.sessionKind !== 'quali'
           && !$scope.pacing;
+      };
+      // GREEN NOW: the pace lap's manual green, and the early restart under a
+      // caution (the server's green on a neutralised race is the restart). Not
+      // under a red, whose own button lifts it first.
+      $scope.greenNowShown = function () {
+        if ($scope.flag === 'red' || $scope.phase !== 'racing') { return false; }
+        if ($scope.pacing) { return true; }
+        return $scope.cautionAvailable() && !!($scope.caution || $scope.cautionPending);
+      };
+      $scope.greenNowTitle = function () {
+        if ($scope.pacing) {
+          return 'End the formation lap now and go racing. Use it when the field will never bring its leader back to the line.';
+        }
+        if ($scope.cautionPending) {
+          return 'Withdraw the caution now: the field is still racing back to the line, so nothing is frozen yet.';
+        }
+        return 'Go green now, without waiting for the leader to reach the line. The board goes back to the road at once, as at any restart.';
       };
 
       // Module 6: the heat program.

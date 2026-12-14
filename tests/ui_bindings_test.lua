@@ -1574,15 +1574,27 @@ expect(advisory and advisory:find("setFlag%('yellow'%)") ~= nil
 -- needs no timeout: a field that has crashed or stopped never brings its leader
 -- back to the line, and the marshal who can see the track calls it. Removing the
 -- advisory green from a race must not take that override with it.
+-- GREEN NOW is that override, and the early restart under a caution: one
+-- button, shown on the pace lap and while a caution is out, never under a red.
 do
   local paceGreen = nil
-  for attrs in html:gmatch('<button class="rm%-btn rm%-btn%-green"(.-)>') do
-    if attrs:find('ng%-if="pacing"') then paceGreen = attrs end
+  for attrs in html:gmatch('<button class="rm%-btn rm%-btn%-green[^"]*"(.-)>') do
+    if attrs:find('ng%-if="greenNowShown%(%)"') then paceGreen = attrs end
   end
   expect(paceGreen ~= nil,
-    'a green flag button is still offered while the field is on the pace lap')
+    'a Green now button is offered while the field is on the pace lap or under caution')
   expect(paceGreen and paceGreen:find("setFlag%('green'%)") ~= nil,
     'and it calls the green through the same handler as any other flag')
+  local fn = js:match('%$scope%.greenNowShown = function %(%) {(.-)\n      };')
+  expect(fn ~= nil, 'greenNowShown has a handler in app.js')
+  expect(fn and fn:find('pacing', 1, true) ~= nil, 'Green now is shown on the pace lap')
+  expect(fn and fn:find('caution', 1, true) ~= nil and fn:find('cautionPending', 1, true) ~= nil,
+    'and under a caution, raced back to or official')
+  expect(fn and fn:find("'red'", 1, true) ~= nil, 'and never under a red')
+  local ctl = readFile('ui/modules/apps/RaceManager/control.html')
+  local n = 0
+  for _ in ctl:gmatch("button%(box, 'Green now'") do n = n + 1 end
+  expect(n == 2, 'the race control page offers Green now on the pace lap and under a caution')
 end
 
 -- THE BLUE FLAG, and both halves of it reach a driver through the panel.

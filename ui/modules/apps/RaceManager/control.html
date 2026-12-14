@@ -139,6 +139,21 @@
     <button id="stewardClear" class="mini">Clear</button>
     <button id="stewardDq" class="red mini">Disqualify</button>
   </div>
+  <div class="line" id="stewardPlaceLine" hidden>
+    <button id="stewardPlaceUp" class="mini" title="Move this driver up one place for the restart">&#9650; Up</button>
+    <button id="stewardPlaceDown" class="mini" title="Move this driver down one place for the restart">&#9660; Down</button>
+    <label>P <input id="stewardPlacePos" type="number" min="1" max="200" step="1" inputmode="numeric"></label>
+    <button id="stewardPlaceTo" class="mini" title="Move this driver to the place typed, on their own lap. The board goes back to the road at the green, so they must be there by then.">Move to P</button>
+  </div>
+  <div class="line">
+    <button id="stewardLapUp" class="mini">Give lap</button>
+    <button id="stewardLapDown" class="mini">Take lap</button>
+  </div>
+  <div class="line">
+    <label>Penalty (s) <input id="stewardPen" type="number" min="1" max="600" step="1" inputmode="numeric" placeholder="5"></label>
+    <button id="stewardTimeAdd" class="mini">Add time</button>
+    <button id="stewardTimeOff" class="mini">Remove time</button>
+  </div>
   <p id="stewardNote" class="note"></p>
 </section>
 
@@ -400,8 +415,10 @@
         button(box, 'Green flag', 'flag-green', { action: 'flag', cls: 'go',
           on: s.flag === 'green', extra: { flag: 'green' } });
       }
-      if (s.pacing) {
-        button(box, 'Green flag', 'flag-green', { action: 'flag', cls: 'go', extra: { flag: 'green' },
+      // GREEN NOW, as in the panel: the pace lap's manual green, and the early
+      // restart under a caution. Not under a red, which its own button lifts.
+      if (s.pacing && s.flag !== 'red') {
+        button(box, 'Green now', 'flag-green', { action: 'flag', cls: 'go', extra: { flag: 'green' },
           title: 'End the formation lap now and go racing' });
       }
     }
@@ -411,6 +428,12 @@
       if (s.cautionPending) { box.appendChild(el('div', 'pending', 'Racing back to the line')); }
       if (s.caution && !s.restartPending) { button(box, 'Restart', 'restart', { cls: 'go' }); }
       if (s.caution && s.restartPending) { button(box, 'Cancel restart', 'cancelRestart', { cls: 'yellow' }); }
+      if ((s.caution || s.cautionPending) && s.flag !== 'red') {
+        button(box, 'Green now', 'flag-green', { action: 'flag', cls: 'go', extra: { flag: 'green' },
+          title: s.cautionPending
+            ? 'Withdraw the caution now: the field is still racing back to the line'
+            : 'Go green now, without waiting for the leader to reach the line' });
+      }
       // Race control's +1 / -1 lap. The server refuses a timed race, a flag
       // already out, and anything below the lap the leader is on.
       if (!s.pointToPoint) {
@@ -636,7 +659,39 @@
     if (!r) { return false; }
     if (what === 'black') { return r.status === 'racing' && !!bf && bf.bfStalls > 0; }
     if (what === 'clear') { return r.blackFlag !== null && r.blackFlag !== undefined; }
+    // A lap, as in the panel: a car racing on a circuit, past the pace lap and
+    // not on its way to the line, with the caution official if one is out.
+    // Taken only under green, never below lap 1.
+    if (what === 'lapup' || what === 'lapdown') {
+      if (r.status !== 'racing' || r.joinOut || ctl.pointToPoint || ctl.pacing
+          || ctl.cautionPending) { return false; }
+      return what === 'lapup' || (!ctl.caution && (r.currentLap || 1) > 1);
+    }
+    if (what === 'untime') {
+      return (r.status === 'racing' || r.status === 'finished') && penaltyOn(r) > 0;
+    }
     return r.status === 'racing' || r.status === 'finished';
+  }
+  // A place under the caution, as in the panel.
+  function placeOk(r) {
+    return !!r && !!ctl.caution && r.status === 'racing' && r.cautionDown !== null
+      && r.cautionDown !== undefined && !r.pitRejoin && !!r.position;
+  }
+  function neighbour(r, step) {
+    var want = (r.position || 0) + step;
+    var list = drivers();
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].position === want && list[i].status === 'racing') { return list[i]; }
+    }
+    return null;
+  }
+  function placeStepOk(r, step) {
+    if (!placeOk(r)) { return false; }
+    var n = neighbour(r, step);
+    return !!n && (n.cautionDown || 0) === (r.cautionDown || 0) && !n.pitRejoin;
+  }
+  function penaltyOn(r) {
+    return r ? (Number(r.penaltySeconds) || 0) + (Number(r.pitStopPenalty) || 0) : 0;
   }
   function syncSteward() {
     var shown = stewardShown();
@@ -646,7 +701,8 @@
       return d.status === 'racing' || d.status === 'finished';
     }).map(function (d) {
       return { value: d.id, label: d.name + (d.status === 'finished' ? ' (home)' : '')
-        + (d.blackFlag !== null && d.blackFlag !== undefined ? ' · black flag' : '') };
+        + (d.blackFlag !== null && d.blackFlag !== undefined ? ' · black flag' : '')
+        + (penaltyOn(d) > 0 ? ' · +' + penaltyOn(d).toFixed(1) + 's' : '') };
     });
     options('stewardPick', items, 'Pick a driver…');
     var r = stewardRow();
@@ -655,6 +711,19 @@
     $('stewardBlack').disabled = !stewardCan('black');
     $('stewardClear').disabled = !stewardCan('clear');
     $('stewardDq').disabled = !stewardCan('dq');
+    $('stewardLapUp').disabled = !stewardCan('lapup');
+    $('stewardLapDown').disabled = !stewardCan('lapdown');
+    $('stewardTimeAdd').disabled = !stewardCan('time');
+    $('stewardTimeOff').disabled = !stewardCan('untime');
+    $('stewardPlaceLine').hidden = !ctl.caution;
+    $('stewardPlaceUp').disabled = !placeStepOk(r, -1);
+    $('stewardPlaceDown').disabled = !placeStepOk(r, 1);
+    $('stewardPlaceTo').disabled = !placeOk(r);
+    $('stewardLapUp').title = ctl.caution
+      ? 'Give a lap back: under caution it counts once they are at the tail of their new lap'
+      : 'Give a lap back: it counts at once';
+    $('stewardLapDown').title = ctl.caution ? 'A lap is taken under green: take it after the restart'
+      : 'Take a lap off this driver';
     var dqArmed = armed === 'steward-dq' && r;
     $('stewardDq').textContent = dqArmed ? 'Tap again: disqualify ' + r.name : 'Disqualify';
     $('stewardDq').className = 'red mini' + (dqArmed ? ' armed' : '');
@@ -683,6 +752,47 @@
     send('steward', extra, said + r.name);
     $('stewardWhy').value = '';
     $('stewardSecs').value = '';
+    render(true);
+  }
+
+  // Under a caution: one driver to another place in the frozen order.
+  function stewardPlace(step) {
+    var r = stewardRow();
+    if (!r || !(step === 0 ? placeOk(r) : placeStepOk(r, step))) { return; }
+    disarm();
+    var pos = r.position + step;
+    if (step === 0) {
+      pos = whole('stewardPlacePos', 1, 200, 'Place');
+      if (pos === undefined || pos === null) { return; }
+      $('stewardPlacePos').value = '';
+    }
+    var extra = { id: r.id, pos: pos };
+    var why = $('stewardWhy').value.replace(/[\u0000-\u001f]/g, '').slice(0, 40);
+    if (why) { extra.reason = why; }
+    send('stewardPlace', extra, r.name + ' to P' + pos);
+    render(true);
+  }
+
+  // A lap given or taken, or a time penalty added or taken off: one driver.
+  function stewardAdjust(what, sign) {
+    var r = stewardRow();
+    if (!r || !stewardCan(what)) { return; }
+    disarm();
+    var why = $('stewardWhy').value.replace(/[\u0000-\u001f]/g, '').slice(0, 40);
+    var extra = { id: r.id };
+    if (why) { extra.reason = why; }
+    if (what === 'lapup' || what === 'lapdown') {
+      extra.laps = sign;
+      send('stewardLap', extra, (sign > 0 ? 'lap given to ' : 'lap taken from ') + r.name);
+    } else {
+      var secs = whole('stewardPen', 1, 600, 'Penalty');
+      if (secs === undefined) { return; }
+      if (secs === null) { secs = 5; }
+      extra.seconds = sign * secs;
+      send('stewardTime', extra, (sign > 0 ? '+' : '-') + secs + 's for ' + r.name);
+      $('stewardPen').value = '';
+    }
+    $('stewardWhy').value = '';
     render(true);
   }
 
@@ -845,6 +955,13 @@
     $('stewardBlack').addEventListener('click', function () { steward('black'); });
     $('stewardClear').addEventListener('click', function () { steward('clear'); });
     $('stewardDq').addEventListener('click', function () { steward('dq'); });
+    $('stewardPlaceUp').addEventListener('click', function () { stewardPlace(-1); });
+    $('stewardPlaceDown').addEventListener('click', function () { stewardPlace(1); });
+    $('stewardPlaceTo').addEventListener('click', function () { stewardPlace(0); });
+    $('stewardLapUp').addEventListener('click', function () { stewardAdjust('lapup', 1); });
+    $('stewardLapDown').addEventListener('click', function () { stewardAdjust('lapdown', -1); });
+    $('stewardTimeAdd').addEventListener('click', function () { stewardAdjust('time', 1); });
+    $('stewardTimeOff').addEventListener('click', function () { stewardAdjust('untime', -1); });
 
     seg('cautionModeSeg', function (v) { send('cautionMode', { mode: v }, 'caution rule'); });
     seg('luckySeg', function (v) { send('luckyDog', { on: v === 'on' }, 'free pass ' + v); });
