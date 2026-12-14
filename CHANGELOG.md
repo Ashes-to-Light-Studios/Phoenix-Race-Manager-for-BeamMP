@@ -8,6 +8,63 @@ tag, the packaged zip, and the build stamp the app shows - see the note in
 
 <!-- New entries go in changes/<topic>.md, not here (changes/README.md). -->
 
+## 0.35.0 - Race control tools, League Manager link, contacts log
+
+#### Added
+
+- **Green now.** One button to go green without waiting for the leader to reach
+  the line: beside Restart while a caution is out (on a long track it saves a lap
+  of waiting), and on the pace lap, where it replaces the old Green flag button.
+  While the field is still racing back to the line it withdraws the caution. On
+  the race control page too. See
+  [The restart, and calling it off](docs/REFERENCE.md#the-restart-and-calling-it-off).
+- **Give lap and Take lap.** Race control can fix one driver's lap count, for
+  example a lap back the free pass or laps back did not hand over. Under green it
+  counts at once. Under a caution a lap given is taken at the tail of the lead
+  lap, as the free pass's is. See
+  [Giving and taking laps](docs/REFERENCE.md#giving-and-taking-laps).
+- **Time penalties by hand.** **Add time** and **Remove time** put seconds on a
+  driver's race time or take them off, never below none. They join the driver's
+  other penalty seconds, so the board, the results, Discord and Serve in pits
+  all count them. A driver already home is placed again on their new time. See
+  [Time penalties by hand](docs/REFERENCE.md#time-penalties-by-hand).
+- **Placing a car under caution.** Race control can move a driver up, down or to
+  a given place in the frozen order, within their own lap, to set the restart
+  order. See
+  [Placing a car under caution](docs/REFERENCE.md#placing-a-car-under-caution).
+- **More from Ashes to Light Studios.** The download page has a strip with the
+  studio's other projects (the League Manager, the Sim Racing Multiplayer
+  Career Mode, the Prodigy Racing Association) and a link to all of them.
+- **Results into the League Manager.** A league that runs on Phoenix Racing
+  League Manager links its server with a link file made in League Setup
+  (`Data/prlm.json`), and each race, heat, feature, derby and drag tournament
+  goes to the league's review inbox as it closes. A server that goes online
+  sends them itself; on a rented host, the feed's new League Manager page sends
+  them from an admin's PC. A server with no link file shows nothing of it.
+- **Results as JSON.** A linked server writes each session's results as
+  `prm-results/1` JSON beside the text file, and sends it to admins' PCs with
+  the text copy. The League Manager's Smart Import reads it.
+- **Tonight's race from the League Manager.** A linked server's admin row has
+  **Load tonight's race**: results sent afterwards name that race, so they
+  arrive in the league's inbox with it chosen (and, where the league saves
+  automatically, can save themselves). The League Manager page on the feed has
+  the same button for rented servers.
+- **Contacts log (test build).** Full admins can start a log of when cars
+  touch: each game reports its own car's contacts, and the server writes a CSV
+  in `Data/contacts` saying which contacts both games saw. Log only; nothing
+  about a race changes. It is there to find out whether contact detection is
+  reliable enough for stewards and results.
+
+#### Fixed
+
+- **A car that pits under caution restarts where it rejoins the field.** The
+  frozen order used to keep it in its place, so every car that drove by it in the
+  pits was told it had passed under caution and to give the place back, and it
+  rejoined where it had stopped. Now it is out of the order from the stop, a car
+  going by it passes nobody, and it goes back in behind every car of its lap that
+  went by, at the first checkpoint after the stop. See
+  [Pitting under caution](docs/REFERENCE.md#pitting-under-caution).
+
 ## 0.34.1 - Derby and drag on the broadcast, invisible ghosts, drafting switch
 
 #### Added
