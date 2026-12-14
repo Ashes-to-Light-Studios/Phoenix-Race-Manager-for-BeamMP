@@ -352,7 +352,8 @@ jobs:
       # GitHub does not start workflows for what a workflow's own token did.
       # So the same script is run here, on an event written out by hand. A
       # post that fails is a pity and nothing more -- the release above is
-      # already out.
+      # already out. The run stays green: send it again with
+      # gh workflow run discord.yml -f tag=vX.Y.Z
       - name: Post to Discord
         continue-on-error: true
         env:

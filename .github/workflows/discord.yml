@@ -41,6 +41,13 @@ on:
   # that one itself. This is for a release published by hand.
   release:
     types: [published]
+  # A release post that failed, sent again:
+  #   gh workflow run discord.yml -f tag=vX.Y.Z
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to post again, such as v0.35.0
+        required: true
 
 permissions:
   contents: read
@@ -57,7 +64,20 @@ jobs:
           ref: ${{ github.event.repository.default_branch }}
           sparse-checkout: .github/scripts
 
+      # By hand, the release event is written out as package.yml does. The tag
+      # comes in through env, never pasted into the script.
       - name: Post
         env:
-          DISCORD_WEBHOOK_URL: ${{ github.event_name == 'release' && secrets.DISCORD_RELEASES_WEBHOOK_URL || secrets.DISCORD_WEBHOOK_URL }}
-        run: bash .github/scripts/discord-post.sh "$GITHUB_EVENT_NAME" "$GITHUB_EVENT_PATH"
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          DISCORD_WEBHOOK_URL: ${{ (github.event_name == 'release' || github.event_name == 'workflow_dispatch') && secrets.DISCORD_RELEASES_WEBHOOK_URL || secrets.DISCORD_WEBHOOK_URL }}
+        run: |
+          event="$GITHUB_EVENT_NAME"
+          payload="$GITHUB_EVENT_PATH"
+          if [ "$event" = workflow_dispatch ]; then
+            gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" > release.json
+            jq -n --slurpfile r release.json '{ action: "published", release: $r[0] }' > event.json
+            event=release
+            payload=event.json
+          fi
+          bash .github/scripts/discord-post.sh "$event" "$payload"

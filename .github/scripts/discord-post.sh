@@ -39,6 +39,8 @@ payload="${2:?usage: discord-post.sh <event name> <event payload file>}"
 repo="${GITHUB_REPOSITORY:?}"
 server="${GITHUB_SERVER_URL:-https://github.com}"
 
+# THE PROGRAM IS ONE SINGLE-QUOTED SHELL STRING: an apostrophe anywhere in it,
+# a comment included, ends the string and the post dies with "command not found".
 message=$(jq -c \
   --arg event "$event" \
   --arg repo "${repo#*/}" \
@@ -46,7 +48,7 @@ message=$(jq -c \
   --arg name "$POST_AS_NAME" \
   --arg avatar "$POST_AS_AVATAR" '
   def trunc(n): if length > n then .[0:n-1] + "…" else . end;
-  # DISCORD STOPS AT ###: a deeper heading (the CHANGELOG's "#### Added") shows
+  # DISCORD STOPS AT ###: a deeper heading ("#### Added" in the CHANGELOG) shows
   # its hashes. Bold reads as the same thing.
   def headings: split("\n")
     | map(if test("^#{4,} ") then "**" + sub("^#{4,} +"; "") + "**" else . end)

@@ -28,3 +28,7 @@ The user names the version. Never pick or suggest one; jumps are normal.
 
 A merge with no version bump publishes nothing. Re-publish by hand:
 `gh workflow run package.yml --ref main`.
+
+The Discord step may fail while the run stays green: check its log
+(`gh run view <id> --log | grep 'Post to Discord'`). Post again with
+`gh workflow run discord.yml -f tag=vX.Y.Z`.
