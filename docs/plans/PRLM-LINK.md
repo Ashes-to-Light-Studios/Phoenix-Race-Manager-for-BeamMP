@@ -19,7 +19,8 @@ with every project and partner, and a public JSON list of them
 (`/api/studio`). PRM's side is small:
 
 - **phoenixracemanager.com** (`site/index.html`): a "More from Ashes to Light
-  Studios" strip above the footer: three or four cards (League Manager, ...)
+  Studios" strip above the footer: a card each for the League Manager, the
+  Sim Racing Multiplayer Career Mode and the Prodigy Racing Association,
   written into the page, and **All our projects →** linking to the studio page.
   Written in, not fetched: the page must load with PRLM down, and it already
   makes one runtime fetch (the release version) that it can do without.
@@ -137,7 +138,10 @@ update.
   ("Disconnected (was P3)") goes in `reason`.
 - `derby` sessions add `eliminated_order` and how each car went out. PRLM's
   derby scoring wants **takedowns** (who wrecked whom); PRM does not credit
-  those today. Open question whether it can.
+  those today. See **Contacts** below.
+- `contacts` (once Contacts exists): per session, each contact's time, lap,
+  place on the track, the two drivers, how hard, and whether both games saw
+  it; per row, a contact count.
 - `drag` sessions add the ladder: rounds, pairs, each pass's reaction and ET,
   and the bracket size, which PRLM's Bracket Racing grid lays itself out from.
 - **No IP addresses, ever.** `beammp_id` is the only identifier; a guest has
@@ -207,6 +211,53 @@ race page.
 - **"Live now"** on PRLM's schedule from a heartbeat while a session runs (self-
   hosted only: a heartbeat is the server going online every minute).
 
+### Contacts between cars
+
+Likely possible, not proven, so it starts with a **spike**. It is PRM work
+first and useful on its own (a stewards' list in race control), with or without
+PRLM.
+
+**Why it may work.** In BeamMP every game runs full physics for every car it
+can see, so when two cars touch, both drivers' games simulate the hit. A car's
+vehicle Lua can tell which other objects it is touching (BeamNG's own traffic
+and police AI use this to notice crashes), and PRM already reads
+`beamstate.damage` there for pit stops, so a damage jump at the same moment says
+how hard. Each game reports only **its own car's** contacts, so nothing is
+counted twice per game.
+
+**Why it is hard.**
+
+- **Lag makes phantom hits.** A remote car's position is corrected a few times
+  a second; on one screen it can clip a car it never touched on the other.
+  So the server **pairs reports**: A says it touched B and B says it touched A
+  within a second or so is a **confirmed** contact. One-sided reports are kept
+  as **unconfirmed** and never counted against anyone.
+- **Fault is a guess.** Who hit whom comes from geometry and PRM's track
+  progress: the car behind, closing faster, nose into the other's side or rear,
+  is the **likely** cause. Shown as "likely", for stewards to decide. Never a
+  penalty by itself.
+- **Ghosted cars cannot collide** (qualifying, resets, pits, finished cars), so
+  nothing is reported for them; walls and props are not contacts between
+  drivers.
+- **Traffic**: one small message per contact, throttled per car (a long
+  door-to-door rub is one contact, not sixty).
+
+**What it gives.**
+
+- In race control: a **Contacts** list (lap, place, the two drivers, how hard,
+  confirmed or not) with **Watch** for each, and the count beside each driver.
+- In the results: a contact count per driver, filling PRLM's **Inc** column.
+- In a Demo Derby: **takedowns**, credited to the last car to make a confirmed
+  contact with a car in the few seconds before it was eliminated. That fills
+  PRLM's Takedowns column and Most Lethal bonus.
+- In PRLM: each confirmed contact as a **draft incident** for the stewards.
+
+**The spike.** Two or three games on a BeamMP server with a test build that only
+logs: does each game see its own contacts with remote cars, how often do the
+two sides agree, and how many phantoms does a laggy connection make? If
+agreement is poor, Contacts stays a stewards' hint in race control and never
+reaches results.
+
 ### Things that can go wrong
 
 | Risk | Plan |
@@ -219,11 +270,13 @@ race page.
 | Old PRM, new PRLM (or the reverse) | `schema` major version; additive fields only within it |
 | Double Discord posts | When linked, PRLM's own post-race highlights can replace PRM's Discord post; the Discord row says so |
 
+### Decided
+
+- Every studio project is on the studio page and the download page's strip.
+- The League Manager link is **free**.
+- **Auto-save** in PRLM is a league option, off until turned on.
+- **Contacts**: worth a spike before any promise.
+
 ### Open questions for the admins
 
-1. Which projects and partners go on the studio page, with logos and a line
-   each?
-2. Is the League Manager link free for every league, or part of the League
-   Owner membership (as the iRacing overlay plugin is)?
-3. Phase 4 auto-save: wanted at all, or always review?
-4. Derby takedowns: worth teaching PRM who wrecked whom?
+1. A tagline and logo per project, and any partners.
