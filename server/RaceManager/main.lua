@@ -179,12 +179,15 @@ local CFG = {
   -- car, a tire for each flat. pitTireSeconds is per tire changed,
   -- pitTireSetSeconds a whole set at once. Fuel fills every tank and battery:
   -- pitFuelSeconds once any goes in, plus pitFuelTankSeconds for a whole
-  -- tank, prorated. 0 is free.
+  -- tank, prorated. 0 is free. pitFuelLimit: the most fuel, in liters, a stop
+  -- fills a car to, every fuel tank together (batteries charge to full); a car
+  -- already holding more keeps it. 0 fills every tank.
   pitRepairSeconds      = 5,
   pitTireSeconds        = 1.5,
   pitTireSetSeconds     = 6,
   pitFuelSeconds        = 2,
   pitFuelTankSeconds    = 15,
+  pitFuelLimit          = 0,
   -- What a driver may pit for. With repairs off nothing resets a car at a
   -- stop, so a flat stays flat. pitTireChange: how finely tires may be
   -- changed with tire wear on, 'set' (all of them), 'pair' (or fronts, rears,
@@ -419,6 +422,7 @@ local race = {
   pitTireSeconds        = CFG.pitTireSeconds,
   pitFuelSeconds        = CFG.pitFuelSeconds,
   pitFuelTankSeconds    = CFG.pitFuelTankSeconds,
+  pitFuelLimit          = CFG.pitFuelLimit,
   pitTireSetSeconds     = CFG.pitTireSetSeconds,
   pitAllowFuel          = CFG.pitAllowFuel,
   pitAllowTires         = CFG.pitAllowTires,
@@ -2015,6 +2019,8 @@ local function broadcastState(targetPid)
       tireSet    = race.pitTireSetSeconds,
       fuel       = race.pitFuelSeconds,
       fuelTank   = race.pitFuelTankSeconds,
+      -- The most fuel a stop fills a car to, liters; 0 fills every tank.
+      fuelLimit  = race.pitFuelLimit,
       -- What a driver may pit for, and how finely tires may be changed.
       allowFuel   = race.pitAllowFuel,
       allowTires  = race.pitAllowTires,
@@ -3789,6 +3795,8 @@ function RM_onSetPitStopRule(pid, rawData)
   if n and n == n then race.pitFuelSeconds = race.halfStep(n, 0, 60) end
   n = tonumber(data.fuelTank)
   if n and n == n then race.pitFuelTankSeconds = race.halfStep(n, 0, 300) end
+  n = tonumber(data.fuelLimit)
+  if n and n == n then race.pitFuelLimit = math.min(math.max(math.floor(n + 0.5), 0), 2000) end
   n = tonumber(data.tireSet)
   if n and n == n then race.pitTireSetSeconds = race.halfStep(n, 0, 60) end
   if type(data.allowFuel) == 'boolean' then race.pitAllowFuel = data.allowFuel end
@@ -3804,7 +3812,7 @@ function RM_onSetPitStopRule(pid, rawData)
   if race.pitAllowTires then allowed[#allowed + 1] = 'tires' end
   if race.pitAllowRepair then allowed[#allowed + 1] = 'repair' end
   print(string.format('[RaceManager] Mandatory pit stops set by %s: %d, missed: %s; '
-      .. 'wrong stall: %s; repair %gs, tires %gs each or %gs a set, fuel %gs + %gs a tank; allowed: %s; '
+      .. 'wrong stall: %s; repair %gs, tires %gs each or %gs a set, fuel %gs + %gs a tank, %s; allowed: %s; '
       .. 'tires by the %s; strategy %s', MP.GetPlayerName(pid) or pid,
     race.pitStopsRequired,
     race.pitStopMissed == 'time' and string.format('+%.1fs per stop', race.pitStopPenaltySeconds)
@@ -3812,6 +3820,7 @@ function RM_onSetPitStopRule(pid, rawData)
     race.pitWrongStallSeconds > 0 and string.format('+%.1fs', race.pitWrongStallSeconds) or 'off',
     race.pitRepairSeconds, race.pitTireSeconds, race.pitTireSetSeconds, race.pitFuelSeconds,
     race.pitFuelTankSeconds,
+    race.pitFuelLimit > 0 and string.format('up to %dL', race.pitFuelLimit) or 'full',
     #allowed > 0 and table.concat(allowed, ', ') or 'nothing',
     race.pitTireChange == 'set' and 'set' or race.pitTireChange == 'pair' and 'pair' or 'tire',
     race.pitLockPlan and 'locked to every allowed service' or 'the drivers\' own'))
@@ -9036,6 +9045,7 @@ local function applyConfigTable(data)
   num('pitTireSeconds', 0, 30)
   num('pitFuelSeconds', 0, 60)
   num('pitFuelTankSeconds', 0, 300)
+  num('pitFuelLimit', 0, 2000)
   num('pitTireSetSeconds', 0, 60)
   bool('pitAllowFuel')
   bool('pitAllowTires')
@@ -9065,6 +9075,7 @@ local function applyConfigTable(data)
   CFG.pitTireSeconds        = race.halfStep(CFG.pitTireSeconds, 0, 30)
   CFG.pitFuelSeconds        = race.halfStep(CFG.pitFuelSeconds, 0, 60)
   CFG.pitFuelTankSeconds    = race.halfStep(CFG.pitFuelTankSeconds, 0, 300)
+  CFG.pitFuelLimit          = math.floor(CFG.pitFuelLimit + 0.5)
   CFG.pitTireSetSeconds     = race.halfStep(CFG.pitTireSetSeconds, 0, 60)
   CFG.tireWearRate          = math.floor(CFG.tireWearRate + 0.5)
   CFG.tireWearGrip          = math.floor(CFG.tireWearGrip + 0.5)
@@ -9210,6 +9221,7 @@ local function configFileText()
     pitTireSeconds        = CFG.pitTireSeconds,
     pitFuelSeconds        = CFG.pitFuelSeconds,
     pitFuelTankSeconds    = CFG.pitFuelTankSeconds,
+    pitFuelLimit          = CFG.pitFuelLimit,
     pitTireSetSeconds     = CFG.pitTireSetSeconds,
     pitAllowFuel          = CFG.pitAllowFuel,
     pitAllowTires         = CFG.pitAllowTires,
@@ -9319,6 +9331,7 @@ local function applyConfigToRace()
   race.pitTireSeconds        = CFG.pitTireSeconds
   race.pitFuelSeconds        = CFG.pitFuelSeconds
   race.pitFuelTankSeconds    = CFG.pitFuelTankSeconds
+  race.pitFuelLimit          = CFG.pitFuelLimit
   race.pitTireSetSeconds     = CFG.pitTireSetSeconds
   race.pitAllowFuel          = CFG.pitAllowFuel
   race.pitAllowTires         = CFG.pitAllowTires

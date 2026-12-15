@@ -8,7 +8,8 @@
 -- flat; tires are charged per tire, tire_wear_test has the sets), and the fuel the car
 -- came in with goes back after the reset (or full, with Fuel). Fuel alone is
 -- done in place: no reset, no straightening (setPositionRotation is a reset
--- too). A fuel stop's time grows with the share of a tank put in.
+-- too). A fuel stop's time grows with the share of a tank put in, and race
+-- control's fuel limit caps the liters a stop fills the car to.
 --
 -- The vehicle VM is simulated: queued commands run a frame later against a
 -- fake energyStorage, and what they queue for the game engine runs after.
@@ -433,6 +434,100 @@ frame(0.1)
 check(routeState.pitPlan.tires == false and routeState.pitPlan.repair == false,
   'unlocked: the driver\'s own plan is back')
 RM.setPitService('repair', true)
+
+-- ===========================================================================
+-- 6d. The fuel limit: a stop fills to that many liters, every fuel tank together
+-- ===========================================================================
+-- Liters are the game's own unit for a fuel tank (its capacity); 60 L here.
+RM.setPitService('tires', false)
+RM.setPitService('repair', false)
+RM.setPitService('fuel', true)
+tanks.mainTank.capacity = 60
+RULE.fuelLimit = 30
+racing()
+frame(0.1)
+setLevel('mainTank', 0.25)   -- 15 L
+intoStall()
+check(noticeHas('PIT STOP: FUEL 4.5s (TO 30L)') ~= nil, '15 L put in, a quarter of the tank: 2 s + 10 s x 0.25')
+frame(0.1)
+check(near(level('mainTank'), 0.5), 'the tank holds 30 L, not 60')
+t = held()
+check(t > 4.4 and t < 4.9, 'held for the fuel put in (' .. t .. ' s)')
+
+-- Over the limit already: nothing goes in, and nothing is taken out.
+setLevel('mainTank', 0.75)   -- 45 L
+intoStall()
+check(noticeHas('PIT STOP: FUEL LIMIT 30L') ~= nil, 'a car over the limit is told so')
+frame(0.1)
+check(near(level('mainTank'), 0.75), 'and keeps what it came in with')
+t = held()
+check(t < 1.3, 'held only the shortest stop (' .. t .. ' s)')
+
+-- Two tanks and a battery: the tanks together to the limit, each by the same
+-- share of its room; the battery is not fuel and charges to full.
+tanks.auxTank = storage('auxTank', 'fuelTank', 0)
+tanks.auxTank.energyCapacity, tanks.auxTank.capacity = 500, 30
+tanks.battery = storage('battery', 'electricBattery', 0.5)
+RULE.fuelLimit = 45
+racing()
+frame(0.1)
+setLevel('mainTank', 0.25)   -- 15 L + 0 L of 90 L: 30 L of the 75 L room goes in
+intoStall()
+check(noticeHas('PIT STOP: FUEL 6.0s (TO 45L)') ~= nil, '1000 J of 2500 put in: 2 s + 10 s x 0.4')
+frame(0.1)
+check(near(level('mainTank'), 0.55) and near(level('auxTank'), 0.4), 'each tank 40% of its room: 33 L + 12 L')
+check(near(level('battery'), 1), 'the battery charged to full')
+held()
+tanks.auxTank, tanks.battery = nil, nil
+
+-- A limit over what the car holds: every tank full, as without one.
+RULE.fuelLimit = 200
+racing()
+frame(0.1)
+setLevel('mainTank', 0.5)
+intoStall()
+check(noticeHas('PIT STOP: FUEL 7.0s') ~= nil and noticeHas('(TO ') == nil, 'filled, and no limit told')
+frame(0.1)
+check(near(level('mainTank'), 1), 'to full')
+held()
+
+-- With a repair: the reset's starting fuel (54 L) does not stay, the limit does.
+RULE.fuelLimit = 30
+racing()
+frame(0.1)
+RM.setPitService('repair', true)
+setLevel('mainTank', 0.25)
+intoStall()
+check(noticeHas('PIT STOP: REPAIR 5s + FUEL 4.5s (TO 30L)') ~= nil, 'the repair and the fuel to the limit')
+frames(0.3)
+check(near(level('mainTank'), 0.5), 'the tank at 30 L after the reset')
+held()
+frames(1.0)
+check(near(level('mainTank'), 0.5), 'and still at 30 L once released')
+
+-- No fresh read: the read at the stop leaves the tank alone, and its answer
+-- fills to the limit.
+RM.setPitService('repair', false)
+setLevel('mainTank', 0.25)
+veh.x, veh.y = 0, 0
+frames(9.0)
+local mute2 = vmEnv.obj.queueGameEngineLua
+vmEnv.obj.queueGameEngineLua = function () end
+frames(3.0)
+clearLog()
+veh.x, veh.y = 50, 0
+frame(0.1)
+vmEnv.obj.queueGameEngineLua = mute2
+frame(0.1)
+check(near(level('mainTank'), 0.25), 'the read itself does not fill the tank under a limit')
+check(noticeHas('PIT STOP: FUEL 4.5s (TO 30L)') ~= nil, 'timed once the car answers')
+frame(0.1)
+check(near(level('mainTank'), 0.5), 'and filled to the limit')
+held()
+RULE.fuelLimit = 0
+tanks.mainTank.capacity = nil
+racing()
+frame(0.1)
 
 -- ===========================================================================
 -- 7. The keys

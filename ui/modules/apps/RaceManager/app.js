@@ -92,6 +92,8 @@ angular.module('beamng.apps')
         pitTireSetSecs: 6,
         pitFuelSecs: 2,
         pitFuelTankSecs: 15,
+        // The most fuel a stop fills a car to, liters; 0 fills every tank.
+        pitFuelLimit: 0,
         // Tire wear: how fast (100 normal) and a worn tire's grip (%).
         tireWearRate: 100,
         tireWearGrip: 85,
@@ -343,10 +345,11 @@ angular.module('beamng.apps')
       // force (0 with no stalls, or outside a race). `wrongStall`: seconds a
       // stop in another driver's assigned stall adds. `repair`, `tires`,
       // `fuel`, `fuelTank`: the pit services' seconds; `tireSet` a whole set's.
+      // fuelLimit: the most fuel a stop fills a car to, liters (0: full).
       // allowFuel/allowTires/allowRepair: what drivers may pit for.
       // tireChange: 'set', 'pair' or 'single', the finest change allowed.
       $scope.pitStopRule = { required: 0, missed: 'dsq', seconds: 30, active: 0, wrongStall: 5,
-        repair: 5, tires: 1.5, tireSet: 6, fuel: 2, fuelTank: 15,
+        repair: 5, tires: 1.5, tireSet: 6, fuel: 2, fuelTank: 15, fuelLimit: 0,
         allowFuel: true, allowTires: true, allowRepair: true, tireChange: 'single', lockPlan: false };
       // What this driver's next stop does (the client Lua owns it). tireSet:
       // which tires, with tire wear on.
@@ -3061,6 +3064,8 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             var tireSet = typeof psr.tireSet === 'number' ? psr.tireSet : 6;
             var fuel = typeof psr.fuel === 'number' ? psr.fuel : 2;
             var fuelTank = typeof psr.fuelTank === 'number' ? psr.fuelTank : 15;
+            // An older server sends no limit: every tank full.
+            var fuelLimit = typeof psr.fuelLimit === 'number' ? psr.fuelLimit : 0;
             // The boxes follow the server only when its value moved, so typing
             // is not overwritten by the next broadcast.
             if ($scope.pitStopRule.required !== psr.required) { $scope.settingsUi.pitStopsRequired = psr.required; }
@@ -3071,6 +3076,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             if ($scope.pitStopRule.tireSet !== tireSet) { $scope.settingsUi.pitTireSetSecs = tireSet; }
             if ($scope.pitStopRule.fuel !== fuel) { $scope.settingsUi.pitFuelSecs = fuel; }
             if ($scope.pitStopRule.fuelTank !== fuelTank) { $scope.settingsUi.pitFuelTankSecs = fuelTank; }
+            if ($scope.pitStopRule.fuelLimit !== fuelLimit) { $scope.settingsUi.pitFuelLimit = fuelLimit; }
             $scope.pitStopRule = {
               required: psr.required,
               missed: psr.missed === 'time' ? 'time' : 'dsq',
@@ -3082,6 +3088,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
               tireSet: tireSet,
               fuel: fuel,
               fuelTank: fuelTank,
+              fuelLimit: fuelLimit,
               // An older server sends none of these: everything allowed.
               allowFuel: psr.allowFuel !== false,
               allowTires: psr.allowTires !== false,
@@ -6872,6 +6879,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         var ts = parseFloat(ui.pitTireSetSecs);
         var f = parseFloat(ui.pitFuelSecs);
         var ft = parseFloat(ui.pitFuelTankSecs);
+        var fl = parseInt(ui.pitFuelLimit, 10);
         if (isNaN(n)) { n = r.required; }
         if (isNaN(s)) { s = r.seconds; }
         if (isNaN(w)) { w = r.wrongStall; }
@@ -6880,12 +6888,13 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         if (isNaN(ts)) { ts = r.tireSet; }
         if (isNaN(f)) { f = r.fuel; }
         if (isNaN(ft)) { ft = r.fuelTank; }
+        if (isNaN(fl)) { fl = r.fuelLimit; }
         var a = o.allow || { fuel: r.allowFuel, tires: r.allowTires, repair: r.allowRepair, lock: r.lockPlan };
         var allow = '{fuel=' + (a.fuel ? 'true' : 'false') + ',tires=' + (a.tires ? 'true' : 'false')
           + ',repair=' + (a.repair ? 'true' : 'false') + ',lock=' + (a.lock ? 'true' : 'false') + '}';
         bngApi.engineLua('raceManager.setPitStopRule(' + n + ', '
           + luaStr(o.missed || r.missed) + ', ' + s + ', ' + w + ', ' + rep + ', ' + f + ', ' + ft + ', ' + tr
-          + ', ' + ts + ', ' + allow + ', ' + luaStr(o.change || r.tireChange) + ')');
+          + ', ' + ts + ', ' + allow + ', ' + luaStr(o.change || r.tireChange) + ', ' + fl + ')');
       }
       // What drivers may pit for: flip Fuel, Tires or Repair.
       // 'lock': race control's strategy, every allowed service at every stop.
@@ -6905,7 +6914,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         var ui = $scope.settingsUi;
         if (isNaN(parseInt(ui.pitStopsRequired, 10))) { return; }
         var boxes = [ui.pitStopSecs, ui.pitWrongSecs, ui.pitRepairSecs, ui.pitTireSecs, ui.pitTireSetSecs,
-          ui.pitFuelSecs, ui.pitFuelTankSecs];
+          ui.pitFuelSecs, ui.pitFuelTankSecs, ui.pitFuelLimit];
         for (var i = 0; i < boxes.length; i++) {
           if (isNaN(parseFloat(boxes[i]))) { return; }
         }
@@ -7228,7 +7237,8 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             if (psr.allowRepair) { allowed.push('repair'); }
             p.push(!allowed.length ? 'nothing to pit for'
               : (psr.lockPlan ? 'every stop: ' : 'pit for ') + allowed.join(', '));
-            p.push('repair ' + psr.repair + 's, fuel ' + psr.fuel + 's + ' + psr.fuelTank + 's a tank');
+            p.push('repair ' + psr.repair + 's, fuel ' + psr.fuel + 's + ' + psr.fuelTank + 's a tank'
+              + (psr.fuelLimit > 0 ? ', up to ' + psr.fuelLimit + ' L' : ''));
             p.push(s.pitSpeed.limiter ? 'pit lane ' + s.myPitSpeedText : 'no pit lane limit');
             break;
           case 'tires':

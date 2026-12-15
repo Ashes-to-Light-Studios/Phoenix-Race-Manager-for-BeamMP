@@ -463,7 +463,7 @@
       <span ng-if="!pitStopRule.allowFuel &amp;&amp; !pitTiresPossible() &amp;&amp; !pitStopRule.allowRepair"
             title="Race control allows no service: a stop is a stop and go.">stop and go</span>
       <button class="rm-btn rm-btn-mini" ng-if="pitStopRule.allowFuel" ng-class="{'rm-flag-on': pitPlan.fuel}" ng-click="togglePitService('fuel')" ng-disabled="pitStopRule.lockPlan"
-              title="Your next pit stop fills the tank: {{ pitStopRule.fuel }}s plus up to {{ pitStopRule.fuelTank }}s for an empty one. Off: you leave with the fuel you came in with.">{{ pitPlan.fuel ? '&#10003; ' : '' }}Fuel</button>
+              title="Your next pit stop fills the tank{{ pitStopRule.fuelLimit > 0 ? ' up to ' + pitStopRule.fuelLimit + ' L' : '' }}: {{ pitStopRule.fuel }}s plus up to {{ pitStopRule.fuelTank }}s for an empty one. Off: you leave with the fuel you came in with.">{{ pitPlan.fuel ? '&#10003; ' : '' }}Fuel</button>
       <button class="rm-btn rm-btn-mini" ng-if="pitTiresPossible()" ng-class="{'rm-flag-on': pitPlan.tires}" ng-click="togglePitService('tires')" ng-disabled="pitStopRule.lockPlan"
               title="Your next pit stop fits new tires: {{ pitStopRule.tireSet }}s a whole set, {{ pitStopRule.tires }}s a tire for fewer. BeamNG fixes a flat only by resetting the car, so a damaged car with a flat is repaired too and pays the repair time.">{{ pitPlan.tires ? '&#10003; ' : '' }}Tires</button>
       <button class="rm-btn rm-btn-mini" ng-if="pitTiresPossible() &amp;&amp; pitTireSetShown()" ng-click="cyclePitTireSet()"
@@ -2059,6 +2059,15 @@
         <span class="rm-setting-unit">s a full tank</span>
       </span>
       <span class="rm-setting-val">Half a tank: {{ pitFuelHalf() }}s</span>
+    </span>
+    <span class="rm-setting" title="The most fuel a pit stop fills a car to, in liters, every fuel tank together. A car already holding more keeps what it has, and is charged nothing for fuel. Batteries still charge to full. 0 fills every tank.">
+      <label>Pit fuel limit</label>
+      <input type="number" class="rm-width-num" min="0" max="2000" step="1" ng-model="settingsUi.pitFuelLimit"
+             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+             ng-change="applyPitStopRule()"
+             ng-disabled="!canSetRules()">
+      <span class="rm-setting-unit">L</span>
+      <span class="rm-setting-val">{{ pitStopRule.fuelLimit > 0 ? 'Filled to ' + pitStopRule.fuelLimit + ' L at most' : 'Off: every tank filled' }}</span>
     </span>
     <!-- ASSIGNED PIT STALLS (Teams panel): a driver with a stall of their own
          who stops in another driver's is held this much longer. A stall nobody
@@ -6110,7 +6119,7 @@
       <span ng-if="!pitStopRule.allowFuel &amp;&amp; !pitTiresPossible() &amp;&amp; !pitStopRule.allowRepair"
             title="Race control allows no service: a stop is a stop and go.">STOP AND GO</span>
       <button class="rm-driverbar-btn" ng-if="pitStopRule.allowFuel" ng-class="{'rm-flag-on': pitPlan.fuel}" ng-click="togglePitService('fuel')" ng-disabled="pitStopRule.lockPlan"
-              title="Your next pit stop fills the tank: {{ pitStopRule.fuel }}s plus up to {{ pitStopRule.fuelTank }}s for an empty one. Off: you leave with the fuel you came in with.">{{ pitPlan.fuel ? '&#10003; ' : '' }}Fuel</button>
+              title="Your next pit stop fills the tank{{ pitStopRule.fuelLimit > 0 ? ' up to ' + pitStopRule.fuelLimit + ' L' : '' }}: {{ pitStopRule.fuel }}s plus up to {{ pitStopRule.fuelTank }}s for an empty one. Off: you leave with the fuel you came in with.">{{ pitPlan.fuel ? '&#10003; ' : '' }}Fuel</button>
       <button class="rm-driverbar-btn" ng-if="pitTiresPossible()" ng-class="{'rm-flag-on': pitPlan.tires}" ng-click="togglePitService('tires')" ng-disabled="pitStopRule.lockPlan"
               title="Your next pit stop fits new tires: {{ pitStopRule.tireSet }}s a whole set, {{ pitStopRule.tires }}s a tire for fewer. BeamNG fixes a flat only by resetting the car, so a damaged car with a flat is repaired too and pays the repair time.">{{ pitPlan.tires ? '&#10003; ' : '' }}Tires</button>
       <button class="rm-driverbar-btn" ng-if="pitTiresPossible() &amp;&amp; pitTireSetShown()" ng-click="cyclePitTireSet()"
