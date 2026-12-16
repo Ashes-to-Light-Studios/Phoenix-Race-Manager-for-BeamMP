@@ -24,7 +24,11 @@ The user names the version. Never pick or suggest one; jumps are normal.
    the background: `gh run list -w package.yml -c <merge sha>` for the id, then
    `gh run watch <id> --exit-status --compact -i 30`.
 
-3. Deploy locally only if asked: switch to the updated `main`, then the deploy skill.
+3. Every release gets a dev-log, unasked: run the `dev-log` skill for X.Y.Z
+   while the publish runs. The release is not done until the post is in your
+   final message, ready to copy, with whether the publish went through.
+
+4. Deploy locally only if asked: switch to the updated `main`, then the deploy skill.
 
 A merge with no version bump publishes nothing. Re-publish by hand:
 `gh workflow run package.yml --ref main`.
