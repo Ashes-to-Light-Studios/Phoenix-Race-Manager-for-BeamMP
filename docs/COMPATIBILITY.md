@@ -5,10 +5,54 @@ recording what each one meant for this mod.
 
 [← Back to the README](../README.md)
 
-Tracked against **BeamNG.drive v0.40** and **BeamMP v4.23.1**. The mod talks
+Tracked against **BeamNG.drive v0.41** and **BeamMP v4.23.2**. The mod talks
 to a lot of game surfaces - vehicles, cameras, the input action filter, the
 debug drawer, the UI app host, BeamMP's event bridge - so every release gets a
 pass over the changelogs.
+
+### BeamNG.drive v0.41
+
+Reviewed against the installed game (build 332972) as well as the release notes
+and the devblog. BeamNG calls it a content release, and the files agree: over
+v0.40.6 the update changed seven Lua files, none of them one the mod uses. Every
+game function the client calls was looked up in the shipped Lua and binaries.
+The only one missing is `isCursorOn`, Place mode's optional cursor probe, which
+already has a fallback. One gap was found and fixed: the new map was not on the
+server's stock map list. One admin task: **re-capture the Garage List**.
+
+| v0.41 change | Effect on the mod | Status |
+|---|---|---|
+| New map: **North Cascades** (WIP) | `maps.lua` keeps a hand-written list of stock levels (the server has no game files to read one from), so the map switcher and map votes did not offer it | **Fixed.** Added as `snowy_mountain`, its folder name. In `ServerConfig.toml` that is `/levels/snowy_mountain/info.json` |
+| Six missions on North Cascades: three time trials and a rally stage among them | [Stock tracks](REFERENCE.md#opening-beamngs-own-races-stock-tracks) lists every `race.race.json` under `/gameplay/missions/<level>/` in `timeTrial`, `aiRace` and `rallyStage`, read from the driver's own game | No change needed. All four ship in that format and convert cleanly: Alpine Hillclimb, Lumberjack Loop, Riverbed Sprint and SS Sawmill West |
+| Hirochi WL-40: a telescoping lifting mast in place of the lift arm. The update also changed the files of the ATV, Bastion and Moonhawk, and the parts every car shares (`common.zip`) | A new or renamed part in a car's tree changes its configuration signature | **Re-capture any WL-40, ATV, Bastion or Moonhawk on the Garage List.** Re-capture the rest too, as after every update: entries record the build they were captured on, so a rejection caused by the skew says so |
+| New vehicle (Hirochi Starlander), Mobile Car Crusher trailer, Washington license plates | New content. Plates are a livery slot, which the signature skips | No change needed |
+| Planar reflections off by default | The mod draws only immediate-mode `debugDrawer` shapes | No change needed |
+| Coupler camera modifier limited to towing couplers | The mod only ever sets `orbit` | No change needed |
+| Default bindings for the RevoSim Lite DD and Moza R5 / R5S Pro | The input filter works on action names, not device bindings | No change needed |
+
+### BeamNG.drive v0.40.3 to v0.40.6 (hotfixes)
+
+Reviewed from the release notes, nothing to change. v0.40.4 moved the occupant
+definition out of each car's main jbeam into its frame or body: that is one more
+reason to re-capture a Garage List captured before it. v0.40.6's *"Made some
+security improvements"* gives no detail to check against. The rest is vehicles,
+split-screen, career, VR, audio, replay and PS5 fixes.
+
+### BeamMP v4.23.2
+
+Released the same day as v0.41, and only for it: `compatibleVersion = 41` in
+its modScript, so BeamMP switches itself off on any other game version. **Every
+driver needs BeamNG v0.41 and BeamMP v4.23.2 together.** There is no new
+BeamMP-Server release (still v3.9.4), so the server plugin is untouched.
+Reviewed against BeamMP's source, v4.23.1 to v4.23.2.
+
+| Change | Effect on the mod | Status |
+|---|---|---|
+| More chat formatting codes: `^#rrggbb` and `^@rrggbb` colors, `^+` sizes, typefaces, and `^t` / `^x` to hide a server message's time and its *Server* prefix | The plugin's chat lines carry no `^`, display names are already cleaned to letters, digits and plain punctuation, and Discord and the League Manager strip `^` codes. A `^` an admin types in a layout name was already read as a code before this release | No change needed |
+| Server confirmation dialogs open through the Vue popup (`bngVue.popup.openConfirmation`) instead of Angular's `ConfirmationDialog` | The mod uses neither `MP.ConfirmationDialog` nor the Angular service | No change needed |
+| Custom role colors (`customRole`) in the player list and chat | The mod reads no BeamMP roles | No change needed |
+| Server browser, login, logo and translations | Internal to BeamMP | No change needed |
+| Event bridge, session hooks, `MPVehicleGE` | Unchanged: the only other Lua change is the version string | No change needed |
 
 ### BeamNG.drive v0.40
 

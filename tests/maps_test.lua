@@ -262,6 +262,8 @@ check(byName.italy and byName.italy.zip == 'italy_mod.zip',
   'a map zip wins a level name over the stock level')
 check(byName.gridmap_v2 and byName.gridmap_v2.where == 'stock', 'stock levels are offered')
 check(byName.gridmap == nil, 'the old gridmap, which has no level any more, is not')
+check(byName.snowy_mountain and byName.snowy_mountain.label == 'North Cascades',
+  'North Cascades is offered under its title, not its folder name')
 check(list[#list].where == 'stock' and list[1].where ~= 'stock', 'custom maps list first')
 
 -- ---------------------------------------------------------------------------
