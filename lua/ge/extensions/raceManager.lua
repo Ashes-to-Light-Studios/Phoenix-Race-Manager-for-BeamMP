@@ -105,6 +105,12 @@ local TUNE = {
   -- Longest a ghost will wait for its car to report a bounding box before
   -- starting the timer anyway.
   GHOST_SETTLE_MAX = 1.0,
+  -- A rival switched off for invisible qualifying (ghost.stop) stays a ghost
+  -- this long once it is back on: BeamMP moves it to its real place on the next
+  -- position packet, some frames after the reset.
+  GHOST_WAKE_SEC = 2.0,
+  -- A car this new is not switched off yet: BeamMP is still setting its copy up.
+  GHOST_STOP_DELAY = 3.0,
   -- Seconds; swallows same-crossing re-fires on the S/F gate. Low, so very short
   -- circuits still report.
   LAP_DEBOUNCE = 2.0,
@@ -305,7 +311,7 @@ local TUNE = {
 
 -- Build stamp, pushed to the UI. Must match the server plugin and app.js -- see
 -- the note in main.lua for why a mismatch is otherwise invisible.
-local RM_BUILD = '0.35.0'
+local RM_BUILD = '0.36.0'
 
 -- ---------------------------------------------------------------------------
 -- State
@@ -699,6 +705,13 @@ local ghost = {
   -- Cars whose reasons have gone but which still overlap another car: retried
   -- until the space is clear.
   pending = {},
+  -- Rivals switched off for invisible qualifying (ghost.stop): [gameVehId] =
+  -- { tag = true when we hid the nametag }. Back on, each one is in `waking`,
+  -- [gameVehId] = seconds left, with the reason 'wake'. `born` is localTime at
+  -- the spawn.
+  off     = {},
+  waking  = {},
+  born    = {},
   -- Seconds left per vehicle, for the fade. Only reset ghosts have a clock.
   left    = {},
   -- Last alpha pushed per car, so the fade skips unchanged engine calls.
@@ -723,7 +736,7 @@ local ghost = {
   -- Estimated server clock (race.time), set per broadcast and advanced locally.
   serverTime = 0,
   -- League rules, mirrored from the server; defaults until it is heard from.
-  -- qualiInvisible: a 'quali' ghost is drawn at alpha 0, not GHOST_ALPHA.
+  -- qualiInvisible: a 'quali' ghost is alpha 0, not GHOST_ALPHA: switched off.
   rules = { onReset = true, minSec = 5.0, maxSec = 15.0, qualiInvisible = false },
   -- What the cars were last drawn for: an invisible quali ghost in force.
   qualiHidden = false,
@@ -6474,6 +6487,7 @@ function M.onVehicleSpawned(vehId)
   armVehicleConfigReport()
   -- Our car appearing somewhere is no checkpoint skip.
   if isOwnVehicle(vehId) then branch.skipQuiet() end
+  if vehId ~= nil then ghost.born[vehId] = localTime end
   -- A car appearing under a field-wide ghost is ghosted now, not at the next
   -- sweep: a mass respawn is exactly when cars appear.
   if next(ghost.field) ~= nil and not isOwnVehicle(vehId) then
@@ -6513,6 +6527,9 @@ end
 function M.onVehicleSwitched()
   ownCar.noneUntil = -1
   branch.skipQuiet()
+  -- Into a rival we switched off (BeamMP's player list can): back on.
+  local id = vehicleId(playerVehicle())
+  if id and ghost.off[id] then ghost.reassert(id) end
 end
 
 function M.onVehicleDestroyed(vehId)
@@ -6524,6 +6541,9 @@ function M.onVehicleDestroyed(vehId)
   ghost.applied[vehId] = nil
   ghost.left[vehId]    = nil
   ghost.alpha[vehId]   = nil
+  ghost.off[vehId]     = nil
+  ghost.waking[vehId]  = nil
+  ghost.born[vehId]    = nil
   for pid, id in pairs(ghost.remoteVeh) do
     if id == vehId then ghost.remoteVeh[pid] = nil end
   end
@@ -7254,7 +7274,8 @@ function ghost.vehicleForPid(pid)
 end
 
 -- Set one car's mesh alpha, only when it has moved: the fade runs every frame
--- and setMeshAlpha crosses into the engine per car.
+-- and setMeshAlpha crosses into the engine per car. Alpha 0 is invisible
+-- qualifying and nothing else, and switches the car off altogether.
 function ghost.fade(vehId, veh, alpha)
   if not veh then return end
   local was = ghost.alpha[vehId]
@@ -7262,6 +7283,83 @@ function ghost.fade(vehId, veh, alpha)
   ghost.alpha[vehId] = alpha
   -- Closure, for vehicleId's reason.
   pcall(function () veh:setMeshAlpha(alpha, '', false) end)
+  if alpha > 0 or not ghost.stop(vehId, veh) then ghost.start(vehId, veh) end
+end
+
+-- BeamMP's record of a car, or nil when it has none (singleplayer, or not
+-- filed yet).
+function ghost.mpRecord(vehId)
+  if not (MPVehicleGE and type(MPVehicleGE.getVehicleByGameID) == 'function') then
+    return nil
+  end
+  local ok, rec = pcall(MPVehicleGE.getVehicleByGameID, vehId)
+  return ok and type(rec) == 'table' and rec or nil
+end
+
+-- SWITCH A RIVAL OFF, on this client only: setActive(0), as the game parks its
+-- traffic. No physics, no drawing and no sound: there is no volume for a whole
+-- car, so this is the only way to silence one. Alpha 0 alone also lost to
+-- BeamMP's fadeVehicles setting, which writes every car's alpha each frame.
+-- ONLY a car BeamMP lists as another player's. "Not isOwn" will not do: it is
+-- true of our own car until BeamMP files it, and our car switched off stops on
+-- everyone's screen. Returns false for a car left on.
+function ghost.stop(vehId, veh)
+  local rec = ghost.mpRecord(vehId)
+  if not rec or rec.isLocal ~= false or rec.ownerID == nil
+     or tostring(rec.ownerID) == tostring(localServerId()) then return false end
+  -- Nor one we are looking through, nor one BeamMP is still setting up.
+  if vehicleId(playerVehicle()) == vehId then return false end
+  local born = ghost.born[vehId]
+  if born and localTime - born < TUNE.GHOST_STOP_DELAY then return false end
+  local off = ghost.off[vehId]
+  local ok, stopped = pcall(function ()
+    if veh:getActive() == false then
+      -- Off already: ours to switch back on only if we did it.
+      return off ~= nil
+    end
+    veh:setActive(0)
+    return true
+  end)
+  if not ok or not stopped then return false end
+  off = off or {}
+  ghost.off[vehId] = off
+  -- Its nametag would hang where it stopped. The car's own flag, never
+  -- hideNicknames: that takes everyone's.
+  if not rec.hideNametag then
+    rec.hideNametag = true
+    off.tag = true
+  end
+  -- Off again before its wake ran out.
+  ghost.waking[vehId] = nil
+  if ghost.veh[vehId] then ghost.veh[vehId].wake = nil end
+  return true
+end
+
+-- Switch it back on. It wakes WHERE IT STOPPED, at the speed it had, with a
+-- stale BeamMP position sync: physics reset first, then BeamMP's own sync
+-- reset, or it can go unstable (BeamNG.Earth found this with real players).
+-- Still a ghost ('wake') until it has been moved to its real place, then solid
+-- through the usual gate. `quiet`: no ticks are coming to end a wake.
+function ghost.start(vehId, veh, quiet)
+  local off = ghost.off[vehId]
+  if not off then return end
+  ghost.off[vehId] = nil
+  if off.tag then
+    local rec = ghost.mpRecord(vehId)
+    if rec then rec.hideNametag = nil end
+  end
+  pcall(function ()
+    veh:setActive(1)
+    veh:queueLuaCommand('obj:requestReset(RESET_PHYSICS) '
+      .. 'if positionVE and positionVE.onReset then positionVE.onReset() end')
+  end)
+  if quiet then return end
+  pcall(function () veh:queueLuaCommand('obj:setGhostEnabled(true)') end)
+  local set = ghost.veh[vehId] or {}
+  set.wake = true
+  ghost.veh[vehId] = set
+  ghost.applied[vehId] = true
+  ghost.waking[vehId] = TUNE.GHOST_WAKE_SEC
 end
 
 -- A car that should be a ghost, made one again whatever `applied` says: after
@@ -7281,9 +7379,12 @@ end
 -- only: queueLuaCommand marshals a string into the vehicle VM.
 function ghost.apply(vehId, veh, on, alpha)
   if not veh then return end
-  pcall(function ()
-    veh:queueLuaCommand('obj:setGhostEnabled(' .. (on and 'true' or 'false') .. ')')
-  end)
+  -- A switched-off car is not told: ghost.start ghosts it again.
+  if not ghost.off[vehId] then
+    pcall(function ()
+      veh:queueLuaCommand('obj:setGhostEnabled(' .. (on and 'true' or 'false') .. ')')
+    end)
+  end
   ghost.fade(vehId, veh, on and (alpha or TUNE.GHOST_ALPHA) or 1)
   ghost.applied[vehId] = on or nil
 end
@@ -7320,6 +7421,12 @@ function ghost.reason(vehId, reason, on, veh)
     local got, found = pcall(getObjectByID, vehId)
     veh = got and found or nil
   end
+  -- A switched-off car has to wake before it can go solid.
+  if not want and veh and ghost.off[vehId] then
+    ghost.start(vehId, veh)
+    ghost.fade(vehId, veh, ghost.alphaFor(vehId))
+    return
+  end
   -- THE GATE back to solid, for every reason: no car gets its collisions back
   -- while another car is inside it. It waits in `pending`, retried each update;
   -- ghosts can drive apart, so it cannot deadlock.
@@ -7346,6 +7453,8 @@ function ghost.wouldWeld(vehId, veh)
   forEachVehicle(vehId, function (other, otherId)
     if weld then return end
     if mates[otherId] then return end
+    -- Switched off: not there, and a ghost again when it is.
+    if ghost.off[otherId] then return end
     local c2, x2, y2, z2 = ghost.bounds(other, 0)
     if c1 and c2 and type(overlapsOBB_OBB) == 'function' then
       local okHit, hit = pcall(overlapsOBB_OBB, c1, x1, y1, z1, c2, x2, y2, z2)
@@ -7505,6 +7614,8 @@ function ghost.occupied(vehId, veh)
   forEachVehicle(vehId, function (other, otherId)
     if blocked then return end
     if mates[otherId] then return end
+    -- Switched off: not there. Its last place would block us with nothing to see.
+    if ghost.off[otherId] then return end
     -- Another car blocks whether or not it is a ghost: its ghost ends on its
     -- own client's clock, and after a mass respawn every car is one. Two ghosts
     -- can always drive apart, so waiting cannot deadlock.
@@ -7567,13 +7678,21 @@ setGhostReason = function (reason, on)
 end
 
 local function clearGhostReasons()
+  -- Nobody else switches these back on. The reasons go first, or the reset hook
+  -- of a car waking here would switch it off again.
+  ghost.veh = {}
+  for vehId in pairs(ghost.off) do
+    local got, veh = pcall(getObjectByID, vehId)
+    if got and veh then ghost.start(vehId, veh, true) end
+  end
+  ghost.off = {}
+  ghost.waking = {}
   ghost.field = {}
   ghost.remote = {}
   ghost.pending = {}
   ghost.left = {}
   ghost.blockReason = nil
   ghost.own = { settling = false, left = 0, total = 0, blocked = 0, warned = false }
-  ghost.veh = {}
   ghost.finishedOwn = nil
   ghost.finishedRemote = {}
   ghost.practiceOwn = nil
@@ -7969,7 +8088,13 @@ local function ghostUpdate(dt)
     end
   end
 
-  -- --- re-assert sweep ----------------------------------------------------
+  -- --- rivals switched back on --------------------------------------------
+  for vehId, left in pairs(ghost.waking) do
+    left = left - dt
+    ghost.waking[vehId] = left > 0 and left or nil
+    if left <= 0 then ghost.reason(vehId, 'wake', false) end
+  end
+
   -- --- cars waiting to go solid -------------------------------------------
   -- Retried every 0.2 s until clear: wouldWeld measures every car on track.
   ghost.pendingIn = (ghost.pendingIn or 0) - dt

@@ -201,7 +201,7 @@ instead of a running clock until they cross the line. (A point-to-point stage
 is driven once, so it has no out lap.) The table shows everyone's best lap, fastest on top.
 
 Optional, under **Race → Qualifying**: **Ghost quali** (rivals stop being
-obstacles, and with **Invisible ghosts** are not drawn at all) and **Quali length**, run to **Laps** or **Timed** minutes (a timed
+obstacles, and with **Invisible ghosts** are not there at all, to see or to hear) and **Quali length**, run to **Laps** or **Timed** minutes (a timed
 session ends on a proper final lap rather than stopping dead).
 
 **6. Grid and race.** Set **Laps**, pick a **Grid order** (Quali order,

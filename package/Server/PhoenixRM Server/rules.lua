@@ -70,6 +70,7 @@ local SPEC = {
   { 'pitTireSeconds', 'half', 0, 30 },
   { 'pitFuelSeconds', 'half', 0, 60 },
   { 'pitFuelTankSeconds', 'half', 0, 300 },
+  { 'pitFuelLimit', 'int', 0, 2000 },
   { 'pitTireSetSeconds', 'half', 0, 60 },
   { 'pitAllowFuel', 'bool' },
   { 'pitAllowTires', 'bool' },

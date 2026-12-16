@@ -979,7 +979,7 @@ These qualifying options sit in the admin settings:
 | Setting | What it does |
 |---------|--------------|
 | **Ghost quali** | Rival cars stop being obstacles for the session, so a flying lap can't be ruined by traffic. Ghosted cars are faded so you can see who they are. |
-| **Invisible ghosts** | Shown with **Ghost quali** on, off as shipped. Each driver sees no rival cars at all, not even faded ones: the same ghost, not drawn. Spectators still see every car, and BeamMP's nametags still show over the cars. A rival still ghosted after the session (a reset ghost running on) is drawn faded again the moment qualifying ends. Kept in [rulesets](#rulesets). |
+| **Invisible ghosts** | Shown with **Ghost quali** on, off as shipped. Each driver qualifies alone: rival cars are switched off on their screen, so there is nothing to see, hear, hit or draft, and no nametags. Spectators still see and hear every car. Rivals come back when qualifying ends: see [below](#invisible-ghosts). Kept in [rulesets](#rulesets). |
 | **Quali length** | Whether the session is run to a **lap allowance** or to a **clock** - pick one, and only that box is shown. |
 
 **A qualifying session runs to laps or to a clock, not both.** The **Quali
@@ -1020,6 +1020,25 @@ with no time at all, eliminated by the one lap the session had already
 promised not to score.) And a driver who never comes round (parked, in the
 pits, never left the grid) is bounded by a **3 minute grace**, after which
 the stragglers are taken where they stand and the session closes normally.
+
+#### Invisible ghosts
+
+With **Ghost quali** and **Invisible ghosts** both on, each driver's game
+switches the other players' cars off for the session. A switched-off car is not
+drawn, simulated or heard: no engine, tires or crashes, no nametag, no tow, and
+nothing to hit. It is done on each driver's own PC, so nobody else's session
+changes, and timing and the leaderboard carry on as normal.
+
+- **Who still sees everyone.** Spectators, drivers whose own session is over,
+  and anyone without a car. Their rivals come back the moment they stop driving.
+- **What else goes.** Switched-off cars are not on that driver's [Track
+  Map](#track-map-prm) or Radar, and Tab does not stop on them.
+- **Coming back.** When qualifying ends every rival is switched back on,
+  undamaged on your screen, where it was last seen, and BeamMP moves it to its
+  real place. It is a see-through ghost for about two seconds and goes solid
+  once no other car is inside it.
+- **A car that has just joined** can be heard for a few seconds before it is
+  switched off, while BeamMP finishes setting it up.
 
 ### Step 6 - Grid and race
 
@@ -2325,9 +2344,10 @@ a tow from its slipstream. Switch it off under **Race → Tires and drafting**,
 and no car on the server gets a tow, in a session or not, free roam included.
 
 - **Ghosts too.** The game's drafting ignores ghosting, so with it on a ghost
-  still gives and takes a tow: a faded or invisible rival in [ghost
+  still gives and takes a tow: a faded rival in [ghost
   qualifying](#step-5---qualifying), a reset ghost, a finished car. Off is the
-  only way to stop that.
+  only way to stop that. The exception is [invisible
+  ghosts](#invisible-ghosts): those cars are switched off and give no tow.
 - **Every driver at once.** Each driver's game works out the tow for their own
   car, which is why it is the server's switch and not a driver's: one driver
   with it off would lose the tow and nobody else would.
@@ -5625,6 +5645,10 @@ branch from the checkpoint before it to the one after.
 **Cars sit on the lines.** One driver's line is narrower than the road, so a car
 within 20 m of the lap or an extra route is drawn on the nearest point of it. A
 car further out than that is drawn where it really is, off the map's roads.
+
+In qualifying with [invisible ghosts](#invisible-ghosts) a driver's map shows
+only their own car. A spectator's map, and the overlay from a spectating PC,
+still show the whole field.
 
 Moved the route? Record it again: re-saving keeps the old map (a branch route
 goes with its checkpoint), and the track preview on the Track tab draws the
