@@ -375,7 +375,7 @@ local function state(t)
       liftWindow = 30, maxGates = 2, pitServe = t.mode or 'optional', pitMode = t.mode or 'optional',
       pitLaps = 3, pitStalls = 1 },
     drivers = { { id = 1, name = 'Me', status = 'racing', currentLap = 2,
-      penaltySeconds = t.pen, pitServeBy = t.serveBy, pitMissed = t.missed } } }
+      penaltySeconds = t.pen, cutPen = t.pen, pitServeBy = t.serveBy, pitMissed = t.missed } } }
   for k, v in pairs(t.extra or {}) do s[k] = v end
   handlers['RM_Update'](s)
 end

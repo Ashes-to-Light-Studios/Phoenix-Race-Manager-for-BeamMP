@@ -8,6 +8,35 @@ tag, the packaged zip, and the build stamp the app shows - see the note in
 
 <!-- New entries go in changes/<topic>.md, not here (changes/README.md). -->
 
+## 0.36.1 - Reset penalty, drag dial-in for drivers
+
+#### Added
+
+- **Reset penalty.** An optional rule, off as shipped, under **Race → Resets
+  and penalties**. A reset in a race under green costs seconds (5 by default)
+  that must be served in the pits within a lap (configurable), or the driver
+  is disqualified at the flag; Optional and Race time serving work as they do
+  for track cuts. A reset under caution costs no time: the car goes to the tail
+  of its own lap, and gets the seconds only if it is not there at the green.
+  Resets in the seconds before a caution is called (10 by default), the crash
+  that caused it, go to the tail too, in the order they reset, with their
+  seconds taken back. Race control can still place any of them by hand. Every
+  value is configurable in the panel, rulesets and `config.json`.
+
+#### Fixed
+
+- **Only a track cut is announced as one.** With the checkpoint-skip rule on,
+  seconds from anything else (race control's **Add time**, a jump start, an
+  extra joker run, a black flag not served, a reset penalty) also popped up on
+  the driver's HUD as `Checkpoint skipped: +Xs penalty`. The HUD notice now
+  counts only the seconds the skip rule added; the others are still told in
+  their own words.
+- **Drivers can set their own dial-in.** On a bracket night the **My dial-in**
+  box was in the admin-only Drag tab, so only the host could declare a dial.
+  It now sits above the drag standings for every driver still in the ladder,
+  and stays usable while other cars are on the strip: it locks only while your
+  own car is on the line. **Set for seed** stays in the Drag tab for admins.
+
 ## 0.36.0 - Silent invisible qualifying, pit fuel limit, BeamNG v0.41
 
 #### Added

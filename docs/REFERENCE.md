@@ -1700,6 +1700,77 @@ And because the reset key repeats while it is held, the block is applied to
 every press but the notice, the console line and the server report are limited
 to one a second.
 
+#### Reset penalty
+
+**Reset penalty** (beside Refuel on reset, admin only) is off as shipped.
+Switched on, a reset in a race costs the driver. It works with or without
+**Max resets**: the allowance decides whether a reset happens at all, and this
+decides what a reset costs. A blocked reset costs nothing.
+
+| Setting | `config.json` key | Default | What it does |
+|---------|-------------------|---------|--------------|
+| Reset penalty | `resetPenalty` | `false` | Switches the rule on |
+| s | `resetPenaltySeconds` | `5` | Seconds a reset under green costs, 0-60 in steps of 0.5 (0: no time, only the caution rule) |
+| Serve | `resetPenaltyServe` | `"required"` | **Required**, **Optional** or **Race time**, as in [Serving penalty seconds in the pits](#serving-penalty-seconds-in-the-pits) |
+| within (laps) | `resetPenaltyLaps` | `1` | Laps to serve it in, when required, 1-20 |
+| Under caution | `resetPenaltyTail` | `true` | **Tail of lap**, or **Seconds** (the same as under green) |
+| Resets before the call (s) | `resetTailBefore` | `10` | With **Tail of lap**: resets this long before a caution is called are treated as resets under it, 0-60 |
+
+It applies only to a race under way, to a car racing: not in qualifying or
+practice, not on the grid or the pace lap, and not to a car being put in
+mid-race. Like every regulation it is locked once the countdown starts.
+
+**Under green: go to the pits.** The driver gets
+`RESET PENALTY: +5.0s - serve it in the pits within 1 lap`, the seconds go on
+their time, and race control is told. With **Required** they must stop in a
+[pit stall](#pit-stalls) by the end of the next lap: a reset on lap 4 can be
+served on laps 4 and 5. The stop holds for its services plus the seconds owed,
+exactly as a cut penalty is served. Past the window with the seconds still
+owed, the driver is told, the board shows `PIT ✕`, and they are
+`Disqualified - Penalty Not Served` at the flag. Each reset adds its seconds and
+starts the window again. The server cannot make a car pit "immediately": one
+lap, the shortest window, is as close as it gets. **Optional** lets a stop
+serve the seconds and puts any left on the race time; **Race time** just adds
+them. **Required** needs a layout with pit stalls, and runs as Optional without
+one, as the panel warns.
+
+The reset's seconds are kept apart from track-cut seconds: a stop serves the
+reset's seconds even when the cut rule's **Serve in pits** is off, and only
+the reset's own seconds count toward its window. Race control removing time
+(**Remove time**) takes it off the reset's seconds first.
+
+**Under caution: to the tail of your lap.** A reset while a caution is out (or
+while the field is racing back to the line) costs no seconds. Instead the car
+goes to the back of **its own lap** on the frozen board, as
+[taken at the tail](#taken-at-the-tail) works for a lap back. The driver gets
+`RESET UNDER CAUTION`, an `OUT OF POSITION: you reset, so drop back behind
+Cara` line on the HUD, and **&#9888; reset: to the tail** on the board. Any car
+it passes while dropping back owes nothing, and a car that passed it is told
+`No need to give the place back`. Once it is there it gets **IN POSITION: you
+restart P8 at the tail of your lap**. Not there when the green falls, it gets
+the seconds instead, as under green. A car whose place has not locked yet, or
+that reset in the pits, goes to the tail once it locks or rejoins. A pit stop
+does not undo it: a car sent to the tail that then pits goes back there when it
+rejoins. A caution withdrawn before it went official (the green given while the
+field was racing back to the line) sends nobody to the tail, so those resets
+cost the seconds after all.
+
+**The crash that caused the caution.** Cautions are called by hand, so the cars
+in the crash have usually reset before the call: under green, with the
+seconds. When the caution is called, every reset in the **Resets before the
+call** seconds before it is treated as a reset under caution: its seconds are
+taken back (`CAUTION: your reset penalty (5.0s) is taken back`) and the car goes
+to the tail of its lap. Several cars go back in the order they reset. Set it to
+0 to keep the seconds for those resets. Race control can still put any of them
+where it wants with [Placing a car under caution](#placing-a-car-under-caution),
+which settles that car: it is no longer watched for the tail.
+
+**The results file** states the rule under the header, for example
+`Reset penalty: +5.0s, served in the pits within 1 lap or disqualified; under
+caution the tail of their lap (and resets 10s before the call)`. Each reset's
+ruling is in the race control block, and a pass on a car that reset is marked
+`not owed: reset to the tail`.
+
 ### Checkpoint skips (track cuts)
 
 **Checkpoint skips** (admin only, under **Race → Resets and penalties**, beside **Max
@@ -1757,6 +1828,12 @@ crossed, so it is not left stuck, and the skip costs a **warning**, then the
 | Free start | `freeStart` | `false` | `true` lets the grid go at the first countdown number (see [Free starts and jump starts](#free-starts-and-jump-starts)) |
 | Jump start | `jumpStartPenalty` | `"time"` | `"time"` or `"joker"` (the joker owed twice) |
 | + s | `jumpStartSeconds` | `5` | 0-60, in steps of 0.5, 0 none; also what `"joker"` falls back to |
+| Reset penalty | `resetPenalty` | `false` | `true` makes a reset in a race cost (see [Reset penalty](#reset-penalty)) |
+| s | `resetPenaltySeconds` | `5` | 0-60, in steps of 0.5, 0 no time |
+| Serve | `resetPenaltyServe` | `"required"` | `"required"`, `"optional"`, `"off"` (race time) |
+| within (laps) | `resetPenaltyLaps` | `1` | 1-20: laps to serve it in, when required |
+| Under caution | `resetPenaltyTail` | `true` | `true`: the tail of the driver's lap; `false`: the seconds |
+| Resets before the call (s) | `resetTailBefore` | `10` | 0-60: resets this long before a caution go to the tail too |
 
 The `config.json` values are what the server starts with; the panel changes
 them for the night. Like every regulation they are locked once a countdown or
@@ -6597,9 +6674,10 @@ their own green like anybody else.
 however fast it was. Between two breakouts the one who broke out by less takes
 it, which is the real rule rather than a tie-break.
 
-A driver sets their own dial from the panel; an admin can set one for somebody
-who has not opened the app. Neither can be changed for a car already on the
-line. With **Qualifying** seeding the dial is pre-filled from that driver's
+A driver sets their own dial in the **My dial-in** box above the drag
+standings, which every driver still in the ladder sees; an admin can set one
+for somebody who has not opened the app with **Set for seed** in the Drag tab.
+Neither can be changed for a car already on the line. With **Qualifying** seeding the dial is pre-filled from that driver's
 qualifying time, which is the only number anybody has yet.
 
 ### The board

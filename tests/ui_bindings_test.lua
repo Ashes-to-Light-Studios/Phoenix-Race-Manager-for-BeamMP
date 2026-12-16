@@ -2902,6 +2902,37 @@ do
 end
 
 -- ---------------------------------------------------------------------------
+-- A driver's own dial-in box is on the driver's board, not in the admin tab
+-- ---------------------------------------------------------------------------
+-- The same bug as the ladder above, a release later. "My dial-in" sat in the
+-- Drag tab, inside rm-admin-body, so on a bracket night only the host could
+-- declare a dial: reported from a live server as the dial-in not showing for
+-- anyone except the host. The server took a driver's own dial all along
+-- (RM_onDragSetDial with no seed); only the box was missing.
+do
+  local bodyEnd = html:find('/.rm%-admin%-body')
+  local mine = html:find('<label>My dial-in</label>', 1, true)
+  local forSeed = html:find('<label>Set for seed</label>', 1, true)
+  expect(mine ~= nil, 'the driver s own dial-in box is in the template')
+  expect(mine ~= nil and bodyEnd ~= nil and mine > bodyEnd,
+    'My dial-in renders OUTSIDE rm-admin-body, or only an admin can declare one')
+  expect(forSeed ~= nil and bodyEnd ~= nil and forSeed < bodyEnd,
+    'Set for seed stays inside rm-admin-body: it is the admin form')
+  if mine then
+    local tag = html:sub(mine - 1600, mine)
+    local wrap = nil
+    for m in tag:gmatch('<div class="rm%-table%-wrap" ng%-if="[^"]*"') do wrap = m end
+    expect(wrap ~= nil and wrap:find('dragBoardOnly()', 1, true) ~= nil,
+      'and it sits in the drag standings, gated on dragBoardOnly()')
+  end
+  -- Locked only for a driver whose own car is on the line: the server refuses
+  -- nothing else, and a driver waiting for a later pass may still change theirs.
+  local lock = js:match('%$scope%.dragDialLocked = function %(%)(.-)\n%s*};')
+  expect(lock ~= nil and lock:find('.you', 1, true) ~= nil,
+    'dragDialLocked() locks the box only when this driver is in the pass on the strip')
+end
+
+-- ---------------------------------------------------------------------------
 -- SAVED ARENAS: Save As New, Overwrite, and a question before either destroys
 -- ---------------------------------------------------------------------------
 -- The server replaces a same-named arena without asking, and that used to be the

@@ -596,7 +596,9 @@ local function buildModel(data, teams, cameraPid)
     -- lap, and whether it is not there yet (the server names the car to drop
     -- behind while it is not).
     d.lapsOwed = num(src.lapsOwed) or 0
-    d.outOfPosition = data.caution == true and d.lapsOwed > 0 and type(src.tailBehind) == 'string'
+    -- Or a car sent to the tail of its lap for a reset under caution.
+    d.outOfPosition = data.caution == true and (d.lapsOwed > 0 or src.resetTail == true)
+      and type(src.tailBehind) == 'string'
     -- The league's team and car number (server teams.lua).
     local number = type(src.number) == 'string' and src.number:match('^%d%d?%d?$') or nil
     teamFields(d, teams and teams.byId[num(src.team) or -1] or nil, number, src.color)

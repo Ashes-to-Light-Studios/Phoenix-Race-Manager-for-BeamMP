@@ -1755,6 +1755,69 @@
       <span class="rm-setting-val" ng-if="resetRefuel">A reset puts the starting fuel back in</span>
       <span class="rm-setting-val" ng-if="!resetRefuel">A reset keeps the fuel the car had: refuel in the pits</span>
     </span>
+    <!-- THE RESET PENALTY, races only. Off as shipped. Under green a reset
+         costs seconds, served in a pit stall as chosen; under a caution it
+         costs the tail of the car's own lap instead, and so do resets in the
+         seconds before the call (the crash it was called for). Race control
+         can still place any car by hand. Locked once a session is under way. -->
+    <span class="rm-setting rm-setting-wrap" title="What a reset costs in a race. Under green: seconds, served in the pits. Under a caution: the tail of the driver's own lap.">
+      <label>Reset penalty</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': resetRule.enabled}"
+              ng-click="toggleResetPenalty()"
+              ng-disabled="!canSetRules()">
+        {{ resetRule.enabled ? '&#10003; Enabled' : 'Disabled' }}
+      </button>
+      <span class="rm-setting-sub" title="Seconds on the race time per reset under green. 0: no time, only the tail under caution.">
+        <span class="rm-setting-unit">+</span>
+        <input type="number" class="rm-width-num" min="0" max="60" step="0.5" ng-model="settingsUi.resetPenSecs"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyResetPenalty()"
+               ng-disabled="!canSetRules() || !resetRule.enabled">
+        <span class="rm-setting-unit">s</span>
+      </span>
+      <span class="rm-setting-sub" title="Whether the seconds are served by stopping in a pit stall, on top of the usual stop.">
+        <label>Serve</label>
+        <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('resetServe')}">
+          <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('resetServe')" ng-disabled="!canSetRules() || !resetRule.enabled">
+            <span class="rm-layout-trigger-label">{{ choiceWord('resetServe', resetRule.serve) }}</span>
+            <span class="rm-layout-caret">&#9662;</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="choiceOpen('resetServe')">
+            <div class="rm-layout-option" ng-repeat="o in choices.resetServe" title="{{ o.tip }}"
+                 ng-class="{'rm-layout-option-active': o.v === resetRule.serve}"
+                 ng-click="closeChoice(); setResetServe(o.v)">{{ o.t }}</div>
+          </div>
+        </div>
+        <span class="rm-setting-sub" ng-if="resetRule.serve === 'required'">
+          <label>within (laps)</label>
+          <input type="number" class="rm-width-num" min="1" max="20" step="1" ng-model="settingsUi.resetPenLaps"
+                 ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+                 ng-change="applyResetPenalty()"
+                 ng-disabled="!canSetRules() || !resetRule.enabled"
+                 title="1: this lap or the next. A reset just past the pit entry still has a lap to get there.">
+        </span>
+      </span>
+      <span class="rm-setting-sub" title="Under a caution a reset sends the car to the back of its own lap instead of the seconds. Off, the seconds apply under caution too.">
+        <label>Under caution</label>
+        <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': resetRule.tail}"
+                ng-click="toggleResetTail()"
+                ng-disabled="!canSetRules() || !resetRule.enabled">
+          {{ resetRule.tail ? '&#10003; Tail of lap' : 'Seconds' }}
+        </button>
+      </span>
+      <span class="rm-setting-sub" ng-if="resetRule.tail"
+            title="Cautions are called by hand, after the crash. A reset this many seconds before the call has its seconds taken back and goes to the tail with the rest. 0: only resets after the call.">
+        <label>Resets before the call (s)</label>
+        <input type="number" class="rm-width-num" min="0" max="60" step="1" ng-model="settingsUi.resetTailBefore"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyResetPenalty()"
+               ng-disabled="!canSetRules() || !resetRule.enabled">
+      </span>
+      <span class="rm-setting-val">{{ resetPenaltyLabel() }}</span>
+      <span class="rm-setting-warn" ng-if="resetPitNoStalls()">
+        No saved layout with pit stalls is loaded, so Required runs as Optional. Serving needs a stall to stop in.
+      </span>
+    </span>
     <!-- CHECKPOINT SKIPS (track cuts). Off as shipped: a cut leaves the car
          armed on the gate it missed until it goes back. On, crossing a gate
          ahead of the one due moves the car on, and the skip costs a warning,
@@ -5693,17 +5756,10 @@
       </table>
     </div>
 
-    <!-- ---------------- dial-ins ---------------- -->
+    <!-- ---------------- dial-ins ----------------
+         Only the admin's form is here. A driver's own dial-in box sits with the
+         drag standings, outside the admin body: see "my dial-in" there. -->
     <div class="rm-derby-settings" ng-if="drag.dialIn">
-      <span class="rm-setting" title="The elapsed time you expect to run. The slower car leaves first by the difference between the two dials, so this is what puts you on equal terms with a quicker car.">
-        <label>My dial-in</label>
-        <input type="number" class="rm-width-num" min="0.1" max="99" step="0.01" ng-model="dragUi.dial">
-        <button class="rm-btn rm-btn-mini" ng-click="dragSetDial()"
-                ng-disabled="dragActive()">Set</button>
-        <button class="rm-btn rm-btn-mini" ng-click="dragDialFromLast()"
-                ng-if="dragLast.et != null" ng-disabled="dragActive()"
-                title="Take the elapsed time you just ran as your dial-in.">Use {{ dragET(dragLast.et) }}</button>
-      </span>
       <span class="rm-setting" title="Set a dial for somebody who has not opened the app. Their seed number is on the board.">
         <label>Set for seed</label>
         <input type="number" class="rm-width-num" min="1" max="64" step="1" ng-model="dragUi.dialSeed">
@@ -6736,6 +6792,28 @@
   </div>
 
   <div class="rm-table-wrap" ng-if="dragBoardOnly() && !broadcastMode()" ng-style="minimalMode() && lbStyle()">
+    <!-- ---------------- my dial-in ----------------
+         OUTSIDE the admin body, for the reason the ladder is. It used to sit in
+         the Drag tab, which is wrapped in ng-if="isAdmin", so on a bracket night
+         the one control every entrant needs was on the host's screen alone.
+         Reported from a live session as the dial-in not showing for anyone
+         except the host. The server always took a driver's own dial: only the
+         box was missing.
+
+         Only for a driver still in the ladder: somebody knocked out, withdrawn
+         or watching has no pass left to dial for. Locked only while THEIR car
+         is on the line, which is the one time the server refuses it. -->
+    <div class="rm-derby-settings rm-drag-dial" ng-if="drag.dialIn && dragMyEntry() && dragMyEntry().status === 'in'">
+      <span class="rm-setting" title="The elapsed time you expect to run. The slower car leaves first by the difference between the two dials, so this is what puts you on equal terms with a quicker car.">
+        <label>My dial-in</label>
+        <input type="number" class="rm-width-num" min="0.1" max="99" step="0.01" ng-model="dragUi.dial">
+        <button class="rm-btn rm-btn-mini" ng-click="dragSetDial()"
+                ng-disabled="dragDialLocked()">Set</button>
+        <button class="rm-btn rm-btn-mini" ng-click="dragDialFromLast()"
+                ng-if="dragLast.et != null" ng-disabled="dragDialLocked()"
+                title="Take the elapsed time you just ran as your dial-in.">Use {{ dragET(dragLast.et) }}</button>
+      </span>
+    </div>
     <table class="rm-table" ng-if="drag.entrants.length">
       <thead>
         <tr>
@@ -6940,6 +7018,8 @@
               title="Passed {{ row.ucPassed }} under caution and has not given the place back. The board keeps the frozen order until the green.">&#9888; owes a place</span><span
               class="rm-ucpass rm-cp-pen" ng-if="row.lapsOwed && row.tailBehind"
               title="Awarded {{ row.lapsOwed }} lap(s) back: restarts at the tail of the lead lap, and must drop behind {{ row.tailBehind }}. The laps count once there, and not if the green falls first.">&#9888; out of position</span><span
+              class="rm-ucpass rm-cp-pen" ng-if="caution && row.resetTail && row.tailBehind"
+              title="Reset under caution: restarts at the tail of its lap, and must drop behind {{ row.tailBehind }}. Not there by the green, the reset penalty applies. Race control can place it by hand.">&#9888; reset: to the tail</span><span
               class="rm-ucpass rm-cp-lift" ng-if="caution && row.pitRejoin"
               title="Pitted under caution: restarts where it rejoins the field, behind every car of its lap that went by while it was stopped. Its place is set at the first checkpoint after the stop.">IN PITS</span><span
               class="rm-ucpass rm-pit-done" ng-if="caution && (row.cautionCredited || (row.lapsOwed && !row.tailBehind))"
@@ -10187,6 +10267,8 @@
     margin-bottom: 5px;
   }
   .rm-derby-settings input[type="number"] { width: 52px; }
+  /* Above the drag table, in a wrap with no padding of its own. */
+  .rm-drag-dial { padding: 4px 8px; }
   .rm-derby-controls { display: flex; gap: 5px; flex-wrap: wrap; }
   /* The derby's session-control row, sitting where the race one does. */
   .rm-derby-controls-bar { border-bottom: 1px solid rgba(255, 255, 255, 0.08); }

@@ -119,6 +119,7 @@ check(lastState.freeStart == true, 'the start rule is locked once the countdown 
 RM_CountdownTick()
 check(lastState.phase == 'racing', 'GO')
 check(driver('Bob').penaltySeconds == 5, 'the jump is ruled at GO, once: +5s')
+check(driver('Bob').cutPen == nil, 'not a skip, for his game to announce as one')
 check(toldTo(2, 'JUMP START: +5.0s penalty'), 'and Bob is told')
 check((driver('Alice').penaltySeconds or 0) == 0, 'a clean start costs nothing')
 

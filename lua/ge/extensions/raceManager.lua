@@ -311,7 +311,7 @@ local TUNE = {
 
 -- Build stamp, pushed to the UI. Must match the server plugin and app.js -- see
 -- the note in main.lua for why a mismatch is otherwise invisible.
-local RM_BUILD = '0.36.0'
+local RM_BUILD = '0.36.1'
 
 -- ---------------------------------------------------------------------------
 -- State
@@ -342,6 +342,12 @@ local session = {
   -- A free start (the server's rule): the countdown lets go of the car and a
   -- roll off before GO is reported as a jump.
   freeStart = false,
+  -- The reset penalty (the server's rule). `enabled`: every reset is reported,
+  -- limited or not. `mode`: whether a stop serves a reset's seconds. The server
+  -- rules on every reset.
+  resetRule = { enabled = false, mode = 'off' },
+  -- Sent to the tail of our lap after a reset under caution, not there yet.
+  resetTail = false,
   -- THE PACE LAP, in two halves (see the server's race.paceLap):
   --   paceLap  the RULE: the race starts behind the pace car, so the final lap
   --            is one crossing further out (effectiveLapTarget).
@@ -431,7 +437,12 @@ local session = {
   -- raises a notice: warnings spent, penalty seconds, lifts owed.
   -- serveBy and missed: the pit window (the last lap a stop counts on) and a
   -- window that closed unserved.
-  cpRow = { warn = 0, pen = 0, lift = 0, window = nil, serveBy = nil, missed = false },
+  -- cut: of pen, the seconds the skip rule added (only grows): what a skip
+  -- notice counts.
+  -- resetOwed/resetBy: the reset penalty's seconds still to serve, and the
+  -- last lap to serve them on.
+  cpRow = { warn = 0, pen = 0, lift = 0, cut = 0, window = nil, serveBy = nil, missed = false,
+    resetOwed = 0, resetBy = nil },
   -- THE LIFT-OFF being served (lift.update): the throttle and speed off the
   -- last poll, the countdown, and lifts sent served the row does not show yet.
   lift = {
@@ -1782,6 +1793,13 @@ local function stickyMessage()
       .. '. You restart ' .. (session.myPos and ('P' .. session.myPos) or 'at the tail')
       .. '; your lap back counts once you are there, and not if the green falls first.'
   end
+  -- RESET UNDER CAUTION: the tail of our own lap. Not there by the green, the
+  -- reset penalty's seconds apply instead.
+  if session.caution and session.resetTail and session.tailBehind then
+    return 'tail', 'OUT OF POSITION: you reset, so drop back behind ' .. session.tailBehind
+      .. '. You restart ' .. (session.myPos and ('P' .. session.myPos) or 'at the tail of your lap')
+      .. '; not there by the green, the reset penalty applies.'
+  end
   -- PITTED UNDER CAUTION, not back in the order yet.
   if session.caution and session.pitRejoin then
     return 'pitrejoin', 'PITTED UNDER CAUTION: you restart where you rejoin the field, '
@@ -2758,14 +2776,18 @@ end
 -- time. The notice is worked out from what moved, in the server's words, so it
 -- reaches a driver with no chat open. A lift served was said as it was served.
 -- Values going DOWN are a new session (or served lifts): no notice.
-function session.cpRow.apply(w, p, l, win)
+-- `cut` is the seconds the skip rule added, never the whole penalty: race
+-- control, a jump start, a joker, a black flag and a reset add seconds too,
+-- each told in the server's own words, and none of them is a skip.
+function session.cpRow.apply(w, p, l, win, cut)
   local cr, cs, L = session.cpRow, session.cpSkip, session.lift
-  local dw, dp, dl = w - cr.warn, p - cr.pen, l - cr.lift
+  cut = cut or 0
+  local dw, dp, dl = w - cr.warn, cut - cr.cut, l - cr.lift
   -- Served lifts the server has taken off: that many of ours are acknowledged.
   if dl < 0 and L.sent > 0 then
     L.sent, L.sentAge = math.max(0, L.sent + dl), 0
   end
-  cr.warn, cr.pen, cr.lift, cr.window = w, p, l, win
+  cr.warn, cr.pen, cr.lift, cr.cut, cr.window = w, p, l, cut, win
   if session.phase ~= 'racing' or dw < 0 or dp < 0 then return end
   local msg
   if dl < 0 and dp > 0 and dw == 0 then
@@ -4919,11 +4941,13 @@ end
 -- Penalty seconds a stop starting now serves: our row's, in a race, while the
 -- rule is on and the window has not closed.
 function pit.owed()
-  local cs = session.cpSkip
-  if not cs.enabled or cs.pitMode == 'off' or practice.on then return 0 end
-  if session.sessionKind ~= 'race' or not sessionRunning() then return 0 end
-  if session.cpRow.missed then return 0 end
-  return session.cpRow.pen or 0
+  local cs, cr = session.cpSkip, session.cpRow
+  if practice.on or session.sessionKind ~= 'race' or not sessionRunning() then return 0 end
+  if cr.missed then return 0 end
+  if cs.enabled and cs.pitMode ~= 'off' then return cr.pen or 0 end
+  -- Only the reset penalty's seconds (the server's race.pitServable).
+  if session.resetRule.mode == 'off' then return 0 end
+  return math.min(cr.pen or 0, cr.resetOwed or 0)
 end
 
 -- A black flag's seconds a stop starting now serves, or nil. Served whatever
@@ -6460,6 +6484,15 @@ function M.onVehicleResetted(vehId)
     -- The last one is still just a tally; "out" is said on the next refusal.
     pushNotice('reset', string.format('Reset %d/%d used: %d left', session.resetsUsed, session.maxResets, left))
     pushRouteState()
+    return
+  end
+
+  -- UNLIMITED RESETS ARE NOT TALLIED, but the reset penalty rules on each one,
+  -- and the server only knows of a reset it is told about.
+  if session.resetRule.enabled and session.phase == 'racing' and session.sessionKind == 'race' then
+    if repeatOfPress then return end
+    if press then press.counted = true end
+    if inMultiplayer() then TriggerServerEvent('RM_VehicleReset', '') end
     return
   end
 
@@ -10950,6 +10983,14 @@ local function onServerUpdate(rawData)
   if type(data.jokerExtraSeconds) == 'number' then session.jokerExtraSeconds = data.jokerExtraSeconds end
   session.jokerLap1 = data.jokerLap1 == true
   session.freeStart = data.freeStart == true
+  -- The reset penalty: on or not, and how a stop serves its seconds. An older
+  -- server sends none: no rule.
+  do
+    local r = data.resetRule
+    session.resetRule.enabled = type(r) == 'table' and r.enabled == true
+    local m = type(r) == 'table' and r.mode
+    session.resetRule.mode = (m == 'optional' or m == 'required') and m or 'off'
+  end
   -- The pace lap is the racing phase under yellow, so its notice is pushed on
   -- its own edge, after the YELLOW FLAG one, to be the one left on screen.
   local wasPacing = session.pacing
@@ -11239,10 +11280,12 @@ local function onServerUpdate(rawData)
   local wasJoinable = session.myJoinable == true
   session.myJoinable, session.myNoCar = false, false
   -- Checkpoint-skip tallies off our row; nil is 0 (the server leaves zeros out).
-  local rowWarn, rowPen, rowLift, rowWindow = 0, 0, 0, nil
+  local rowWarn, rowPen, rowLift, rowWindow, rowCut = 0, 0, 0, nil, 0
   local cpr = session.cpRow
   local wasMissed = cpr.missed
   cpr.serveBy, cpr.missed = nil, false
+  cpr.resetOwed, cpr.resetBy = 0, nil
+  session.resetTail = false
   local wasBlack = session.black
   session.black = nil
   session.jokerDue = 1
@@ -11259,8 +11302,13 @@ local function onServerUpdate(rawData)
         rowPen    = tonumber(d.penaltySeconds) or 0
         rowLift   = tonumber(d.liftOwed) or 0
         rowWindow = tonumber(d.liftWindowLeft)
+        rowCut    = tonumber(d.cutPen) or 0
         cpr.serveBy = tonumber(d.pitServeBy)
         cpr.missed  = d.pitMissed == true
+        -- The reset penalty, off the same row.
+        cpr.resetOwed = tonumber(d.resetOwed) or 0
+        cpr.resetBy   = tonumber(d.resetServeBy)
+        session.resetTail = d.resetTail == true
         isBystander = d.bystander == true
         -- The blue flag rides on the row: a fact about one driver.
         session.beingLapped  = d.blue == true
@@ -11288,7 +11336,7 @@ local function onServerUpdate(rawData)
   if session.jokerRuns > 0 then session.jokerTaken = session.jokerRuns >= session.jokerDue end
   session.join.sync(rowJoin, rowLap, rowResets, rowJoker)
   -- A warning, a penalty or a lift turned into time: told as the row changes.
-  session.cpRow.apply(rowWarn, rowPen, rowLift, rowWindow)
+  session.cpRow.apply(rowWarn, rowPen, rowLift, rowWindow, rowCut)
   -- Assigned pit stalls: ours, who has each, and the wrong-stall seconds.
   pit.syncStalls(data, myId)
   -- Tire wear: on or off, how fast, how much grip a worn tire keeps.
@@ -11444,6 +11492,8 @@ local function onServerUpdate(rawData)
       warn = cr.warn, pen = cr.pen, lift = cr.lift, window = cr.window,
       liftLeft = L.active and math.max(L.left, 0) or nil,
       pitMode = session.cpSkip.pitMode, serveBy = cr.serveBy, missed = cr.missed or nil,
+      -- A reset's seconds to serve, and the last lap for them.
+      resetOwed = cr.resetOwed > 0 and cr.resetOwed or nil, resetBy = cr.resetBy,
     } or nil
     data.myBlack = session.black
   end
@@ -12427,6 +12477,23 @@ function M.setJumpStart(mode, seconds)
   end
 end
 
+-- The reset penalty, any of: on, seconds, serve ('required' | 'optional' |
+-- 'off'), laps to serve in, the tail under caution, seconds before a call.
+-- nil leaves that one as it is.
+function M.setResetPenalty(enabled, seconds, serve, laps, tail, before)
+  if not inMultiplayer() then return end
+  local function flag(v)
+    if v == true or v == 'true' then return true end
+    if v == false or v == 'false' then return false end
+    return nil
+  end
+  TriggerServerEvent('RM_SetResetPenalty', jsonEncode({
+    enabled = flag(enabled), seconds = tonumber(seconds),
+    serve = (serve == 'required' or serve == 'optional' or serve == 'off') and serve or nil,
+    laps = tonumber(laps), tail = flag(tail), before = tonumber(before),
+  }))
+end
+
 -- --- Settings relayed to the server ------------------------------------------
 function M.setNametags(enabled)
   if inMultiplayer() then
@@ -13184,6 +13251,9 @@ local function resetToIdle(reason)
   session.cpSkip.enabled  = false
   session.lapCut          = false
   session.cpRow.warn, session.cpRow.pen, session.cpRow.lift, session.cpRow.window = 0, 0, 0, nil
+  session.cpRow.cut, session.cpRow.resetOwed, session.cpRow.resetBy = 0, 0, nil
+  session.resetTail       = false
+  session.resetRule.enabled, session.resetRule.mode = false, 'off'
   session.stalls.mine, session.stalls.owned, session.stalls.label, session.stalls.sig = nil, {}, {}, ''
   session.lift.active     = false
   session.lift.sent, session.lift.sentAge = 0, 0
