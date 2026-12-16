@@ -436,10 +436,12 @@ local session = {
   -- raises a notice: warnings spent, penalty seconds, lifts owed.
   -- serveBy and missed: the pit window (the last lap a stop counts on) and a
   -- window that closed unserved.
-  -- resetPen/resetOwed/resetBy: the reset penalty's seconds on our time, those
-  -- still to serve, and the last lap to serve them on.
-  cpRow = { warn = 0, pen = 0, lift = 0, window = nil, serveBy = nil, missed = false,
-    resetPen = 0, resetOwed = 0, resetBy = nil },
+  -- cut: of pen, the seconds the skip rule added (only grows): what a skip
+  -- notice counts.
+  -- resetOwed/resetBy: the reset penalty's seconds still to serve, and the
+  -- last lap to serve them on.
+  cpRow = { warn = 0, pen = 0, lift = 0, cut = 0, window = nil, serveBy = nil, missed = false,
+    resetOwed = 0, resetBy = nil },
   -- THE LIFT-OFF being served (lift.update): the throttle and speed off the
   -- last poll, the countdown, and lifts sent served the row does not show yet.
   lift = {
@@ -2773,20 +2775,18 @@ end
 -- time. The notice is worked out from what moved, in the server's words, so it
 -- reaches a driver with no chat open. A lift served was said as it was served.
 -- Values going DOWN are a new session (or served lifts): no notice.
-function session.cpRow.apply(w, p, l, win, rp)
+-- `cut` is the seconds the skip rule added, never the whole penalty: race
+-- control, a jump start, a joker, a black flag and a reset add seconds too,
+-- each told in the server's own words, and none of them is a skip.
+function session.cpRow.apply(w, p, l, win, cut)
   local cr, cs, L = session.cpRow, session.cpSkip, session.lift
-  local dw, dp, dl = w - cr.warn, p - cr.pen, l - cr.lift
-  -- Seconds a RESET added are the reset penalty's, which the server says in
-  -- its own words: never a skip, so never counted as one here.
-  rp = rp or 0
-  local dr = rp - (cr.resetPen or 0)
-  cr.resetPen = rp
-  if dr > 0 then dp = dp - dr end
+  cut = cut or 0
+  local dw, dp, dl = w - cr.warn, cut - cr.cut, l - cr.lift
   -- Served lifts the server has taken off: that many of ours are acknowledged.
   if dl < 0 and L.sent > 0 then
     L.sent, L.sentAge = math.max(0, L.sent + dl), 0
   end
-  cr.warn, cr.pen, cr.lift, cr.window = w, p, l, win
+  cr.warn, cr.pen, cr.lift, cr.cut, cr.window = w, p, l, cut, win
   if session.phase ~= 'racing' or dw < 0 or dp < 0 then return end
   local msg
   if dl < 0 and dp > 0 and dw == 0 then
@@ -11269,7 +11269,7 @@ local function onServerUpdate(rawData)
   local wasJoinable = session.myJoinable == true
   session.myJoinable, session.myNoCar = false, false
   -- Checkpoint-skip tallies off our row; nil is 0 (the server leaves zeros out).
-  local rowWarn, rowPen, rowLift, rowWindow, rowResetPen = 0, 0, 0, nil, 0
+  local rowWarn, rowPen, rowLift, rowWindow, rowCut = 0, 0, 0, nil, 0
   local cpr = session.cpRow
   local wasMissed = cpr.missed
   cpr.serveBy, cpr.missed = nil, false
@@ -11291,10 +11291,10 @@ local function onServerUpdate(rawData)
         rowPen    = tonumber(d.penaltySeconds) or 0
         rowLift   = tonumber(d.liftOwed) or 0
         rowWindow = tonumber(d.liftWindowLeft)
+        rowCut    = tonumber(d.cutPen) or 0
         cpr.serveBy = tonumber(d.pitServeBy)
         cpr.missed  = d.pitMissed == true
         -- The reset penalty, off the same row.
-        rowResetPen   = tonumber(d.resetPen) or 0
         cpr.resetOwed = tonumber(d.resetOwed) or 0
         cpr.resetBy   = tonumber(d.resetServeBy)
         session.resetTail = d.resetTail == true
@@ -11325,7 +11325,7 @@ local function onServerUpdate(rawData)
   if session.jokerRuns > 0 then session.jokerTaken = session.jokerRuns >= session.jokerDue end
   session.join.sync(rowJoin, rowLap, rowResets, rowJoker)
   -- A warning, a penalty or a lift turned into time: told as the row changes.
-  session.cpRow.apply(rowWarn, rowPen, rowLift, rowWindow, rowResetPen)
+  session.cpRow.apply(rowWarn, rowPen, rowLift, rowWindow, rowCut)
   -- Assigned pit stalls: ours, who has each, and the wrong-stall seconds.
   pit.syncStalls(data, myId)
   -- Tire wear: on or off, how fast, how much grip a worn tire keeps.
@@ -13240,7 +13240,7 @@ local function resetToIdle(reason)
   session.cpSkip.enabled  = false
   session.lapCut          = false
   session.cpRow.warn, session.cpRow.pen, session.cpRow.lift, session.cpRow.window = 0, 0, 0, nil
-  session.cpRow.resetPen, session.cpRow.resetOwed, session.cpRow.resetBy = 0, 0, nil
+  session.cpRow.cut, session.cpRow.resetOwed, session.cpRow.resetBy = 0, 0, nil
   session.resetTail       = false
   session.resetRule.mode  = 'off'
   session.stalls.mine, session.stalls.owned, session.stalls.label, session.stalls.sig = nil, {}, {}, ''

@@ -303,6 +303,7 @@ chatClear()
 notices = {}
 steward(0, 2, 'time', { seconds = 10, reason = 'Unsafe rejoin' })
 check(driver(2).penaltySeconds == 10, 'Bob has 10 s on his race time')
+check(driver(2).cutPen == nil, 'none of it a skip, for his game to announce as one')
 check(chatTo(-1, 'TIME PENALTY for Bob: +10.0s (Unsafe rejoin)') ~= nil, 'the field is told')
 check(notices[2] and notices[2].kind == 'penalty' and notices[2].msg:find('TIME PENALTY: +10.0s', 1, true),
   'and Bob gets the penalty notice')

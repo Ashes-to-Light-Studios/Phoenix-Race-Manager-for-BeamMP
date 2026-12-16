@@ -902,6 +902,11 @@ local function newRecord(pid)
     penaltySeconds = 0,      -- added to finishTime in the classification
     liftOwed   = 0,          -- lift-off units still to serve (liftSeconds each)
     checkpointSkips = 0,     -- checkpoints skipped, warned or penalised (results)
+    -- Seconds the skip rule itself put on the time (a skip, a lift turned into
+    -- time); only grows. The client announces a skip off this, never off
+    -- penaltySeconds, which race control, a jump start, a joker, a black flag
+    -- and a reset add to as well.
+    cutPen     = 0,
     liftDeadline = nil,      -- race.time an owed lift converts to time; not sent
     liftWindowLeft = nil,    -- seconds of it left, for the board (RM_Tick)
     liftFrom   = nil,        -- race.time the lift being served became due; not sent
@@ -1070,6 +1075,7 @@ function race.resetSkips(rec, quali)
   rec.penaltySeconds = 0
   rec.liftOwed = 0
   rec.checkpointSkips = 0
+  rec.cutPen = 0
   rec.liftDeadline, rec.liftWindowLeft, rec.liftFrom = nil, nil, nil
   rec.liftsServed, rec.liftsConverted, rec.liftsToBlack = 0, 0, 0
   rec.blackFlags, rec.blackServed, rec.blackConverted = 0, 0, 0
@@ -1648,6 +1654,9 @@ local DRIVER_WIRE_FIELDS = {
   -- Checkpoint skips: warnings spent, penalty seconds, lift units owed and the
   -- seconds left to serve them. Zero goes out as nil (driverForWire).
   'checkpointWarningsUsed', 'penaltySeconds', 'liftOwed', 'liftWindowLeft',
+  -- Of those seconds, the ones the skip rule added (newRecord): what the
+  -- client's skip notice counts.
+  'cutPen',
   -- Serving penalty seconds in the pits: served so far, the last lap a stop
   -- counts on, and a window missed. All nil until there is something to say.
   'penaltyServed', 'pitServeBy', 'pitMissed',
@@ -1694,6 +1703,7 @@ local function driverForWire(rec)
   if wire.checkpointWarningsUsed == 0 then wire.checkpointWarningsUsed = nil end
   if wire.penaltySeconds == 0 then wire.penaltySeconds = nil end
   if wire.liftOwed == 0 then wire.liftOwed = nil end
+  if wire.cutPen == 0 then wire.cutPen = nil end
   if wire.penaltyServed == 0 then wire.penaltyServed = nil end
   if wire.resetPen == 0 then wire.resetPen = nil end
   if wire.resetOwed == 0 then wire.resetOwed = nil end
@@ -7407,6 +7417,7 @@ function race.convertLift(rec, why)
   end
   local add = n * race.checkpointSkipPenaltySeconds
   rec.penaltySeconds = (rec.penaltySeconds or 0) + add
+  rec.cutPen = (rec.cutPen or 0) + add
   rec.liftsConverted = (rec.liftsConverted or 0) + n
   rec.liftOwed, rec.liftDeadline, rec.liftWindowLeft, rec.liftFrom = 0, nil, nil, nil
   race.owePitTime(rec)
@@ -8193,7 +8204,9 @@ function RM_onCheckpointSkip(pid, rawData)
   local hasLift = kind == 'lift' or kind == 'liftAndTime'
   if penalised > 0 then
     if hasTime then
-      rec.penaltySeconds = (rec.penaltySeconds or 0) + penalised * race.checkpointSkipPenaltySeconds
+      local add = penalised * race.checkpointSkipPenaltySeconds
+      rec.penaltySeconds = (rec.penaltySeconds or 0) + add
+      rec.cutPen = (rec.cutPen or 0) + add
     end
     if hasLift then
       -- The lift being served is timed from the first one owed.

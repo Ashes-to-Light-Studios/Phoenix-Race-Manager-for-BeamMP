@@ -155,6 +155,7 @@ reset(1)
 local d = driver(1)
 check(d.penaltySeconds == 5 and d.resetPen == 5 and d.resetOwed == 5,
   'Alice resets under green: +5 s, all of it to serve')
+check(d.cutPen == nil, 'none of it the skip rule\'s')
 check(d.resetServeBy == (d.currentLap or 0) + 1, 'within one lap of the one she is on')
 check(noticeTo(1, 'RESET PENALTY: +5.0s - serve it in the pits within 1 lap') ~= nil,
   'she is told, with the window')
@@ -488,7 +489,8 @@ veh.x, veh.y = 50, 0; RM.editorAdd()
 RM.setEditorTarget('main')
 veh.x, veh.y = 0, 0
 
--- The server's push: our row owing `pen` seconds, `rpen` of them a reset's.
+-- The server's push: our row owing `pen` seconds, `rpen` of them a reset's
+-- and `cpen` the skip rule's.
 local function state(t)
   local s = { rmProtocol = 2, raceTime = 0, phase = 'racing', sessionKind = 'race',
     maxResets = -1, totalLaps = 5, caution = t.caution,
@@ -498,7 +500,7 @@ local function state(t)
     resetRule = { enabled = true, seconds = 5, serve = 'required', mode = t.mode or 'required',
       laps = 1, tail = true, before = 10 },
     drivers = { { id = 1, name = 'Me', status = 'racing', currentLap = 2, position = 4,
-      penaltySeconds = t.pen, resetPen = t.rpen, resetOwed = t.owed, resetServeBy = t.by,
+      penaltySeconds = t.pen, resetPen = t.rpen, cutPen = t.cpen, resetOwed = t.owed, resetServeBy = t.by,
       resetTail = t.tail, tailBehind = t.behind,
       cautionDown = t.caution and 0 or nil } } }
   handlers['RM_Update'](s)
@@ -556,7 +558,7 @@ state({ pen = 5, rpen = 5, owed = 5, by = 3, cut = true })
 check(noticeHas('Checkpoint skipped') == nil, 'a reset penalty is not called a checkpoint skip')
 -- ...while a real skip still is.
 notices = {}
-state({ pen = 10, rpen = 5, owed = 5, by = 3, cut = true })
+state({ pen = 10, rpen = 5, cpen = 5, owed = 5, by = 3, cut = true })
 check(noticeHas('Checkpoint skipped: +5.0s penalty') ~= nil, 'a skip after it still is')
 check(lastUpdate.myCpSkip and lastUpdate.myCpSkip.resetBy == 3 and lastUpdate.myCpSkip.resetOwed == 5,
   'the HUD readout gets the reset\'s window')

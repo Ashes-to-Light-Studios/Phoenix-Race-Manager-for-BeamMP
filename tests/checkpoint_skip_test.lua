@@ -219,6 +219,7 @@ lap(1)                       -- lap 1 done (it had skips: cut)
 chatClear()
 skip(1, 2, 3, 1)
 check(driver(1).penaltySeconds == 5, 'skip 3: the warnings are gone, +5s')
+check(driver(1).cutPen == 5, 'and the row says the skip rule added them')
 check(chatTo(1, 'Checkpoint skipped: +5.0s penalty (warnings used up)') ~= nil,
   'the driver is told the penalty')
 check(chatTo(0, 'Race control: Alice skipped CP 2 on lap 2: +5.0s') ~= nil,
@@ -350,6 +351,7 @@ chatClear()
 seconds(1)
 check(driver(2).liftOwed == nil and driver(2).penaltySeconds == 5,
   'not served in 30s: converted to +5s')
+check(driver(2).cutPen == 5, 'which the row counts as the skip rule\'s')
 check(chatTo(2, 'Lift not served: +5.0s penalty') ~= nil, 'the driver is told')
 check(chatTo(0, 'Bob lift converted to +5.0s') ~= nil, 'and race control')
 
@@ -802,16 +804,21 @@ for _, m in ipairs(hud) do
 end
 check(onHud, 'which reaches the HUD')
 clearLog()
-state(nil, { checkpointWarningsUsed = 2, penaltySeconds = 5 })
+state(nil, { checkpointWarningsUsed = 2, penaltySeconds = 5, cutPen = 5 })
 check(noticeHas('Track Cut: last warning used, +5.0s for 1 more checkpoint'), 'the last warning and a penalty')
 check(lastUpdate.myCpSkip and lastUpdate.myCpSkip.pen == 5 and lastUpdate.myCpSkip.warn == 2,
   'and the header readout gets our own tallies')
 clearLog()
-state(nil, { checkpointWarningsUsed = 2, penaltySeconds = 15 })
+state(nil, { checkpointWarningsUsed = 2, penaltySeconds = 15, cutPen = 15 })
 check(noticeHas('2 checkpoints skipped: +10.0s penalty (warnings used up)'), 'a two-gate penalty')
 clearLog()
-state(nil, { checkpointWarningsUsed = 2, penaltySeconds = 15 })
+state(nil, { checkpointWarningsUsed = 2, penaltySeconds = 15, cutPen = 15 })
 check(#notices == 0, 'an unchanged row says nothing')
+-- Seconds from anything but the skip rule (race control, a jump start, a
+-- joker, a black flag, a reset) are told by the server in its own words.
+clearLog()
+state(nil, { checkpointWarningsUsed = 2, penaltySeconds = 25, cutPen = 15 })
+check(#notices == 0, 'seconds race control added are not called a skip')
 
 -- ---------------------------------------------------------------------------
 -- C13. THE LIFT
@@ -898,7 +905,7 @@ veh.speed = 30
 
 -- NOT SERVED: the server turns it into time, and the driver hears it.
 clearLog()
-state(nil, { penaltySeconds = 5 }, LIFT)
+state(nil, { penaltySeconds = 5, cutPen = 5 }, LIFT)
 check(noticeHas('Lift not served: +5.0s penalty'), 'a lift turned into time is told')
 frames(1)
 check(#sentOf('RM_LiftServed') == 0, 'and nothing is left to serve')
