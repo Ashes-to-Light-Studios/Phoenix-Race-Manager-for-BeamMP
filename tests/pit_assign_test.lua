@@ -195,6 +195,29 @@ do
   RM_onSetPitStopRule(ADMIN, '{"repair":5,"tires":1.5,"fuel":2,"fuelTank":15}')
 end
 
+-- The fuel limit: the most a stop fills a car to, in liters, 0 every tank full.
+do
+  local r = lastState.pitStopRule
+  check(r.fuelLimit == 0, 'no fuel limit as shipped: every tank filled')
+  RM_onSetPitStopRule(2, '{"fuelLimit":30}')
+  check(lastState.pitStopRule.fuelLimit == 0, 'a driver cannot set it')
+  RM_onSetPitStopRule(ADMIN, '{"fuelLimit":30.4}')
+  r = lastState.pitStopRule
+  check(r.fuelLimit == 30, 'an admin sets it, in whole liters')
+  check(r.fuel == 2 and r.fuelTank == 15, 'and the fuel times stay')
+  RM_onSetPitStopRule(ADMIN, '{"fuel":3}')
+  check(lastState.pitStopRule.fuelLimit == 30, 'setting another pit rule leaves it alone')
+  RM_onSetPitStopRule(ADMIN, '{"fuelLimit":99999}')
+  check(lastState.pitStopRule.fuelLimit == 2000, 'at most 2000 L')
+  RM_onSetPitStopRule(ADMIN, '{"fuelLimit":-5}')
+  check(lastState.pitStopRule.fuelLimit == 0, 'and 0 at least: off')
+  RM_onSetPitStopRule(ADMIN, '{"fuel":2,"fuelLimit":0}')
+  local fh = io.open('server/RaceManager/rules.lua', 'r')
+  local text = fh and fh:read('*a') or ''
+  if fh then fh:close() end
+  check(text:find("{ 'pitFuelLimit', 'int', 0, 2000 }", 1, true) ~= nil, 'a ruleset keeps it')
+end
+
 -- ---------------------------------------------------------------------------
 -- 3. Start in pits: assigned stalls
 -- ---------------------------------------------------------------------------

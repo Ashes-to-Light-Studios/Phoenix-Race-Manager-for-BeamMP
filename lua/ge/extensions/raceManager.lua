@@ -877,6 +877,9 @@ local pit = {
   -- tires: a tire; tireSet: a whole set at once.
   times = { repair = TUNE.PIT_HOLD_SEC, tires = TUNE.PIT_TIRE_SEC, tireSet = TUNE.PIT_TIRE_SET_SEC,
     fuel = TUNE.PIT_FUEL_SEC, fuelTank = TUNE.PIT_FUEL_TANK_SEC },
+  -- The most fuel a stop fills the car to, in liters, every fuel tank together
+  -- (pitStopRule.fuelLimit). 0: every tank full.
+  fuelLimit = 0,
   -- What race control lets a driver pit for (pitStopRule): each service, and
   -- how finely tires may be changed with wear on: 'set' (all of them),
   -- 'pair' (or fronts, rears, lefts, rights) or 'single' (or one tire).
@@ -892,8 +895,10 @@ local pit = {
   -- seconds charged, and what each tank is put at ({ [name] = ratio }, or
   -- nil). The target is sent again after the reset, which refills the tanks
   -- to the starting fuel whenever it lands. fuelAsked: no fresh read existed,
-  -- one was asked for at the stop.
+  -- one was asked for at the stop. fuelTo: the liters the fuel limit fills
+  -- the car to, when the limit and not the tanks is what stops the fill.
   vehId = nil, reset = false, fuelWanted = false, fuelSec = 0, fuelTarget = nil, fuelAsked = false,
+  fuelTo = nil,
   -- Why this stop charges the repair ('chosen', 'damaged') and the tires
   -- ('chosen', 'flat'), or nil: not charged. tireSet: the chosen set's wheels
   -- with wear on (nil: every tire), tireLabel its name; tireNames: the tires
@@ -4869,6 +4874,7 @@ function pit.release(reason)
   -- otherwise leave the starting fuel. Then the read is stale.
   if pit.reset then pit.fuelSend() end
   pit.reset, pit.fuelWanted, pit.fuelSec, pit.fuelTarget, pit.fuelAsked = false, false, 0, nil, false
+  pit.fuelTo = nil
   pit.repairBy, pit.tiresBy, pit.tireSet, pit.tireLabel, pit.tireNames, pit.tireExtra = nil, nil, nil, nil, nil, 0
   pit.tireWhole, pit.flatsLeft = false, 0
   pit.tanks, pit.fuelDue = nil, 0
@@ -4942,6 +4948,9 @@ function pit.syncStalls(data, myId)
     t.fuel = tonumber(r.fuel) or t.fuel
     t.fuelTank = tonumber(r.fuelTank) or t.fuelTank
     t.tireSet = tonumber(r.tireSet) or t.tireSet
+    -- A server without the limit fills every tank.
+    local limit = tonumber(r.fuelLimit)
+    if limit and limit == limit then pit.fuelLimit = math.max(limit, 0) end
     -- What a driver may pit for. A server without the switches allows all.
     local a = pit.allow
     if r.allowFuel ~= nil then a.fuel = r.allowFuel == true end
@@ -5024,9 +5033,13 @@ function pit.stopText()
     svc[#svc + 1] = string.format('REPAIR %gs%s', pit.times.repair, pit.repairBy == 'damaged' and ' (DAMAGED)' or '')
   end
   if pit.tiresBy then svc[#svc + 1] = pit.tireText() end
-  if pit.fuelSec > 0 then svc[#svc + 1] = string.format('FUEL %.1fs', pit.fuelSec) end
+  if pit.fuelSec > 0 then
+    svc[#svc + 1] = string.format('FUEL %.1fs', pit.fuelSec)
+      .. (pit.fuelTo and string.format(' (TO %gL)', pit.fuelTo) or '')
+  end
   if #svc == 0 then
-    svc[1] = not pit.fuelWanted and 'NO SERVICE' or pit.fuelAsked and 'FUEL' or 'TANK FULL'
+    svc[1] = not pit.fuelWanted and 'NO SERVICE' or pit.fuelAsked and 'FUEL'
+      or pit.fuelTo and string.format('FUEL LIMIT %gL', pit.fuelTo) or 'TANK FULL'
   end
   local t = 'PIT STOP: ' .. table.concat(svc, ' + ')
   if pit.wrong > 0 then
@@ -5143,7 +5156,7 @@ function pit.update(dt)
   -- Where race control has repairs off nothing resets the car: a flat stays.
   pit.reset    = pit.allow.repair and (plan.repair == true
     or (pit.tiresBy ~= nil and (pit.tireSet == nil or (read ~= nil and read.flats > 0))))
-  pit.fuelSec, pit.fuelTarget = 0, nil
+  pit.fuelSec, pit.fuelTarget, pit.fuelTo = 0, nil, nil
   pit.fuelAsked = read == nil and (pit.fuelWanted or pit.reset)
   if read then
     pit.fuelPlan(read.list)
@@ -5159,11 +5172,12 @@ function pit.update(dt)
   pit.promptLeft = 0
   pit.settleLeft = pit.reset and TUNE.PIT_SETTLE_SEC or 0
   pit.fuelDue  = 0
-  -- No fresh read: asked for now (filled where it stands if nothing resets).
+  -- No fresh read: asked for now (filled where it stands if nothing resets
+  -- and no fuel limit applies: with one, the read's answer sends the fill).
   -- Under a reset it may land after it, so only a fill is put back.
   if pit.fuelAsked then
-    pcall(veh.queueLuaCommand, veh,
-      string.format(pit.READ, (pit.fuelWanted and not pit.reset) and 'true' or 'false'))
+    pcall(veh.queueLuaCommand, veh, string.format(pit.READ,
+      (pit.fuelWanted and not pit.reset and pit.fuelLimit <= 0) and 'true' or 'false'))
   elseif pit.fuelWanted and not pit.reset then
     pit.fuelSend()
   end
@@ -5221,7 +5235,9 @@ end
 -- a reset without fuel puts back the fuel the car came in with, with fuel
 -- full. In the vehicle VM: level-one long strings, `rm` names (scope_test).
 
--- Read the car: every fuel tank and battery as { name, ratio, capacity }, the
+-- Read the car: every fuel tank and battery as { name, ratio, capacity, liters }
+-- (capacity in J; liters a fuel tank's capacity, the game's own unit, 0 for a
+-- battery), the
 -- damage figure with flats taken out (each adds 1000 to it), the flat tires
 -- (a slow puncture counted) by count and by wheel, and every wheel with a
 -- tire. Fill the tanks when %s is true.
@@ -5244,8 +5260,9 @@ pcall(function ()
   end)
   for rmKey, rmS in pairs(energyStorage.getStorages() or {}) do
     if (rmS.type == 'fuelTank' or rmS.type == 'electricBattery') and (rmS.energyCapacity or 0) > 0 then
-      rmOut[#rmOut + 1] = string.format('{%%q,%%.6f,%%.1f}', tostring(rmS.name or rmKey),
-        (rmS.storedEnergy or 0) / rmS.energyCapacity, rmS.energyCapacity)
+      rmOut[#rmOut + 1] = string.format('{%%q,%%.6f,%%.1f,%%.3f}', tostring(rmS.name or rmKey),
+        (rmS.storedEnergy or 0) / rmS.energyCapacity, rmS.energyCapacity,
+        rmS.type == 'fuelTank' and tonumber(rmS.capacity) or 0)
       if rmFill and rmS.setRemainingRatio then rmS:setRemainingRatio(1) end
     end
   end
@@ -5386,23 +5403,46 @@ end
 -- This stop's fuel from a read of the tanks: the seconds it costs (fuel wanted
 -- and more than PIT_FUEL_MIN of a tank to put in) and what each tank is put
 -- at after it. Not wanted, each keeps what it had; nothing is sent unless the
--- reset would change it.
-function pit.fuelPlan(list)
-  local room, cap, keep = 0, 0, {}
+-- reset would change it. With a fuel limit the fuel tanks together are filled
+-- to that many liters, each by the same share of its room, and a car already
+-- over it keeps what it has; batteries charge to full. `late`: the read may
+-- have landed after the reset, so it is the starting fuel rather than the
+-- car's: only a fill goes back, and under a limit the fill is to the limit
+-- itself, the starting fuel being no measure of what the car came in with.
+function pit.fuelPlan(list, late)
+  local tanks, cap, liters, litersCap = {}, 0, 0, 0
   for _, s in ipairs(list) do
-    local name, r, c = nil, nil, nil
-    if type(s) == 'table' then name, r, c = s[1], tonumber(s[2]), tonumber(s[3]) end
+    local name, r, c, l = nil, nil, nil, nil
+    if type(s) == 'table' then name, r, c, l = s[1], tonumber(s[2]), tonumber(s[3]), tonumber(s[4]) end
     if type(name) == 'string' and r and c and c > 0 then
       r = math.min(math.max(r, 0), 1)
-      room, cap = room + (1 - r) * c, cap + c
-      keep[name] = pit.fuelWanted and 1 or r
+      l = l and l > 0 and l or nil
+      tanks[#tanks + 1] = { name = name, r = r, c = c, l = l }
+      cap = cap + c
+      if l then liters, litersCap = liters + r * l, litersCap + l end
     end
   end
-  local add = cap > 0 and room / cap or 0
+  -- scale: what each fuel tank keeps of its read; share: of its room filled.
+  local limit, scale, share = pit.fuelLimit or 0, 1, 1
+  if limit > 0 and litersCap > 0 then
+    if late and pit.fuelWanted and liters > limit then scale = limit / liters end
+    local have = liters * scale
+    local room = litersCap - have
+    share = room > 0 and math.max(math.min(limit, litersCap) - have, 0) / room or 0
+    if limit < litersCap then pit.fuelTo = limit end
+  end
+  local added, keep = 0, {}
+  for _, t in ipairs(tanks) do
+    local to = t.l and t.r * scale or t.r
+    if pit.fuelWanted then to = t.l and to + (1 - to) * share or 1 end
+    added = added + math.max(to - t.r, 0) * t.c
+    keep[t.name] = to
+  end
+  local add = cap > 0 and added / cap or 0
   if pit.fuelWanted and add >= TUNE.PIT_FUEL_MIN then
     pit.fuelSec = math.floor((pit.times.fuel + pit.times.fuelTank * add) * 10 + 0.5) / 10
   end
-  pit.fuelTarget = next(keep) ~= nil and (pit.fuelWanted or pit.reset) and keep or nil
+  pit.fuelTarget = next(keep) ~= nil and (pit.fuelWanted or (pit.reset and not late)) and keep or nil
 end
 
 -- The tanks at this stop's target, on our car.
@@ -5432,12 +5472,11 @@ function M.onPitRead(vehId, list, damage, flats, flatNames, tireNames)
   end
   if not pit.fuelAsked or vehId ~= pit.vehId then return end
   pit.fuelAsked = false
-  pit.fuelPlan(list)
   -- Read after the reset, it is the starting fuel, no damage and no flats:
-  -- only a fill goes back, and nothing more is charged.
+  -- only a fill goes back (fuelPlan's `late`), and nothing more is charged.
+  pit.fuelPlan(list, pit.reset)
   pit.fixes(read)
   pit.tireWork(read)
-  if pit.reset and not pit.fuelWanted then pit.fuelTarget = nil end
   local hold = pit.hold
   local total = pit.holdTotal()
   pit.left, hold.total = pit.left + total - hold.total, total
@@ -12293,8 +12332,9 @@ end
 -- `fuel`, `fuelTank`, `tires` (a tire), `tireSet` (a whole set): the pit
 -- services' seconds. `allow`: { fuel, tires, repair } a driver may pit for;
 -- `change`: 'set', 'pair' or 'single', how finely tires may be changed.
+-- `fuelLimit`: the most fuel a stop fills a car to, in liters (0: full).
 function M.setPitStopRule(required, missed, seconds, wrongStall, repair, fuel, fuelTank, tires, tireSet, allow,
-    change)
+    change, fuelLimit)
   local a = type(allow) == 'table' and allow or nil
   if inMultiplayer() then
     TriggerServerEvent('RM_SetPitStopRule', jsonEncode({
@@ -12302,6 +12342,7 @@ function M.setPitStopRule(required, missed, seconds, wrongStall, repair, fuel, f
       missed = (missed == 'time' or missed == 'dsq') and missed or nil,
       wrongStall = tonumber(wrongStall),
       repair = tonumber(repair), fuel = tonumber(fuel), fuelTank = tonumber(fuelTank),
+      fuelLimit = tonumber(fuelLimit),
       tires = tonumber(tires), tireSet = tonumber(tireSet),
       allowFuel = a and a.fuel == true, allowTires = a and a.tires == true, allowRepair = a and a.repair == true,
       tireChange = (change == 'set' or change == 'pair' or change == 'single') and change or nil,
