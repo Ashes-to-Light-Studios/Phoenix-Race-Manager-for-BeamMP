@@ -5693,17 +5693,10 @@
       </table>
     </div>
 
-    <!-- ---------------- dial-ins ---------------- -->
+    <!-- ---------------- dial-ins ----------------
+         Only the admin's form is here. A driver's own dial-in box sits with the
+         drag standings, outside the admin body: see "my dial-in" there. -->
     <div class="rm-derby-settings" ng-if="drag.dialIn">
-      <span class="rm-setting" title="The elapsed time you expect to run. The slower car leaves first by the difference between the two dials, so this is what puts you on equal terms with a quicker car.">
-        <label>My dial-in</label>
-        <input type="number" class="rm-width-num" min="0.1" max="99" step="0.01" ng-model="dragUi.dial">
-        <button class="rm-btn rm-btn-mini" ng-click="dragSetDial()"
-                ng-disabled="dragActive()">Set</button>
-        <button class="rm-btn rm-btn-mini" ng-click="dragDialFromLast()"
-                ng-if="dragLast.et != null" ng-disabled="dragActive()"
-                title="Take the elapsed time you just ran as your dial-in.">Use {{ dragET(dragLast.et) }}</button>
-      </span>
       <span class="rm-setting" title="Set a dial for somebody who has not opened the app. Their seed number is on the board.">
         <label>Set for seed</label>
         <input type="number" class="rm-width-num" min="1" max="64" step="1" ng-model="dragUi.dialSeed">
@@ -6736,6 +6729,28 @@
   </div>
 
   <div class="rm-table-wrap" ng-if="dragBoardOnly() && !broadcastMode()" ng-style="minimalMode() && lbStyle()">
+    <!-- ---------------- my dial-in ----------------
+         OUTSIDE the admin body, for the reason the ladder is. It used to sit in
+         the Drag tab, which is wrapped in ng-if="isAdmin", so on a bracket night
+         the one control every entrant needs was on the host's screen alone.
+         Reported from a live session as the dial-in not showing for anyone
+         except the host. The server always took a driver's own dial: only the
+         box was missing.
+
+         Only for a driver still in the ladder: somebody knocked out, withdrawn
+         or watching has no pass left to dial for. Locked only while THEIR car
+         is on the line, which is the one time the server refuses it. -->
+    <div class="rm-derby-settings rm-drag-dial" ng-if="drag.dialIn && dragMyEntry() && dragMyEntry().status === 'in'">
+      <span class="rm-setting" title="The elapsed time you expect to run. The slower car leaves first by the difference between the two dials, so this is what puts you on equal terms with a quicker car.">
+        <label>My dial-in</label>
+        <input type="number" class="rm-width-num" min="0.1" max="99" step="0.01" ng-model="dragUi.dial">
+        <button class="rm-btn rm-btn-mini" ng-click="dragSetDial()"
+                ng-disabled="dragDialLocked()">Set</button>
+        <button class="rm-btn rm-btn-mini" ng-click="dragDialFromLast()"
+                ng-if="dragLast.et != null" ng-disabled="dragDialLocked()"
+                title="Take the elapsed time you just ran as your dial-in.">Use {{ dragET(dragLast.et) }}</button>
+      </span>
+    </div>
     <table class="rm-table" ng-if="drag.entrants.length">
       <thead>
         <tr>

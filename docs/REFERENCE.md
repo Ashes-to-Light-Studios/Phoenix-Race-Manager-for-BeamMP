@@ -6597,9 +6597,10 @@ their own green like anybody else.
 however fast it was. Between two breakouts the one who broke out by less takes
 it, which is the real rule rather than a tie-break.
 
-A driver sets their own dial from the panel; an admin can set one for somebody
-who has not opened the app. Neither can be changed for a car already on the
-line. With **Qualifying** seeding the dial is pre-filled from that driver's
+A driver sets their own dial in the **My dial-in** box above the drag
+standings, which every driver still in the ladder sees; an admin can set one
+for somebody who has not opened the app with **Set for seed** in the Drag tab.
+Neither can be changed for a car already on the line. With **Qualifying** seeding the dial is pre-filled from that driver's
 qualifying time, which is the only number anybody has yet.
 
 ### The board

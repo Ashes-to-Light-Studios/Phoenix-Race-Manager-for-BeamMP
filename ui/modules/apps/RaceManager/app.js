@@ -4430,6 +4430,17 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         }
         return null;
       };
+      // A driver's own dial is locked only while their car is in the pass on the
+      // strip: that is the one time the server refuses it (a head start already
+      // handed out). Everybody waiting for a later pass can still change theirs.
+      $scope.dragDialLocked = function () {
+        if (!$scope.dragActive()) { return false; }
+        var lanes = ($scope.drag.current && toArray($scope.drag.current.lanes)) || [];
+        for (var i = 0; i < lanes.length; i++) {
+          if (lanes[i] && lanes[i].you) { return true; }
+        }
+        return false;
+      };
       var DRAG_PHASE_LABEL = {
         idle: 'No ladder', ready: 'Ready', staging: 'Staging',
         tree: 'Tree', running: 'On the strip', result: 'Result',
