@@ -169,6 +169,19 @@ local CFG = {
   freeStart             = false,
   jumpStartPenalty      = 'time',
   jumpStartSeconds      = 5,
+  -- A RESET PENALTY in a race, off as shipped. A reset under green costs
+  -- resetPenaltySeconds on the race time, served in a pit stall as
+  -- resetPenaltyServe says: 'required' (within resetPenaltyLaps laps, or
+  -- disqualified at the flag), 'optional' or 'off' (on the race time). Under a
+  -- caution with resetPenaltyTail on, it costs the tail of the car's own lap
+  -- instead, and so do resets in the resetTailBefore seconds before the call:
+  -- the crash that brought the caution out.
+  resetPenalty          = false,
+  resetPenaltySeconds   = 5,
+  resetPenaltyServe     = 'required',
+  resetPenaltyLaps      = 1,
+  resetPenaltyTail      = true,
+  resetTailBefore       = 10,
   -- ASSIGNED PIT STALLS (Teams panel): a driver with a stall of their own who
   -- stops in another driver's is held this many seconds longer, in a race or
   -- qualifying. 0 turns it off. A stall nobody has is free for anyone.
@@ -314,6 +327,13 @@ local race = {
   freeStart         = CFG.freeStart,          -- no freeze through the countdown
   jumpStartPenalty  = CFG.jumpStartPenalty,   -- 'time' | 'joker'
   jumpStartSeconds  = CFG.jumpStartSeconds,
+  -- The reset penalty (race.resetPenaltyFor): see CFG.resetPenalty.
+  resetPenalty        = CFG.resetPenalty,
+  resetPenaltySeconds = CFG.resetPenaltySeconds,
+  resetPenaltyServe   = CFG.resetPenaltyServe,   -- 'required' | 'optional' | 'off'
+  resetPenaltyLaps    = CFG.resetPenaltyLaps,
+  resetPenaltyTail    = CFG.resetPenaltyTail,    -- under caution: the tail instead
+  resetTailBefore     = CFG.resetTailBefore,     -- seconds before a call that count
   -- ---------------------------------------------------------------------
   -- THE PACE LAP
   -- ---------------------------------------------------------------------
@@ -625,6 +645,8 @@ local function thawOrder()
     if rec.lapsOwedNote then rec.lapsOwedNote.forfeit = true end
     rec.lapsOwed, rec.lapsOwedWhy, rec.lapsOwedNote = nil, nil, nil
     rec.tailSeen, rec.tailBehind = nil, nil
+    -- A reset's trip to the tail (race.resetToTail), placed or still due.
+    rec.resetTail, rec.resetTailDue, rec.cautionTail = nil, nil, nil
     -- And a stop under it not rejoined yet (race.pitUnderCaution).
     rec.pitRejoin, rec.pitFrom, rec.pitNote = nil, nil, nil
     -- The pass watch belongs to the caution too (race.checkCautionPasses).
@@ -891,6 +913,14 @@ local function newRecord(pid)
     pitMissed  = nil,        -- 'required': true once that lap passed unserved
     pitStopAt  = nil,        -- race.time the current stop began; not sent
     pitServing = nil,        -- penalty seconds owed when it began; not sent
+    -- THE RESET PENALTY (race.resetPenaltyFor). Zero goes out as nil.
+    resetPen   = 0,          -- reset penalty seconds on the time, this race
+    resetOwed  = 0,          -- of those, still to serve under the reset rule
+    resetServeBy = nil,      -- 'required': the last lap a stop may be made on
+    resetRecent = nil,       -- penalties a caution call may take back; not sent
+    resetTail  = nil,        -- under caution: placed at the tail, not there yet
+    cautionTail = nil,       -- sent to the tail this caution, there or not; not sent
+    resetTailDue = nil,      -- to the tail once its caution place is set; not sent
     -- A BLACK FLAG out (race.raiseBlack). nil when there is none; blackFlag 0
     -- is a flag too (the usual stop and nothing more).
     blackFlag  = nil,        -- seconds a stop holds on top of the usual one
@@ -1045,6 +1075,7 @@ function race.resetSkips(rec, quali)
   rec.blackFlags, rec.blackServed, rec.blackConverted = 0, 0, 0
   rec.penaltyServed, rec.pitServeBy, rec.pitMissed = 0, nil, nil
   rec.pitStopAt, rec.pitServing = nil, nil
+  rec.resetPen, rec.resetOwed, rec.resetServeBy, rec.resetRecent = 0, 0, nil, nil
   rec.cutLaps = 0
   rec.cutOnLap, rec.skipSeen = nil, nil
   race.dropBlack(rec)
@@ -1620,6 +1651,9 @@ local DRIVER_WIRE_FIELDS = {
   -- Serving penalty seconds in the pits: served so far, the last lap a stop
   -- counts on, and a window missed. All nil until there is something to say.
   'penaltyServed', 'pitServeBy', 'pitMissed',
+  -- The reset penalty: its seconds on the time, those still to serve and the
+  -- last lap to serve them on, and a car dropping to the tail under caution.
+  'resetPen', 'resetOwed', 'resetServeBy', 'resetTail',
   -- A black flag out: the stop's seconds, the last lap it counts on, and why.
   -- All nil while there is none (0 seconds is still a flag).
   'blackFlag', 'blackBy', 'blackWhy',
@@ -1661,6 +1695,8 @@ local function driverForWire(rec)
   if wire.penaltySeconds == 0 then wire.penaltySeconds = nil end
   if wire.liftOwed == 0 then wire.liftOwed = nil end
   if wire.penaltyServed == 0 then wire.penaltyServed = nil end
+  if wire.resetPen == 0 then wire.resetPen = nil end
+  if wire.resetOwed == 0 then wire.resetOwed = nil end
   if wire.pitStops == 0 then wire.pitStops = nil end
   if wire.pitCounted == 0 then wire.pitCounted = nil end
   if wire.pitStopPenalty == 0 then wire.pitStopPenalty = nil end
@@ -1884,6 +1920,14 @@ local function broadcastState(targetPid)
     freeStart         = race.freeStart,
     jumpStartPenalty  = race.jumpStartPenalty,
     jumpStartSeconds  = race.jumpStartSeconds,
+    -- The reset penalty: the rule as set, and how a stop serves it in force
+    -- (required falls back to optional without stalls).
+    resetRule = {
+      enabled = race.resetPenalty, seconds = race.resetPenaltySeconds,
+      serve = race.resetPenaltyServe, mode = race.resetServeMode(),
+      laps = race.resetPenaltyLaps, tail = race.resetPenaltyTail,
+      before = race.resetTailBefore,
+    },
     -- Race entry and the grid. youSpectating: targeted sends only.
     youSpectating = selfSpectating,
     entrants     = entrantCount(),
@@ -2899,7 +2943,8 @@ local function buildResultsText(cupRound)
     for _, p in ipairs(race.cautionPasses) do
       add(string.format('   Passed under caution: %s on %s, lap %d%s (%s)',
         p.passer, p.passed, p.lap, p.underRed and ', under the red flag' or '',
-        p.pitted and 'not owed: pitted' or p.ruled and 'not owed: race control placed them'
+        p.pitted and 'not owed: pitted' or p.resetTail and 'not owed: reset to the tail'
+          or p.ruled and 'not owed: race control placed them'
           or p.restored and 'given back' or 'NOT given back'))
     end
     -- Stops under caution, and where each car rejoined.
@@ -2929,6 +2974,7 @@ local function buildResultsText(cupRound)
       .. ', a second run ' .. race.jokerExtraText()) or 'disabled'))
   -- A free start, as the race ran it (race.freeStartRun, set at GO).
   if race.freeStartRun then add(' Start: free, a jump start ' .. race.jumpStartText()) end
+  if race.resetPenalty then add(' Reset penalty: ' .. race.resetPenaltyText()) end
   -- Mandatory pit stops, as the race ran them (race.pitStopRun, set at GO).
   local pitRule = race.pitStopRun
   if (pitRule.required or 0) > 0 then
@@ -4879,6 +4925,8 @@ function RM_onVehicleReset(pid)
   rec.resets = (rec.resets or 0) + 1
   print(string.format('[RaceManager] %s used reset %d/%s',
     rec.name, rec.resets, race.maxResets < 0 and '∞' or tostring(race.maxResets)))
+  -- What it costs, under the reset penalty.
+  race.resetPenaltyFor(rec)
   broadcastState()
 end
 
@@ -5108,6 +5156,27 @@ function RM_onSetJumpStart(pid, rawData)
   broadcastState()
   print('[RaceManager] Jump start set by ' .. tostring(MP.GetPlayerName(pid) or pid) .. ': '
     .. race.jumpStartText())
+end
+
+-- The reset penalty: { enabled, seconds, serve, laps, tail, before }, any of
+-- them. Locked once a session is under way, like every rule.
+function RM_onSetResetPenalty(pid, rawData)
+  local data = adminPayload(pid, rawData, true)
+  if not data then return end
+  if type(data.enabled) == 'boolean' then race.resetPenalty = data.enabled end
+  local n = tonumber(data.seconds)
+  if n and n == n then race.resetPenaltySeconds = race.halfStep(n, 0, 60) end
+  if data.serve == 'required' or data.serve == 'optional' or data.serve == 'off' then
+    race.resetPenaltyServe = data.serve
+  end
+  n = tonumber(data.laps)
+  if n and n == n then race.resetPenaltyLaps = math.min(math.max(math.floor(n), 1), 20) end
+  if type(data.tail) == 'boolean' then race.resetPenaltyTail = data.tail end
+  n = tonumber(data.before)
+  if n and n == n then race.resetTailBefore = math.min(math.max(math.floor(n), 0), 60) end
+  broadcastState()
+  print('[RaceManager] Reset penalty set by ' .. tostring(MP.GetPlayerName(pid) or pid) .. ': '
+    .. (race.resetPenalty and race.resetPenaltyText() or 'off'))
 end
 
 -- The pace lap for the next race. Idle-locked (it changes sessionLapTarget).
@@ -5992,6 +6061,8 @@ function race.awardCautionLaps(rec, laps, reason, note)
   rec.lapsOwedWhy  = reason
   rec.lapsOwedNote = note
   rec.tailSeen, rec.tailBehind = nil, nil
+  -- Dropping to the tail after a reset too: the owed laps' watch covers it.
+  rec.resetTail = nil
 end
 
 -- CREDIT `laps` to one car, once it is at the tail: its lap counter. The client
@@ -6104,12 +6175,13 @@ function race.checkTail(final)
   if not race.caution then return end
   local MARGIN, CONFIRM = final and 0 or 2.0, 1.0
   for _, rec in pairs(players) do
-    if rec.lapsOwed and onTrack(rec) then
+    if (rec.lapsOwed or rec.resetTail) and onTrack(rec) then
       local block = nil
       for _, other in pairs(players) do
         -- Nor a car in the pits: its place is the road's once it rejoins.
+        -- Nor one dropping back after a reset: it is no guide either.
         if other ~= rec and onTrack(other) and other.cautionPos and not other.lapsOwed
-            and not other.pitRejoin and raceOrderLess(other, rec) then
+            and not other.resetTail and not other.pitRejoin and raceOrderLess(other, rec) then
           local ahead = race.aheadOnRoad(other, rec, MARGIN, rec.lapsOwed)
           -- Unknown (a distance not reported yet) holds the watch where it
           -- was; at the green, a car already seen in place keeps it.
@@ -6124,9 +6196,12 @@ function race.checkTail(final)
       else
         rec.tailBehind = nil
         rec.tailSeen = rec.tailSeen or race.time
-        if final or race.time - rec.tailSeen >= CONFIRM then race.takeOwedLaps(rec) end
+        if final or race.time - rec.tailSeen >= CONFIRM then
+          if rec.lapsOwed then race.takeOwedLaps(rec) else race.resetAtTail(rec) end
+        end
       end
       if final and rec.lapsOwed then race.forfeitOwedLaps(rec) end
+      if final and rec.resetTail then race.resetTailMissed(rec) end
     end
   end
 end
@@ -6204,7 +6279,7 @@ function race.pitRejoinSlot(rec)
     if other ~= rec and other.cautionPos then
       locked[#locked + 1] = other
       if onTrack(other) and (other.cautionDown or 0) == down and not other.lapsOwed
-          and not other.pitRejoin then
+          and not other.resetTail and not other.pitRejoin then
         if not first or other.cautionPos < first.cautionPos then first = other end
         if race.aheadOnRoad(other, rec, 0) == true
             and (not anchor or other.cautionPos > anchor.cautionPos) then
@@ -6242,6 +6317,8 @@ function race.pitRejoinSlot(rec)
       .. 'Hold it until the green.')
   race.tellRaceControl(string.format('[RaceManager] Race control: %s rejoined %s after pitting '
     .. 'under caution.', displayName(rec), behind and ('behind ' .. behind) or 'at the head of their lap'))
+  -- Reset while in the pits: the tail of its lap, from here.
+  if rec.resetTailDue then race.sendToTail(rec) end
 end
 
 -- At the tail: the owed laps are credited.
@@ -6294,6 +6371,9 @@ local function lockCaution(rec, completed)
   race.cautionSeq = race.cautionSeq + 1
   rec.cautionPos  = race.cautionSeq
   rec.cautionDown = down
+  -- Reset racing back to the line: its place is the tail of its lap. Any
+  -- other car locking now goes ahead of the cars already sent there.
+  if rec.resetTailDue then race.sendToTail(rec) else race.keepTailBehind() end
   for _, other in pairs(players) do
     if onTrack(other) and not other.cautionPos then return end
   end
@@ -6557,7 +6637,8 @@ function race.checkCautionPasses()
   local PASS_LEAD = 0.5
   local field = {}
   for _, rec in pairs(players) do
-    if onTrack(rec) and rec.cautionPos and not rec.lapsOwed and not rec.pitRejoin then
+    if onTrack(rec) and rec.cautionPos and not rec.lapsOwed and not rec.resetTail
+        and not rec.pitRejoin then
       field[#field + 1] = rec
     end
   end
@@ -6725,6 +6806,8 @@ function RM_onCaution(pid)
   local who = MP.GetPlayerName(pid) or pid
   if race.cautionMode == 'call' then
     race.freezeAtCall(who, underRed)
+    -- The cars that reset in the crash it was called for: to the tail.
+    race.resetCautionCalled()
     return
   end
   -- CALLED, NOT FROZEN: official when the LEADER takes the line (RM_onLap).
@@ -6736,6 +6819,7 @@ function RM_onCaution(pid)
       .. 'By %s.', tostring(who)))
     print(string.format('[RaceManager] CAUTION #%d called by %s at %.1fs under the red: '
       .. 'racing back to the line once it is lifted', race.cautionCount, tostring(who), race.time))
+    race.resetCautionCalled()
     broadcastState()
     return
   end
@@ -6746,6 +6830,7 @@ function RM_onCaution(pid)
     race.cautionSpeedLine(), tostring(who)))
   print(string.format('[RaceManager] CAUTION #%d called by %s at %.1fs: racing back to the line',
     race.cautionCount, tostring(who), race.time))
+  race.resetCautionCalled()
   broadcastState()
 end
 
@@ -6784,6 +6869,10 @@ function RM_onRestart(pid)
         '[RaceManager] Race control: %s is OUT OF POSITION: owed %d lap%s back, '
         .. 'and must drop behind %s before the green.', displayName(rec), rec.lapsOwed,
         rec.lapsOwed == 1 and '' or 's', rec.tailBehind or 'the lead lap'))
+    elseif rec.resetTail and onTrack(rec) then
+      race.tellRaceControl(string.format(
+        '[RaceManager] Race control: %s is OUT OF POSITION after a reset, and must drop '
+        .. 'behind %s before the green.', displayName(rec), rec.tailBehind or 'the last car of their lap'))
     end
   end
   print(string.format('[RaceManager] Restart called by %s at %.1fs, waiting on the leader',
@@ -7540,6 +7629,307 @@ function race.missPit(rec)
 end
 
 -- ---------------------------------------------------------------------------
+-- THE RESET PENALTY (race.resetPenalty)
+-- ---------------------------------------------------------------------------
+-- A reset is a repair and a refuel for nothing, wherever the car stood. In a
+-- race with this rule on, one under green costs resetPenaltySeconds on the
+-- race time, served in a pit stall as the rule says (by default within a lap,
+-- or disqualified at the flag): the stop it would have needed for the repair,
+-- and then some. Under a caution it costs the TAIL OF ITS OWN LAP instead,
+-- which is what the seconds would be worth with the field bunched up.
+--
+-- The seconds join penaltySeconds, so the board, the classification, the
+-- results and Discord all count them as they count every other. resetOwed is
+-- the part still to serve UNDER THIS RULE, with its own window
+-- (resetServeBy): serving a track cut's seconds is the checkpoint-skip rule's
+-- business, and turning a reset rule on must not start disqualifying cuts.
+-- A stop serves resetOwed, or every second owed where the cut rule serves too.
+
+-- The serving in force: 'required' needs a stall to stop in, so without one
+-- it runs as 'optional', as the cut rule does. 'off' with no seconds to serve.
+function race.resetServeMode()
+  if not race.resetPenalty or (race.resetPenaltySeconds or 0) <= 0 then return 'off' end
+  local m = race.resetPenaltyServe
+  if m == 'required' then return race.pitStalls() > 0 and 'required' or 'optional' end
+  return m == 'optional' and 'optional' or 'off'
+end
+
+-- How a reset penalty's line ends: where the seconds can go.
+function race.resetServeHint()
+  local m = race.resetServeMode()
+  if m == 'required' then
+    local n = race.resetPenaltyLaps
+    return string.format(' - serve it in the pits within %d lap%s', n, n == 1 and '' or 's')
+  end
+  return m == 'optional' and ' - serve it in the pits to clear it' or ''
+end
+
+-- The rule in one line, for the results header and the console.
+function race.resetPenaltyText()
+  local parts = {}
+  local sec = race.resetPenaltySeconds or 0
+  if sec <= 0 then
+    parts[1] = 'no time'
+  else
+    local m = race.resetServeMode()
+    parts[1] = string.format('+%.1fs', sec) .. (m == 'required'
+      and string.format(', served in the pits within %d lap%s or disqualified',
+        race.resetPenaltyLaps, race.resetPenaltyLaps == 1 and '' or 's')
+      or m == 'optional' and ', could be served in the pits' or '')
+  end
+  if race.resetPenaltyTail then
+    parts[#parts + 1] = string.format('under caution the tail of their lap (and resets %ds '
+      .. 'before the call)', race.resetTailBefore or 0)
+  end
+  return table.concat(parts, '; ')
+end
+
+-- Penalty seconds a stop beginning now may serve: every second owed while the
+-- cut rule serves them, else only the reset rule's.
+function race.pitServable(rec)
+  local pen = rec.penaltySeconds or 0
+  if pen <= 0 or rec.pitMissed then return 0 end
+  if race.pitServeMode() ~= 'off' then return pen end
+  return math.min(pen, rec.resetOwed or 0)
+end
+
+-- resetOwed never exceeds the seconds on the time: race control taking time
+-- off, or a stop serving it, takes it off this first.
+function race.trimResetOwed(rec, served)
+  local owed = (rec.resetOwed or 0) - (served or 0)
+  owed = math.min(owed, rec.penaltySeconds or 0)
+  if owed < 0.05 then owed = 0 end
+  rec.resetOwed = owed
+  if owed == 0 then rec.resetServeBy = nil end
+end
+
+-- A reset reported by a client inside its allowance (RM_onVehicleReset). In a
+-- race under way, by a car racing: not on the grid, on the pace lap, or on
+-- the way to the line after being put in.
+function race.resetPenaltyFor(rec)
+  if not race.resetPenalty or race.sessionKind ~= 'race' or race.phase ~= 'racing' then return end
+  if rec.status ~= 'racing' or race.pacing or rec.joinOut then return end
+  if race.resetPenaltyTail and (race.caution or race.cautionPending) then
+    race.resetToTail(rec)
+    return
+  end
+  race.resetTimePenalty(rec)
+end
+
+-- The seconds, and the window to serve them in. `why` is said when this is not
+-- the reset itself (a car not at the tail when the green fell).
+function race.resetTimePenalty(rec, why)
+  local add = race.resetPenaltySeconds or 0
+  local tail = why and (' (' .. why .. ')') or ''
+  if add <= 0 then
+    race.stewardNote(rec, 'reset: no time set' .. tail)
+    return
+  end
+  rec.penaltySeconds = (rec.penaltySeconds or 0) + add
+  rec.resetPen = (rec.resetPen or 0) + add
+  local mode = race.resetServeMode()
+  local owed = 0
+  if mode ~= 'off' then
+    owed = add
+    rec.resetOwed = (rec.resetOwed or 0) + add
+    -- Each penalty starts the window again from its own lap, as a cut's does.
+    if mode == 'required' and not rec.pitMissed then
+      rec.resetServeBy = (rec.currentLap or 0) + race.resetPenaltyLaps
+    end
+  end
+  -- What a caution called in the next few seconds takes back: the crash it
+  -- was called for (race.resetCautionCalled). Not one given for missing the
+  -- tail: that is already the caution's own ruling.
+  if not why then
+    local keep = {}
+    for _, r in ipairs(rec.resetRecent or {}) do
+      if race.time - r.at <= (race.resetTailBefore or 0) then keep[#keep + 1] = r end
+    end
+    keep[#keep + 1] = { at = race.time, sec = add, owed = owed }
+    rec.resetRecent = keep
+  end
+  race.tellDriver(rec, string.format('RESET PENALTY: +%.1fs%s%s', add, tail, race.resetServeHint()))
+  race.tellRaceControl(string.format('[RaceManager] Race control: %s reset: +%.1fs%s',
+    displayName(rec), add, tail))
+  race.stewardNote(rec, string.format('reset: +%.1fs%s', add, tail))
+end
+
+-- A stop window closed with the reset's seconds still owed: disqualified at
+-- the flag (race.pitRuling), as for a cut's.
+function race.missResetPit(rec)
+  rec.resetServeBy, rec.pitMissed = nil, true
+  MP.SendChatMessage(rec.id, string.format('[RaceManager] Reset penalty not served in the pits '
+    .. 'within %d lap%s: disqualified at the flag', race.resetPenaltyLaps,
+    race.resetPenaltyLaps == 1 and '' or 's'))
+  race.tellRaceControl(string.format('[RaceManager] Race control: %s did not serve a reset '
+    .. 'penalty (%.1fs) in the pits in time: disqualified at the flag', displayName(rec),
+    rec.resetOwed or 0))
+  race.stewardNote(rec, 'reset penalty not served in the pits')
+end
+
+-- The reset window, from RM_Tick: laps on the server's count, so nothing to
+-- pause. Not while a stop serving it is held (a stop that never reported back
+-- stops counting as held after 15 s).
+function race.resetTick()
+  if race.sessionKind ~= 'race' then return end
+  local changed = false
+  for _, rec in pairs(players) do
+    if rec.resetServeBy and onTrack(rec) and (rec.currentLap or 0) > rec.resetServeBy then
+      local held = rec.pitStopAt and race.time - rec.pitStopAt < (rec.pitServing or 0) + 15
+      if not held then
+        if (rec.resetOwed or 0) > 0 and not rec.pitMissed then
+          race.missResetPit(rec)
+        else
+          rec.resetServeBy = nil
+        end
+        changed = true
+      end
+    end
+  end
+  if changed then broadcastState() end
+end
+
+-- RESET UNDER CAUTION: the tail of its own lap. Placed at once where its
+-- caution place is set; otherwise when it is (racing back to the line, or in
+-- the pits: lockCaution and race.pitRejoinSlot call race.sendToTail).
+function race.resetToTail(rec)
+  if race.caution and rec.cautionPos and not rec.pitRejoin then
+    race.sendToTail(rec)
+    return
+  end
+  if rec.resetTailDue then return end
+  rec.resetTailDue = true
+  race.tellDriver(rec, rec.pitRejoin
+    and 'RESET UNDER CAUTION: you restart at the tail of your lap, from where you rejoin'
+    or  'RESET UNDER CAUTION: you restart at the tail of your lap, once your place locks at the line')
+  race.tellRaceControl(string.format('[RaceManager] Race control: %s reset under caution: '
+    .. 'to the tail of their lap.', displayName(rec)))
+  race.stewardNote(rec, 'reset under caution: to the tail')
+end
+
+-- To the back of its lap on the frozen board (cautionSeq only grows, so the
+-- next stamp is the last place of its lap group), and out of the pass watch
+-- both ways until it is there on the road (race.checkTail). Every car that
+-- resets goes back in the order it reset. Race control can still place it
+-- (race.moveCautionPlace), which settles it.
+function race.sendToTail(rec)
+  local said = rec.resetTailDue
+  rec.resetTailDue = nil
+  race.cautionSeq = race.cautionSeq + 1
+  rec.cautionPos  = race.cautionSeq
+  -- Sent to the tail for this caution: a car locking after it still goes
+  -- ahead of it (race.keepTailBehind).
+  rec.cautionTail = true
+  -- A car owed laps is dropping to the tail already, and race.checkTail is
+  -- watching it for that.
+  if not rec.lapsOwed then
+    rec.resetTail = true
+    rec.tailSeen, rec.tailBehind = nil, nil
+  end
+  rec.ucSeen, rec.ucPass, rec.ucPassed = nil, nil, nil
+  for _, other in pairs(players) do
+    if other.ucSeen then other.ucSeen[rec.id] = nil end
+  end
+  -- Passes on it and by it are moot: it restarts behind all of them.
+  for _, p in ipairs(race.cautionPasses) do
+    if not p.restored and (p.passedId == rec.id or p.passerId == rec.id) then
+      p.restored, p.resetTail = true, true
+      local passer = players[p.passerId]
+      if passer and passer.ucPass then passer.ucPass[p.passedId] = nil end
+      if p.passedId == rec.id and passer then
+        MP.SendChatMessage(passer.id, string.format('[RaceManager] No need to give the place '
+          .. 'back to %s: they reset and restart at the tail.', displayName(rec)))
+      end
+    end
+  end
+  if said then
+    MP.SendChatMessage(rec.id, '[RaceManager] RESET UNDER CAUTION: you are at the back of '
+      .. 'your lap on the board. Drop back behind the last car of your lap and hold it '
+      .. 'until the green.')
+    return
+  end
+  race.tellDriver(rec, 'RESET UNDER CAUTION: you restart at the tail of your lap')
+  race.tellRaceControl(string.format('[RaceManager] Race control: %s reset under caution: '
+    .. 'to the tail of their lap.', displayName(rec)))
+  race.stewardNote(rec, 'reset under caution: to the tail')
+end
+
+-- RACING BACK TO THE LINE, cars lock one by one and each takes the next
+-- stamp, which would put it behind a car already sent to the tail. So after
+-- each lock the cars sent there take new stamps behind it, in their order.
+function race.keepTailBehind()
+  local tail = {}
+  for _, other in pairs(players) do
+    if other.cautionTail and other.cautionPos then tail[#tail + 1] = other end
+  end
+  if #tail == 0 then return end
+  table.sort(tail, function (a, b) return a.cautionPos < b.cautionPos end)
+  for _, other in ipairs(tail) do
+    race.cautionSeq = race.cautionSeq + 1
+    other.cautionPos = race.cautionSeq
+  end
+end
+
+-- There: the tail of its lap on the road. Watched for passes from here.
+function race.resetAtTail(rec)
+  rec.resetTail, rec.tailSeen, rec.tailBehind = nil, nil, nil
+  MP.SendChatMessage(rec.id, string.format('[RaceManager] IN POSITION: you restart P%d at the '
+    .. 'tail of your lap. Hold it until the green.', rec.position or 0))
+  race.tellRaceControl(string.format('[RaceManager] Race control: %s is at the tail after '
+    .. 'their reset.', displayName(rec)))
+end
+
+-- Not there when the green fell: the reset costs the time instead, as it
+-- would have under green.
+function race.resetTailMissed(rec)
+  rec.resetTail, rec.tailSeen, rec.tailBehind = nil, nil, nil
+  MP.SendChatMessage(rec.id, '[RaceManager] GREEN FLAG: you were not at the tail of your lap '
+    .. 'after your reset under caution, so the reset penalty applies instead.')
+  race.tellRaceControl(string.format('[RaceManager] Race control: %s was not at the tail at '
+    .. 'the green after a reset under caution.', displayName(rec)))
+  race.resetTimePenalty(rec, 'not at the tail at the green')
+end
+
+-- A CAUTION WAS JUST CALLED. Cautions are called by hand, a few seconds after
+-- the crash, and the cars in it have usually reset by then: under green, so
+-- each was given the seconds. The tail is the caution's ruling for a reset,
+-- so those penalties are taken back and every car that reset in the
+-- resetTailBefore seconds before the call goes to the tail with the rest.
+function race.resetCautionCalled()
+  if not race.resetPenalty or not race.resetPenaltyTail then return end
+  local window = race.resetTailBefore or 0
+  -- In the order they reset, which is the order they go to the back.
+  local crash = {}
+  for _, rec in pairs(players) do
+    local back, owed, first = 0, 0, nil
+    for _, r in ipairs(rec.resetRecent or {}) do
+      if race.time - r.at <= window then
+        back, owed, first = back + r.sec, owed + r.owed, first or r.at
+      end
+    end
+    rec.resetRecent = nil
+    if back > 0 and onTrack(rec) then
+      crash[#crash + 1] = { rec = rec, back = back, owed = owed, at = first }
+    end
+  end
+  table.sort(crash, function (a, b) return a.at < b.at end)
+  for _, c in ipairs(crash) do
+    local rec, back = c.rec, c.back
+    rec.penaltySeconds = math.max(0, (rec.penaltySeconds or 0) - back)
+    if rec.penaltySeconds < 0.05 then rec.penaltySeconds = 0 end
+    rec.resetPen = math.max(0, (rec.resetPen or 0) - back)
+    race.trimResetOwed(rec, c.owed)
+    race.tellRaceControl(string.format('[RaceManager] Race control: %s reset just before the '
+      .. 'caution: %.1fs taken back, to the tail instead.', displayName(rec), back))
+    race.stewardNote(rec, string.format('reset before the caution: %.1fs taken back', back))
+    MP.SendChatMessage(rec.id, string.format('[RaceManager] CAUTION: your reset penalty '
+      .. '(%.1fs) is taken back. You restart at the tail of your lap instead.', back))
+    race.resetToTail(rec)
+  end
+  if #crash > 0 then broadcastState() end
+end
+
+-- ---------------------------------------------------------------------------
 -- MANDATORY PIT STOPS (race.pitStopsRequired)
 -- ---------------------------------------------------------------------------
 -- A race may require N stops, at most one counted per lap: two stalls on one
@@ -7674,9 +8064,11 @@ function race.pitStopBegan(rec)
     rec.blackStopAt, rec.blackServing = race.time, rec.blackFlag
     rec.blackStopCount = rec.blackFlags or 0
   end
-  if race.sessionKind ~= 'race' or race.pitServeMode() == 'off' or rec.pitMissed then return end
-  if (rec.penaltySeconds or 0) <= 0 then return end
-  rec.pitStopAt, rec.pitServing = race.time, rec.penaltySeconds
+  -- The cut rule's seconds, or the reset rule's (race.pitServable).
+  if race.sessionKind ~= 'race' then return end
+  local owed = race.pitServable(rec)
+  if owed <= 0 then return end
+  rec.pitStopAt, rec.pitServing = race.time, owed
 end
 
 -- The client held the stop for the seconds it owed. Not watchable, but it
@@ -7714,6 +8106,8 @@ function race.servePitSeconds(rec, claimed)
   if rec.penaltySeconds < 0.05 then rec.penaltySeconds = 0 end
   rec.penaltyServed = (rec.penaltyServed or 0) + served
   if rec.penaltySeconds == 0 then rec.pitServeBy = nil end
+  -- A reset's seconds are served first: they are the ones on a window of a lap.
+  race.trimResetOwed(rec, served)
   local left = rec.penaltySeconds > 0
     and string.format(' (%.1fs still owed)', rec.penaltySeconds) or ''
   MP.SendChatMessage(rec.id, string.format('[RaceManager] Penalty served: %.1fs%s', served, left))
@@ -8153,6 +8547,8 @@ function race.adjustPenalty(rec, seconds, why, by)
   rec.penaltySeconds = pen - fromPen
   if rec.penaltySeconds < 0.05 then rec.penaltySeconds = 0 end
   if rec.penaltySeconds == 0 then rec.pitServeBy = nil end
+  -- Off a reset's seconds to serve first: race control has ruled on them.
+  race.trimResetOwed(rec, fromPen)
   if off > fromPen then
     rec.pitStopPenalty = math.max(pit - (off - fromPen), 0)
     if rec.pitStopPenalty < 0.05 then rec.pitStopPenalty = 0 end
@@ -8243,6 +8639,9 @@ function race.moveCautionPlace(rec, pos, why, by)
   for other in pairs(past) do
     if other.ucSeen then other.ucSeen[rec.id] = nil end
   end
+  -- Sent to the tail after a reset: race control's place stands instead, and
+  -- the pass watch takes it from there.
+  rec.resetTail, rec.tailSeen, rec.tailBehind, rec.cautionTail = nil, nil, nil, nil
   local tail = why and (' (' .. why .. ')') or ''
   MP.SendChatMessage(-1, string.format('[RaceManager] Race control: %s placed P%d for the '
     .. 'restart%s. Hold that order on the road until the green.', name, n, tail))
@@ -9066,6 +9465,15 @@ local function applyConfigTable(data)
   bool('freeStart')
   str('jumpStartPenalty', { time = true, joker = true })
   num('jumpStartSeconds', 0, 60)
+  bool('resetPenalty')
+  num('resetPenaltySeconds', 0, 60)
+  str('resetPenaltyServe', { required = true, optional = true, off = true })
+  num('resetPenaltyLaps', 1, 20)
+  bool('resetPenaltyTail')
+  num('resetTailBefore', 0, 60)
+  CFG.resetPenaltySeconds   = race.halfStep(CFG.resetPenaltySeconds, 0, 60)
+  CFG.resetPenaltyLaps      = math.floor(CFG.resetPenaltyLaps)
+  CFG.resetTailBefore       = math.floor(CFG.resetTailBefore)
   CFG.jokerExtraSeconds     = race.halfStep(CFG.jokerExtraSeconds, 0, 300)
   CFG.jumpStartSeconds      = race.halfStep(CFG.jumpStartSeconds, 0, 60)
   CFG.pitStopsRequired      = math.floor(CFG.pitStopsRequired)
@@ -9242,6 +9650,12 @@ local function configFileText()
     freeStart             = CFG.freeStart,
     jumpStartPenalty      = CFG.jumpStartPenalty,
     jumpStartSeconds      = CFG.jumpStartSeconds,
+    resetPenalty          = CFG.resetPenalty,
+    resetPenaltySeconds   = CFG.resetPenaltySeconds,
+    resetPenaltyServe     = CFG.resetPenaltyServe,
+    resetPenaltyLaps      = CFG.resetPenaltyLaps,
+    resetPenaltyTail      = CFG.resetPenaltyTail,
+    resetTailBefore       = CFG.resetTailBefore,
     blueFlags      = CFG.blueFlags,
     blueFlagWithin = CFG.blueFlagWithin,
     blueFlagClear  = CFG.blueFlagClear,
@@ -9352,6 +9766,12 @@ local function applyConfigToRace()
   race.freeStart             = CFG.freeStart
   race.jumpStartPenalty      = CFG.jumpStartPenalty
   race.jumpStartSeconds      = CFG.jumpStartSeconds
+  race.resetPenalty          = CFG.resetPenalty
+  race.resetPenaltySeconds   = CFG.resetPenaltySeconds
+  race.resetPenaltyServe     = CFG.resetPenaltyServe
+  race.resetPenaltyLaps      = CFG.resetPenaltyLaps
+  race.resetPenaltyTail      = CFG.resetPenaltyTail
+  race.resetTailBefore       = CFG.resetTailBefore
   race.qualiLapLimit  = CFG.qualiLapLimit
   race.qualiTimeLimit = CFG.qualiTimeLimit
   race.readyCheck     = CFG.readyCheck
@@ -13847,6 +14267,8 @@ function RM_Tick()
   end
   -- Owed lifts: the serve window runs on green-flag running only.
   race.skipTick(dt, race.caution or race.cautionPending or race.pacing)
+  -- The reset penalty's pit window: laps, so nothing to pause.
+  race.resetTick()
   -- Black flags: a window in laps, so nothing to pause.
   race.blackTick()
   -- The pace lap: watch the leader home and drop the green. Every tick (ten
@@ -14071,6 +14493,7 @@ function onInit()
   MP.RegisterEvent('RM_JokerLap',         'RM_onJokerLap')
   MP.RegisterEvent('RM_SetFreeStart',     'RM_onSetFreeStart')
   MP.RegisterEvent('RM_SetJumpStart',     'RM_onSetJumpStart')
+  MP.RegisterEvent('RM_SetResetPenalty',  'RM_onSetResetPenalty')
   MP.RegisterEvent('RM_JumpStart',        'RM_onJumpStart')
   -- Module 4: garage list (vehicle & setup locking)
   MP.RegisterEvent('RM_WhitelistVehicle', 'RM_onWhitelistVehicle')

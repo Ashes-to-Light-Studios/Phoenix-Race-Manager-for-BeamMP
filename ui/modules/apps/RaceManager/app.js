@@ -104,6 +104,11 @@ angular.module('beamng.apps')
         jokerExtraSecs: 30,
         // A jump start: the seconds it costs under 'time'.
         jumpSecs: 5,
+        // The reset penalty: its seconds, the laps to serve them in, and the
+        // seconds before a caution call whose resets go to the tail.
+        resetPenSecs: 5,
+        resetPenLaps: 1,
+        resetTailBefore: 10,
         // The caution speed, in this admin's units.
         cautionSpeed: 50,
         // The safety car's catch distance, metres.
@@ -236,6 +241,10 @@ angular.module('beamng.apps')
       // The start: free (no freeze through the countdown) and what a jump costs.
       $scope.freeStart = false;
       $scope.jumpStart = { mode: 'time', seconds: 5 };
+      // The reset penalty, as the server has it. `mode` is the serving in force
+      // (Required falls back to Optional without stalls).
+      $scope.resetRule = { enabled: false, seconds: 5, serve: 'required', mode: 'off',
+                           laps: 1, tail: true, before: 10 };
       $scope.jokerRoute = [];     // joker gates placed/loaded on this client
       // The pit lane, as this client has it. Declared rather than left to the
       // first route state: the editor tabs read .length before a track has
@@ -2929,6 +2938,23 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             var jss = typeof data.jumpStartSeconds === 'number' ? data.jumpStartSeconds : 5;
             if ($scope.jumpStart.seconds !== jss) { $scope.settingsUi.jumpSecs = jss; }
             $scope.jumpStart = { mode: data.jumpStartPenalty, seconds: jss };
+          }
+          if (data.resetRule && typeof data.resetRule === 'object') {
+            var rr = data.resetRule, ro = $scope.resetRule;
+            var rn = {
+              enabled: rr.enabled === true,
+              seconds: typeof rr.seconds === 'number' ? rr.seconds : ro.seconds,
+              serve: (rr.serve === 'required' || rr.serve === 'optional' || rr.serve === 'off') ? rr.serve : ro.serve,
+              mode: (rr.mode === 'required' || rr.mode === 'optional') ? rr.mode : 'off',
+              laps: typeof rr.laps === 'number' ? rr.laps : ro.laps,
+              tail: rr.tail !== false,
+              before: typeof rr.before === 'number' ? rr.before : ro.before
+            };
+            // The boxes follow the server only when its value moved.
+            if (ro.seconds !== rn.seconds) { $scope.settingsUi.resetPenSecs = rn.seconds; }
+            if (ro.laps !== rn.laps) { $scope.settingsUi.resetPenLaps = rn.laps; }
+            if (ro.before !== rn.before) { $scope.settingsUi.resetTailBefore = rn.before; }
+            $scope.resetRule = rn;
           }
           $scope.paceLap = !!data.paceLap;
           $scope.pacing = !!data.pacing;
@@ -6379,8 +6405,12 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         } else if (m.pen > 0) {
           // Where the seconds can still go: a stop, by a lap, or the race time.
           var pen = '+' + Number(m.pen).toFixed(1) + 's';
-          if (m.pitMode === 'required' && typeof m.serveBy === 'number') { pen += ' PIT BY LAP ' + m.serveBy; }
-          else if (m.pitMode === 'optional') { pen += ' (PIT TO CLEAR)'; }
+          // A reset's seconds are on a window of their own: the sooner one shows.
+          var by = (m.pitMode === 'required' && typeof m.serveBy === 'number') ? m.serveBy : null;
+          if (typeof m.resetBy === 'number' && (by === null || m.resetBy < by)) { by = m.resetBy; }
+          if (by !== null) { pen += ' PIT BY LAP ' + by; }
+          else if (m.pitMode === 'optional'
+                   || (m.resetOwed > 0 && $scope.resetRule.mode === 'optional')) { pen += ' (PIT TO CLEAR)'; }
           parts.push(pen);
         }
         if (m.lift > 0) {
@@ -6674,6 +6704,60 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       $scope.applyJumpStart = function () {
         if (isNaN(parseFloat($scope.settingsUi.jumpSecs))) { return; }
         $scope.setJumpStart();
+      };
+
+      // The reset penalty. One call carries what changed; nil leaves the rest.
+      function sendResetPenalty(fields) {
+        var f = fields || {}, ui = $scope.settingsUi;
+        function arg(v) { return v === undefined || v === null ? 'nil' : v; }
+        var secs = parseFloat(ui.resetPenSecs), laps = parseInt(ui.resetPenLaps, 10),
+            before = parseInt(ui.resetTailBefore, 10);
+        bngApi.engineLua('raceManager.setResetPenalty('
+          + arg(f.enabled) + ', '
+          + (isNaN(secs) ? 'nil' : secs) + ', '
+          + (f.serve ? luaStr(f.serve) : 'nil') + ', '
+          + (isNaN(laps) ? 'nil' : laps) + ', '
+          + arg(f.tail) + ', '
+          + (isNaN(before) ? 'nil' : before) + ')');
+      }
+      $scope.toggleResetPenalty = function () {
+        sendResetPenalty({ enabled: !$scope.resetRule.enabled });
+      };
+      $scope.setResetServe = function (v) {
+        if (v !== 'required' && v !== 'optional' && v !== 'off') { return; }
+        sendResetPenalty({ serve: v });
+      };
+      $scope.toggleResetTail = function () {
+        sendResetPenalty({ tail: !$scope.resetRule.tail });
+      };
+      $scope.applyResetPenalty = function () {
+        var ui = $scope.settingsUi;
+        if (isNaN(parseFloat(ui.resetPenSecs)) || isNaN(parseInt(ui.resetPenLaps, 10))
+            || isNaN(parseInt(ui.resetTailBefore, 10))) { return; }
+        sendResetPenalty();
+      };
+      // Required with nowhere to stop runs as Optional, as the cut rule does.
+      $scope.resetPitNoStalls = function () {
+        var r = $scope.resetRule;
+        return r.enabled && r.serve === 'required' && r.seconds > 0 && r.mode !== 'required';
+      };
+      $scope.resetPenaltyLabel = function () {
+        var r = $scope.resetRule;
+        if (!r.enabled) { return 'A reset costs nothing but the time it takes'; }
+        var p = [];
+        if (!(r.seconds > 0)) { p.push('No time'); }
+        else {
+          var t = '+' + r.seconds + 's';
+          if (r.mode === 'required') { t += ', served in the pits within ' + plural(r.laps, 'lap') + ' or DSQ'; }
+          else if (r.mode === 'optional') { t += ', can be served in the pits'; }
+          else { t += ' on the race time'; }
+          p.push(t);
+        }
+        if (r.tail) {
+          p.push('under caution the tail of their lap'
+            + (r.before > 0 ? ' (resets ' + r.before + 's before the call too)' : ''));
+        }
+        return p.join('; ');
       };
 
       // The game's own vehicle selector, from either Garage view.
@@ -7227,6 +7311,10 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           case 'penalties':
             p.push('Resets ' + s.resetRuleLabel() + (s.resetMode === 'checkpoint' ? ', last checkpoint' : ', in place')
               + (s.resetRefuel ? '' : ', no refuel'));
+            if (s.resetRule.enabled) {
+              p.push('reset penalty ' + (s.resetRule.seconds > 0 ? '+' + s.resetRule.seconds + 's' : 'no time')
+                + (s.resetRule.tail ? ', tail under caution' : ''));
+            }
             p.push(!s.cpSkipEnabled ? 'checkpoint skips off'
               : 'skips: ' + ({ lift: 'lift', liftAndTime: 'lift + time' }[s.cpSkipType] || 'time'));
             p.push('black flag +' + s.bf.seconds + 's within ' + plural(s.bf.laps, 'lap'));
@@ -7333,7 +7421,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             if (s.entrants > s.startSlots) { return s.entrants + ' entered, ' + plural(s.startSlots, 'start position'); }
             return s.heatCount > 1 && !s.heatsDrawn ? 'heats not drawn' : '';
           case 'penalties':
-            return s.cpSkipPitNoStalls() || s.cpSkipLiftNoStalls() ? 'needs pit stalls' : '';
+            return s.cpSkipPitNoStalls() || s.cpSkipLiftNoStalls() || s.resetPitNoStalls() ? 'needs pit stalls' : '';
           case 'start':
             return s.raceFromPits && noStalls ? 'no pit stalls' : '';
           case 'pits':
@@ -7880,6 +7968,10 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         cpSkipLiftUnserved: [
           { v: 'time', t: 'Time', tip: 'The seconds go on the race time.' },
           { v: 'black', t: 'Black flag', tip: 'A black flag: stop in a pit stall, or be disqualified. Needs pit stalls.' }],
+        resetServe: [
+          { v: 'required', t: 'Required', tip: 'The seconds must be served in a pit stop within the laps set, or the driver is disqualified at the flag. Without pit stalls, Optional.' },
+          { v: 'optional', t: 'Optional', tip: 'A pit stop holds the car for the seconds and clears them. Not served, they go on the race time.' },
+          { v: 'off', t: 'Race time', tip: 'The seconds go on the race time at the flag. No stop serves them.' }],
         cpSkipPitServe: [
           { v: 'off', t: 'Off', tip: 'Penalty seconds go on the race time at the flag.' },
           { v: 'optional', t: 'Optional', tip: 'A pit stop holds the car for the seconds owed and clears them. Not served, they go on the race time.' },
