@@ -8,6 +8,37 @@ tag, the packaged zip, and the build stamp the app shows - see the note in
 
 <!-- New entries go in changes/<topic>.md, not here (changes/README.md). -->
 
+## 0.36.0 - Silent invisible qualifying, pit fuel limit, BeamNG v0.41
+
+#### Added
+
+- **North Cascades.** BeamNG v0.41's new map is in the map switcher and map
+  votes. Its three time trials and rally stage are under Stock tracks. Every
+  driver needs BeamNG v0.41 and BeamMP v4.23.2 to join, on any map: BeamMP
+  switches itself off on any other game version. See
+  [Game version compatibility](docs/COMPATIBILITY.md#beamngdrive-v041).
+- **Pit fuel limit.** Under Race → Pits, admins set the most fuel, in liters, a
+  pit stop fills a car to (`pitFuelLimit`, off as shipped). All of a car's fuel
+  tanks count together; a car already over the limit keeps what it has, and a
+  repair's reset cannot get round it. Batteries still charge to full. Kept in
+  rulesets.
+
+#### Changed
+
+- **Invisible ghosts are silent too.** In qualifying with **Invisible ghosts**
+  on, rival cars are now switched off on each driver's screen instead of only
+  undrawn: no engine, tire or crash sounds, no nametags, no tow from a car you
+  cannot see, and fewer cars for each PC to simulate. They also leave that
+  driver's Track Map and Radar. Spectators still see and hear everyone. When
+  qualifying ends rivals come back see-through for about two seconds, then go
+  solid once clear of other cars. See [Invisible
+  ghosts](docs/REFERENCE.md#invisible-ghosts).
+
+#### Fixed
+
+- **Invisible ghosts could show up anyway.** With BeamMP's *Fade out vehicles as
+  they get closer* option on, BeamMP drew the rivals again every frame.
+
 ## 0.35.0 - Race control tools, League Manager link, contacts log
 
 #### Added

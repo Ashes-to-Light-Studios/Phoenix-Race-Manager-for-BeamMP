@@ -1452,14 +1452,14 @@
         {{ ghostQuali ? '✓ Enabled' : 'Disabled' }}
       </button>
     </span>
-    <!-- INVISIBLE GHOSTS: the same ghost, drawn at alpha 0. A spectator still
-         sees every car. -->
+    <!-- INVISIBLE GHOSTS: rivals are switched off on each driver's client. A
+         spectator still sees and hears every car. -->
     <span class="rm-setting" ng-if="ghostQuali"
-          title="Each driver sees no rival cars at all in qualifying, not even see-through ones. Spectators still see every car. BeamMP's nametags still show over them.">
+          title="Each driver qualifies alone: rival cars are switched off on their screen, with no picture, sound, tow or nametag, and come back when qualifying ends. Spectators still see and hear every car.">
       <label>Invisible ghosts</label>
       <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': ghostQualiInvisible}"
               ng-click="toggleGhostQualiInvisible()">{{ ghostQualiInvisible ? '&#10003; On' : 'Off' }}</button>
-      <span class="rm-setting-val" ng-if="ghostQualiInvisible">Rivals are not drawn at all</span>
+      <span class="rm-setting-val" ng-if="ghostQualiInvisible">Rivals are not seen or heard</span>
       <span class="rm-setting-val" ng-if="!ghostQualiInvisible">Off: rivals are see-through</span>
     </span>
     <!-- START FROM THE PIT STALLS. The server decides at the grid whether the

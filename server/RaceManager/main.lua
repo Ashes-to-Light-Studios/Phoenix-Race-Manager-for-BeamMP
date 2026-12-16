@@ -562,7 +562,7 @@ local race = {
   gridKind       = 'grid',
   -- Qualifying session rules.
   ghostQuali     = false,    -- rivals are ghosts during qualifying
-  ghostQualiInvisible = false, -- ...drawn at alpha 0 instead of see-through
+  ghostQualiInvisible = false, -- ...switched off instead of see-through
   -- BeamNG's drafting (core_interAero), which every client runs for its own
   -- car. Locked while a session is under way, as tire wear is.
   drafting       = true,
@@ -1752,7 +1752,7 @@ local RM_PROTOCOL = 2
 --   tools/deploy.py                      RELEASE_NAME
 --
 -- tests/wiring_test.lua fails if they disagree.
-local RM_BUILD = '0.35.0'
+local RM_BUILD = '0.36.0'
 
 -- The ghost roster on the wire: absolute END times on race.time, so a late
 -- client works out a shorter remainder, never a longer one.

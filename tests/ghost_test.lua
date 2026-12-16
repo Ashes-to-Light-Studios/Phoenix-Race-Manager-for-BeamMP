@@ -1357,5 +1357,210 @@ do
   frames(0.5)
 end
 
+-- ===========================================================================
+-- INVISIBLE QUALIFYING SWITCHES THE RIVAL OFF: no physics, no picture, no sound
+-- ===========================================================================
+-- The block above ran with no BeamMP record of any car (getVehicleByGameID
+-- missing), which leaves the alpha alone. Here BeamMP lists the cars.
+do
+  clearLog()
+  local records = {}
+  local function record(id, isLocal)
+    records[id] = { gameVehicleID = id, ownerID = VEHICLE_OWNER[id], isLocal = isLocal }
+  end
+  MPVehicleGE.getVehicleByGameID = function (id) return records[id] end
+
+  -- A car that can be switched off, and that a physics reset un-ghosts, with
+  -- the game's hook firing as it does there.
+  local function arm(v)
+    v.active, v.stops, v.resets, v.cmds = true, 0, 0, 0
+    function v:getActive() return self.active end
+    function v:setActive(n)
+      self.active = n ~= 0
+      if n == 0 then self.stops = self.stops + 1 end
+    end
+    local queue = v.queueLuaCommand
+    function v:queueLuaCommand(cmd)
+      self.cmds = self.cmds + 1
+      if cmd:find('requestReset(RESET_PHYSICS)', 1, true) then
+        self.resets = self.resets + 1
+        self.syncReset = cmd:find('positionVE.onReset()', 1, true) ~= nil
+        self.wokeFirst = self.active
+        self.ghosted = false
+        RM.onVehicleResetted(self.id)
+      end
+      return queue(self, cmd)
+    end
+  end
+
+  for id in pairs(world) do
+    if id ~= OWN_ID and id ~= RIVAL_ID then world[id] = nil; RM.onVehicleDestroyed(id) end
+  end
+  arm(own); arm(rival)
+  record(OWN_ID, true); record(RIVAL_ID, false)
+  own.x, own.y = 0, 0
+  rival.x, rival.y = 700, 0
+
+  local field = { { id = OWN_PID, name = 'Me', status = 'qualifying' } }
+  local function state(phase, t)
+    local s = { phase = phase, ghostQuali = true, ghostQualiInvisible = true,
+                maxResets = -1, totalLaps = 3, drivers = field, ghosts = {}, ghostFinished = {} }
+    for k, v in pairs(t or {}) do s[k] = v end
+    serverState(s)
+  end
+
+  state('qualifying')
+  frames(0.3)
+  check(rival.active == false, 'invisible qualifying switches the rival off')
+  check(records[RIVAL_ID].hideNametag == true, 'and hides that car\'s nametag')
+  check(own.active == true and own.stops == 0, 'our own car is never switched off')
+  check(records[OWN_ID].hideNametag == nil, 'and keeps its nametag')
+
+  local cmds, stops = rival.cmds, rival.stops
+  frames(10)
+  check(rival.cmds == cmds, 'a switched-off car is sent no commands to pile up')
+  check(rival.stops == stops, 'and is not switched off again while it is off')
+
+  -- BeamMP's instability handler switches a car back on by itself.
+  rival.active = true
+  frames(2.5)
+  check(rival.active == false, 'a car something else switched back on is off again at the next sweep')
+
+  -- The rival resets on its own client.
+  rival.active = true
+  RM.onVehicleResetted(RIVAL_ID)
+  check(rival.active == false, 'and at once when it came back on through a reset')
+
+  -- Our own reset where the rival stopped: nothing is there to wait for.
+  own.x, own.y = 700, 0
+  driverReset()
+  frames(8)
+  check(own.ghosted == false, 'a switched-off car does not hold our own reset ghost')
+
+  -- Qualifying ends with our car still standing where the rival stopped.
+  local resets = rival.resets
+  state('waiting')
+  frames(0.1)
+  check(rival.active == true, 'the end of qualifying switches the rival back on')
+  check(rival.resets == resets + 1 and rival.wokeFirst == true,
+    'with a physics reset, once it is on')
+  check(rival.syncReset == true, 'and BeamMP\'s position sync reset with it')
+  check(records[RIVAL_ID].hideNametag == nil, 'and its nametag back')
+  check(rival.ghosted == true, 'it wakes as a ghost: it is still where it stopped')
+  check(rival.alpha > 0 and rival.alpha < 1, 'and is drawn see-through until it is solid')
+  frames(4)
+  check(rival.ghosted == true, 'it does not go solid inside our car, however long that takes')
+  rival.x = 740
+  frames(0.5)
+  check(rival.ghosted == false and rival.alpha == 1, 'and goes solid once it is clear')
+  check(rival.resets == resets + 1, 'one reset for the whole wake')
+
+  -- The wake itself, with nobody in the way.
+  own.x = 0
+  state('qualifying'); frames(0.3)
+  check(rival.active == false, 'off again for the next qualifying')
+  state('waiting'); frames(1)
+  check(rival.ghosted == true, 'a clear rival is still a ghost while BeamMP moves it')
+  frames(1.5)
+  check(rival.ghosted == false, 'and solid after that')
+
+  -- Its own reset ghost ends during the wake: the wake still holds it.
+  local reset = { { pid = RIVAL_PID, endsAt = raceTime + 30 } }
+  state('qualifying', { ghosts = reset }); frames(0.3)
+  state('waiting', { ghosts = reset }); frames(0.3)
+  check(rival.active == true, 'back on with a reset ghost still running')
+  state('waiting'); frames(0.3)
+  check(rival.ghosted == true, 'a reset ghost ending does not cut the wake short')
+  frames(2.5)
+  check(rival.ghosted == false, 'and it is solid once the wake is over')
+
+  -- Invisible off and on again mid-session, the second one during the wake.
+  state('qualifying'); frames(0.3)
+  state('qualifying', { ghostQualiInvisible = false }); frames(0.3)
+  check(rival.active == true and rival.ghosted == true, 'invisible off mid-session: back on, still a ghost')
+  check(rival.alpha > 0 and rival.alpha < 1, 'and see-through')
+  state('qualifying'); frames(0.3)
+  check(rival.active == false, 'invisible on during the wake: off again')
+  frames(5)
+  check(rival.active == false, 'and the old wake does not bring it back')
+
+  -- Spectating: everyone watching sees and hears every car.
+  state('qualifying', { youSpectating = true }); frames(0.3)
+  check(rival.active == true and rival.alpha == 1, 'spectating brings the rivals back, drawn in full')
+  state('qualifying', { youSpectating = false }); frames(0.3)
+  check(rival.active == false, 'and driving again switches them off')
+
+  -- Looking through the rival's car (BeamMP's player list can put us there).
+  local seat = getPlayerVehicle
+  getPlayerVehicle = function () return rival end
+  RM.onVehicleSwitched(OWN_ID, RIVAL_ID, 0)
+  check(rival.active == true, 'the car we are looking through is switched back on')
+  getPlayerVehicle = seat
+  RM.onVehicleSwitched(RIVAL_ID, OWN_ID, 0)
+  frames(2.5)
+  check(rival.active == false, 'and off again once we have left it')
+
+  -- A car that appears mid-session, and who BeamMP says it belongs to.
+  world[THIRD_ID] = makeVehicle(THIRD_ID, 300, 300)
+  local third = world[THIRD_ID]
+  arm(third)
+  RM.onVehicleSpawned(THIRD_ID)
+  frames(6)
+  check(third.stops == 0, 'a car BeamMP has not filed yet is left on: it could be our own')
+  check(third.alpha == 0 and third.ghosted == true, 'it is an unseen ghost meanwhile')
+  records[THIRD_ID] = { gameVehicleID = THIRD_ID, ownerID = OWN_PID, isLocal = false }
+  frames(2.5)
+  check(third.stops == 0, 'and so is one filed under our own player id')
+  record(THIRD_ID, false)
+  RM.onVehicleSpawned(THIRD_ID)
+  frames(2)
+  check(third.stops == 0, 'a car that has just spawned is left on while BeamMP sets it up')
+  frames(4)
+  check(third.active == false, 'and switched off after that')
+
+  -- Somebody else's switched-off car is not ours to switch on.
+  world[THIRD_ID] = nil
+  RM.onVehicleDestroyed(THIRD_ID)
+  world[THIRD_ID] = makeVehicle(THIRD_ID, 300, 300)
+  third = world[THIRD_ID]
+  arm(third)
+  third.active = false
+  record(THIRD_ID, false)
+  frames(2.5)
+  check(records[THIRD_ID].hideNametag == nil and third.stops == 0, 'a car already off is not claimed')
+  state('waiting'); frames(0.3)
+  check(third.active == false and third.resets == 0, 'and is left off when qualifying ends')
+  world[THIRD_ID] = nil
+  RM.onVehicleDestroyed(THIRD_ID)
+  frames(3)
+
+  -- A nametag something else had hidden stays hidden.
+  records[RIVAL_ID].hideNametag = true
+  state('qualifying'); frames(0.3)
+  state('waiting'); frames(3)
+  check(rival.active == true and records[RIVAL_ID].hideNametag == true,
+    'a nametag we did not hide is not put back')
+  records[RIVAL_ID].hideNametag = nil
+
+  -- Leaving the server mid-session: no update is coming to end a wake.
+  state('qualifying'); frames(0.3)
+  check(rival.active == false, 'off once more')
+  RM.onBeamMPServerLeave()
+  check(rival.active == true, 'leaving the server switches the rival back on at once')
+  check(rival.ghosted == false and rival.alpha == 1, 'solid and drawn')
+  check(records[RIVAL_ID].hideNametag == nil, 'with its nametag')
+  frames(3)
+  check(rival.ghosted == false, 'and nothing ghosts it again')
+
+  -- Singleplayer: no BeamMP, so every car is ours and none is switched off.
+  local mp = MPVehicleGE
+  MPVehicleGE = nil
+  state('qualifying'); frames(6)
+  check(rival.active == true, 'with no BeamMP no car is switched off')
+  MPVehicleGE = mp
+  MPVehicleGE.getVehicleByGameID = nil
+  state('waiting', { drivers = {} }); frames(3)
+end
+
 print(string.format('ghost_test: %d checks, %d failures', checks, fails))
 if fails > 0 then os.exit(1) end
