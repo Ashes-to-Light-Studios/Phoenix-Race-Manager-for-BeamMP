@@ -1749,7 +1749,11 @@ it passes while dropping back owes nothing, and a car that passed it is told
 `No need to give the place back`. Once it is there it gets **IN POSITION: you
 restart P8 at the tail of your lap**. Not there when the green falls, it gets
 the seconds instead, as under green. A car whose place has not locked yet, or
-that reset in the pits, goes to the tail once it locks or rejoins.
+that reset in the pits, goes to the tail once it locks or rejoins. A pit stop
+does not undo it: a car sent to the tail that then pits goes back there when it
+rejoins. A caution withdrawn before it went official (the green given while the
+field was racing back to the line) sends nobody to the tail, so those resets
+cost the seconds after all.
 
 **The crash that caused the caution.** Cautions are called by hand, so the cars
 in the crash have usually reset before the call: under green, with the

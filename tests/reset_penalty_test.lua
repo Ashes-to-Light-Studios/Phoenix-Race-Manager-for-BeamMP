@@ -278,6 +278,29 @@ check(d.resetTail == nil and d.penaltySeconds == 5,
 check(chatTo(3, 'GREEN FLAG: you were not at the tail of your lap') ~= nil, 'she is told why')
 endRace()
 
+-- Sent to the tail and then pitting: the stop must not put the car back where
+-- it rejoins, ahead of the field it was sent behind.
+loadLayout('Pit Lane', true)
+startRace()
+lap(1); lap(2); lap(3); lap(4)
+report(1, 2, 1, 100.0)
+report(2, 2, 1, 200.0)
+report(3, 2, 1, 300.0)
+report(4, 2, 1, 400.0)
+seconds(0.5)
+RM_onCaution(0)
+reset(1)
+check(order() == '2,3,4,1' and driver(1).resetTail == true, 'Alice resets: to the tail')
+pitStop(1)
+seconds(2)
+check(order():sub(-1) == '1', 'in the pits she stays at the back (got ' .. order() .. ')')
+report(1, 2, 2, 100.0)  -- out again, still ahead of everybody on the road
+seconds(1.5)
+check(order() == '2,3,4,1', 'rejoining ahead of the field does not undo it (got ' .. order() .. ')')
+check(driver(1).resetTail == true and driver(1).tailBehind == 'Dan',
+  'she still has to drop behind Dan (got ' .. tostring(driver(1).tailBehind) .. ')')
+endRace()
+
 -- ---------------------------------------------------------------------------
 -- 5. The crash the caution was called for
 -- ---------------------------------------------------------------------------
@@ -321,6 +344,61 @@ lap(1)                  -- the leader makes it official and locks
 lap(2); lap(3); lap(4)
 check(lastState.caution == true and driver(1).resetTail == true, 'locked: sent to the tail')
 check(order():sub(-1) == '1', 'last of her lap (got ' .. order() .. ')')
+endRace()
+
+-- A caution withdrawn before it went official: nobody restarts at a tail, so
+-- the resets cost their seconds, the ones taken back at the call included.
+loadLayout('Pit Lane', true)
+startRace()
+lap(1); lap(2); lap(3); lap(4)
+reset(2)                -- the crash, just before the call
+RM_onCaution(0)
+reset(1)                -- racing back to the line
+check(driver(1).penaltySeconds == nil and driver(2).penaltySeconds == nil,
+  'racing back to the line: no seconds yet')
+clear()
+RM_onSetFlag(0, '{"flag":"green"}')
+check(lastState.cautionPending ~= true and lastState.caution ~= true, 'the caution is withdrawn')
+check(driver(1).penaltySeconds == 5 and driver(2).penaltySeconds == 5,
+  'the resets cost their seconds after all (got ' .. tostring(driver(1).penaltySeconds)
+    .. ', ' .. tostring(driver(2).penaltySeconds) .. ')')
+check(noticeTo(1, 'RESET PENALTY: +5.0s (caution withdrawn)') ~= nil, 'and Alice is told why')
+seconds(20)
+RM_onCaution(0)         -- another caution, nobody having reset for it
+lap(1); lap(2); lap(3); lap(4)
+check(lastState.caution == true and driver(1).resetTail == nil and driver(2).resetTail == nil
+  and order() == '1,2,3,4', 'and the next caution sends nobody to the tail (got ' .. order() .. ')')
+endRace()
+
+-- With no seconds set, only the caution rule runs: the crash still goes back.
+RM_onSetCautionMode(0, '{"mode":"call"}')
+setRule('{"seconds":0}')
+loadLayout('Pit Lane', true)
+startRace()
+lap(1); lap(2); lap(3); lap(4)
+reset(1)
+check(driver(1).penaltySeconds == nil, 'no seconds set: a reset under green costs none')
+seconds(2)
+clear()
+RM_onCaution(0)
+check(order() == '2,3,4,1' and driver(1).resetTail == true,
+  'but the caution it was called for sends it to the tail (got ' .. order() .. ')')
+check(chatTo(1, 'taken back') == nil, 'with nothing to take back')
+endRace()
+setRule('{"seconds":5}')
+
+-- Seconds race control already took off are not taken off a second time.
+loadLayout('Pit Lane', true)
+startRace()
+lap(1); lap(2); lap(3); lap(4)
+RM_onSteward(0, '{"pid":2,"action":"time","seconds":8}')
+reset(2)
+RM_onSteward(0, '{"pid":2,"action":"time","seconds":-5}')
+check(driver(2).penaltySeconds == 8, 'Bob: the reset forgiven, 8 s by hand left')
+RM_onCaution(0)
+check(driver(2).penaltySeconds == 8, 'the caution does not take the 8 s as well (got '
+  .. tostring(driver(2).penaltySeconds) .. ')')
+check(driver(2).resetTail == true, 'he still goes to the tail')
 endRace()
 
 -- Off: the seconds apply under caution too.
@@ -497,7 +575,7 @@ local function state(t)
     cpSkip = { enabled = t.cut == true, warnings = 0, type = 'time', penaltySec = 5, liftSec = 3,
       liftWindow = 30, maxGates = 2, pitServe = t.cutMode or 'off', pitMode = t.cutMode or 'off',
       pitLaps = 3, pitStalls = 1 },
-    resetRule = { enabled = true, seconds = 5, serve = 'required', mode = t.mode or 'required',
+    resetRule = { enabled = not t.ruleOff, seconds = 5, serve = 'required', mode = t.mode or 'required',
       laps = 1, tail = true, before = 10 },
     drivers = { { id = 1, name = 'Me', status = 'racing', currentLap = 2, position = 4,
       penaltySeconds = t.pen, resetPen = t.rpen, cutPen = t.cpen, resetOwed = t.owed, resetServeBy = t.by,
@@ -575,6 +653,32 @@ end
 check(line and line:find('OUT OF POSITION: you reset, so drop back behind Cara', 1, true) ~= nil,
   'the HUD tells the driver to drop behind Cara (got ' .. tostring(line) .. ')')
 ui_message = nil
+
+-- THE SERVER HEARS OF A RESET WITH RESETS UNLIMITED, the shipped default: the
+-- report used to go out only under a limit, and the rule never ran.
+local function ownReset() sent = {}; RM.onVehicleResetted(VEH_ID); return countSent('RM_VehicleReset') end
+state({ pen = 0 })
+frames(2)
+check(ownReset() == 1, 'unlimited resets, the rule on: the reset is reported')
+frames(2)
+-- One held Recover resets twice (v0.40) and is one reset.
+sent = {}
+RM.onStartRecovering(VEH_ID)
+RM.onVehicleResetted(VEH_ID)
+frames(0.3)
+RM.onStopRecovering(VEH_ID)
+RM.onVehicleResetted(VEH_ID)
+check(countSent('RM_VehicleReset') == 1, 'one held Recover is reported once (got '
+  .. countSent('RM_VehicleReset') .. ')')
+frames(2)
+-- With no seconds to serve the tail under caution still needs the report.
+state({ pen = 0, mode = 'off' })
+check(ownReset() == 1, 'the rule on with nothing to serve: still reported')
+frames(2)
+state({ pen = 0, ruleOff = true })
+check(ownReset() == 0, 'the rule off and resets unlimited: nothing to report')
+frames(2)
+state({ pen = 0 })
 
 -- The panel sends the rule.
 sent = {}

@@ -1798,7 +1798,7 @@ local RM_PROTOCOL = 2
 --   tools/deploy.py                      RELEASE_NAME
 --
 -- tests/wiring_test.lua fails if they disagree.
-local RM_BUILD = '0.36.0'
+local RM_BUILD = '0.36.1'
 
 -- The ghost roster on the wire: absolute END times on race.time, so a late
 -- client works out a shorter remainder, never a longer one.
@@ -6235,6 +6235,9 @@ function race.pitUnderCaution(rec)
   -- Two stalls on one visit is one stop.
   if rec.pitRejoin then return end
   rec.pitRejoin = true
+  -- Sent to the tail after a reset: a stop does not undo that. Placed where it
+  -- rejoined, a car out of the pits ahead of the field would be ahead of it.
+  if rec.cautionTail then rec.resetTail, rec.resetTailDue = nil, true end
   rec.pitFrom   = { laps = progress.lapsDone(rec), cp = rec.cpCleared or 0 }
   rec.pitNote   = { caution = race.cautionCount, lap = rec.currentLap or 0, name = displayName(rec) }
   if #race.cautionPits < 200 then race.cautionPits[#race.cautionPits + 1] = rec.pitNote end
@@ -6253,10 +6256,12 @@ function race.pitUnderCaution(rec)
       end
     end
   end
-  MP.SendChatMessage(rec.id, '[RaceManager] PITTED UNDER CAUTION: you restart where you rejoin '
-    .. 'the field, behind every car that went by while you were stopped.')
-  race.tellRaceControl(string.format('[RaceManager] Race control: %s pitted under caution: '
-    .. 'restarts where they rejoin.', displayName(rec)))
+  MP.SendChatMessage(rec.id, rec.resetTailDue
+    and '[RaceManager] PITTED UNDER CAUTION: you reset, so you still restart at the tail of your lap.'
+    or  '[RaceManager] PITTED UNDER CAUTION: you restart where you rejoin the field, behind '
+      .. 'every car that went by while you were stopped.')
+  race.tellRaceControl(string.format('[RaceManager] Race control: %s pitted under caution: %s.',
+    displayName(rec), rec.resetTailDue and 'still to the tail of their lap' or 'restarts where they rejoin'))
   print(string.format('[RaceManager] %s pitted under caution #%d', rec.name, race.cautionCount))
 end
 
@@ -6320,15 +6325,16 @@ function race.pitRejoinSlot(rec)
   local behind = anchor and displayName(anchor) or nil
   if rec.pitNote then rec.pitNote.behind = behind or false end
   rec.pitNote = nil
+  race.tellRaceControl(string.format('[RaceManager] Race control: %s rejoined %s after pitting '
+    .. 'under caution.', displayName(rec), behind and ('behind ' .. behind) or 'at the head of their lap'))
+  -- Reset before the stop or during it: the tail of its lap, from here, and
+  -- not told to hold the place it rejoined in.
+  if rec.resetTailDue then race.sendToTail(rec) return end
   MP.SendChatMessage(rec.id, behind
     and string.format('[RaceManager] REJOINED behind %s: that is your place for the restart. '
       .. 'Hold it until the green.', behind)
     or  '[RaceManager] REJOINED at the head of your lap: that is your place for the restart. '
       .. 'Hold it until the green.')
-  race.tellRaceControl(string.format('[RaceManager] Race control: %s rejoined %s after pitting '
-    .. 'under caution.', displayName(rec), behind and ('behind ' .. behind) or 'at the head of their lap'))
-  -- Reset while in the pits: the tail of its lap, from here.
-  if rec.resetTailDue then race.sendToTail(rec) end
 end
 
 -- At the tail: the owed laps are credited.
@@ -7732,13 +7738,9 @@ end
 function race.resetTimePenalty(rec, why)
   local add = race.resetPenaltySeconds or 0
   local tail = why and (' (' .. why .. ')') or ''
-  if add <= 0 then
-    race.stewardNote(rec, 'reset: no time set' .. tail)
-    return
-  end
   rec.penaltySeconds = (rec.penaltySeconds or 0) + add
   rec.resetPen = (rec.resetPen or 0) + add
-  local mode = race.resetServeMode()
+  local mode = race.resetServeMode()    -- 'off' with no seconds set
   local owed = 0
   if mode ~= 'off' then
     owed = add
@@ -7749,8 +7751,9 @@ function race.resetTimePenalty(rec, why)
     end
   end
   -- What a caution called in the next few seconds takes back: the crash it
-  -- was called for (race.resetCautionCalled). Not one given for missing the
-  -- tail: that is already the caution's own ruling.
+  -- was called for (race.resetCautionCalled). With no seconds set too: those
+  -- cars still go to the tail. Not one with a `why`: that is already a
+  -- caution's own ruling.
   if not why then
     local keep = {}
     for _, r in ipairs(rec.resetRecent or {}) do
@@ -7758,6 +7761,10 @@ function race.resetTimePenalty(rec, why)
     end
     keep[#keep + 1] = { at = race.time, sec = add, owed = owed }
     rec.resetRecent = keep
+  end
+  if add <= 0 then
+    race.stewardNote(rec, 'reset: no time set' .. tail)
+    return
   end
   race.tellDriver(rec, string.format('RESET PENALTY: +%.1fs%s%s', add, tail, race.resetServeHint()))
   race.tellRaceControl(string.format('[RaceManager] Race control: %s reset: +%.1fs%s',
@@ -7912,32 +7919,50 @@ function race.resetCautionCalled()
   -- In the order they reset, which is the order they go to the back.
   local crash = {}
   for _, rec in pairs(players) do
-    local back, owed, first = 0, 0, nil
+    local back, owed, first = 0, 0, nil    -- first: nil with no reset to rule on
     for _, r in ipairs(rec.resetRecent or {}) do
       if race.time - r.at <= window then
         back, owed, first = back + r.sec, owed + r.owed, first or r.at
       end
     end
     rec.resetRecent = nil
-    if back > 0 and onTrack(rec) then
-      crash[#crash + 1] = { rec = rec, back = back, owed = owed, at = first }
+    -- Already served, or taken off by race control: not there to give back, and
+    -- taking it anyway would come off another penalty.
+    local still = math.min(owed, rec.resetOwed or 0)
+    back = back - (owed - still)
+    if first and onTrack(rec) then
+      crash[#crash + 1] = { rec = rec, back = back, owed = still, at = first }
     end
   end
   table.sort(crash, function (a, b) return a.at < b.at end)
   for _, c in ipairs(crash) do
     local rec, back = c.rec, c.back
-    rec.penaltySeconds = math.max(0, (rec.penaltySeconds or 0) - back)
-    if rec.penaltySeconds < 0.05 then rec.penaltySeconds = 0 end
-    rec.resetPen = math.max(0, (rec.resetPen or 0) - back)
-    race.trimResetOwed(rec, c.owed)
-    race.tellRaceControl(string.format('[RaceManager] Race control: %s reset just before the '
-      .. 'caution: %.1fs taken back, to the tail instead.', displayName(rec), back))
-    race.stewardNote(rec, string.format('reset before the caution: %.1fs taken back', back))
-    MP.SendChatMessage(rec.id, string.format('[RaceManager] CAUTION: your reset penalty '
-      .. '(%.1fs) is taken back. You restart at the tail of your lap instead.', back))
+    if back > 0 then
+      rec.penaltySeconds = math.max(0, (rec.penaltySeconds or 0) - back)
+      if rec.penaltySeconds < 0.05 then rec.penaltySeconds = 0 end
+      rec.resetPen = math.max(0, (rec.resetPen or 0) - back)
+      race.trimResetOwed(rec, c.owed)
+      race.tellRaceControl(string.format('[RaceManager] Race control: %s reset just before the '
+        .. 'caution: %.1fs taken back, to the tail instead.', displayName(rec), back))
+      race.stewardNote(rec, string.format('reset before the caution: %.1fs taken back', back))
+      MP.SendChatMessage(rec.id, string.format('[RaceManager] CAUTION: your reset penalty '
+        .. '(%.1fs) is taken back. You restart at the tail of your lap instead.', back))
+    end
     race.resetToTail(rec)
   end
   if #crash > 0 then broadcastState() end
+end
+
+-- A CAUTION WITHDRAWN before it went official (RM_onSetFlag): nobody restarts
+-- at a tail, so a reset waiting to go there costs the seconds after all. Left
+-- due, the next caution would send the car back for a reset it had forgotten.
+function race.resetCautionWithdrawn()
+  for _, rec in pairs(players) do
+    if rec.resetTailDue then
+      rec.resetTailDue = nil
+      if onTrack(rec) then race.resetTimePenalty(rec, 'caution withdrawn') end
+    end
+  end
 end
 
 -- ---------------------------------------------------------------------------
@@ -10868,6 +10893,7 @@ function RM_onSetFlag(pid, rawData)
   if want == 'green' and race.cautionPending then
     race.cautionPending = false
     race.cautionCount   = math.max(race.cautionCount - 1, 0)
+    race.resetCautionWithdrawn()
   end
   if want == race.flag then return end
   local who = MP.GetPlayerName(pid) or pid
