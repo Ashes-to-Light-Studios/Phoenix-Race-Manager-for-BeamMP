@@ -81,9 +81,10 @@ M.SLOW_RESTART = 180
 -- server that has not finished exiting.
 M.KILL_AFTER = 60
 
--- Stock levels, from content/levels of BeamNG 0.39. Level names are the ones
+-- Stock levels, from content/levels of BeamNG 0.41. Level names are the ones
 -- the Management Tool writes, so a map chosen in either place matches the
 -- per-map layout files. `gridmap` is left out: its zip has no level any more.
+-- A level's folder is not always its title: North Cascades is snowy_mountain.
 M.STOCK = {
   { 'automation_test_track', 'Automation Test Track' },
   { 'cliff',                 'Cliff' },
@@ -99,6 +100,7 @@ M.STOCK = {
   { 'jungle_rock_island',    'Jungle Rock Island' },
   { 'small_island',          'Small Island' },
   { 'smallgrid',             'Small Grid' },
+  { 'snowy_mountain',        'North Cascades' },
   { 'utah',                  'Utah' },
   { 'west_coast_usa',        'West Coast USA' },
 }

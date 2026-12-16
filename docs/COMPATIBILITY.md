@@ -12,18 +12,19 @@ pass over the changelogs.
 
 ### BeamNG.drive v0.41
 
-Reviewed against the release notes and the devblog, **not** the installed game:
-this pass had no game files to look in. BeamNG calls it a content release, with
-*"minimal changes to the core engine, to gameplay systems"*, and the notes have
-no Lua API, UI or modding section. No code change was needed for the game
-itself. One gap: the new map is not on the server's stock map list. One admin
-task: **re-capture the Garage List**.
+Reviewed against the installed game (build 332972) as well as the release notes
+and the devblog. BeamNG calls it a content release, and the files agree: over
+v0.40.6 the update changed seven Lua files, none of them one the mod uses. Every
+game function the client calls was looked up in the shipped Lua and binaries.
+The only one missing is `isCursorOn`, Place mode's optional cursor probe, which
+already has a fallback. One gap was found and fixed: the new map was not on the
+server's stock map list. One admin task: **re-capture the Garage List**.
 
 | v0.41 change | Effect on the mod | Status |
 |---|---|---|
-| New map: **North Cascades** (WIP) | `maps.lua` keeps a hand-written list of stock levels (the server has no game files to read one from), so the map switcher and map votes do not offer it | **Open.** Needs the level's folder name, the `X` in `/levels/X/info.json`, which the notes do not give. Until it is added, start the server on it from `ServerConfig.toml` |
-| Six missions on North Cascades: three time trials and a rally stage among them | [Stock tracks](REFERENCE.md#opening-beamngs-own-races-stock-tracks) lists every `race.race.json` under `/gameplay/missions/<level>/` in `timeTrial`, `aiRace` and `rallyStage`, read from the driver's own game | No change needed, if they ship in that format. Check the list on North Cascades |
-| Hirochi WL-40: a telescoping lifting mast in place of the lift arm | A new part in the WL-40's tree changes its configuration signature | **Re-capture any WL-40 on the Garage List.** Re-capture the rest too, as after every update: entries record the build they were captured on, so a rejection caused by the skew says so |
+| New map: **North Cascades** (WIP) | `maps.lua` keeps a hand-written list of stock levels (the server has no game files to read one from), so the map switcher and map votes did not offer it | **Fixed.** Added as `snowy_mountain`, its folder name. In `ServerConfig.toml` that is `/levels/snowy_mountain/info.json` |
+| Six missions on North Cascades: three time trials and a rally stage among them | [Stock tracks](REFERENCE.md#opening-beamngs-own-races-stock-tracks) lists every `race.race.json` under `/gameplay/missions/<level>/` in `timeTrial`, `aiRace` and `rallyStage`, read from the driver's own game | No change needed. All four ship in that format and convert cleanly: Alpine Hillclimb, Lumberjack Loop, Riverbed Sprint and SS Sawmill West |
+| Hirochi WL-40: a telescoping lifting mast in place of the lift arm. The update also changed the files of the ATV, Bastion and Moonhawk, and the parts every car shares (`common.zip`) | A new or renamed part in a car's tree changes its configuration signature | **Re-capture any WL-40, ATV, Bastion or Moonhawk on the Garage List.** Re-capture the rest too, as after every update: entries record the build they were captured on, so a rejection caused by the skew says so |
 | New vehicle (Hirochi Starlander), Mobile Car Crusher trailer, Washington license plates | New content. Plates are a livery slot, which the signature skips | No change needed |
 | Planar reflections off by default | The mod draws only immediate-mode `debugDrawer` shapes | No change needed |
 | Coupler camera modifier limited to towing couplers | The mod only ever sets `orbit` | No change needed |
