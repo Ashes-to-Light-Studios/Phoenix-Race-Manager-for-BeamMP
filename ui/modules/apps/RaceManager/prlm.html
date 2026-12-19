@@ -129,7 +129,7 @@
   function checkLink(data) {
     if (!data || typeof data !== 'object') { return 'That is not a link file from the League Manager.'; }
     if (typeof data.schema !== 'string' || !/^prlm-link\/\d+$/.test(data.schema)) { return 'That is not a link file from the League Manager.'; }
-    if (data.schema !== 'prlm-link/1') { return 'That link file is from a newer League Manager: update Race Manager.'; }
+    if (data.schema !== 'prlm-link/1') { return 'That link file is from a newer League Manager: update PhoenixRM.'; }
     if (!checkSite(data.site)) { return 'The site in that file is not one this page sends to.'; }
     if (typeof data.key !== 'string' || !/^prm_[A-Za-z0-9]{32,64}$/.test(data.key)) { return 'The key in that file is not a League Manager link key.'; }
     if (!data.league || typeof data.league.id !== 'string') { return 'That file does not say which league it links.'; }

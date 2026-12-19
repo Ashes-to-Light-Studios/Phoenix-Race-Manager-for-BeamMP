@@ -1,7 +1,7 @@
 angular.module('beamng.apps')
 
 /**
- * Race Manager UI app (circuit edition).
+ * PhoenixRM UI app (circuit edition).
  *
  * Receives session state via the native guihooks bridge ('RaceManagerUpdate',
  * 'RaceManagerCountdown', 'RaceManagerRoute') and renders host session
@@ -4099,14 +4099,14 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
 
       $scope.$on('RaceManagerLayouts', function (event, data) {
         if (!data) {
-          console.warn('[RaceManager] RaceManagerLayouts event with no data');
+          console.warn('[PhoenixRM] RaceManagerLayouts event with no data');
           return;
         }
         $scope.$evalAsync(function () {
           $scope.layouts = toArray(data.layouts);
           $scope.layouts.forEach(function (l) { l.checkpoints = toArray(l.checkpoints); });
           $scope.layoutMap = data.map || '';
-          console.log('[RaceManager] Layout list received: ' + $scope.layouts.length
+          console.log('[PhoenixRM] Layout list received: ' + $scope.layouts.length
             + ' layout(s) for map "' + $scope.layoutMap + '"');
           // Keep the selection if the layout still exists after a refresh.
           if (!Array.isArray($scope.layouts)) { $scope.layouts = []; }
@@ -5777,7 +5777,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       $scope.mapsRestartText = function () {
         switch ($scope.maps.restart) {
           case 'watch':    return "Restart: the Management Tool's config check.";
-          case 'relaunch': return 'Restart: Race Manager starts the server again.';
+          case 'relaunch': return 'Restart: PhoenixRM starts the server again.';
           case 'exit':
             return $scope.maps.panel ? 'Restart: your hosting panel, when the server stops.'
               : 'Restart: your service manager, when the server stops.';
@@ -5789,7 +5789,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
                 + 'stays down, start it from the panel).';
             }
             if ($scope.maps.container) { return 'Restart: your host, when the server stops.'; }
-            return 'Restart: the Management Tool if it started the server, otherwise Race Manager.';
+            return 'Restart: the Management Tool if it started the server, otherwise PhoenixRM.';
         }
       };
       // What Switch Map will do to the field, for the confirm.
@@ -7679,7 +7679,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // The one place a save leaves for the client. `confirmed`: the admin
       // accepted a warning (a name clash, or the server's held save).
       function sendSave(name, confirmed) {
-        console.log('[RaceManager] Save Layout "' + name + '": handing '
+        console.log('[PhoenixRM] Save Layout "' + name + '": handing '
           + $scope.routeWaypoints.length + ' checkpoint(s) to client Lua'
           + (confirmed ? ' (confirmed)' : ''));
         bngApi.engineLua('raceManager.saveLayout(' + luaStr(name)
@@ -7714,11 +7714,11 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       $scope.saveLayout = function () {
         var name = ($scope.layoutUi.name || '').trim();
         if (!name) {
-          console.warn('[RaceManager] Save Layout: no name entered, nothing sent');
+          console.warn('[PhoenixRM] Save Layout: no name entered, nothing sent');
           return;
         }
         if (!$scope.routeWaypoints.length) {
-          console.warn('[RaceManager] Save Layout: no checkpoints placed, nothing sent');
+          console.warn('[PhoenixRM] Save Layout: no checkpoints placed, nothing sent');
           return;
         }
         var clash = existingLayout(name);
@@ -7753,7 +7753,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
 
       $scope.loadLayout = function () {
         if (!$scope.layoutUi.selected) { return; }
-        console.log('[RaceManager] Load Layout "' + $scope.layoutUi.selected + '" requested');
+        console.log('[PhoenixRM] Load Layout "' + $scope.layoutUi.selected + '" requested');
         bngApi.engineLua('raceManager.loadLayout(' + luaStr($scope.layoutUi.selected) + ')');
       };
 
@@ -7771,7 +7771,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // server's track stays put.
       $scope.editLayout = function () {
         if (!$scope.layoutUi.selected) { return; }
-        console.log('[RaceManager] Edit Layout "' + $scope.layoutUi.selected + '" requested (private)');
+        console.log('[PhoenixRM] Edit Layout "' + $scope.layoutUi.selected + '" requested (private)');
         bngApi.engineLua('raceManager.loadLayout('
           + luaStr($scope.layoutUi.selected) + ', true)');
       };
@@ -8170,7 +8170,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           try {
             drawPreview();
           } catch (e) {
-            console.error('[RaceManager] Track preview draw failed:', e);
+            console.error('[PhoenixRM] Track preview draw failed:', e);
           }
         }, 0);
       }
@@ -8203,7 +8203,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       function drawPreview() {
         var canvas = $element[0].querySelector('.rm-preview-canvas');
         if (!canvas) {
-          console.log('[RaceManager] Preview: canvas not in the DOM (editor panel closed), skipping');
+          console.log('[PhoenixRM] Preview: canvas not in the DOM (editor panel closed), skipping');
           return;
         }
         var ctx = canvas.getContext('2d');
@@ -8218,13 +8218,13 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         raw.forEach(function (p, i) {
           var x = p && Number(p.x), y = p && Number(p.y);
           if (p == null || !isFinite(x) || !isFinite(y)) {
-            console.warn('[RaceManager] Preview: checkpoint ' + (i + 1)
+            console.warn('[PhoenixRM] Preview: checkpoint ' + (i + 1)
               + ' has invalid coordinates, skipping it:', p);
             return;
           }
           cps.push({ x: x, y: y, hx: Number(p.hx) || 0, hy: Number(p.hy) || 0 });
         });
-        console.log('[RaceManager] Preview: layout "' + (layout ? layout.name : '(none selected)')
+        console.log('[PhoenixRM] Preview: layout "' + (layout ? layout.name : '(none selected)')
           + '", ' + cps.length + '/' + raw.length + ' drawable checkpoint(s)');
         // The recorded map (Record Map), flat [x1, y1, x2, y2, ...]: the road
         // itself, drawn in place of the straight lines between gates.
@@ -8265,7 +8265,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         var spanY = (maxY - minY) || 1;
         var scale = Math.min((W - 2 * pad) / spanX, (H - 2 * pad) / spanY);
         if (!isFinite(scale) || scale <= 0) {
-          console.error('[RaceManager] Preview: degenerate scale (' + scale
+          console.error('[PhoenixRM] Preview: degenerate scale (' + scale
             + ') from bounds x[' + minX + ',' + maxX + '] y[' + minY + ',' + maxY + ']');
           return;
         }

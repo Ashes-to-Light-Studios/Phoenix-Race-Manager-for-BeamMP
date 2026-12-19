@@ -1,4 +1,4 @@
--- Race Manager: MAP SWITCHING, the client half.
+-- PhoenixRM: MAP SWITCHING, the client half.
 --
 -- The switch and the vote happen on the server (server/RaceManager/maps.lua):
 -- it counts the votes, moves the map zips, rewrites ServerConfig.toml and

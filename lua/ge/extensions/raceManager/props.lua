@@ -1,4 +1,4 @@
--- Race Manager: PROPS, client side.
+-- PhoenixRM: PROPS, client side.
 --
 -- Static scenery saved with a layout: cones, barriers, signs. Every client
 -- spawns its own TSStatic copies from the layout it was sent, so BeamMP never

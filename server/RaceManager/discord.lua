@@ -1,4 +1,4 @@
--- Race Manager: DISCORD, an optional add-on that posts results to a channel
+-- PhoenixRM: DISCORD, an optional add-on that posts results to a channel
 -- through a webhook.
 --
 -- OFF UNTIL onlineFeatures IS ON (config.json, or Online features on the Admin
@@ -202,7 +202,7 @@ function M.config()
   if not ok or type(data) ~= 'table' then
     if warnedText ~= text then
       warnedText = text
-      print('[RaceManager] Could not parse ' .. cfgPath() .. ': nothing is posted to Discord '
+      print('[PhoenixRM] Could not parse ' .. cfgPath() .. ': nothing is posted to Discord '
         .. 'until it is fixed. It is left exactly as it is.')
     end
     return cfg, false
@@ -211,7 +211,7 @@ function M.config()
     cfg.webhook = M.checkWebhook(data.webhook)
     if not cfg.webhook and warnedText ~= text then
       warnedText = text
-      print('[RaceManager] The webhook in ' .. cfgPath() .. ' is not a Discord webhook URL, '
+      print('[PhoenixRM] The webhook in ' .. cfgPath() .. ' is not a Discord webhook URL, '
         .. 'so nothing is posted to Discord')
     end
   end
@@ -484,7 +484,7 @@ local function attachment(data)
   if not text or text == '' then return nil end
   name = type(name) == 'string' and name or 'results.txt'
   if #text > M.MAX_ATTACH then
-    print('[RaceManager] Discord: ' .. name .. ' is too large to attach, so the post goes without it')
+    print('[PhoenixRM] Discord: ' .. name .. ' is too large to attach, so the post goes without it')
     return nil
   end
   name = (name:gsub(string.char(92), '/'):match('([^/]+)$') or 'results.txt')
@@ -559,7 +559,7 @@ function M.jobScript(job)
   if IS_WINDOWS then
     return table.concat({
       '@echo off',
-      'rem Written by Race Manager to post to Discord. Safe to delete.',
+      'rem Written by PhoenixRM to post to Discord. Safe to delete.',
       'cd /d "%~dp0"',
       '"%SystemRoot%\\System32\\curl.exe" -sS --connect-timeout 15 --max-time ' .. M.SECONDS
         .. ' -A "' .. ua .. '" -K post.cfg ' .. form
@@ -570,7 +570,7 @@ function M.jobScript(job)
   end
   return table.concat({
     '#!/bin/bash',
-    '# Written by Race Manager to post to Discord. Safe to delete.',
+    '# Written by PhoenixRM to post to Discord. Safe to delete.',
     -- The server's sockets, closed: see the relaunch helper in maps.lua.
     'if [ -n "$BASH_VERSION" ]; then',
     '  for fd in /proc/$$/fd/*; do n=${fd##*/}',
@@ -607,16 +607,16 @@ local timerOn, timerOff
 local function finish(job, ok, why)
   M.last = { ok = ok, what = job.what, at = os.time(), error = why }
   if ok then
-    print('[RaceManager] Discord: posted the ' .. job.what)
+    print('[PhoenixRM] Discord: posted the ' .. job.what)
     if M.failed == job then M.failed = nil end
     notice(job.notify, 'Posted the ' .. job.what .. ' to Discord.')
   else
     local were = job.what:find('results', 1, true) and ' were' or ' was'
-    print('[RaceManager] Discord: the ' .. job.what .. were .. ' not posted: ' .. why)
+    print('[PhoenixRM] Discord: the ' .. job.what .. were .. ' not posted: ' .. why)
     if job.kind ~= 'test' then
       M.failed = job
       if host.tellAdmins then
-        host.tellAdmins('[RaceManager] Discord: the ' .. job.what .. were .. ' not posted ('
+        host.tellAdmins('[PhoenixRM] Discord: the ' .. job.what .. were .. ' not posted ('
           .. why .. '). Retry is on the Admin tab.')
       end
     end
@@ -710,7 +710,7 @@ local function poll()
     local delay = wait and math.min(math.ceil(wait) + 1, 120) or M.WAIT[job.tries] or 30
     job.notBefore = os.time() + delay
     table.insert(M.queue, 1, job)
-    print('[RaceManager] Discord: ' .. why .. '; trying the ' .. job.what .. ' again in '
+    print('[PhoenixRM] Discord: ' .. why .. '; trying the ' .. job.what .. ' again in '
       .. delay .. 's')
     return push()
   end
@@ -731,7 +731,7 @@ function M.tick()
   local cfg = M.config()
   if not cfg.webhook then
     M.queue = {}
-    print('[RaceManager] Discord: the webhook was removed, so the waiting posts were dropped')
+    print('[PhoenixRM] Discord: the webhook was removed, so the waiting posts were dropped')
     timerOff()
     return push()
   end
@@ -753,7 +753,7 @@ end
 
 function M.enqueue(job)
   if #M.queue >= M.MAX_QUEUE then
-    print('[RaceManager] Discord: ' .. #M.queue .. ' posts are already waiting, so the '
+    print('[PhoenixRM] Discord: ' .. #M.queue .. ' posts are already waiting, so the '
       .. job.what .. ' are not posted')
     return false
   end
@@ -851,7 +851,7 @@ function M.set(pid, raw)
   end
   if #said == 0 then return push() end
   if not save(cfg) then return refuse(pid, 'Could not write Data/' .. M.FILE .. ' on the server.') end
-  print('[RaceManager] Discord: ' .. table.concat(said, ', ') .. ' by '
+  print('[PhoenixRM] Discord: ' .. table.concat(said, ', ') .. ' by '
     .. tostring(MP.GetPlayerName(pid) or pid))
   push()
 end
@@ -884,11 +884,11 @@ function M.warm()
   for _, name in ipairs(listed and found or {}) do os.remove(at(dir .. '/' .. name)) end
   local cfg = M.config()
   if cfg.webhook and not M.online() then
-    print('[RaceManager] ' .. M.OFF .. ', so webhook ' .. M.hint(cfg.webhook) .. ' gets nothing')
+    print('[PhoenixRM] ' .. M.OFF .. ', so webhook ' .. M.hint(cfg.webhook) .. ' gets nothing')
   elseif cfg.webhook then
     local on = {}
     for _, k in ipairs(M.KINDS) do if cfg.post[k] then on[#on + 1] = k end end
-    print('[RaceManager] Discord: posting ' .. (#on > 0 and table.concat(on, ', ') or 'nothing')
+    print('[PhoenixRM] Discord: posting ' .. (#on > 0 and table.concat(on, ', ') or 'nothing')
       .. ' results to webhook ' .. M.hint(cfg.webhook))
   end
 end

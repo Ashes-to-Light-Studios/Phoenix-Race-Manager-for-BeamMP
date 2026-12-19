@@ -13,7 +13,7 @@ tag, the packaged zip, and the build stamp the app shows - see the note in
 #### Added
 
 - **A hosted version for rented servers.** Each release now has a second zip,
-  `RaceManager-vX.Y.Z-hosted.zip`: the same mod without the server files that
+  `PhoenixRM-vX.Y.Z-hosted.zip`: the same mod without the server files that
   start other programs, for game hosts that refuse them. It races, saves results
   and switches between loaded maps the same. It does not restart the server,
   update from the game or post to Discord, and the Admin tab shows what to do
@@ -25,9 +25,22 @@ tag, the packaged zip, and the build stamp the app shows - see the note in
 - **Load a new map without a restart.** Upload its zip to `Resources/Client`, type
   BeamMP's own `reloadmods` on the console (3.9 or newer), and it can be switched
   to at once.
+- **One link for the newest hosted version.** Each release also has
+  `PhoenixRM-hosted.zip`, the hosted zip under a name that never changes, so a
+  link to it always gets the newest. Its `README.txt` says which version it is.
+- **A page for game hosts.** `docs/GAME-HOSTS.md` has what a host needs to add PRM
+  to its plugin catalog: the listing, the link, how to update, and which folder to
+  keep.
 
 #### Changed
 
+- **PhoenixRM everywhere.** The release zips are now `PhoenixRM-vX.Y.Z.zip` and
+  `PhoenixRM-vX.Y.Z-hosted.zip`, and chat, kick messages, the server console and the
+  panel say PhoenixRM where they said RaceManager or Race Manager.
+- **Update and restart needs one update by hand.** On 0.36.1 or older it looks for
+  the old zip name and says the release has no such file. Update once with
+  PRM-Setup.exe, PRM-Install.sh, **Install from this PC** or by hand, and it works
+  again from then on. Servers with Online features off are not affected.
 - Everything that starts another program for a map switch, a restart or the
   League Manager is in one server file, `hosttools.lua`. The full version works as
   before.

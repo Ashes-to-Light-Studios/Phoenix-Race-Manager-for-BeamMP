@@ -1546,7 +1546,7 @@ it off takes every suffix back off, and so does leaving the server. A display
 name that is the player's own BeamMP name gets no suffix, so `Ryder (Ryder)`
 never appears.
 
-**Only players running Race Manager see it.** A nametag is drawn on each machine
+**Only players running PhoenixRM see it.** A nametag is drawn on each machine
 from that machine's own player list, so this is a client-side presentation rule.
 Everyone connected to a server running the mod has it - BeamMP pushes the client
 zip on join - but nothing outside the session is affected.
@@ -1884,7 +1884,7 @@ gets:
 | Lift not served | `Lift not served: +5.0s penalty` |
 
 Race control (every logged-in admin and moderator, and the console) gets one
-line each time: `[RaceManager] Race control: Alice skipped CP 2 on lap 3:
+line each time: `[PhoenixRM] Race control: Alice skipped CP 2 on lap 3:
 warning 1/2`, `... +5.0s`, `... lift 3.0s owed`, `Alice lift served`,
 `Alice lift converted to +5.0s`.
 
@@ -2271,7 +2271,7 @@ correction is logged with the driver, the distance, the slot and the race
 state:
 
 ```
-[RaceManager] HOLD violation: Ryder was 2.50m off grid slot 4 during countdown
+[PhoenixRM] HOLD violation: Ryder was 2.50m off grid slot 4 during countdown
               (tolerance 0.50m) - pulled back, correction #1
 ```
 
@@ -3155,7 +3155,7 @@ it. Save it, or press **Load** to take the server's track back.
 ### Importing BeamMP scenarii races and derbies
 
 `tools/import_scenarii.py` converts the races and derbies from a BeamMP
-**scenarii** folder into Race Manager layouts and arenas.
+**scenarii** folder into PhoenixRM layouts and arenas.
 
 ```
 python tools/import_scenarii.py ~/Downloads/scenarii --list   # say what it finds
@@ -3179,13 +3179,13 @@ and so on, and every rename is printed as it happens.
 
 **What converts exactly.** A scenarii race is a list of *steps*, and each step is
 a list of waypoints that are alternatives to each other. That is precisely a
-Race Manager checkpoint plus [branch gates](#branch-gates-two-ways-through-a-checkpoint)
+PhoenixRM checkpoint plus [branch gates](#branch-gates-two-ways-through-a-checkpoint)
 on the same slot: any one of them clears the step. Start positions, names and
 `loopable` (which becomes a sprint stage when false) all carry over unchanged.
 
 **What is approximated**, and both are noted per race in the index:
 
-- **A radius becomes a width.** A scenarii waypoint is a sphere; a Race Manager
+- **A radius becomes a width.** A scenarii waypoint is a sphere; a PhoenixRM
   checkpoint is an upright rectangle with a direction. Width is the same span
   across (`radius * 2`), but a sphere has no facing, so a car that used to clip
   the old gate diagonally can miss the new one. Widen it in the editor if a gate
@@ -4135,7 +4135,7 @@ instead - visible, and a shade under the gate actually being aimed at.
   that come to find you.
 
   **And the ones that matter leave the app entirely.** Every surface above is
-  drawn by Race Manager, and the server's chat lines need the chat window open,
+  drawn by PhoenixRM, and the server's chat lines need the chat window open,
   so a driver running with the app minimised and chat closed saw none of it.
   Notices a driver would have to **act** on are mirrored to BeamNG's own
   **Messages** HUD app, which needs nothing open: the flags, the out lap, being
@@ -4168,7 +4168,7 @@ instead - visible, and a shade under the gate actually being aimed at.
   layout editor - *Pause → System → HUD Apps*, edit mode, drag the app's
   corner - and an app has no supported way to grow its own box. So the grip
   stops at that edge rather than dragging into clipped, unreachable space.
-  **To make Race Manager bigger, enlarge the window in the layout editor
+  **To make PhoenixRM bigger, enlarge the window in the layout editor
   first, then drag the grip out to fill it.** Shrinking the window in the
   editor pulls an oversized stored panel back in automatically.
 
@@ -5113,7 +5113,7 @@ use and ignore the rest.
 - **Use `127.0.0.1`, not `localhost`.** Some PCs try `localhost` as IPv6 first,
   and the feed listens on IPv4.
 - **The overlay says "Waiting for Phoenix Race Manager...".** The game is not
-  connected to a Race Manager server, or the feed is off. It reconnects by
+  connected to a PhoenixRM server, or the feed is off. It reconnects by
   itself.
 - **Another PC cannot reach it.** **Allow** must be on, Windows must have let
   BeamNG through its firewall on a **Private** network, and the address is the
@@ -5816,7 +5816,7 @@ qualifying, a derby or a drag pass is running.
 The list is the stock levels plus every map zip the server can see, read from
 inside the zips (the level name is often not the zip name:
 `DardsBarkRiverInternational.zip` holds `bark_river_sc`). It uses the BeamMP
-Server Management Tool's folders, so the tool and Race Manager agree:
+Server Management Tool's folders, so the tool and PhoenixRM agree:
 
 | Folder | Holds |
 |---|---|
@@ -5915,12 +5915,12 @@ restarts the server whenever `ServerConfig.toml` changes, which is exactly what 
 switch does, and the server stays under the tool's control.
 
 The tool can miss a change made just after one of its checks. So while it
-waits, Race Manager changes the config again once per check interval (plus 2
+waits, PhoenixRM changes the config again once per check interval (plus 2
 seconds), by respelling `UpdateReminderTime` as described under updates. It
 waits two intervals plus 15 seconds in all before it restarts the server
 itself.
 
-Race Manager reads the tool's saved settings, so it knows when that check is
+PhoenixRM reads the tool's saved settings, so it knows when that check is
 off. It then restarts the server itself instead of waiting, and says so on the
 Map row. That works, but the new server runs in its own console window outside
 the tool: the tool shows it as stopped, and its scheduled restarts and console
@@ -5952,7 +5952,7 @@ then.
   right after the server started waits until it has run 75 seconds, and the
   countdown says why.
 - **The map you chose is kept.** A panel writes its own **Map** setting into
-  `ServerConfig.toml` every time it starts the server. Race Manager remembers a
+  `ServerConfig.toml` every time it starts the server. PhoenixRM remembers a
   map chosen in game (`Data/mapPin.json`) with the map the server started on,
   and at the next start, if the panel put that one back, sets the chosen map
   again. The Map row says it did, and that the panel's setting still differs:
@@ -5963,7 +5963,7 @@ then.
 `auto` already picks `exit`: when the server stops, the container stops with it
 and takes the helper along, so the host has to start it again. On a game panel
 that is its crash restart; if the server stays off after a switch, start it
-from the panel. Race Manager spots a container from Pterodactyl's and Pelican's
+from the panel. PhoenixRM spots a container from Pterodactyl's and Pelican's
 `P_SERVER_UUID`, a home of `/home/container`, Docker's `/.dockerenv` or
 Podman's `/run/.containerenv`. Under systemd, set `mapRestart` to `exit` and let
 the service manager bring it back; a second copy started by the helper would
@@ -5975,7 +5975,7 @@ fight it for the port.
 Each release has two. They hold the same player mod and the same racing, and
 read the same `Data/` folder, so you can move from one to the other.
 
-| | `RaceManager-vX.Y.Z-hosted.zip` | `RaceManager-vX.Y.Z.zip` |
+| | `PhoenixRM-vX.Y.Z-hosted.zip` | `PhoenixRM-vX.Y.Z.zip` |
 |---|---|---|
 | **For** | A rented server | Your own machine, or a host that allows it |
 | **Starts other programs on the server** | Never | Yes: to restart the server, update itself and post to Discord |
@@ -5990,7 +5990,13 @@ A host that checks mods may refuse any that can start programs, whether or not i
 ever does. The hosted version has no code that could: `hosttools.lua`,
 `update.lua` and `discord.lua` are left out, and it needs nothing else changed.
 Its `README.txt` says what the server files do and do not do, for the host's
-staff. The host decides, so ask them if they still refuse it.
+staff, and [PRM for game hosts](GAME-HOSTS.md) has what they need to add it to a
+plugin catalog. The host decides, so ask them if they still refuse it.
+
+The same zip is also in each release as `PhoenixRM-hosted.zip`, with no version
+in the name, so
+[one link](https://github.com/Ashes-to-Light-Studios/Phoenix-Race-Manager-for-BeamMP/releases/latest/download/PhoenixRM-hosted.zip)
+always gets the newest.
 
 **From the full version to the hosted one:** extract the hosted zip over it with
 the server stopped, then delete those three files from
@@ -6051,7 +6057,7 @@ the **Admin** panel:
 
 ### Updating by hand
 
-1. Download `RaceManager-vX.Y.Z.zip`, or `RaceManager-vX.Y.Z-hosted.zip` for the
+1. Download `PhoenixRM-vX.Y.Z.zip`, or `PhoenixRM-vX.Y.Z-hosted.zip` for the
    [hosted version](#which-zip), from
    [Releases](https://github.com/Ashes-to-Light-Studios/Phoenix-Race-Manager-for-BeamMP/releases/latest).
 2. Stop the server.
@@ -6074,7 +6080,7 @@ For a server you cannot reach the files of, or one that must not go online by
 itself. Admin password only, from 0.28.0 on both ends (the first move to 0.28.0
 is by hand or with an installer).
 
-1. Download `RaceManager-vX.Y.Z.zip` from the release page on your own PC.
+1. Download `PhoenixRM-vX.Y.Z.zip` from the release page on your own PC.
 2. On the **Updates** row, **Open folder** opens `settings/raceManager/update/`
    in your BeamNG user folder. Put the zip there and press **Refresh**.
 3. **Send to server.** Your game checks the zip first, then sends it over
@@ -6161,7 +6167,7 @@ for the Management Tool's config check to see one it rewrites
 time: `"30s"` becomes `"30.0s"`, and the next update turns it back. BeamMP keeps
 that spelling when it rewrites the file at startup, so the tool restarts the
 server once and still shows it running. A config without that line (BeamMP
-before it had one), or the tool's config check switched off, leaves Race Manager
+before it had one), or the tool's config check switched off, leaves PhoenixRM
 to restart the server itself, outside the tool, which then shows it as stopped.
 With `mapRestart` set to `manual`, or on a BeamMP server too old to stop itself
 (before 3.1), it does not install: it says so and gives the release page to
@@ -6178,7 +6184,7 @@ install by hand.
 | `updateCheck` | `true` | With `onlineFeatures` on, `false` still keeps updates off GitHub: no check, no band, no button |
 | `updateRepo` | `Ashes-to-Light-Studios/Phoenix-Race-Manager-for-BeamMP` | Where to look, as owner/name. A fork can point it at its own releases. A `config.json` naming one of the repo's old names is updated to this one when the server starts |
 
-A release must be tagged `vX.Y.Z` and carry `RaceManager-vX.Y.Z.zip` laid out
+A release must be tagged `vX.Y.Z` and carry `PhoenixRM-vX.Y.Z.zip` laid out
 the way the package workflow builds it. Anything else is refused, with the
 reason on the Updates row. That includes the hosted zip: installing it would take
 in-game updates away.
@@ -6189,7 +6195,9 @@ GitHub allows 60 unsigned requests an hour from one address; the server asks at
 each start, when an admin presses **Check now**, and when an admin logs in to a
 server that has not looked for six hours. The first release with the updater is
 installed with `PRM-Setup.exe`, `PRM-Install.sh` or by hand; each release after
-it can be installed from the game.
+it can be installed from the game. Servers on 0.36.1 or older do that once more,
+because the zip had another name then: use the installer,
+[Install from this PC](#installing-from-your-pc) or [by hand](#updating-by-hand).
 
 **What it trusts.** The SHA-256 check proves the download is the file the repo
 published, not who published it. So an update only ever starts when an admin
@@ -6199,7 +6207,7 @@ download address is rebuilt from `updateRepo` and a checked version number.
 ### Game hosts
 
 Some game hosts cut a server off the internet when it goes online by itself.
-On one Pterodactyl host, Race Manager's update check at startup was enough:
+On one Pterodactyl host, PhoenixRM's update check at startup was enough:
 from then on BeamMP could not reach its own login service, every player who
 joined, admins included, was kicked with **Invalid key! Please restart your
 game**, and the server dropped off the server list until it was restarted. The
@@ -6485,7 +6493,7 @@ League Manager, as for [Discord](#posting-results-to-discord).
 
 ## Contacts log (test build)
 
-A test of whether Race Manager can tell when two cars touch, for a stewards'
+A test of whether PhoenixRM can tell when two cars touch, for a stewards'
 contacts list and, if it proves reliable, an incident count in the results
 (docs/plans/PRLM-LINK.md, *Contacts between cars*). **Log only**: it changes
 nothing about a race, and it is off until a full admin starts it.

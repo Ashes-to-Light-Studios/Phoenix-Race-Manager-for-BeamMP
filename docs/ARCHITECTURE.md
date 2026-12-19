@@ -1,6 +1,6 @@
 # Architecture
 
-How Race Manager is put together, and why it is split the way it is.
+How PhoenixRM is put together, and why it is split the way it is.
 For using the mod, see the [README](../README.md).
 
 [← Back to the README](../README.md)

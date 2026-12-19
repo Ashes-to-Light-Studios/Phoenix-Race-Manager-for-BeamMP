@@ -1,4 +1,4 @@
--- Race Manager: UPDATES FROM GITHUB, as its own module.
+-- PhoenixRM: UPDATES FROM GITHUB, as its own module.
 --
 -- OFF UNLESS THE OWNER SAID SO: nothing here reaches the network without
 -- onlineFeatures (config.json, or Online features on the Admin tab; see
@@ -229,7 +229,7 @@ function M.readRelease(data, repo)
   if data.draft == true or data.prerelease == true then
     return nil, 'the newest release is a draft or a prerelease'
   end
-  local asset = 'RaceManager-v' .. version .. '.zip'
+  local asset = 'PhoenixRM-v' .. version .. '.zip'
   local found
   for _, a in ipairs(type(data.assets) == 'table' and data.assets or {}) do
     if type(a) == 'table' and a.name == asset then found = a end
@@ -654,7 +654,7 @@ function M.unpackRelease(data, version)
   -- the server with it (M.apply removes what a release no longer has).
   if not files.server['update.lua'] then
     return nil, 'this is the hosted version, which leaves out in-game updates. Use the '
-      .. 'RaceManager zip without -hosted in its name'
+      .. 'PhoenixRM zip without -hosted in its name'
   end
   local stamp = main:match("\nlocal RM_BUILD = '([^']+)'")
   if version == nil then
@@ -729,7 +729,7 @@ function M.jobScript(job)
   if IS_WINDOWS then
     return table.concat({
       '@echo off',
-      'rem Written by Race Manager to ' .. job.purpose .. '. Safe to delete.',
+      'rem Written by PhoenixRM to ' .. job.purpose .. '. Safe to delete.',
       'cd /d "' .. batQuote(native(job.cwd)) .. '"',
       '"%SystemRoot%\\System32\\curl.exe" -fsSL --connect-timeout 15 --max-time ' .. job.seconds
         .. ' -A "' .. ua .. '"' .. (header and (' -H "' .. header .. '"') or '')
@@ -741,7 +741,7 @@ function M.jobScript(job)
   end
   return table.concat({
     '#!/bin/bash',
-    '# Written by Race Manager to ' .. job.purpose .. '. Safe to delete.',
+    '# Written by PhoenixRM to ' .. job.purpose .. '. Safe to delete.',
     -- The server's sockets, closed: see the relaunch helper in maps.lua.
     'if [ -n "$BASH_VERSION" ]; then',
     '  for fd in /proc/$$/fd/*; do n=${fd##*/}',
@@ -936,7 +936,7 @@ end
 
 local function fail(msg)
   local v = M.state.target and M.state.target.version
-  print('[RaceManager] Update' .. (v and (' to v' .. v) or '') .. ' stopped: ' .. msg)
+  print('[PhoenixRM] Update' .. (v and (' to v' .. v) or '') .. ' stopped: ' .. msg)
   M.lastError = msg
   reset()
   push()
@@ -950,7 +950,7 @@ local function checked(path, err, repo)
   r.at = os.time()
   if not path then
     r.error = err
-    print('[RaceManager] Could not check for an update: ' .. err)
+    print('[PhoenixRM] Could not check for an update: ' .. err)
     return push()
   end
   local text = readFile(path)
@@ -959,15 +959,15 @@ local function checked(path, err, repo)
   local rel, why = M.readRelease(ok and data or nil, repo)
   if not rel then
     r.error = why
-    print('[RaceManager] Could not check for an update: ' .. why)
+    print('[PhoenixRM] Could not check for an update: ' .. why)
     return push()
   end
   r.error, r.latest = nil, rel
   if M.newer(rel.version, host.RM_BUILD) then
-    print(string.format('[RaceManager] Phoenix Race Manager v%s is out (this server runs %s). '
+    print(string.format('[PhoenixRM] Phoenix Race Manager v%s is out (this server runs %s). '
       .. 'An admin can install it from the Admin tab: Update and restart.', rel.version, host.RM_BUILD))
   else
-    print('[RaceManager] Phoenix Race Manager is up to date (' .. host.RM_BUILD .. ')')
+    print('[PhoenixRM] Phoenix Race Manager is up to date (' .. host.RM_BUILD .. ')')
   end
   push()
 end
@@ -993,7 +993,7 @@ function M.startCheck(why)
     push()
     return false, err
   end
-  print('[RaceManager] Asking GitHub for the newest Phoenix Race Manager (' .. why .. ')')
+  print('[PhoenixRM] Asking GitHub for the newest Phoenix Race Manager (' .. why .. ')')
   push()
   return true
 end
@@ -1002,7 +1002,7 @@ end
 -- The update
 -- ---------------------------------------------------------------------------
 local function kickEveryone()
-  local reason = 'Race Manager: the server is restarting to update Phoenix Race Manager. '
+  local reason = 'PhoenixRM: the server is restarting for an update. '
     .. 'Rejoin in about a minute.'
   if M.state.method == 'exit' and host.restart and host.restart.hosting
       and host.restart.hosting().container then
@@ -1023,7 +1023,7 @@ local function startCountdown(s)
       .. 'enough: a game panel does not restart a server that stopped again so soon.'
   end
   s.phase, s.left = 'countdown', left
-  MP.SendChatMessage(-1, string.format('[RaceManager] Updating Phoenix Race Manager to v%s (%s). '
+  MP.SendChatMessage(-1, string.format('[PhoenixRM] Updating Phoenix Race Manager to v%s (%s). '
     .. 'Everyone is disconnected in %d seconds and the server restarts.', s.target.version, s.by, left))
   host.notifyField('session', 'Server update',
     'The server restarts in ' .. left .. ' seconds to update Phoenix Race Manager. '
@@ -1077,7 +1077,7 @@ local function fetched(path, err)
   if busy then return fail('Not while ' .. busy .. '. Press Update again after it.') end
   local n = 0
   for _ in pairs(files.server) do n = n + 1 end
-  print(string.format('[RaceManager] Update v%s downloaded and checked in %.1fs: '
+  print(string.format('[PhoenixRM] Update v%s downloaded and checked in %.1fs: '
     .. 'the client zip and %d plugin files', rel.version, os.clock() - clock, n))
   s.files = files
   startCountdown(s)
@@ -1117,7 +1117,7 @@ function M.start(pid, raw)
     onDone = fetched,
   })
   if not started then return fail('Could not start the download: ' .. err .. '.') end
-  print(string.format('[RaceManager] Update to v%s started by %s (%s, parent %s, pid %s)',
+  print(string.format('[PhoenixRM] Update to v%s started by %s (%s, parent %s, pid %s)',
     rel.version, by, method, tostring(info.parent), tostring(info.pid)))
   push()
 end
@@ -1127,7 +1127,7 @@ function M.cancel(pid)
   if not host.requireAuth(pid) then return end
   local s = M.state
   if s.phase == 'receiving' or s.phase == 'ready' then
-    print('[RaceManager] Upload ' .. (s.target and ('of v' .. s.target.version .. ' ') or '')
+    print('[PhoenixRM] Upload ' .. (s.target and ('of v' .. s.target.version .. ' ') or '')
       .. 'discarded by ' .. tostring(MP.GetPlayerName(pid) or pid))
     if M.upload then M.upload.state = 'cancelled' end
     M.lastError = nil
@@ -1138,7 +1138,7 @@ function M.cancel(pid)
     return push()
   end
   local counting = s.phase == 'countdown'
-  print('[RaceManager] Update to v' .. s.target.version .. ' stopped by '
+  print('[PhoenixRM] Update to v' .. s.target.version .. ' stopped by '
     .. (MP.GetPlayerName(pid) or pid))
   M.lastError = nil
   reset()
@@ -1157,7 +1157,7 @@ end
 -- so it stops at once on a refusal. Held in memory until checked: nothing is
 -- written until the admin presses Install, and then only by apply().
 local function uploadFail(msg)
-  print('[RaceManager] Upload stopped: ' .. msg)
+  print('[PhoenixRM] Upload stopped: ' .. msg)
   if M.upload then M.upload.state, M.upload.error = 'failed', msg end
   M.lastError = msg
   reset()
@@ -1187,7 +1187,7 @@ local function verifyUpload()
     target = { version = files.version, source = 'upload', name = s.name, size = #data,
       sha256 = sha } }
   M.upload.state, M.upload.version, M.upload.sha256 = 'ready', files.version, sha
-  print(string.format('[RaceManager] Upload of v%s from %s checked in %.1fs: SHA-256 %s. '
+  print(string.format('[PhoenixRM] Upload of v%s from %s checked in %.1fs: SHA-256 %s. '
     .. 'Waiting for Install on the Admin tab.', files.version, tostring(s.by), os.clock() - clock, sha))
   push()
 end
@@ -1206,7 +1206,7 @@ function M.uploadChunk(pid, raw)
     local function refuse(msg)
       M.upload = { id = id, name = name, size = size or 0, total = total or 0, got = 0,
         state = 'refused', error = msg }
-      print('[RaceManager] Upload refused: ' .. msg)
+      print('[PhoenixRM] Upload refused: ' .. msg)
       M.lastError = msg
       return push()
     end
@@ -1226,7 +1226,7 @@ function M.uploadChunk(pid, raw)
     M.state = { phase = 'receiving', quiet = 0, pid = pid, id = id, parts = {}, bytes = 0,
       size = size, total = total, name = name, by = by }
     M.upload = { id = id, name = name, size = size, total = total, got = 0, state = 'receiving' }
-    print(string.format('[RaceManager] Receiving %s (%d bytes, %d pieces) from %s',
+    print(string.format('[PhoenixRM] Receiving %s (%d bytes, %d pieces) from %s',
       name, size, total, by))
     timerOn()
     s = M.state
@@ -1277,7 +1277,7 @@ install = function (pid, d)
   s.by = MP.GetPlayerName(pid) or ('player ' .. pid)
   s.probe, s.method, s.grace, s.note = plan.probe, plan.method, plan.grace, plan.note
   M.lastError = nil
-  print(string.format('[RaceManager] Update to v%s from an upload started by %s (%s)', v, s.by, s.method))
+  print(string.format('[PhoenixRM] Update to v%s from an upload started by %s (%s)', v, s.by, s.method))
   startCountdown(s)
 end
 
@@ -1356,7 +1356,7 @@ function M.apply(files, version)
     from = host.RM_BUILD, to = version, at = os.time(), by = M.state.by, attic = attic,
     source = target.source or 'github', sha256 = target.sha256,
   }))
-  print('[RaceManager] Update to v' .. version .. ' installed; the old files are in ' .. attic)
+  print('[PhoenixRM] Update to v' .. version .. ' installed; the old files are in ' .. attic)
   return true
 end
 
@@ -1364,7 +1364,7 @@ end
 -- The files are already in, so a server that cannot do this says so.
 local function restartFromHere(why)
   local r, version = host.restart, M.state.target.version
-  print('[RaceManager] Update to v' .. version .. ': ' .. why .. '; restarting the server from here')
+  print('[PhoenixRM] Update to v' .. version .. ': ' .. why .. '; restarting the server from here')
   if r.canStop and r.canStop() and r.spawnRelauncher(M.state.probe) then
     return r.stopServer('updating Phoenix Race Manager to v' .. version .. ', relaunch')
   end
@@ -1392,7 +1392,7 @@ function M.execute()
     local nudged, why = host.restart.nudgeConfig()
     if not nudged then return restartFromHere(tostring(why)) end
     s.phase, s.left = 'restarting', s.grace or 90
-    print(string.format('[RaceManager] Update to v%s installed; ServerConfig.toml respelt '
+    print(string.format('[PhoenixRM] Update to v%s installed; ServerConfig.toml respelt '
       .. 'for the config check. Waiting up to %d seconds for it to restart the server',
       version, s.left))
     return push()
@@ -1443,7 +1443,7 @@ function M.tick()
     if s.left > 0 then
       local r = host.restart
       if r.renudge and r.renudge(s) then
-        print('[RaceManager] Update to v' .. s.target.version .. ': the config check has not '
+        print('[PhoenixRM] Update to v' .. s.target.version .. ': the config check has not '
           .. 'restarted the server yet; ServerConfig.toml respelt again')
       end
       return
@@ -1492,9 +1492,9 @@ function M.warm()
     if rec.ok == nil then
       rec.ok = rec.to == host.RM_BUILD
       if rec.ok then
-        print('[RaceManager] Update from ' .. tostring(rec.from) .. ' to ' .. rec.to .. ' complete')
+        print('[PhoenixRM] Update from ' .. tostring(rec.from) .. ' to ' .. rec.to .. ' complete')
       else
-        print('[RaceManager] Update to ' .. rec.to .. ' did not take: this is ' .. host.RM_BUILD
+        print('[PhoenixRM] Update to ' .. rec.to .. ' did not take: this is ' .. host.RM_BUILD
           .. '. The previous files are in ' .. tostring(rec.attic))
       end
       writeFile(at(dir .. '/last.json'), host.jsonStringify(rec))
@@ -1511,7 +1511,7 @@ function M.warm()
     M.pendingCheck = true
     timerOn()
   elseif not M.online() then
-    print('[RaceManager] ' .. M.OFF .. '. To update, use Install from this PC on the '
+    print('[PhoenixRM] ' .. M.OFF .. '. To update, use Install from this PC on the '
       .. 'Admin tab (Updates), or upload the release zip by hand')
   end
 end

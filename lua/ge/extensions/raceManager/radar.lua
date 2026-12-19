@@ -1,4 +1,4 @@
--- Race Manager: THE RADAR, client side.
+-- PhoenixRM: THE RADAR, client side.
 --
 -- The cars within range of this driver's own car, in that car's frame (x to the
 -- right, y forward, meters), pushed on RaceManagerRadar while any are in range

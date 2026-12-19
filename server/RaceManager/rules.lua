@@ -1,4 +1,4 @@
--- Race Manager: RACE RULES THAT SURVIVE A RESTART, and saved rulesets.
+-- PhoenixRM: RACE RULES THAT SURVIVE A RESTART, and saved rulesets.
 --
 -- The rules in the Race, Quali and Grid tabs live in `race`. They used to live
 -- nowhere else, so a map switch that restarts the server, a crash and a hot
@@ -240,7 +240,7 @@ local function save()
     version = 1, base = defaults(), live = written, sets = list,
   }))
   if not ok then
-    print('[RaceManager] Rules: could not write ' .. rulesFile() .. ': ' .. tostring(err))
+    print('[PhoenixRM] Rules: could not write ' .. rulesFile() .. ': ' .. tostring(err))
     return false
   end
   return true
@@ -324,7 +324,7 @@ local function load(pid, want, label)
   end
   local notes = apply(want)
   host.broadcast()
-  local msg = '[RaceManager] ' .. label .. ' loaded by ' .. who(pid)
+  local msg = '[PhoenixRM] ' .. label .. ' loaded by ' .. who(pid)
   MP.SendChatMessage(-1, msg)
   print(msg .. (#notes > 0 and (' (' .. table.concat(notes, ' ') .. ')') or ''))
   notice(pid, label .. ' loaded.' .. (#notes > 0 and (' ' .. table.concat(notes, ' ')) or ''))
@@ -416,7 +416,7 @@ function OPS.save(pid, name)
   local kept = save()
   refreshMatch()
   rebuildWire()
-  print('[RaceManager] Ruleset "' .. name .. '" ' .. (i and 'updated' or 'saved') .. ' by ' .. who(pid))
+  print('[PhoenixRM] Ruleset "' .. name .. '" ' .. (i and 'updated' or 'saved') .. ' by ' .. who(pid))
   notice(pid, (i and 'Updated "' or 'Saved "') .. name .. '".'
     .. (kept and '' or ' Data/rules.json could not be written, so it is gone after a restart.'))
   host.pushAdmins()
@@ -443,7 +443,7 @@ function OPS.delete(pid, name)
   save()
   refreshMatch()
   rebuildWire()
-  print('[RaceManager] Ruleset "' .. s.name .. '" deleted by ' .. who(pid))
+  print('[PhoenixRM] Ruleset "' .. s.name .. '" deleted by ' .. who(pid))
   notice(pid, 'Deleted "' .. s.name .. '".')
   host.pushAdmins()
 end
@@ -479,7 +479,7 @@ function M.warm()
     else
       M.broken = 'Data/rules.json does not parse, so race rules are not kept over a restart '
         .. 'and rulesets cannot be changed until it is fixed or removed on the server.'
-      print('[RaceManager] Rules: ' .. M.broken)
+      print('[PhoenixRM] Rules: ' .. M.broken)
     end
   end
   if data then
@@ -508,7 +508,7 @@ function M.warm()
       local notes = apply(complete(want, want))
       -- Only what needs reading: the count is in main.lua's summary line.
       if #edited > 0 or #notes > 0 then
-        print(string.format('[RaceManager] Race rules restored from Data/rules.json%s%s',
+        print(string.format('[PhoenixRM] Race rules restored from Data/rules.json%s%s',
           #edited > 0 and ('; from config.json, edited since: ' .. table.concat(edited, ', ')) or '',
           #notes > 0 and ('. ' .. table.concat(notes, ' ')) or ''))
       end

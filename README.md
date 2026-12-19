@@ -43,11 +43,11 @@ then **Run anyway**.
 curl -fsSLO https://github.com/Ashes-to-Light-Studios/Phoenix-Race-Manager-for-BeamMP/releases/latest/download/PRM-Install.sh && bash PRM-Install.sh
 ```
 
-**A rented server:** download `RaceManager-vX.Y.Z-hosted.zip` from
-[Releases](../../releases), upload it into the server's `Resources/` folder and
-extract it there. This is the **hosted version**: the same mod without the
-server files that start other programs, which some hosts refuse. See
-[Which zip](docs/REFERENCE.md#which-zip).
+**A rented server:** download
+**[PhoenixRM-hosted.zip](https://github.com/Ashes-to-Light-Studios/Phoenix-Race-Manager-for-BeamMP/releases/latest/download/PhoenixRM-hosted.zip)**,
+upload it into the server's `Resources/` folder and extract it there. This is the
+**hosted version**: the same mod without the server files that start other
+programs, which some hosts refuse. See [Which zip](docs/REFERENCE.md#which-zip).
 
 Then start the server, or restart it. BeamMP pushes `PhoenixRM Client.zip` to everyone
 who joins, so **players install nothing by hand**.
@@ -58,11 +58,14 @@ run beside the new one, and never touch your tracks, results or settings. Run
 either again to update.
 
 **Updating the hosted version:** stop the server, upload the new
-`RaceManager-vX.Y.Z-hosted.zip` into `Resources/`, extract it there over the old
+`PhoenixRM-hosted.zip` into `Resources/`, extract it there over the old
 files, delete the zip and start the server.
 
+**Run a game host?** [PRM for game hosts](docs/GAME-HOSTS.md) has what a plugin
+catalog needs: the permanent link, how to update, and which folder to keep.
+
 **Updating the full version on a hosting panel:** from 0.28.0 on, use **Install
-from this PC** on the **Admin** tab: download the new `RaceManager-vX.Y.Z.zip` on your PC, put it in
+from this PC** on the **Admin** tab: download the new `PhoenixRM-vX.Y.Z.zip` on your PC, put it in
 the folder the Updates row opens, and press **Send to server**, then **Install
 and restart**. Your game sends it over BeamMP's own connection, the server checks
 and installs it, and your panel starts it again. The server never goes online.
@@ -326,7 +329,7 @@ expect without touching any of it.
 - Check the zip has `ui/`, `lua/` and `scripts/` at its **root**, with no extra
   top-level folder from zipping the parent directory.
 - In singleplayer, confirm the mod is **enabled** in the in-game Mods menu.
-- Look for `Race Manager client bridge loaded` in the console (`~`). If it's
+- Look for `PhoenixRM client bridge loaded` in the console (`~`). If it's
   missing, the modScript never ran, meaning the zip wasn't mounted.
 
 **Buttons do nothing, or the UI flickers between two states:** mismatched or
@@ -339,7 +342,7 @@ added an occupant slot to every seat). Re-capture the list. See
 
 ## Support development
 
-Race Manager is free and always will be. If it's improved your race nights and
+PhoenixRM is free and always will be. If it's improved your race nights and
 you'd like to put something toward the hosting and the hours:
 
 - **PayPal**: [krossx13](https://www.paypal.me/krossx13)

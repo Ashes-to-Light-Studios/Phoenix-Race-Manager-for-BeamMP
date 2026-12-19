@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert BeamMP "scenarii" races and derbies into Race Manager layouts.
+"""Convert BeamMP "scenarii" races and derbies into PhoenixRM layouts.
 
     python tools/import_scenarii.py ~/Downloads/scenarii
     python tools/import_scenarii.py ~/Downloads/scenarii --out import
@@ -32,14 +32,14 @@ appended -- the import moves, never the thing that was already there.
 What converts cleanly, and what does not
 --------------------------------------------------------------------------
 A scenarii race is a list of STEPS, and each step is a list of waypoints that
-are alternatives to each other. Race Manager calls the first of those a
+are alternatives to each other. PhoenixRM calls the first of those a
 checkpoint and the rest BRANCH GATES on the same slot, which is the same idea
 with the same meaning: any one of them clears the step. That half is exact.
 
 Two things are approximations, and both are called out per race in the index:
 
   RADIUS BECOMES A WIDTH. A scenarii waypoint is a sphere of some radius; a
-  Race Manager checkpoint is an upright rectangle with a width, a height and a
+  PhoenixRM checkpoint is an upright rectangle with a width, a height and a
   direction. Width is taken as radius * 2 -- the same span across -- but a
   sphere has no facing, so a converted gate is only as good as the heading
   below, and a car crossing the old gate diagonally may miss the new one.
@@ -60,7 +60,7 @@ import math
 import os
 import sys
 
-# Race Manager's own defaults, from RM_onSaveLayout. A converted layout carries
+# PhoenixRM's own defaults, from RM_onSaveLayout. A converted layout carries
 # them explicitly rather than relying on the server to fill them in, so what the
 # file says is what the track is.
 DEFAULT_HEIGHT = 8
@@ -177,7 +177,7 @@ def start_from(node):
 
 
 def convert_race(race, map_name):
-    """One scenarii race -> one Race Manager layout, or None if unusable."""
+    """One scenarii race -> one PhoenixRM layout, or None if unusable."""
     steps = race.get("steps") or []
     steps = [s for s in steps if isinstance(s, list) and s]
     if not steps:
@@ -193,7 +193,7 @@ def convert_race(race, map_name):
             fallback_headings += 1
         hx, hy = h
         # The first alternative is the checkpoint; the rest are branch gates on
-        # its slot. Race Manager counts a step as cleared by ANY of them, which
+        # its slot. PhoenixRM counts a step as cleared by ANY of them, which
         # is what scenarii means by putting them in one list.
         checkpoints.append(gate_from(step[0], hx, hy))
         for extra in step[1:]:
@@ -207,7 +207,7 @@ def convert_race(race, map_name):
         "width": 20, "height": DEFAULT_HEIGHT, "depth": DEFAULT_DEPTH,
         "checkpoints": checkpoints,
         # A scenarii race that does not loop is driven once from the first gate
-        # to the last, which is exactly what Race Manager calls a sprint stage.
+        # to the last, which is exactly what PhoenixRM calls a sprint stage.
         "pointToPoint": not loopable,
         # Imported tracks are NOT offered for practice. Practice lets a
         # non-admin load a track on their own, and an import nobody has driven
@@ -230,7 +230,7 @@ def convert_race(race, map_name):
 
 
 def convert_arena(arena, map_name):
-    """One scenarii derby -> one Race Manager arena, or None if unusable."""
+    """One scenarii derby -> one PhoenixRM arena, or None if unusable."""
     c = arena.get("centerPosition") or {}
     try:
         cx, cy, cz = float(c["x"]), float(c["y"]), float(c["z"])

@@ -203,8 +203,9 @@
         </div>
       </div>
       <div class="card">
-        <h3>Hosting panel with no shell</h3>
-        <p>Download <a id="zip" href="https://github.com/Ashes-to-Light-Studios/Phoenix-Race-Manager-for-BeamMP/releases/latest">the release zip</a>, upload it into the server's <code>Resources</code> folder and extract it there.</p>
+        <h3>Rented server</h3>
+        <p>Download <a href="https://github.com/Ashes-to-Light-Studios/Phoenix-Race-Manager-for-BeamMP/releases/latest/download/PhoenixRM-hosted.zip">PhoenixRM-hosted.zip</a>, upload it into the server's <code>Resources</code> folder and extract it there.</p>
+        <p>It never starts other programs on the server, which some hosts refuse. If yours allows that, the full version (<a id="zip" href="https://github.com/Ashes-to-Light-Studios/Phoenix-Race-Manager-for-BeamMP/releases/latest">release zip</a>) can also update from inside the game.</p>
         <p>To update: stop the server, upload the new zip, extract it over the old files, delete the zip and start the server. Your tracks, results and settings are kept.</p>
       </div>
     </div>
@@ -287,8 +288,12 @@
               { day: 'numeric', month: 'long', year: 'numeric' });
           }
           var zip = document.getElementById('zip');
-          zip.href = 'https://github.com/' + repo + '/releases/download/' + tag + '/RaceManager-' + tag + '.zip';
-          zip.textContent = 'RaceManager-' + tag + '.zip';
+          // Only a name the release lists: anything else is a dead link.
+          var file = 'PhoenixRM-' + tag + '.zip';
+          if ((rel.assets || []).some(function (a) { return a.name === file; })) {
+            zip.href = 'https://github.com/' + repo + '/releases/download/' + tag + '/' + file;
+            zip.textContent = file;
+          }
           document.getElementById('notes').textContent = "What's new in " + tag;
         })
         .catch(function () {});

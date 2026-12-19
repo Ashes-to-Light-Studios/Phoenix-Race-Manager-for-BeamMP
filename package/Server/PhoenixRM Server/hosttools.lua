@@ -1,4 +1,4 @@
--- Race Manager: HOST TOOLS. Every process the server half starts, in one file:
+-- PhoenixRM: HOST TOOLS. Every process the server half starts, in one file:
 -- the restart after a map switch or an update, the map zips moved and the Map
 -- line rewritten for it, sending to the League Manager, and the shell fallbacks
 -- for a BeamMP build with no FS functions.
@@ -318,7 +318,7 @@ function H.maps(M, k)
     if want == 'auto' then want = underTool and 'watch' or (boxed and 'exit' or 'relaunch') end
     if noWatch and want == 'watch' then
       want = 'relaunch'
-      note = underTool and 'Race Manager restarts the server itself, outside the Management Tool.' or nil
+      note = underTool and 'PhoenixRM restarts the server itself, outside the Management Tool.' or nil
     end
     if want == 'watch' and underTool and info.mtconfig == 'True' then
       local secs = M.checkEvery(info)
@@ -328,7 +328,7 @@ function H.maps(M, k)
           .. secs .. ' seconds of the change.'
       end
       want = 'relaunch'
-      note = "The Management Tool's config check is off, so Race Manager restarts "
+      note = "The Management Tool's config check is off, so PhoenixRM restarts "
         .. 'the server itself, outside the tool. Turn on "Check for config update '
         .. 'and restart" to keep the tool in charge.'
     end
@@ -339,10 +339,10 @@ function H.maps(M, k)
     if want == 'watch' then
       return 'watch', grace, 'Waiting up to ' .. grace .. ' seconds for the config '
         .. 'check to restart the server'
-        .. (M.sys.exit and ', then Race Manager restarts it itself.' or '.')
+        .. (M.sys.exit and ', then PhoenixRM restarts it itself.' or '.')
     end
     if want == 'relaunch' then
-      return 'relaunch', grace, note or 'Race Manager starts the server again once it has stopped.'
+      return 'relaunch', grace, note or 'PhoenixRM starts the server again once it has stopped.'
     end
     if want == 'exit' then
       return 'exit', grace, boxed
@@ -374,8 +374,8 @@ function H.maps(M, k)
       local sys32 = '%SystemRoot%\\System32\\'
       local lines = {
         '@echo off',
-        'rem Written by Race Manager to restart the server. Safe to delete.',
-        'title Race Manager: restarting BeamMP',
+        'rem Written by PhoenixRM to restart the server. Safe to delete.',
+        'title PhoenixRM: restarting BeamMP',
         'cd /d "' .. batQuote(cwd) .. '"',
         'set n=0',
         ':wait',
@@ -412,7 +412,7 @@ function H.maps(M, k)
       or '  :'
     return table.concat({
       '#!/bin/bash',
-      '# Written by Race Manager to restart the server. Safe to delete.',
+      '# Written by PhoenixRM to restart the server. Safe to delete.',
       -- Anything inherited from the old server, closed. A socket still open here
       -- keeps its port. bash only: dash reads "exec 12>&-" as a command and exits.
       -- 255 is bash reading this file.
@@ -469,7 +469,7 @@ function H.maps(M, k)
   end
 
   local function stopServer(why)
-    print('[RaceManager] Stopping the server (' .. why .. ')')
+    print('[PhoenixRM] Stopping the server (' .. why .. ')')
     -- For the next start: how long the server was down says whether the host
     -- started it again by itself.
     writeJson(dataPath('lastStop.json'), { at = os.time(), why = why })
@@ -522,7 +522,7 @@ function H.maps(M, k)
       }))
       f:close()
     end
-    print(string.format('[RaceManager] Map switch: ServerConfig.toml now says %s (%s)',
+    print(string.format('[PhoenixRM] Map switch: ServerConfig.toml now says %s (%s)',
       value, s.method))
     -- A panel writes its own Map at the next start: remember this one. Anywhere
     -- else the config just written holds it.
@@ -539,7 +539,7 @@ function H.maps(M, k)
     end
     s.phase = 'staged'
     timerOff()
-    print('[RaceManager] Map switch staged: restart the server to load ' .. target.label)
+    print('[PhoenixRM] Map switch staged: restart the server to load ' .. target.label)
   end
 end
 
@@ -588,7 +588,7 @@ function H.prlm(M, k)
     if IS_WINDOWS then
       return table.concat({
         '@echo off',
-        'rem Written by Race Manager to send results to the League Manager. Safe to delete.',
+        'rem Written by PhoenixRM to send results to the League Manager. Safe to delete.',
         'cd /d "%~dp0"',
         '"%SystemRoot%\\System32\\curl.exe" -sS --connect-timeout 15 --max-time ' .. M.SECONDS
           .. ' -A "' .. ua .. '" -K send.cfg' .. body
@@ -599,7 +599,7 @@ function H.prlm(M, k)
     end
     return table.concat({
       '#!/bin/bash',
-      '# Written by Race Manager to send results to the League Manager. Safe to delete.',
+      '# Written by PhoenixRM to send results to the League Manager. Safe to delete.',
       -- The server's sockets, closed: see the relaunch helper above.
       'if [ -n "$BASH_VERSION" ]; then',
       '  for fd in /proc/$$/fd/*; do n=${fd##*/}',

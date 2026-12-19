@@ -5110,7 +5110,7 @@
            its own update check (update.lua, M.online). -->
       <div class="rm-update-steps" ng-if="prmUpdate.online === false">
         <div>To update by hand:</div>
-        <div>1. Download the {{ prmUpdate.hosted ? 'zip ending in -hosted.zip' : 'RaceManager zip' }} from {{ prmUpdate.releases || 'the GitHub Releases page' }}</div>
+        <div>1. Download the {{ prmUpdate.hosted ? 'zip ending in -hosted.zip' : 'PhoenixRM zip' }} from {{ prmUpdate.releases || 'the GitHub Releases page' }}</div>
         <div>2. Stop the server.</div>
         <div>3. Upload the zip into the server's Resources folder and extract it there, replacing the old files.</div>
         <div>4. Delete the zip and start the server.</div>
@@ -5145,7 +5145,7 @@
                   title="Open the folder the release zip goes in">Open folder</button>
         </div>
         <div class="rm-layouts-hint" ng-if="!uploadUi.local.files.length">
-          Download RaceManager-vX.Y.Z.zip from {{ prmUpdate.releases || 'the GitHub Releases page' }},
+          Download PhoenixRM-vX.Y.Z.zip from {{ prmUpdate.releases || 'the GitHub Releases page' }},
           put it in {{ uploadUi.local.real || uploadUi.local.dir }} (Open folder), then Refresh.
         </div>
         <div class="rm-update-file" ng-repeat="f in uploadUi.local.files track by f.name">
@@ -7091,7 +7091,7 @@
                (No angle-bracketed tag name in this comment on purpose: the
                binding test counts header cells by scanning the markup.) -->
           <td colspan="13" class="rm-empty">
-            No drivers yet: join a BeamMP server running the RaceManager plugin, then press
+            No drivers yet: join a BeamMP server running the PhoenixRM plugin, then press
             <b>Start Quali</b> (or <b>Generate Grid</b> to go straight to a race),
             followed by <b>Start Countdown</b> &mdash; or <b>Start Race</b>, if the
             pace lap is on.

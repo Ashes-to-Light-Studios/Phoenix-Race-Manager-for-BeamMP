@@ -2,12 +2,13 @@
 
 Each release has two zips. They race the same and keep the same data.
 
-**RaceManager-vX.Y.Z-hosted.zip** is for a rented server. It never starts other programs on the server, which some hosts refuse to allow.
-**RaceManager-vX.Y.Z.zip** is the full version, for your own machine or a host that allows it. It can also restart the server, update from inside the game and post results to Discord.
+**PhoenixRM-vX.Y.Z-hosted.zip** is for a rented server. It never starts other programs on the server, which some hosts refuse to allow.
+**PhoenixRM-vX.Y.Z.zip** is the full version, for your own machine or a host that allows it. It can also restart the server, update from inside the game and post results to Discord.
 
 **Install on a rented server**
 1. Stop the server.
-2. Upload the hosted zip into Resources/ and extract it there.
+2. Download the newest hosted zip, upload it into Resources/ and extract it there:
+<https://github.com/Ashes-to-Light-Studios/Phoenix-Race-Manager-for-BeamMP/releases/latest/download/PhoenixRM-hosted.zip>
 3. Delete the zip and start the server.
 If your host installs mods for you, send them the hosted zip. The README.txt inside says what the server files do.
 

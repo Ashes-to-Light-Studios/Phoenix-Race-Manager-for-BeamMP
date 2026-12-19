@@ -1,4 +1,4 @@
--- Race Manager: AUTO PRACTICE, lap timing between sessions without Start Practice.
+-- PhoenixRM: AUTO PRACTICE, lap timing between sessions without Start Practice.
 --
 -- Free practice (main.lua, RM_onLoadLayout forPractice) is something a driver
 -- starts. This starts it for them: while the switch is on and no session runs,
@@ -37,7 +37,7 @@ local function save()
   local ok, err = host.writeFile(practiceFile(),
     host.jsonStringify({ version = 1, auto = M.on, loaded = loaded }))
   if not ok then
-    print('[RaceManager] Auto practice: could not write ' .. practiceFile() .. ': ' .. tostring(err))
+    print('[PhoenixRM] Auto practice: could not write ' .. practiceFile() .. ': ' .. tostring(err))
   end
   return ok ~= nil
 end
@@ -103,14 +103,14 @@ function M.restore()
   if not name then return end
   local l = host.findLayout(name)
   if not l then
-    print(string.format('[RaceManager] Auto practice: "%s" is no longer saved for %s, so no track was loaded',
+    print(string.format('[PhoenixRM] Auto practice: "%s" is no longer saved for %s, so no track was loaded',
       name, tostring(map)))
     loaded[map] = nil
     save()
     return
   end
   host.loadPublic(l)
-  print(string.format('[RaceManager] Auto practice: loaded "%s" again, the track %s was last on',
+  print(string.format('[PhoenixRM] Auto practice: loaded "%s" again, the track %s was last on',
     l.name, tostring(map)))
 end
 
@@ -124,8 +124,8 @@ function M.set(pid, raw)
   local kept = save()
   local who = tostring(MP.GetPlayerName(pid) or pid)
   local msg = on
-    and '[RaceManager] Auto practice ON: between sessions every driver is timed on the track on their screen.'
-    or '[RaceManager] Auto practice off: drivers are timed between sessions only after Start Practice.'
+    and '[PhoenixRM] Auto practice ON: between sessions every driver is timed on the track on their screen.'
+    or '[PhoenixRM] Auto practice off: drivers are timed between sessions only after Start Practice.'
   MP.SendChatMessage(-1, msg)
   print(msg .. ' (by ' .. who .. ')' .. (kept and '' or ', not kept over a restart'))
   host.broadcast()
@@ -142,7 +142,7 @@ function M.warm()
     if not ok or type(data) ~= 'table' then
       M.broken = 'Data/practice.json does not parse, so auto practice runs on its defaults '
         .. 'and nothing is kept until it is fixed or removed on the server.'
-      print('[RaceManager] ' .. M.broken)
+      print('[PhoenixRM] ' .. M.broken)
     else
       if type(data.auto) == 'boolean' then M.on = data.auto end
       if type(data.loaded) == 'table' then

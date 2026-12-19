@@ -1,4 +1,4 @@
--- Race Manager: SAVED OVERLAY LOOKS, by name, for every streamer on the server.
+-- PhoenixRM: SAVED OVERLAY LOOKS, by name, for every streamer on the server.
 --
 -- The broadcast overlay's look (feedstyle.lua) lives on each streamer's own PC.
 -- A league runs one look on formula nights and another on rallycross, so a look
@@ -53,7 +53,7 @@ local function save()
   for i, l in ipairs(looks) do list[i] = { name = l.name, by = l.by, at = l.at, style = l.style } end
   local ok, err = host.writeFile(looksFile(), host.jsonStringify({ version = 1, looks = list }))
   if not ok then
-    print('[RaceManager] Looks: could not write ' .. looksFile() .. ': ' .. tostring(err))
+    print('[PhoenixRM] Looks: could not write ' .. looksFile() .. ': ' .. tostring(err))
     return false
   end
   return true
@@ -104,7 +104,7 @@ function OPS.save(pid, name, d)
   if i then looks[i] = entry else looks[#looks + 1] = entry end
   sortLooks()
   local kept = save()
-  print('[RaceManager] Look "' .. name .. '" ' .. (i and 'updated' or 'saved') .. ' by ' .. who(pid))
+  print('[PhoenixRM] Look "' .. name .. '" ' .. (i and 'updated' or 'saved') .. ' by ' .. who(pid))
   reply(pid, { op = 'saved', ticket = d.ticket, name = name, replaced = i ~= nil, kept = kept })
   reply(-1, { op = 'list', looks = names() })
 end
@@ -121,7 +121,7 @@ function OPS.delete(pid, name, d)
   end
   table.remove(looks, i)
   save()
-  print('[RaceManager] Look "' .. l.name .. '" deleted by ' .. who(pid))
+  print('[PhoenixRM] Look "' .. l.name .. '" deleted by ' .. who(pid))
   reply(pid, { op = 'deleted', ticket = d.ticket, name = l.name })
   reply(-1, { op = 'list', looks = names() })
 end
@@ -153,7 +153,7 @@ function M.warm()
   if not ok or type(data) ~= 'table' then
     M.broken = 'Data/looks.json does not parse, so looks cannot be saved until it is fixed '
       .. 'or removed on the server.'
-    print('[RaceManager] Looks: ' .. M.broken)
+    print('[PhoenixRM] Looks: ' .. M.broken)
     return
   end
   local seen = {}
@@ -167,7 +167,7 @@ function M.warm()
     end
   end
   sortLooks()
-  print(string.format('[RaceManager] %d saved look%s from Data/looks.json', #looks, #looks == 1 and '' or 's'))
+  print(string.format('[PhoenixRM] %d saved look%s from Data/looks.json', #looks, #looks == 1 and '' or 's'))
 end
 
 -- The RM_onLooks global, installed here and not at file scope: see the top.

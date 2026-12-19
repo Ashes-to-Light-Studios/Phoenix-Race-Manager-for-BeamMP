@@ -57,7 +57,7 @@ local GOOD = zipOf({
   { 'Client/PhoenixRM Client.zip', 'client bytes ' .. filler },
   { 'Server/PhoenixRM Server/main.lua', "local RM_BUILD = '10.0.0'\n" .. filler },
 })
-write('RaceManager-v10.0.0.zip', GOOD)
+write('PhoenixRM-v10.0.0.zip', GOOD)
 write('notazip.zip', string.rep('hello ', 300))
 write('tiny.zip', 'PK\3\4tiny')
 write('big.zip', GOOD .. string.rep('x', 70 * 1024))
@@ -68,7 +68,7 @@ FS = {
   directoryCreate = function () end,
   findFiles = function (_, dir, pattern)
     local out = {}
-    for _, n in ipairs({ 'RaceManager-v10.0.0.zip', 'notazip.zip', 'tiny.zip', 'big.zip',
+    for _, n in ipairs({ 'PhoenixRM-v10.0.0.zip', 'notazip.zip', 'tiny.zip', 'big.zip',
         'cut.zip', 'crlf.zip' }) do
       out[#out + 1] = '/' .. dir .. '/' .. n
     end
@@ -124,11 +124,11 @@ local p = lastPush()
 check(p and #p.files == 6 and p.dir == DIR, 'the folder is listed (' .. tostring(p and #p.files) .. ' zips)')
 local sizeOk = false
 for _, f in ipairs(p.files) do
-  if f.name == 'RaceManager-v10.0.0.zip' then sizeOk = f.size == #GOOD end
+  if f.name == 'PhoenixRM-v10.0.0.zip' then sizeOk = f.size == #GOOD end
 end
 check(sizeOk, 'with each file\'s size')
 
-U.uploadStart('RaceManager-v10.0.0.zip')
+U.uploadStart('PhoenixRM-v10.0.0.zip')
 check(S.phase == 'error' and S.error:find('Join the server', 1, true) and #events == 0,
   'not on a server: nothing is sent')
 inMP = true
@@ -147,14 +147,14 @@ refused('cut.zip', 'cut short')
 refused('crlf.zip', 'read back changed')
 refused('missing.zip', 'press Refresh')
 events = {}
-U.uploadStart('../RaceManager-v10.0.0.zip')
+U.uploadStart('../PhoenixRM-v10.0.0.zip')
 check(S.phase == 'idle' and #events == 0, 'a path is never read')
 
 -- ---------------------------------------------------------------------------
 -- 3. Sending: paced, windowed, put back together
 -- ---------------------------------------------------------------------------
 events = {}
-U.uploadStart('RaceManager-v10.0.0.zip')
+U.uploadStart('PhoenixRM-v10.0.0.zip')
 local total = math.ceil(#GOOD / U.CHUNK)
 check(S.phase == 'sending' and total >= 3, 'the release goes in ' .. total .. ' pieces')
 check(#events == 0, 'nothing before the first frame')
@@ -166,7 +166,7 @@ U.uploadUpdate(0.15)
 check(#uploads() == 2, 'one every quarter second')
 local first = uploads()[1].payload
 local id = first:match('"id":"([^"]+)"')
-check(first:find('"name":"RaceManager-v10.0.0.zip"', 1, true) and first:find('"seq":1,', 1, true)
+check(first:find('"name":"PhoenixRM-v10.0.0.zip"', 1, true) and first:find('"seq":1,', 1, true)
   and first:find('"total":' .. total, 1, true) and first:find('"size":' .. #GOOD, 1, true),
   'the first piece says what is coming')
 
@@ -198,7 +198,7 @@ check(S.phase == 'done', 'the server has it and checked it: done')
 
 -- The server refuses it: stop at once.
 events = {}
-U.uploadStart('RaceManager-v10.0.0.zip')
+U.uploadStart('PhoenixRM-v10.0.0.zip')
 U.uploadUpdate(0)
 id = uploads()[1].payload:match('"id":"([^"]+)"')
 U.uploadAck({ upload = { id = id, got = 0, state = 'refused', error = 'An update is already under way.' } })
@@ -209,13 +209,13 @@ check(#uploads() == n, 'and nothing more is sent')
 
 -- The server goes quiet.
 events = {}
-U.uploadStart('RaceManager-v10.0.0.zip')
+U.uploadStart('PhoenixRM-v10.0.0.zip')
 for _ = 1, 4 * (U.ACK_TIMEOUT + 1) do U.uploadUpdate(0.25) end
 check(S.phase == 'error' and S.error:find('stopped answering', 1, true), 'no word from the server: given up')
 
 -- Leaving the server mid-send.
 events = {}
-U.uploadStart('RaceManager-v10.0.0.zip')
+U.uploadStart('PhoenixRM-v10.0.0.zip')
 U.uploadUpdate(0)
 inMP = false
 U.uploadUpdate(0.25)
@@ -225,12 +225,12 @@ inMP = true
 -- Cancel: tells the server, unless leaving.
 U.uploadList()
 events = {}
-U.uploadStart('RaceManager-v10.0.0.zip')
+U.uploadStart('PhoenixRM-v10.0.0.zip')
 U.uploadUpdate(0)
 U.uploadCancel()
 check(S.phase == 'idle' and events[#events].name == 'RM_UpdateCancel', 'Stop tells the server to drop it')
 events = {}
-U.uploadStart('RaceManager-v10.0.0.zip')
+U.uploadStart('PhoenixRM-v10.0.0.zip')
 U.uploadCancel(true)
 check(S.phase == 'idle' and #events == 0, 'stopped on leaving: nobody to tell')
 

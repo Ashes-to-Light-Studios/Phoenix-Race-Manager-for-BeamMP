@@ -1,4 +1,4 @@
--- Race Manager: LAP RECORDS, a persistent leaderboard per map and layout.
+-- PhoenixRM: LAP RECORDS, a persistent leaderboard per map and layout.
 --
 -- Each driver's best lap of every qualifying and race session goes on the board
 -- for the saved layout that session ran on. One row per driver, fastest first.
@@ -110,7 +110,7 @@ function M.read(map, kind)
   f:close()
   local ok, data = pcall(host.jsonParse, text)
   if not ok or type(data) ~= 'table' then
-    print('[RaceManager] Could not parse ' .. path .. ': lap records on this map are '
+    print('[PhoenixRM] Could not parse ' .. path .. ': lap records on this map are '
       .. 'not shown or saved until it is fixed. It is left exactly as it is.')
     return {}, false
   end
@@ -146,7 +146,7 @@ function M.write(map, boards, kind)
   local status, err = host.writeFile(path, host.jsonStringify({
     version = 1, map = map, layouts = layouts }))
   if not status then
-    print('[RaceManager] Failed to write ' .. path .. ': ' .. tostring(err))
+    print('[PhoenixRM] Failed to write ' .. path .. ': ' .. tostring(err))
     return false
   end
   return true
@@ -254,7 +254,7 @@ function M.practiceLap(pid, raw)
   settle(board)
   if not M.write(map, boards, 'practice') then return end
   local _, pos = find(board, row.driver)
-  print(string.format('[RaceManager] Practice times, %s "%s": %s %s, P%s of %d',
+  print(string.format('[PhoenixRM] Practice times, %s "%s": %s %s, P%s of %d',
     map, board.name, row.driver, host.fmtLap(row.time), tostring(pos or '-'), #board.laps))
   send(-1, board.name, true, 'practice')
 end
@@ -267,12 +267,12 @@ end
 function M.onSession(kind)
   local layout = host.race.layout
   if type(layout) ~= 'table' or type(layout.name) ~= 'string' then
-    print('[RaceManager] Lap records: no saved layout is loaded, so this session sets none')
+    print('[PhoenixRM] Lap records: no saved layout is loaded, so this session sets none')
     return
   end
   -- A circuit run as a sprint times something else, so it cannot share a board.
   if (host.race.pointToPoint == true) ~= (layout.pointToPoint == true) then
-    print('[RaceManager] Lap records: "' .. layout.name .. '" was run '
+    print('[PhoenixRM] Lap records: "' .. layout.name .. '" was run '
       .. (host.race.pointToPoint and 'point to point' or 'as a circuit')
       .. ', not as saved, so this session sets none')
     return
@@ -295,7 +295,7 @@ function M.onSession(kind)
   local map = host.getCurrentMap()
   local boards, ok = M.read(map)
   if not ok then
-    print('[RaceManager] Lap records from this session were NOT saved: '
+    print('[PhoenixRM] Lap records from this session were NOT saved: '
       .. M.fileFor(map) .. ' does not parse')
     return
   end
@@ -317,18 +317,18 @@ function M.onSession(kind)
   if record then
     local before = was and (' (was ' .. host.fmtLap(was.time) .. ', ' .. was.driver .. ')')
       or ' (the first on this track)'
-    MP.SendChatMessage(-1, string.format('[RaceManager] NEW LAP RECORD on "%s": %s %s%s',
+    MP.SendChatMessage(-1, string.format('[PhoenixRM] NEW LAP RECORD on "%s": %s %s%s',
       board.name, top.driver, host.fmtLap(top.time), before))
   end
   for _, l in ipairs(improved) do
     local _, pos = find(board, l.row.driver)
     if pos and not (record and pos == 1) then
       MP.SendChatMessage(l.pid, string.format(
-        '[RaceManager] Your best on "%s": %s, P%d of %d on the lap records.',
+        '[PhoenixRM] Your best on "%s": %s, P%d of %d on the lap records.',
         board.name, host.fmtLap(l.row.time), pos, #board.laps))
     end
   end
-  print(string.format('[RaceManager] Lap records, %s "%s": %d improved, %d on the board',
+  print(string.format('[PhoenixRM] Lap records, %s "%s": %d improved, %d on the board',
     map, board.name, #improved, #board.laps))
   send(-1, board.name, true)
 end
@@ -340,7 +340,7 @@ local function editable(pid, kind)
   local map = host.getCurrentMap()
   local boards, ok = M.read(map, kind)
   if not ok then
-    MP.SendChatMessage(pid, '[RaceManager] ' .. M.fileFor(map, kind)
+    MP.SendChatMessage(pid, '[PhoenixRM] ' .. M.fileFor(map, kind)
       .. ' does not parse, so it cannot be changed from here. Fix it on the server.')
     return nil
   end
@@ -358,7 +358,7 @@ function M.clear(pid, raw)
   if not board then return send(pid, name, nil, kind) end
   boards[name:lower()] = nil
   if not M.write(map, boards, kind) then return send(pid, name, nil, kind) end
-  local msg = string.format('[RaceManager] %s for "%s" cleared by %s (%d time%s)',
+  local msg = string.format('[PhoenixRM] %s for "%s" cleared by %s (%d time%s)',
     kind and 'Practice times' or 'Lap records',
     board.name, MP.GetPlayerName(pid) or pid, #board.laps, #board.laps == 1 and '' or 's')
   MP.SendChatMessage(-1, msg)
@@ -382,7 +382,7 @@ function M.remove(pid, raw)
   if not row then return send(pid, name, nil, kind) end
   table.remove(board.laps, i)
   if not M.write(map, boards, kind) then return send(pid, name, nil, kind) end
-  local msg = string.format('[RaceManager] %s removed %s %s from the "%s" %s',
+  local msg = string.format('[PhoenixRM] %s removed %s %s from the "%s" %s',
     MP.GetPlayerName(pid) or pid, row.driver, host.fmtLap(row.time), board.name,
     kind and 'practice times' or 'lap records')
   MP.SendChatMessage(-1, msg)

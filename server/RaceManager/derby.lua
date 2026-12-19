@@ -1,4 +1,4 @@
--- Race Manager: THE DEMO DERBY, as its own module.
+-- PhoenixRM: THE DEMO DERBY, as its own module.
 --
 -- Last car standing on an arena floor: its own state, events (RM_Derby*) and
 -- broadcast channel, sharing nothing of the racing state machine. Moved out of
@@ -397,9 +397,9 @@ function derby.armEnd(reason)
   if derby.endsAt then return end
   derby.endsAt    = derby.time + derby.endDelay
   derby.endReason = reason
-  MP.SendChatMessage(-1, string.format('[RaceManager] %s: derby ends in %d seconds.',
+  MP.SendChatMessage(-1, string.format('[PhoenixRM] %s: derby ends in %d seconds.',
     reason, derby.endDelay))
-  print('[RaceManager] Derby decided (' .. reason .. '), ending in '
+  print('[PhoenixRM] Derby decided (' .. reason .. '), ending in '
     .. derby.endDelay .. 's')
   broadcastDerbyState()
 end
@@ -415,7 +415,7 @@ local function finishDerby(reason)
   -- Scoped to the 'derby' source so a racing DNF's spectator lock is untouched.
   respawnDerbyField()
   broadcastDerbyState()
-  print('[RaceManager] Derby over: ' .. reason)
+  print('[PhoenixRM] Derby over: ' .. reason)
   -- Score it into the cup (only real derbies reach here). The banked round goes
   -- to the results file: at the round cap, "the current round" is the last one.
   local cupRound = nil
@@ -424,16 +424,16 @@ local function finishDerby(reason)
   end
   local ok, out = pcall(writeDerbyResults, cupRound)
   if not ok then
-    print('[RaceManager] Failed to build the derby results: ' .. tostring(out))
+    print('[PhoenixRM] Failed to build the derby results: ' .. tostring(out))
     out = nil
   elseif out.err then
-    print('[RaceManager] Failed to write derby results: ' .. out.err)
+    print('[PhoenixRM] Failed to write derby results: ' .. out.err)
   end
   local saved = out and out.path and (' Results saved: ' .. out.path) or ''
   MP.SendChatMessage(-1, derby.winner
-    and ('[RaceManager] DEMO DERBY WINNER: ' .. derby.winner .. '!' .. saved)
-    or  ('[RaceManager] Demo derby over (' .. reason .. ').' .. saved))
-  if out and out.path then print('[RaceManager] Derby results written to ' .. out.path) end
+    and ('[PhoenixRM] DEMO DERBY WINNER: ' .. derby.winner .. '!' .. saved)
+    or  ('[PhoenixRM] Demo derby over (' .. reason .. ').' .. saved))
+  if out and out.path then print('[PhoenixRM] Derby results written to ' .. out.path) end
   -- The optional Discord add-on (server/RaceManager/discord.lua).
   local posted = false
   if race.discordPost then
@@ -461,7 +461,7 @@ local function derbyEliminate(pid, reason)
   rec.elimTime = derby.time
   -- Forced spectator: the car goes, freecam until the derby ends.
   forceSpectate(pid, reason .. ': you are out of this derby', 'derby')
-  print(string.format('[RaceManager] Derby: %s eliminated (%s) at %s',
+  print(string.format('[PhoenixRM] Derby: %s eliminated (%s) at %s',
     rec.name, reason, derbyFmtTime(derby.time)))
 
   local alive, lastAlive = 0, nil
@@ -511,7 +511,7 @@ function RM_onDerbySetConfig(pid, rawData)
     derby.maxResets = resets
   end
   broadcastDerbyState()
-  print(string.format('[RaceManager] Derby config by %s: %s, OOB %gs, stop %gs, '
+  print(string.format('[PhoenixRM] Derby config by %s: %s, OOB %gs, stop %gs, '
     .. 'lives %d, resets %s',
     MP.GetPlayerName(pid) or pid, string.upper(derby.mode), derby.oobLimit,
     derby.demoLimit, derby.lives,
@@ -539,7 +539,7 @@ function RM_onDerbyAddMarker(pid, rawData)
   derby.boundary[#derby.boundary + 1] = { x = x, y = y, z = z }
   derby.arena = nil
   broadcastDerbyState()
-  print(string.format('[RaceManager] Derby marker %d placed by %s at %.1f, %.1f',
+  print(string.format('[PhoenixRM] Derby marker %d placed by %s at %.1f, %.1f',
     #derby.boundary, MP.GetPlayerName(pid) or pid, x, y))
 end
 
@@ -552,7 +552,7 @@ function RM_onDerbyClearBoundary(pid)
   derby.shape = nil
   derby.arena = nil
   broadcastDerbyState()
-  print('[RaceManager] Derby boundary cleared by ' .. (MP.GetPlayerName(pid) or pid))
+  print('[PhoenixRM] Derby boundary cleared by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
 -- Switch editors without losing work: a rectangle becomes four markers, a
@@ -578,7 +578,7 @@ function RM_onDerbySetBoundaryMode(pid, rawData)
     if not shape then
       local cx, cy, cz = tonumber(data.cx), tonumber(data.cy), tonumber(data.cz)
       if not (cx and cy and cz) then
-        print('[RaceManager] Derby rectangle mode needs a center: '
+        print('[PhoenixRM] Derby rectangle mode needs a center: '
           .. 'nothing placed to fit, and no vehicle position sent')
         return
       end
@@ -591,7 +591,7 @@ function RM_onDerbySetBoundaryMode(pid, rawData)
   end
   derby.arena = nil
   broadcastDerbyState()
-  print(string.format('[RaceManager] Derby boundary mode set to "%s" by %s',
+  print(string.format('[PhoenixRM] Derby boundary mode set to "%s" by %s',
     mode, MP.GetPlayerName(pid) or pid))
 end
 
@@ -628,11 +628,11 @@ function RM_onDerbySetShape(pid, rawData)
   broadcastDerbyState()
   if derby.shape then
     print(string.format(
-      '[RaceManager] Derby rectangle by %s: %.1f x %.1f m at %.1f, %.1f, %.0f deg, wall %.1f m',
+      '[PhoenixRM] Derby rectangle by %s: %.1f x %.1f m at %.1f, %.1f, %.0f deg, wall %.1f m',
       MP.GetPlayerName(pid) or pid, derby.shape.halfW * 2, derby.shape.halfL * 2,
       derby.shape.cx, derby.shape.cy, math.deg(derby.shape.rot), derby.wallHeight))
   else
-    print(string.format('[RaceManager] Derby wall height set to %.1f m by %s',
+    print(string.format('[PhoenixRM] Derby wall height set to %.1f m by %s',
       derby.wallHeight, MP.GetPlayerName(pid) or pid))
   end
 end
@@ -654,7 +654,7 @@ function RM_onDerbyAddStart(pid, rawData)
   }
   derby.arena = nil
   broadcastDerbyState()
-  print(string.format('[RaceManager] Derby start position %d placed by %s at %.1f, %.1f',
+  print(string.format('[PhoenixRM] Derby start position %d placed by %s at %.1f, %.1f',
     #derby.startPositions, MP.GetPlayerName(pid) or pid, x, y))
 end
 
@@ -664,7 +664,7 @@ function RM_onDerbyClearStarts(pid)
   derby.startPositions = {}
   derby.arena = nil
   broadcastDerbyState()
-  print('[RaceManager] Derby start grid cleared by ' .. (MP.GetPlayerName(pid) or pid))
+  print('[PhoenixRM] Derby start grid cleared by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
 -- A map switch with no restart (maps.lua): the boundary and the start grid
@@ -677,7 +677,7 @@ function D.clearArena(why)
   derby.arena = nil
   derby.startPositions = {}
   broadcastDerbyState()
-  print('[RaceManager] Derby arena cleared: ' .. tostring(why or 'map change'))
+  print('[PhoenixRM] Derby arena cleared: ' .. tostring(why or 'map change'))
   return true
 end
 
@@ -706,7 +706,7 @@ function RM_onDerbyMoveMarker(pid, rawData)
   derby.boundary[index] = { x = x, y = y, z = z }
   derby.arena = nil
   broadcastDerbyState()
-  print(string.format('[RaceManager] Derby marker %d moved by %s to %.1f, %.1f',
+  print(string.format('[PhoenixRM] Derby marker %d moved by %s to %.1f, %.1f',
     index, MP.GetPlayerName(pid) or pid, x, y))
 end
 
@@ -721,7 +721,7 @@ function RM_onDerbyRemoveMarker(pid, rawData)
   table.remove(derby.boundary, index)
   derby.arena = nil
   broadcastDerbyState()
-  print(string.format('[RaceManager] Derby marker %d deleted by %s (%d left)',
+  print(string.format('[PhoenixRM] Derby marker %d deleted by %s (%d left)',
     index, MP.GetPlayerName(pid) or pid, #derby.boundary))
 end
 
@@ -738,7 +738,7 @@ function RM_onDerbyMoveStart(pid, rawData)
   }
   derby.arena = nil
   broadcastDerbyState()
-  print(string.format('[RaceManager] Derby start position %d moved by %s to %.1f, %.1f',
+  print(string.format('[PhoenixRM] Derby start position %d moved by %s to %.1f, %.1f',
     index, MP.GetPlayerName(pid) or pid, x, y))
 end
 
@@ -750,7 +750,7 @@ function RM_onDerbyRemoveStart(pid, rawData)
   table.remove(derby.startPositions, index)
   derby.arena = nil
   broadcastDerbyState()
-  print(string.format('[RaceManager] Derby start position %d deleted by %s (%d left)',
+  print(string.format('[PhoenixRM] Derby start position %d deleted by %s (%d left)',
     index, MP.GetPlayerName(pid) or pid, #derby.startPositions))
 end
 
@@ -762,7 +762,7 @@ function RM_onDerbyVehicleReset(pid)
   if not rec or rec.status ~= 'alive' then return end
   if derby.maxResets >= 0 and (rec.resets or 0) >= derby.maxResets then return end
   rec.resets = (rec.resets or 0) + 1
-  print(string.format('[RaceManager] Derby: %s used reset %d/%s',
+  print(string.format('[PhoenixRM] Derby: %s used reset %d/%s',
     rec.name, rec.resets, derby.maxResets < 0 and '∞' or tostring(derby.maxResets)))
   broadcastDerbyState()
 end
@@ -773,7 +773,7 @@ function RM_onDerbyResetDenied(pid)
   if derby.phase ~= 'running' then return end
   local rec = derbyPlayers[pid]
   if not rec then return end
-  print(string.format('[RaceManager] Derby: %s reset BLOCKED (allowance %s spent)',
+  print(string.format('[PhoenixRM] Derby: %s reset BLOCKED (allowance %s spent)',
     rec.name, derby.maxResets < 0 and 'unlimited' or tostring(derby.maxResets)))
 end
 
@@ -799,7 +799,7 @@ local function readDerbyFile(path, fallbackMap)
   f:close()
   local ok, data = pcall(jsonParse, text)
   if not ok or type(data) ~= 'table' or type(data.layouts) ~= 'table' then
-    print('[RaceManager] Could not parse ' .. path .. ', skipping it')
+    print('[PhoenixRM] Could not parse ' .. path .. ', skipping it')
     return {}
   end
   local out = {}
@@ -883,14 +883,14 @@ getDerbyLayouts = function ()
       derbyLayouts = folder   -- counted in main.lua's onInit summary line
     else
       derbyLayouts = readDerbyFile(DERBY_LAYOUTS_FILE, nil)
-      print(string.format('[RaceManager] Migrating %d derby arena(s) from %s into %s/',
+      print(string.format('[PhoenixRM] Migrating %d derby arena(s) from %s into %s/',
         #derbyLayouts, DERBY_LAYOUTS_FILE, DERBY_ARENAS_DIR))
       local ok, err = saveDerbyLayoutsToDisk()
       if ok then
-        print('[RaceManager] Migration done. ' .. DERBY_LAYOUTS_FILE
+        print('[PhoenixRM] Migration done. ' .. DERBY_LAYOUTS_FILE
           .. ' is kept as a backup and is no longer read.')
       else
-        print('[RaceManager] Arena migration FAILED (' .. tostring(err) .. ')')
+        print('[PhoenixRM] Arena migration FAILED (' .. tostring(err) .. ')')
       end
     end
   end
@@ -926,7 +926,7 @@ local function sendDerbyLayoutList(targetPid)
   local list, map = derbyLayoutsForCurrentMap()
   MP.TriggerClientEvent(targetPid or -1, 'RM_DerbyLayouts',
     Util.JsonEncode({ map = map, layouts = list }))
-  print(string.format('[RaceManager] Sending derby arena list to %s: %d arena(s), map %s',
+  print(string.format('[PhoenixRM] Sending derby arena list to %s: %d arena(s), map %s',
     targetPid and tostring(targetPid) or 'all', #list, map))
 end
 
@@ -941,18 +941,18 @@ function RM_onDerbySaveLayout(pid, rawData)
   if type(rawData) ~= 'string' or rawData == '' then return end
   local ok, data = pcall(Util.JsonDecode, rawData)
   if not ok or type(data) ~= 'table' then
-    print('[RaceManager] Derby arena save rejected: JSON decode failed')
+    print('[PhoenixRM] Derby arena save rejected: JSON decode failed')
     return
   end
   local name = type(data.name) == 'string'
     and data.name:gsub('^%s+', ''):gsub('%s+$', ''):sub(1, MAX_LAYOUT_NAME) or ''
   local boundary = sanitizeBoundary(data.boundary)
   if name == '' then
-    print('[RaceManager] Derby arena save rejected: missing name')
+    print('[PhoenixRM] Derby arena save rejected: missing name')
     return
   end
   if not boundary then
-    print('[RaceManager] Derby arena save rejected: needs at least 3 valid markers')
+    print('[PhoenixRM] Derby arena save rejected: needs at least 3 valid markers')
     return
   end
 
@@ -993,10 +993,10 @@ function RM_onDerbySaveLayout(pid, rawData)
 
   local wrote, werr = saveDerbyLayoutsToDisk()
   if not wrote then
-    print('[RaceManager] Failed to write ' .. DERBY_LAYOUTS_FILE .. ': ' .. tostring(werr))
+    print('[PhoenixRM] Failed to write ' .. DERBY_LAYOUTS_FILE .. ': ' .. tostring(werr))
     return
   end
-  local msg = string.format('[RaceManager] Derby arena "%s" (%d markers, %s) %s by %s',
+  local msg = string.format('[PhoenixRM] Derby arena "%s" (%d markers, %s) %s by %s',
     name, #boundary, map, replaced and 'updated' or 'saved', MP.GetPlayerName(pid) or pid)
   MP.SendChatMessage(-1, msg)
   print(msg)
@@ -1038,14 +1038,14 @@ function RM_onDerbyLoadLayout(pid, rawData)
       derby.startPositions = sanitizeCheckpoints(l.startPositions) or {}
       derby.arena = l.name
       broadcastDerbyState()
-      local msg = string.format('[RaceManager] Derby arena "%s" loaded on %s by %s (%d markers)',
+      local msg = string.format('[PhoenixRM] Derby arena "%s" loaded on %s by %s (%d markers)',
         l.name, map, MP.GetPlayerName(pid) or pid, #l.boundary)
       MP.SendChatMessage(-1, msg)
       print(msg)
       return
     end
   end
-  print(string.format('[RaceManager] Derby arena load failed: no arena "%s" for map %s',
+  print(string.format('[PhoenixRM] Derby arena load failed: no arena "%s" for map %s',
     data.name, map))
 end
 
@@ -1061,7 +1061,7 @@ function RM_onDerbyDeleteLayout(pid, rawData)
       table.remove(all, i)
       saveDerbyLayoutsToDisk()
       sendDerbyLayoutList(-1)
-      print('[RaceManager] Derby arena "' .. l.name .. '" deleted by '
+      print('[PhoenixRM] Derby arena "' .. l.name .. '" deleted by '
         .. (MP.GetPlayerName(pid) or pid))
       return
     end
@@ -1079,9 +1079,9 @@ function RM_onDerbyFormUp(pid)
   -- has on its slots, and guests' boards switch to it mid-race.
   if race.phase == 'grid' or race.phase == 'countdown'
       or race.phase == 'racing' or race.phase == 'qualifying' then
-    MP.SendChatMessage(pid, '[RaceManager] A race session is on: press End Session '
+    MP.SendChatMessage(pid, '[PhoenixRM] A race session is on: press End Session '
       .. 'first, then Form Up.')
-    print('[RaceManager] Derby form-up refused: a race session is under way')
+    print('[PhoenixRM] Derby form-up refused: a race session is under way')
     return
   end
   derbyPlayers = {}
@@ -1113,11 +1113,11 @@ function RM_onDerbyFormUp(pid)
     -- Two different reasons, and telling them apart matters: an empty server is
     -- obvious, an empty entry list looks like a broken button.
     if next(onlinePlayers()) ~= nil then
-      print('[RaceManager] Derby form-up ignored: nobody connected is in a car and entered')
-      MP.SendChatMessage(pid, '[RaceManager] Nobody to form up: everyone connected is '
+      print('[PhoenixRM] Derby form-up ignored: nobody connected is in a car and entered')
+      MP.SendChatMessage(pid, '[PhoenixRM] Nobody to form up: everyone connected is '
         .. 'spectating or has no car spawned. Spawn a vehicle, or Add a driver.')
     else
-      print('[RaceManager] Derby form-up ignored: no players connected')
+      print('[PhoenixRM] Derby form-up ignored: no players connected')
     end
     return
   end
@@ -1148,11 +1148,11 @@ function RM_onDerbyFormUp(pid)
     end
   end
   MP.SendChatMessage(-1, called
-    and string.format('[RaceManager] Demo derby forming up: press Ready in '
+    and string.format('[PhoenixRM] Demo derby forming up: press Ready in '
       .. 'Phoenix Race Manager (PRM) to take your slot (%d driver%s).', count, count == 1 and '' or 's')
-    or string.format('[RaceManager] Demo derby forming up: %d driver%s held for the start.',
+    or string.format('[PhoenixRM] Demo derby forming up: %d driver%s held for the start.',
       count, count == 1 and '' or 's'))
-  print('[RaceManager] Derby formed up by ' .. (MP.GetPlayerName(pid) or pid)
+  print('[PhoenixRM] Derby formed up by ' .. (MP.GetPlayerName(pid) or pid)
     .. ' (' .. count .. ' drivers, ' .. #derby.startPositions .. ' slots placed)')
 end
 
@@ -1162,7 +1162,7 @@ function RM_onDerbyStart(pid)
   -- out. Mirrors Start Countdown needing a generated grid.
   if derby.phase ~= 'forming' then
     if derby.phase ~= 'running' and derby.phase ~= 'countdown' then
-      MP.SendChatMessage(pid, '[RaceManager] Press Form Up first: it places the '
+      MP.SendChatMessage(pid, '[PhoenixRM] Press Form Up first: it places the '
         .. 'field and holds it for the countdown.')
     end
     return
@@ -1174,7 +1174,7 @@ function RM_onDerbyStart(pid)
     if rec.ready == false then out[#out + 1] = rec else ready = ready + 1 end
   end
   if ready == 0 then
-    MP.SendChatMessage(pid, '[RaceManager] Nobody is ready yet. Wait for Ready, '
+    MP.SendChatMessage(pid, '[PhoenixRM] Nobody is ready yet. Wait for Ready, '
       .. 'or press Ready All to place everyone.')
     return
   end
@@ -1187,16 +1187,16 @@ function RM_onDerbyStart(pid)
       forceSpectate(rec.id, 'You were not ready: sitting this derby out', 'derby')
     end
     table.sort(names)
-    MP.SendChatMessage(-1, '[RaceManager] Derby starting without '
+    MP.SendChatMessage(-1, '[PhoenixRM] Derby starting without '
       .. table.concat(names, ', ') .. ' (not ready).')
-    print('[RaceManager] Derby: not ready at the start, benched: ' .. table.concat(names, ', '))
+    print('[PhoenixRM] Derby: not ready at the start, benched: ' .. table.concat(names, ', '))
   end
   derby.phase = 'countdown'
   derbyCountdownValue = DERBY_COUNTDOWN_FROM
   broadcastDerbyState()
   broadcastDerbyCountdown(derbyCountdownValue)
   MP.CreateEventTimer('RM_DerbyCountdownTick', 1000)
-  print('[RaceManager] Derby countdown started by ' .. (MP.GetPlayerName(pid) or pid))
+  print('[PhoenixRM] Derby countdown started by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
 function RM_DerbyCountdownTick()
@@ -1222,8 +1222,8 @@ function RM_DerbyCountdownTick()
   local count = 0
   for _ in pairs(derbyPlayers) do count = count + 1 end
   MP.SendChatMessage(-1, string.format(
-    '[RaceManager] DEMO DERBY STARTED! %d drivers. Stay inside the arena and keep moving!', count))
-  print('[RaceManager] Derby GO (' .. count .. ' drivers, '
+    '[PhoenixRM] DEMO DERBY STARTED! %d drivers. Stay inside the arena and keep moving!', count))
+  print('[PhoenixRM] Derby GO (' .. count .. ' drivers, '
     .. #derby.boundary .. ' boundary markers)')
 end
 
@@ -1243,8 +1243,8 @@ local function abortDerbyStart(why, chat)
   derby.benched = {}
   broadcastDerbyCountdown(-1)
   broadcastDerbyState()
-  MP.SendChatMessage(-1, '[RaceManager] ' .. (chat or 'Demo derby start aborted.'))
-  print('[RaceManager] Derby start aborted ' .. why)
+  MP.SendChatMessage(-1, '[PhoenixRM] ' .. (chat or 'Demo derby start aborted.'))
+  print('[PhoenixRM] Derby start aborted ' .. why)
 end
 
 -- End Derby (admin): if exactly one driver is still alive they take the win,
@@ -1263,7 +1263,7 @@ function RM_onDerbyEnd(pid)
       derby.time = 0
       derbyPlayers = {}
       broadcastDerbyState()
-      print('[RaceManager] Derby reset to idle by ' .. (MP.GetPlayerName(pid) or pid))
+      print('[PhoenixRM] Derby reset to idle by ' .. (MP.GetPlayerName(pid) or pid))
     end
     return
   end
@@ -1310,9 +1310,9 @@ function RM_onDerbyDemolished(pid)
     seconds = derby.respawnGhost,
   }))
   MP.SendChatMessage(-1, string.format(
-    '[RaceManager] %s was counted out and is back on the grid (%d life%s left).',
+    '[PhoenixRM] %s was counted out and is back on the grid (%d life%s left).',
     displayName(rec), left, left == 1 and '' or 's'))
-  print(string.format('[RaceManager] Derby: %s spent a life (%d left) at %s',
+  print(string.format('[PhoenixRM] Derby: %s spent a life (%d left) at %s',
     rec.name, left, derbyFmtTime(derby.time)))
   broadcastDerbyState()
 end
@@ -1363,12 +1363,12 @@ function RM_onDerbyReady(pid, rawData)
   end
   if data.ready ~= false and rec.ready == false then
     derby.readyUp(rec)
-    print('[RaceManager] Derby: ' .. rec.name .. ' is ready')
+    print('[PhoenixRM] Derby: ' .. rec.name .. ' is ready')
     derby.announceIfAllReady()
   elseif data.ready == false and rec.ready == true and race.readyCheck then
     rec.ready = false
     MP.TriggerClientEvent(rec.id, 'RM_DerbyGridAssign', Util.JsonEncode({ release = true }))
-    print('[RaceManager] Derby: ' .. rec.name .. ' is not ready any more')
+    print('[PhoenixRM] Derby: ' .. rec.name .. ' is not ready any more')
   end
   broadcastDerbyState()
 end
@@ -1382,7 +1382,7 @@ function RM_onDerbyReadyAll(pid)
   end
   table.sort(called, function (a, b) return (a.slot or math.huge) < (b.slot or math.huge) end)
   for i, rec in ipairs(called) do derby.readyUp(rec, i, #called) end
-  print(string.format('[RaceManager] Derby Ready All by %s: %d placed',
+  print(string.format('[PhoenixRM] Derby Ready All by %s: %d placed',
     MP.GetPlayerName(pid) or pid, #called))
   broadcastDerbyState()
 end
