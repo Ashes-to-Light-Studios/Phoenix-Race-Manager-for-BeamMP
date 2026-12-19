@@ -1701,7 +1701,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // Three separately deployed pieces, and BeamNG caches UI files: a stale
       // app.js just ignores a call, silently. Bump with main.lua, raceManager.lua
       // and app.json's "version" (wiring_test).
-      var APP_BUILD = '0.36.1';
+      var APP_BUILD = '0.37.0';
       $scope.appBuild    = APP_BUILD;
       $scope.clientBuild = null;   // from the client bridge (RaceManagerRoute)
       $scope.serverBuild = null;   // from the server broadcast (RaceManagerUpdate)
@@ -5629,7 +5629,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         }
         if (s.server) { return 'Each results file is kept on the server.'; }
         if (s.admins) { return 'Each results file is sent to every admin logged in, saved on their own PC.'; }
-        return 'Off: results are not kept anywhere unless Discord posts them.';
+        return 'Off: results are not kept anywhere' + ($scope.prmDiscord ? ' unless Discord posts them.' : '.');
       };
 
       // ------------------------------------------------------------------
@@ -5715,7 +5715,13 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         bngApi.engineLua('raceManager.mapRename(' + luaStr(r.name) + ', '
           + luaStr(useDefault ? '' : (r.label || '')) + ')');
       };
+      // The hosted version (maps.lua): a map the server has not loaded cannot be
+      // switched to. Asking for one anyway gets the server's answer on how.
+      $scope.mapsNotLoaded = function (m) {
+        return !!($scope.maps.noRestart && m && !m.instant && !m.current);
+      };
       $scope.mapsAsk = function () {
+        if ($scope.mapsNotLoaded($scope.mapsUi.pick)) { $scope.mapsSwitch(); return; }
         if ($scope.mapsUi.pick) { $scope.mapsUi.confirm = true; }
       };
       $scope.mapsCancelAsk = function () { $scope.mapsUi.confirm = false; };
@@ -5803,6 +5809,11 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       };
       // Why every switch restarts on this server.
       $scope.mapsLiveText = function () {
+        if ($scope.maps.noRestart) {
+          return $scope.maps.liveWhy === 'blocked'
+            ? 'Your host does not let plugins change the map: set it in your hosting panel and restart the server.'
+            : 'This BeamMP-Server is older than 3.6, so the map cannot be switched from here.';
+        }
         if ($scope.maps.liveWhy === 'blocked') {
           return 'Your host does not let plugins change the map, so every switch restarts the server'
             + ($scope.maps.panel ? ', and on a game panel the Map setting in the panel decides.' : '.');
@@ -5924,6 +5935,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       $scope.updateStatusText = function () {
         var u = $scope.prmUpdate;
         if (!u) { return ''; }
+        if (u.hosted) { return 'Hosted version: you update it by replacing its files.'; }
         if (u.online === false) { return 'In-game updates are off: this server does not go online by itself.'; }
         if (!u.enabled) { return 'Update checks are off (updateCheck in config.json).'; }
         if (u.checking) { return 'Asking GitHub for the newest release…'; }

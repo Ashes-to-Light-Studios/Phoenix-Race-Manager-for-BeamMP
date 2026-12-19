@@ -985,7 +985,7 @@
         <div class="rm-layout-menu" ng-if="mapsMenuOpen('driver')">
           <div class="rm-layout-option" ng-repeat="m in maps.list track by m.name"
                ng-class="{'rm-cup-off': m.current}" ng-click="mapsPick(m)">
-            {{ mapsLabel(m) }}<span class="rm-maps-zip" ng-if="m.instant && !m.current"> no restart</span><span ng-if="m.current"> (current)</span>
+            {{ mapsLabel(m) }}<span class="rm-maps-zip" ng-if="m.instant && !m.current"> no restart</span><span class="rm-maps-zip" ng-if="mapsNotLoaded(m)"> not loaded</span><span ng-if="m.current"> (current)</span>
           </div>
           <div class="rm-layout-option rm-cup-off" ng-if="!maps.list.length">Loading maps…</div>
         </div>
@@ -4940,7 +4940,7 @@
         <div class="rm-layout-menu" ng-if="mapsMenuOpen('admin')">
           <div class="rm-layout-option" ng-repeat="m in maps.list track by m.name"
                ng-class="{'rm-cup-off': m.current}" ng-click="mapsPick(m)">
-            {{ mapsLabel(m) }}<span class="rm-maps-zip" ng-if="m.custom"> {{ m.name }}</span><span class="rm-maps-zip" ng-if="m.zip"> {{ m.zip }}</span><span class="rm-maps-zip" ng-if="m.instant && !m.current"> · no restart</span><span ng-if="m.current"> (current)</span>
+            {{ mapsLabel(m) }}<span class="rm-maps-zip" ng-if="m.custom"> {{ m.name }}</span><span class="rm-maps-zip" ng-if="m.zip"> {{ m.zip }}</span><span class="rm-maps-zip" ng-if="m.instant && !m.current"> · no restart</span><span class="rm-maps-zip" ng-if="mapsNotLoaded(m)"> · not loaded</span><span ng-if="m.current"> (current)</span>
           </div>
           <div class="rm-layout-option rm-cup-off" ng-if="!maps.list.length">No maps found</div>
         </div>
@@ -5002,9 +5002,15 @@
       </span>
       <span class="rm-layouts-hint" ng-if="mapsHostRestartText()">{{ mapsHostRestartText() }}</span>
       <span class="rm-layouts-hint" ng-if="maps.live === false">{{ mapsLiveText() }}</span>
-      <span class="rm-layouts-hint">
+      <span class="rm-layouts-hint" ng-if="!maps.noRestart">
         {{ maps.note || mapsRestartText() }} Maps marked "no restart" are already
         loaded and switch at once; the others wait in the server's custom_maps folder.
+      </span>
+      <!-- The hosted version (maps.lua, needsLoading): only loaded maps. -->
+      <span class="rm-layouts-hint" ng-if="maps.noRestart">
+        Maps marked "no restart" switch at once. To add one, upload its zip to the
+        server's Resources/Client folder, then type reloadmods on the server console
+        (BeamMP 3.9 or newer) or restart the server.
       </span>
     </div>
 
@@ -5104,19 +5110,24 @@
            its own update check (update.lua, M.online). -->
       <div class="rm-update-steps" ng-if="prmUpdate.online === false">
         <div>To update by hand:</div>
-        <div>1. Download the RaceManager zip from {{ prmUpdate.releases || 'the GitHub Releases page' }}</div>
+        <div>1. Download the {{ prmUpdate.hosted ? 'zip ending in -hosted.zip' : 'RaceManager zip' }} from {{ prmUpdate.releases || 'the GitHub Releases page' }}</div>
         <div>2. Stop the server.</div>
         <div>3. Upload the zip into the server's Resources folder and extract it there, replacing the old files.</div>
         <div>4. Delete the zip and start the server.</div>
-        <div class="rm-layouts-hint">
+        <div class="rm-layouts-hint" ng-if="prmUpdate.hosted">
+          Tracks, results and settings are kept. This version starts no other
+          programs, so it cannot restart the server, update itself or post to
+          Discord. Type prm help on the server console for what can be done there.
+        </div>
+        <div class="rm-layouts-hint" ng-if="!prmUpdate.hosted">
           Tracks, results and settings are kept. On your own machine, PRM-Setup.exe
           (Windows) or PRM-Install.sh (Linux) does the same.
         </div>
-        <div class="rm-layouts-hint">
+        <div class="rm-layouts-hint" ng-if="!prmUpdate.hosted">
           Or, from 0.28.0 on: Install from this PC, below. No stopping, uploading
           or restarting by hand.
         </div>
-        <div class="rm-layouts-hint">
+        <div class="rm-layouts-hint" ng-if="!prmUpdate.hosted">
           Server on your own machine? Turn on Online features above for Check
           now and Update and restart.
         </div>

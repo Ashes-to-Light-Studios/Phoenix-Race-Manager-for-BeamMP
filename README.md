@@ -43,9 +43,11 @@ then **Run anyway**.
 curl -fsSLO https://github.com/Ashes-to-Light-Studios/Phoenix-Race-Manager-for-BeamMP/releases/latest/download/PRM-Install.sh && bash PRM-Install.sh
 ```
 
-**A hosting panel with no shell:** download `RaceManager-vX.Y.Z.zip` from
+**A rented server:** download `RaceManager-vX.Y.Z-hosted.zip` from
 [Releases](../../releases), upload it into the server's `Resources/` folder and
-extract it there.
+extract it there. This is the **hosted version**: the same mod without the
+server files that start other programs, which some hosts refuse. See
+[Which zip](docs/REFERENCE.md#which-zip).
 
 Then start the server, or restart it. BeamMP pushes `PhoenixRM Client.zip` to everyone
 who joins, so **players install nothing by hand**.
@@ -55,8 +57,12 @@ the server's `_attic/` folder, move out leftovers of older installs that would
 run beside the new one, and never touch your tracks, results or settings. Run
 either again to update.
 
-**Updating on a hosting panel:** from 0.28.0 on, use **Install from this PC** on
-the **Admin** tab: download the new `RaceManager-vX.Y.Z.zip` on your PC, put it in
+**Updating the hosted version:** stop the server, upload the new
+`RaceManager-vX.Y.Z-hosted.zip` into `Resources/`, extract it there over the old
+files, delete the zip and start the server.
+
+**Updating the full version on a hosting panel:** from 0.28.0 on, use **Install
+from this PC** on the **Admin** tab: download the new `RaceManager-vX.Y.Z.zip` on your PC, put it in
 the folder the Updates row opens, and press **Send to server**, then **Install
 and restart**. Your game sends it over BeamMP's own connection, the server checks
 and installs it, and your panel starts it again. The server never goes online.
@@ -286,7 +292,8 @@ expect without touching any of it.
 | **[Demo Derby](docs/REFERENCE.md#demo-derby-parallel-game-mode)** | A separate last-man-standing mode with its own arena, timers and results, fully isolated from the racing. |
 | **[Ready check](docs/REFERENCE.md#the-ready-check)** | Forming a grid, a derby form-up and a drag pass call the drivers instead of teleporting them into place: each presses **Ready**, and the board shows who has. Admins see the count, can Ready All or place one driver, and are asked before starting without somebody. Not ready at the start sits that session or derby out, and is a no-show on the strip. |
 | **[Map switching and votes](docs/REFERENCE.md#switching-maps)** | Change the server's map from the Admin tab, or let drivers vote for one: it passes only at a percentage of the whole lobby you choose, and a race director can lock voting. A map already loaded (a stock level, or a zip in `Resources/Client`) switches with no restart: everyone rejoins straight onto it. Any other map zip moves in from `custom_maps` and the server restarts itself onto it, under the BeamMP Server Management Tool, started by hand, or on a hosting panel, which keeps the map you chose. |
-| **[Updates from the game](docs/REFERENCE.md#updating-from-the-admin-tab)** | **Install from this PC**, for any server including a rented one: download the release on your PC and your game sends it to the server, which checks it, shows its SHA-256, keeps the old files, swaps the new ones in and restarts. On your own machine (**Online features** on the Admin tab), **Update and restart** downloads it from GitHub instead. Tracks, the cup and results are untouched. |
+| **[Server console](docs/REFERENCE.md#the-server-console)** | Type `prm help` on the server's console, or your host's: change any race rule, let an admin in by BeamMP account, load a track, switch the map, and form, start or end a session. |
+| **[Updates from the game](docs/REFERENCE.md#updating-from-the-admin-tab)** | **Install from this PC**, for any server on the full version, including a rented one: download the release on your PC and your game sends it to the server, which checks it, shows its SHA-256, keeps the old files, swaps the new ones in and restarts. On your own machine (**Online features** on the Admin tab), **Update and restart** downloads it from GitHub instead. Tracks, the cup and results are untouched. |
 | **[Map display names](docs/REFERENCE.md#map-display-names)** | Show `bark_river_sc` as *Bark River International* in the map menus, the vote and the switch. Display only: no file is renamed. |
 | **[Lap records](docs/REFERENCE.md#lap-records)** | Each driver's fastest lap on every saved layout, per map, kept across restarts and open to everyone. Scored from qualifying and races. An admin can take a time off or clear a board in game, or edit the JSON on the server. |
 | **[Where results go](docs/REFERENCE.md#where-results-go)** | A results file for every race, derby and drag tournament, kept on the server, sent to each admin's PC, both or neither. Two switches on the Admin tab, off until you turn them on. |

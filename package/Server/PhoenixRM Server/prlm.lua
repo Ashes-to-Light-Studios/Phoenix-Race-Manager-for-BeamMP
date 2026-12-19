@@ -26,18 +26,18 @@
 --
 -- THE KEY IS A SECRET, under discord.lua's rules for the webhook: never sent
 -- to a client, never printed (the panel sees its last four characters), only
--- a key of the shape PRLM makes is used, and curl reads it from a config file
--- rather than its command line.
+-- a key of the shape PRLM makes is used, and it never goes on a command line.
+--
+-- hosttools.lua does the sending itself. A hosted install leaves that file
+-- out, and step 3 is the only way there.
 
 local M = {}
 local host
 
-local IS_WINDOWS = package.config:sub(1, 1) == '\\'
-
 M.FILE        = 'prlm.json'
 M.SCHEMA      = 'prm-results/1'
 M.LINK_SCHEMA = 'prlm-link/1'
-M.SECONDS     = 30            -- curl's limit for one send
+M.SECONDS     = 30            -- the limit for one send
 M.TRIES       = 3             -- for a send that never connected, or PRLM asked to wait
 M.WAIT        = { 30, 120 }   -- seconds before the second and third try
 M.MAX_BYTES   = 256 * 1024    -- PRLM refuses more
@@ -47,10 +47,13 @@ M.KEEP_DAYS   = 7             -- an unsent file older than this is dropped at bo
 -- Relative to the server's working directory. Tests point these at scratch.
 M.paths = { root = '', data = 'Resources/Server/PhoenixRM Server/Data' }
 
--- Process calls, as a table so the tests can stand in for them.
-M.sys = { popen = io.popen, execute = os.execute }
+-- For hosttools.lua to replace: without it nothing is sent from here.
+M.canSend = false
+M.CURL, M.AGAIN = {}, {}   -- its exit codes: why, and whether to try again
+function M.start() return false, 'this server cannot send by itself' end
+function M.clearJob() end
 
-M.job     = nil   -- what curl is doing: { kind = 'send' | 'ping', name, ... }
+M.job     = nil   -- what is being sent: { kind = 'send' | 'ping', name, ... }
 M.last    = nil   -- { ok, what, at, error, url }: the last send that finished
 M.checked = nil   -- { ok, league, at, error }: the last Test
 M.tonight = nil   -- { id, name, track, date, season, series, entered, at }: the race loaded
@@ -60,9 +63,9 @@ M.stalled = false -- the outbox stopped after its tries: Retry starts it again
 M.build   = {}
 
 -- A game host cut a server off the internet after it fetched on its own
--- (update.lua, discord.lua). A send is the same curl.
+-- (update.lua, discord.lua). A send is the same.
 function M.online()
-  return host ~= nil and host.CFG ~= nil and host.CFG.onlineFeatures == true
+  return M.canSend and host ~= nil and host.CFG ~= nil and host.CFG.onlineFeatures == true
 end
 
 -- ---------------------------------------------------------------------------
@@ -132,7 +135,7 @@ end
 --     "league": { "id": "...", "name": "..." }, "label": "Thursday server",
 --     "key": "prm_..." }
 -- Read on every use (a hand edit applies to the next session), and checked
--- field by field: the site and the key end up in curl's config file.
+-- field by field: the site and the key end up in the sender's config file.
 -- ---------------------------------------------------------------------------
 -- The site's origin rebuilt from its parts, or nil. https only, except a PRLM
 -- running on this machine for a test.
@@ -405,8 +408,7 @@ function M.document(sessions, data)
 end
 
 -- ---------------------------------------------------------------------------
--- Sending: curl in a process of its own, as discord.lua does, one job at a
--- time from the tick. The outbox is on disk; a file leaves it when PRLM
+-- Sending: hosttools.lua's, one job at a time from the tick. The outbox is on disk; a file leaves it when PRLM
 -- answers 2xx, or refuses it for good (moved to refused/ for a manual import).
 -- ---------------------------------------------------------------------------
 local function push()
@@ -425,94 +427,6 @@ local function notice(pid, msg)
   end
 end
 
-local function shQuote(s) return "'" .. tostring(s):gsub("'", "'\\''") .. "'" end
-local function psQuote(s) return "'" .. tostring(s):gsub("'", "''") .. "'" end
-local function native(p) return IS_WINDOWS and (p:gsub('/', '\\')) or p end
-
-function M.cwd()
-  if M.cwdCache then return M.cwdCache end
-  local root = M.paths.root
-  if root:match('^%a:') or root:sub(1, 1) == '/' then
-    M.cwdCache = root
-    return root
-  end
-  local ok, pipe = pcall(M.sys.popen, IS_WINDOWS and 'cd' or 'pwd')
-  if ok and pipe then
-    local line = pipe:read('l')
-    pipe:close()
-    if type(line) == 'string' and line:match('%S') then
-      M.cwdCache = (line:gsub('%s+$', ''):gsub([[\]], '/'))
-    end
-  end
-  return M.cwdCache
-end
-
-local JOB_FILES = { 'send.cfg', 'payload.json', 'send.code', 'send.resp', 'send.err',
-                    'send.done', 'send.cmd', 'send.sh' }
-
-local function clearJob()
-  for _, name in ipairs(JOB_FILES) do os.remove(at(jobDir() .. '/' .. name)) end
-end
-
--- The URL and the key are in send.cfg; a send posts payload.json, a ping
--- posts nothing (a GET).
-function M.jobScript(job)
-  local ua = 'PhoenixRaceManager/' .. tostring(host and host.RM_BUILD or '0')
-  local body = job.kind == 'send' and ' --data-binary @payload.json' or ''
-  if IS_WINDOWS then
-    return table.concat({
-      '@echo off',
-      'rem Written by Race Manager to send results to the League Manager. Safe to delete.',
-      'cd /d "%~dp0"',
-      '"%SystemRoot%\\System32\\curl.exe" -sS --connect-timeout 15 --max-time ' .. M.SECONDS
-        .. ' -A "' .. ua .. '" -K send.cfg' .. body
-        .. ' -o send.resp -w "%%{http_code}" >send.code 2>send.err',
-      '>send.done echo %errorlevel%',
-      '',
-    }, '\r\n')
-  end
-  return table.concat({
-    '#!/bin/bash',
-    '# Written by Race Manager to send results to the League Manager. Safe to delete.',
-    -- The server's sockets, closed: see the relaunch helper in maps.lua.
-    'if [ -n "$BASH_VERSION" ]; then',
-    '  for fd in /proc/$$/fd/*; do n=${fd##*/}',
-    '    case $n in 0|1|2|255) ;; *) eval "exec $n>&-" ;; esac',
-    '  done 2>/dev/null',
-    'fi',
-    'cd "$(dirname "$0")" || exit 1',
-    'if ! command -v curl >/dev/null 2>&1; then echo 127 > send.done; exit 0; fi',
-    'curl -sS --connect-timeout 15 --max-time ' .. M.SECONDS .. ' -A ' .. shQuote(ua)
-      .. ' -K send.cfg' .. body .. " -o send.resp -w '%{http_code}' >send.code 2>send.err",
-    'echo $? > send.done',
-    '',
-  }, '\n')
-end
-
-function M.spawn(path, dir)
-  local ok, res
-  if IS_WINDOWS then
-    ok, res = pcall(M.sys.execute, 'powershell -NoProfile -NonInteractive -Command "'
-      .. 'Start-Process -FilePath ' .. psQuote(native(path))
-      .. ' -WorkingDirectory ' .. psQuote(native(dir)) .. ' -WindowStyle Hidden"')
-  else
-    ok, res = pcall(M.sys.execute, '(command -v bash >/dev/null && nohup bash ' .. shQuote(path)
-      .. ' || nohup sh ' .. shQuote(path) .. ') > /dev/null 2>&1 < /dev/null &')
-  end
-  return ok and res == true
-end
-
-local CURL = {
-  [6]    = 'could not look up the League Manager (is the server offline?)',
-  [7]    = 'could not connect to the League Manager',
-  [28]   = 'the League Manager took too long to answer',
-  [35]   = 'the secure connection to the League Manager failed',
-  [60]   = 'the secure connection to the League Manager failed (certificates)',
-  [127]  = 'curl is not installed on this server',
-  [9009] = 'curl.exe is missing (Windows 10 1803 and later include it)',
-}
-local AGAIN = { [6] = true, [7] = true, [28] = true, [35] = true, [52] = true, [55] = true,
-                [56] = true }
 local HTTP = {
   [400] = 'the League Manager could not read the results',
   [401] = 'the League Manager refused the link key: it was revoked, or replaced. '
@@ -528,7 +442,7 @@ local HTTP = {
 -- whether the file can never go (refused for good).
 function M.sendError(code, http, body)
   if code ~= 0 then
-    return CURL[code] or ('curl failed (code ' .. tostring(code) .. ')'), AGAIN[code] == true, false
+    return M.CURL[code] or ('the send failed (code ' .. tostring(code) .. ')'), M.AGAIN[code] == true, false
   end
   http = tonumber(http) or 0
   if http >= 200 and http < 300 then return nil end
@@ -554,41 +468,6 @@ local function reviewUrl(body, link)
 end
 
 local timerOn, timerOff
-
-local PATHS = {
-  send = '/api/v1/prm/submissions', ping = '/api/v1/prm/ping', tonight = '/api/v1/prm/tonight',
-}
-
-local function start(job, link)
-  if not M.online() then return false, 'this server does not go online by itself' end
-  local cwd = M.cwd()
-  if not cwd then return false, 'could not tell which folder the server runs in' end
-  local dir = jobDir()
-  host.makeDirectory(at(baseDir()))
-  host.makeDirectory(at(dir))
-  clearJob()
-  local path = PATHS[job.kind]
-  local cfg = 'url = "' .. link.site .. path .. '"\n'
-    .. 'header = "Authorization: Bearer ' .. link.key .. '"\n'
-    .. (job.kind == 'send' and 'header = "Content-Type: application/json"\n' or '')
-  local script = dir .. (IS_WINDOWS and '/send.cmd' or '/send.sh')
-  local wrote = writeFile(at(dir .. '/send.cfg'), cfg)
-    and (job.kind ~= 'send' or writeFile(at(dir .. '/payload.json'), job.body))
-    and writeFile(at(script), M.jobScript(job))
-  if not wrote then
-    clearJob()
-    return false, 'could not write to ' .. dir
-  end
-  local abs = at(script)
-  if not (abs:match('^%a:') or abs:sub(1, 1) == '/') then abs = cwd .. '/' .. abs end
-  if not M.spawn(abs, abs:match('^(.*)/[^/]+$')) then
-    clearJob()
-    return false, 'could not start curl'
-  end
-  job.started = os.time()
-  M.job = job
-  return true
-end
 
 local function outboxCount() return #listed(outboxDir()) end
 
@@ -709,8 +588,8 @@ local function poll()
   if not code then
     if os.time() - job.started <= M.SECONDS + 30 then return end
     M.job = nil
-    clearJob()
-    local why = 'no answer from curl after ' .. (M.SECONDS + 30) .. ' seconds'
+    M.clearJob()
+    local why = 'no answer after ' .. (M.SECONDS + 30) .. ' seconds'
     if job.kind == 'ping' then return pinged(job, why) end
     if job.kind == 'tonight' then return loadedTonight(job, why) end
     return sent(job, why, true, false)
@@ -718,7 +597,7 @@ local function poll()
   M.job = nil
   local http = readFile(at(dir .. '/send.code'))
   local body = readFile(at(dir .. '/send.resp'))
-  clearJob()
+  M.clearJob()
   local why, again, never = M.sendError(code, http and http:match('%d+'), body)
   if job.kind == 'ping' then return pinged(job, why, body) end
   if job.kind == 'tonight' then return loadedTonight(job, why, body) end
@@ -748,14 +627,14 @@ function M.tick()
   if M.pingWanted then
     local pid = M.pingWanted
     M.pingWanted = nil
-    local ok, why = start({ kind = 'ping', what = 'test', notify = pid }, link)
+    local ok, why = M.start({ kind = 'ping', what = 'test', notify = pid }, link)
     if not ok then pinged({ notify = pid }, why) end
     return push()
   end
   if M.tonightWanted then
     local pid = M.tonightWanted
     M.tonightWanted = nil
-    local ok, why = start({ kind = 'tonight', what = 'tonight', notify = pid }, link)
+    local ok, why = M.start({ kind = 'tonight', what = 'tonight', notify = pid }, link)
     if not ok then loadedTonight({ notify = pid }, why) end
     return push()
   end
@@ -771,7 +650,7 @@ function M.tick()
     M.tries[name] = nil
     return
   end
-  local ok, why = start({ kind = 'send', name = name, what = whatOf(name), body = body }, link)
+  local ok, why = M.start({ kind = 'send', name = name, what = whatOf(name), body = body }, link)
   if not ok then sent({ kind = 'send', name = name, what = whatOf(name) }, why, false, false) end
   push()
 end
@@ -940,7 +819,7 @@ end
 -- what waited over the restart.
 function M.warm()
   for _, name in ipairs(listed(jobDir())) do os.remove(at(jobDir() .. '/' .. name)) end
-  clearJob()
+  M.clearJob()
   local link, why = M.link()
   if not link then
     if why then print('[RaceManager] League Manager: ' .. why) end
@@ -973,6 +852,12 @@ function M.init(h)
   function RM_onPrlmTonight(pid) M.loadTonight(pid) end
   function RM_onPrlmTonightClear(pid) M.clearTonight(pid) end
   function RM_PrlmTick() M.tick() end
+end
+
+-- The half that sends, when this install has it.
+local haveTools, tools = pcall(require, 'hosttools')
+if haveTools and type(tools) == 'table' and tools.prlm then
+  tools.prlm(M, { at = at, jobDir = jobDir, baseDir = baseDir, writeFile = writeFile })
 end
 
 return M

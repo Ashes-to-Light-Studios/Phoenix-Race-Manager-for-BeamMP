@@ -5797,6 +5797,12 @@ the server starts again:
 4. After the restart the Map row says whether the switch took, and on a game
    panel how long the server was down.
 
+**The [hosted version](#which-zip) never restarts the server**, so it switches
+only to maps that are loaded, and the map menu marks the rest **not loaded**. To
+load one without a restart, upload its zip to `Resources/Client/` and type
+`reloadmods` on the server console (BeamMP 3.9 or newer). Restarting the server
+does the same. The full version counts a map loaded with `reloadmods` too.
+
 A switch with no restart needs BeamMP-Server 3.6 or newer. A host can turn it
 off (`BEAMMP_PROVIDER_DISABLE_MP_SET`, see [Game hosts](#game-hosts)); the Map
 row then says every switch restarts.
@@ -5890,6 +5896,8 @@ lock survives the restart the next switch causes.
 
 ### How the server restarts
 
+The full version only: the [hosted version](#which-zip) never restarts it.
+
 Set by `mapRestart` in `config.json`:
 
 | Value | What happens |
@@ -5962,9 +5970,74 @@ the service manager bring it back; a second copy started by the helper would
 fight it for the port.
 
 
+## Which zip
+
+Each release has two. They hold the same player mod and the same racing, and
+read the same `Data/` folder, so you can move from one to the other.
+
+| | `RaceManager-vX.Y.Z-hosted.zip` | `RaceManager-vX.Y.Z.zip` |
+|---|---|---|
+| **For** | A rented server | Your own machine, or a host that allows it |
+| **Starts other programs on the server** | Never | Yes: to restart the server, update itself and post to Discord |
+| **Racing, tracks, results, cup, votes, console** | Yes | Yes |
+| **Switch to a map that is loaded** | Yes | Yes |
+| **Switch to a map in `custom_maps/`** | No: load it first ([Switching maps](#switching-maps)) | Yes, with a restart |
+| **Update from the game** | No: [by hand](#updating-by-hand) | Yes |
+| **Results to Discord** | No | Yes, with **Online features** on |
+| **Results to the League Manager** | From an admin's PC | From the server or an admin's PC |
+
+A host that checks mods may refuse any that can start programs, whether or not it
+ever does. The hosted version has no code that could: `hosttools.lua`,
+`update.lua` and `discord.lua` are left out, and it needs nothing else changed.
+Its `README.txt` says what the server files do and do not do, for the host's
+staff. The host decides, so ask them if they still refuse it.
+
+**From the full version to the hosted one:** extract the hosted zip over it with
+the server stopped, then delete those three files from
+`Resources/Server/PhoenixRM Server/`. While `hosttools.lua` is there the server
+still runs as the full version. The other two do nothing without it, and the
+console asks you to delete them.
+
+**From the hosted version to the full one:** extract the full zip over it, or run
+an installer.
+
+## The server console
+
+Type `prm` and a command on the server's own console: the window BeamMP-Server
+runs in, or the console page of your hosting panel. It works in both versions,
+with nobody connected. Only the console can use it. Players cannot, and chat is not read.
+
+| Command | What it does |
+|---|---|
+| `prm help` | The list of commands |
+| `prm status` | The version, map, track, session and players |
+| `prm settings` | The groups of settings. `prm settings pits` lists one group: each value, and what it takes |
+| `prm set laps 25` | Changes a setting |
+| `prm admins` | The BeamMP accounts signed in as they join |
+| `prm admin add NAME` | Lets a BeamMP account in as an admin. `remove` takes it off. `prm moderator` does the same for moderators |
+| `prm password NEW` | Changes the admin password. Hosting panels keep a console log, so an account is safer |
+| `prm tracks`, `prm track NAME` | The tracks saved for this map, and loading one for everyone |
+| `prm maps`, `prm map NAME` | The maps, and switching to one. `prm map stop` calls it off |
+| `prm quali`, `prm grid`, `prm start`, `prm end` | Forms the qualifying or race grid, starts the countdown, ends the session |
+| `prm update` | How to update. In the full version with **Online features** on, `prm update check` and `prm update install` |
+
+**First admin on a new server:** `prm admin add YourBeamMPName`, then join. No
+password needed.
+
+**It follows the same rules as the Admin tab.** Every race rule is there, values
+are saved the same way, what is locked during a session on the tab is locked here,
+and admins in game see the change. A value out of range is refused and the old one
+stays. Times can be `90`, `90s`, `20m`, `1h` or `1:30`. Part of a track or map name is
+enough when only one has it.
+
+**"Unknown command" under an answer** is BeamMP before 3.9.3. The command still
+worked.
+
 ## Updating from the Admin tab
 
-Three ways, all from the **Updates** row on the **Admin** panel:
+The [hosted version](#which-zip) updates [by hand](#updating-by-hand) only, with
+the hosted zip. The full version has three ways, all from the **Updates** row on
+the **Admin** panel:
 
 - **[Install from this PC](#installing-from-your-pc)**: you download the
   release, your game sends it to the server, and the server installs it and
@@ -5978,7 +6051,8 @@ Three ways, all from the **Updates** row on the **Admin** panel:
 
 ### Updating by hand
 
-1. Download `RaceManager-vX.Y.Z.zip` from
+1. Download `RaceManager-vX.Y.Z.zip`, or `RaceManager-vX.Y.Z-hosted.zip` for the
+   [hosted version](#which-zip), from
    [Releases](https://github.com/Ashes-to-Light-Studios/Phoenix-Race-Manager-for-BeamMP/releases/latest).
 2. Stop the server.
 3. Upload the zip into the server's `Resources/` folder and extract it there,
@@ -6106,7 +6180,8 @@ install by hand.
 
 A release must be tagged `vX.Y.Z` and carry `RaceManager-vX.Y.Z.zip` laid out
 the way the package workflow builds it. Anything else is refused, with the
-reason on the Updates row.
+reason on the Updates row. That includes the hosted zip: installing it would take
+in-game updates away.
 
 **What it needs.** `curl` (part of Windows 10 1803 and later) or, on Linux,
 `curl` or `wget`, and outbound HTTPS to `api.github.com` and `github.com`.
@@ -6137,7 +6212,11 @@ machine you run yourself. If that error shows up with it on, set it back to
 `false` in `config.json` and restart the server: once players are being kicked,
 nobody can get in to turn it off from the game.
 
-**On a rented server, everything still works without it.** Update with
+**Some hosts refuse a mod that can start other programs.** Give them the
+[hosted version](#which-zip), which cannot.
+
+**On a rented server with the full version, everything still works without
+Online features.** Update with
 [Install from this PC](#installing-from-your-pc). Switch maps from the Map row:
 maps already loaded switch with no restart, and the others restart through the
 panel's crash restart, with the map you chose kept even though the panel writes

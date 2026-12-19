@@ -632,8 +632,10 @@ function M.unpackRelease(data, version)
     local inServer = name:sub(1, #serverPath) == serverPath and name:sub(#serverPath + 1) or nil
     local plugin = inServer and inServer:match('^([%w_%-]+%.lua)$')
     local license = inServer == 'LICENSE'
-    if name:sub(-1) == '/' then
-      -- A folder entry.
+    -- Only the hosted zip has one, and it is refused below for what it lacks.
+    local readme = inServer == 'README.txt'
+    if name:sub(-1) == '/' or readme then
+      -- A folder entry, or a file this install has no use for.
     elseif name == clientPath or plugin or license then
       local bytes, why = M.zipRead(data, e)
       if not bytes then return nil, why end
@@ -648,6 +650,12 @@ function M.unpackRelease(data, version)
   if not files.client then return nil, 'the release has no ' .. clientPath end
   local main = files.server['main.lua']
   if not main then return nil, 'the release has no ' .. serverPath .. 'main.lua' end
+  -- The hosted zip. Installing it would delete this file, and what restarts
+  -- the server with it (M.apply removes what a release no longer has).
+  if not files.server['update.lua'] then
+    return nil, 'this is the hosted version, which leaves out in-game updates. Use the '
+      .. 'RaceManager zip without -hosted in its name'
+  end
   local stamp = main:match("\nlocal RM_BUILD = '([^']+)'")
   if version == nil then
     -- An upload: the release is what its main.lua says it is.

@@ -295,6 +295,14 @@ do
     'has no lua/ge', 'a client zip with an extra folder level')
   refusal(releaseZip(nil, nil, string.rep('not a zip ', 10)), nil, 'not a zip',
     'a client zip that is not a zip')
+  -- The hosted zip leaves this module out: installed, it would take updates and
+  -- restarts away from a full server.
+  refusal(zipOf({
+    { 'Client/PhoenixRM Client.zip', CLIENT },
+    { 'Server/PhoenixRM Server/main.lua', NEW_MAIN },
+    { 'Server/PhoenixRM Server/maps.lua', 'return {}' },
+    { 'Server/PhoenixRM Server/README.txt', 'hosted' },
+  }), nil, 'hosted version', 'the hosted zip is refused, and named')
 end
 
 -- ---------------------------------------------------------------------------

@@ -727,6 +727,14 @@ local auth = {
 }
 local authenticatedPlayers = {}   -- [playerID] = 'admin' | 'moderator'
 
+-- THE SERVER CONSOLE (console.lua) runs these same handlers as a full admin,
+-- under an id no player has and only while one of its commands runs. A lookup
+-- answers for it; pairs() and next() never see it.
+auth.CONSOLE = -2
+setmetatable(authenticatedPlayers, { __index = function (_, pid)
+  if pid == auth.CONSOLE and auth.consoleNow then return auth.ADMIN end
+end })
+
 -- Either tier: what the admin handlers ask. (A role string is truthy, not true.)
 local function isAuthenticated(pid)
   return authenticatedPlayers[pid] ~= nil
@@ -1798,7 +1806,7 @@ local RM_PROTOCOL = 2
 --   tools/deploy.py                      RELEASE_NAME
 --
 -- tests/wiring_test.lua fails if they disagree.
-local RM_BUILD = '0.36.1'
+local RM_BUILD = '0.37.0'
 
 -- The ghost roster on the wire: absolute END times on race.time, so a late
 -- client works out a shorter remainder, never a longer one.
@@ -2145,7 +2153,8 @@ local function broadcastState(targetPid)
     resultsSave  = selfAdmin and { server = CFG.saveResultsOnServer == true,
       admins = CFG.copyResultsToAdmins == true } or nil,
     -- Admin sends only: does the server go online by itself (Online features).
-    onlineFeatures = selfAdmin and { on = CFG.onlineFeatures == true } or nil,
+    -- Not on the hosted version, which has nothing to go online with.
+    onlineFeatures = selfAdmin and not race.hosted and { on = CFG.onlineFeatures == true } or nil,
     -- Admin sends only: is a newer release out, and an update under way.
     prmUpdate    = selfAdmin and race.updateSnapshot and race.updateSnapshot(targetPid) or nil,
     -- Admin sends only: the Discord add-on, never its webhook URL.
@@ -2583,25 +2592,44 @@ function RM_onSetAccount(pid, rawData)
 end
 
 -- ---------------------------------------------------------------------------
--- Filesystem helpers
+-- Optional modules
 -- ---------------------------------------------------------------------------
--- BeamMP's FS API is not in every build (nor the tests), so the fallback is a
--- shell command, which differs on Windows: cmd has no "mkdir -p" and no "ls".
-local IS_WINDOWS = package.config:sub(1, 1) == '\\'
-
-local function nativePath(path)
-  if IS_WINDOWS then return (path:gsub('/', '\\')) end
-  return path
+-- A module, or nil and one line saying what is off without it. Not require's
+-- own error: for a missing file it lists every folder Lua searched.
+function race.optional(name, off)
+  local ok, mod = pcall(require, name)
+  if ok and type(mod) == 'table' then return mod end
+  local why = tostring(mod)
+  if why:find("module '" .. name .. "' not found", 1, true) then why = 'the file is not installed' end
+  print('[RaceManager] ' .. name .. '.lua did not load, so ' .. off .. ': ' .. why)
+  return nil
 end
 
+-- THE HOSTED VERSION has no hosttools.lua: the server half starts no other
+-- program, which some game hosts insist on. update.lua and discord.lua need
+-- one, so here they are never loaded, even when an older install left them.
+do
+  local ok, mod = pcall(require, 'hosttools')
+  if ok and type(mod) == 'table' then
+    race.hostTools = mod
+  elseif tostring(mod):find("module 'hosttools' not found", 1, true) then
+    race.hosted = true
+  else
+    print('[RaceManager] hosttools.lua did not load, so the server cannot restart itself: '
+      .. tostring(mod))
+  end
+end
+
+-- ---------------------------------------------------------------------------
+-- Filesystem helpers
+-- ---------------------------------------------------------------------------
+-- BeamMP's FS API is not in every build (nor the tests): hosttools.lua has a
+-- fallback for each.
 local function makeDirectory(dir)
   if FS and FS.CreateDirectory then
     FS.CreateDirectory(dir)
-  elseif IS_WINDOWS then
-    -- cmd's mkdir creates intermediates; "exists" is the normal case, so muted.
-    os.execute('mkdir "' .. nativePath(dir) .. '" 2>nul')
-  else
-    os.execute('mkdir -p "' .. dir .. '"')
+  elseif race.hostTools then
+    race.hostTools.mkdir(dir)
   end
 end
 
@@ -2615,18 +2643,7 @@ local function listDirectory(dir)
     end
     return names
   end
-  local cmd = IS_WINDOWS
-    and ('dir /b "' .. nativePath(dir) .. '" 2>nul')
-    or  ('ls -1 "' .. dir .. '" 2>/dev/null')
-  local p = io.popen(cmd)
-  if p then
-    for name in p:lines() do
-      name = name:gsub('%s+$', '')
-      if name ~= '' then names[#names + 1] = name end
-    end
-    p:close()
-  end
-  return names
+  return race.hostTools and race.hostTools.list(dir) or names
 end
 
 local function removeFile(path)
@@ -2668,12 +2685,8 @@ resultsFolderPath = function ()
   if resultsAbsAsked then return resultsAbsPath end
   resultsAbsAsked = true
   local cwd
-  if IS_WINDOWS then
-    local ok, pipe = pcall(io.popen, 'cd')
-    if ok and pipe then
-      cwd = pipe:read('*l')
-      pipe:close()
-    end
+  if package.config:sub(1, 1) == '\\' then
+    cwd = race.hostTools and race.hostTools.cwd() or nil
   else
     -- No pwd: a game host sees no process. The shell that started BeamMP left
     -- PWD, trusted only with ServerConfig.toml in it (BeamMP can change folder).
@@ -12111,8 +12124,8 @@ end
 -- (a do-block's count against this chunk while it runs). pcall'd: a failed
 -- maps.lua costs the Map row only.
 ;(function ()
-  local ok, mod = pcall(require, 'maps')
-  if ok and type(mod) == 'table' then
+  local mod = race.optional('maps', 'map switching is off')
+  if mod then
     mod.paths.data = DATA_DIR
     mod.init({
       CFG = CFG, saveConfig = saveConfigToDisk,
@@ -12153,7 +12166,8 @@ end
       if mod.state.phase ~= 'idle' then return 'a map switch is under way' end
       return nil
     end
-    race.mapsRestart = {
+    -- nil on the hosted version, which cannot restart itself.
+    race.mapsRestart = mod.restarts and {
       probe           = function () return mod.probe() end,
       resolve         = function (info, noWatch) return mod.resolveRestart(info, noWatch) end,
       spawnRelauncher = function (info) return mod.spawnRelauncher(info) end,
@@ -12168,9 +12182,9 @@ end
       hosting         = function () return mod.hosting() end,
       holdSeconds     = function (method) return mod.restartHold(method) end,
       lastRestart     = function () return mod.hostRestart end,
-    }
-  else
-    print('[RaceManager] maps.lua did not load, so map switching is off: ' .. tostring(mod))
+    } or nil
+    -- For the server console (console.lua).
+    race.maps = mod
   end
 end)()
 
@@ -12179,11 +12193,17 @@ end)()
 -- state rides each admin's own broadcastState; it restarts through maps.lua.
 -- ===========================================================================
 ;(function ()
-  local ok, mod = pcall(require, 'update')
-  if not (ok and type(mod) == 'table') then
-    print('[RaceManager] update.lua did not load, so in-game updates are off: ' .. tostring(mod))
+  -- The hosted version: the Updates row still says how to update.
+  if race.hosted then
+    race.updateSnapshot = function ()
+      return { hosted = true, current = RM_BUILD, online = false, enabled = false, phase = 'idle',
+        canUpdate = false,
+        releases = 'https://github.com/' .. CFG.updateRepo .. '/releases/latest' }
+    end
     return
   end
+  local mod = race.optional('update', 'in-game updates are off')
+  if not mod then return end
   mod.paths.data = DATA_DIR
   mod.init({
     RM_BUILD = RM_BUILD, CFG = CFG,
@@ -12215,11 +12235,8 @@ end)()
 -- same reasons. Scored from finishSession through race.recordsSession.
 -- ===========================================================================
 ;(function ()
-  local ok, mod = pcall(require, 'records')
-  if not (ok and type(mod) == 'table') then
-    print('[RaceManager] records.lua did not load, so lap records are off: ' .. tostring(mod))
-    return
-  end
+  local mod = race.optional('records', 'lap records are off')
+  if not mod then return end
   mod.init({
     DATA_DIR = DATA_DIR, race = race, players = players,
     displayName = displayName, fmtLap = fmtLap, getCurrentMap = getCurrentMap,
@@ -12250,11 +12267,9 @@ end)()
 -- admin sets a webhook; without the file every race.discord* is nil.
 -- ===========================================================================
 ;(function ()
-  local ok, mod = pcall(require, 'discord')
-  if not (ok and type(mod) == 'table') then
-    print('[RaceManager] discord.lua did not load, so nothing is posted to Discord: ' .. tostring(mod))
-    return
-  end
+  if race.hosted then return end
+  local mod = race.optional('discord', 'nothing is posted to Discord')
+  if not mod then return end
   mod.paths.data = DATA_DIR
   mod.init({
     RM_BUILD = RM_BUILD, CFG = CFG, race = race, players = players,
@@ -12291,11 +12306,8 @@ end)()
 -- module every race.prlm* is nil.
 -- ===========================================================================
 ;(function ()
-  local ok, mod = pcall(require, 'prlm')
-  if not (ok and type(mod) == 'table') then
-    print('[RaceManager] prlm.lua did not load, so nothing goes to the League Manager: ' .. tostring(mod))
-    return
-  end
+  local mod = race.optional('prlm', 'nothing goes to the League Manager')
+  if not mod then return end
   mod.paths.data = DATA_DIR
   mod.init({
     RM_BUILD = RM_BUILD, CFG = CFG, race = race, players = players,
@@ -12341,11 +12353,8 @@ end)()
 -- nothing about a race. Without the module there is no row and no logging.
 -- ===========================================================================
 ;(function ()
-  local ok, mod = pcall(require, 'contacts')
-  if not (ok and type(mod) == 'table') then
-    print('[RaceManager] contacts.lua did not load, so there is no contacts log: ' .. tostring(mod))
-    return
-  end
+  local mod = race.optional('contacts', 'there is no contacts log')
+  if not mod then return end
   mod.paths.data = DATA_DIR
   mod.init({
     players = players, requireFull = auth.requireFull, isFull = auth.isFull, makeDirectory = makeDirectory,
@@ -12363,11 +12372,8 @@ end)()
 -- targeted sends and the broadcast after a change (teams.lua).
 -- ===========================================================================
 ;(function ()
-  local ok, mod = pcall(require, 'teams')
-  if not (ok and type(mod) == 'table') then
-    print('[RaceManager] teams.lua did not load, so teams and car numbers are off: ' .. tostring(mod))
-    return
-  end
+  local mod = race.optional('teams', 'teams and car numbers are off')
+  if not mod then return end
   mod.init({
     DATA_DIR = DATA_DIR, requireAuth = requireAuth,
     jsonParse = jsonParse, jsonStringify = jsonStringify, writeFile = writeLayoutFile,
@@ -12392,12 +12398,8 @@ end)()
 -- puts it back (rules.lua).
 -- ===========================================================================
 ;(function ()
-  local ok, mod = pcall(require, 'rules')
-  if not (ok and type(mod) == 'table') then
-    print('[RaceManager] rules.lua did not load, so race rules reset on a restart '
-      .. 'and rulesets are off: ' .. tostring(mod))
-    return
-  end
+  local mod = race.optional('rules', 'race rules reset on a restart and rulesets are off')
+  if not mod then return end
   mod.init({
     race = race, CFG = CFG, DATA_DIR = DATA_DIR,
     requireAuth = requireAuth, requireFull = auth.requireFull,
@@ -12421,6 +12423,7 @@ end)()
   race.rulesWire = mod.wire
   race.rulesWarm = mod.warm
   race.rulesCount = mod.count
+  race.rules = mod   -- for the server console (console.lua)
 end)()
 
 -- ===========================================================================
@@ -12428,12 +12431,8 @@ end)()
 -- streamer on the server (looks.lua). onInit reads Data/looks.json.
 -- ===========================================================================
 ;(function ()
-  local ok, mod = pcall(require, 'looks')
-  if not (ok and type(mod) == 'table') then
-    print('[RaceManager] looks.lua did not load, so overlay looks cannot be kept on '
-      .. 'the server: ' .. tostring(mod))
-    return
-  end
+  local mod = race.optional('looks', 'overlay looks cannot be kept on the server')
+  if not mod then return end
   mod.init({
     DATA_DIR = DATA_DIR,
     isAuthed = function (pid) return authenticatedPlayers[pid] ~= nil end,
@@ -12449,11 +12448,8 @@ end)()
 -- track kept over a restart (practice.lua). onInit reads Data/practice.json.
 -- ===========================================================================
 ;(function ()
-  local ok, mod = pcall(require, 'practice')
-  if not (ok and type(mod) == 'table') then
-    print('[RaceManager] practice.lua did not load, so auto practice is off: ' .. tostring(mod))
-    return
-  end
+  local mod = race.optional('practice', 'auto practice is off')
+  if not mod then return end
   mod.init({
     race = race, DATA_DIR = DATA_DIR,
     jsonParse = jsonParse, jsonStringify = jsonStringify, writeFile = writeLayoutFile,
@@ -12478,6 +12474,27 @@ end)()
   race.practiceWarm     = mod.warm
   race.practiceAutoOn   = function () return mod.on end
   race.practiceAutoNow  = mod.now
+end)()
+
+-- ===========================================================================
+-- THE SERVER CONSOLE: `prm help` and the rest, typed where the server runs
+-- (console.lua). Its commands are the Admin panel's own handlers.
+-- ===========================================================================
+;(function ()
+  local mod = race.optional('console', 'the prm commands on the server console are off')
+  if not mod then return end
+  mod.init({
+    RM_BUILD = RM_BUILD, CFG = CFG, race = race, auth = auth, DATA_DIR = DATA_DIR,
+    getCurrentMap = getCurrentMap, onlinePlayers = onlinePlayers,
+    layouts = layoutsForCurrentMap, sessionUnderWay = sessionUnderWay, paceLap = paceLapArmed,
+    raceLength = function () return raceLengthLabel() end,
+    signedIn = function ()
+      local n = 0
+      for _ in pairs(authenticatedPlayers) do n = n + 1 end
+      return n
+    end,
+    garage = function () return getGarage() end,
+  })
 end)()
 
 -- ===========================================================================
@@ -14709,6 +14726,8 @@ function onInit()
   MP.RegisterEvent('RM_CupBindDriver',    'RM_onCupBindDriver')
   MP.RegisterEvent('RM_RosterAdd',        'RM_onRosterAdd')
   MP.RegisterEvent('RM_CupForgetDriver',  'RM_onCupForgetDriver')
+  -- What is typed on the server console (console.lua).
+  MP.RegisterEvent('onConsoleInput',      'RM_onConsoleInput')
   MP.RegisterEvent('onPlayerJoin',        'RM_onPlayerJoin')
   MP.RegisterEvent('onPlayerDisconnect',  'RM_onPlayerDisconnect')
   MP.RegisterEvent('RM_Tick',             'RM_Tick')
@@ -14746,4 +14765,19 @@ function onInit()
   some(#rosterWarm(), 'display name')
   print('[RaceManager] Server plugin loaded (build ' .. RM_BUILD
     .. ', circuit edition, map: ' .. getCurrentMap() .. '): ' .. table.concat(got, ', '))
+  -- Only the lines that apply: nothing here is an error.
+  if race.hosted then
+    print('[RaceManager] Hosted version: this server runs no other programs, so it does not '
+      .. 'restart or update itself, or post to Discord.')
+    for _, name in ipairs({ 'update', 'discord' }) do
+      local f = io.open(SERVER_DIR .. '/' .. name .. '.lua', 'r')
+      if f then
+        f:close()
+        print('[RaceManager] ' .. name .. '.lua is left from a full install and is not used: delete it.')
+      end
+    end
+  end
+  if rawget(_G, 'RM_onConsoleInput') then
+    print('[RaceManager] Type "prm help" on this console for its commands.')
+  end
 end
