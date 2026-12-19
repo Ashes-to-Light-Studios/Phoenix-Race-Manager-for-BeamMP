@@ -93,7 +93,7 @@ def server_files():
     )
     found.sort(key=lambda f: (f != SERVER_PLUGIN, f))
     return found
-RELEASE_NAME = 'RaceManager-v0.36.1.zip'
+RELEASE_NAME = 'RaceManager-v0.37.0.zip'
 # THE HOSTED ZIP: the same release for a rented server. Some game hosts refuse a
 # plugin that can start other programs, so it leaves out every server file that
 # does (tests/hosted_test.lua fails any other file that starts one). The plugin

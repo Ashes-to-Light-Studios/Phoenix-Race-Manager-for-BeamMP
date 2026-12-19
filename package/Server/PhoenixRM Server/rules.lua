@@ -330,6 +330,77 @@ local function load(pid, want, label)
   notice(pid, label .. ' loaded.' .. (#notes > 0 and (' ' .. table.concat(notes, ' ')) or ''))
 end
 
+-- ---------------------------------------------------------------------------
+-- One rule at a time, as text: the server console (console.lua)
+-- ---------------------------------------------------------------------------
+-- The rules whose own switches the panel leaves open during a session.
+local ANYTIME = {
+  luckyDog = true, lapsBack = true, blueFlags = true, cautionLastLaps = true, gwcAttempts = true,
+  cautionMode = true, cautionSpeed = true, cautionSpeedUnit = true, cautionSpeedWarn = true,
+  cautionSpeedLimiter = true, cautionSpeedLeader = true, cautionCatchGap = true,
+  cautionLeaderOnly = true, pitSpeed = true, pitSpeedUnit = true, pitSpeedLimiter = true,
+  pitLaneRadius = true, ghostQuali = true, ghostQualiInvisible = true,
+}
+local YES = { on = true, yes = true, ['true'] = true }
+local NO  = { off = true, no = true, ['false'] = true }
+
+local function find(key)
+  for _, s in ipairs(SPEC) do if s[1] == key then return s end end
+end
+
+function M.read(key) return race[key] end
+
+-- What a rule takes: 'on or off', 'laps, timed or endurance', '1 to 999'.
+function M.takes(key)
+  local s = find(key)
+  if not s then return nil end
+  if s[2] == 'bool' then return 'on or off' end
+  if type(s[2]) == 'table' then
+    local t = {}
+    for k in pairs(s[2]) do t[#t + 1] = k end
+    table.sort(t)
+    local last = table.remove(t)
+    return table.concat(t, ', ') .. ' or ' .. last
+  end
+  return string.format('%g to %g', bound(s[3]), bound(s[4]))
+end
+
+-- true and what the track refused with it, or false and why not. Out of range
+-- is refused, not clamped: whoever typed it cannot see a slider stop.
+function M.setOne(key, text)
+  local s = find(key)
+  if not s then return false, 'There is no such rule.' end
+  local low, v = tostring(text):lower(), nil
+  if s[2] == 'bool' then
+    if YES[low] then v = true elseif NO[low] then v = false end
+  elseif type(s[2]) == 'table' then
+    for k in pairs(s[2]) do if k:lower() == low then v = k end end
+  else
+    local n = tonumber(low)
+    if n and n >= bound(s[3]) and n <= bound(s[4]) then v = clean(s, n) end
+  end
+  if v == nil then return false, 'It takes ' .. M.takes(key) .. '.' end
+  if host.underWay() and not ANYTIME[key] then
+    return false, 'Not while a session is running: end it first.'
+  end
+  local want = M.snapshot()
+  want[key] = v
+  -- A time limit picks the race type that has one, and 0 goes back to laps.
+  if key == 'raceTimeLimit' then
+    want.raceMode = v == 0 and 'laps' or (want.raceMode == 'laps' and 'timed' or want.raceMode)
+  end
+  want = complete(want, want)
+  if want[key] ~= v then
+    return false, key == 'raceMode' and 'Set the race time first.' or 'Draw up the heats first.'
+  end
+  -- The pins are the connected drivers' own: a rule beside them leaves them be.
+  if race.gridMode == 'custom' and key ~= 'gridMode' then want.gridMode = 'custom' end
+  local notes = table.concat(apply(want), ' ')
+  host.broadcast()
+  if race[key] ~= v then return false, notes end
+  return true, notes
+end
+
 local OPS = {}
 
 -- Either tier: overwriting a set is undone by saving it again.

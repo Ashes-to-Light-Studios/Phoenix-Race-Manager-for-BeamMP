@@ -2,14 +2,16 @@
 --
 -- INSTANT WHEN THE MAP IS ALREADY LOADED. BeamMP hands every joining player the
 -- map in its settings, and MP.Set changes that setting in the running server
--- (3.6+ for MP.Get to read it back). So a stock level, or a map whose zip was
--- in Resources/Client when the server started, is a countdown, MP.Set and a
--- kick: everyone rejoins straight onto it, with no restart.
+-- (3.6+ for MP.Get to read it back). So a stock level, or a map whose zip BeamMP
+-- has listed, is a countdown, MP.Set and a kick: everyone rejoins straight onto
+-- it, with no restart.
 --
--- A RESTART OTHERWISE. BeamMP lists and hashes Resources/Client once, at
--- startup: a zip moved in later is never offered to anybody. So a map waiting
--- in custom_maps/ means moving the map zips, rewriting the Map line in
--- ServerConfig.toml, and restarting. This file does all three.
+-- A RESTART OTHERWISE. BeamMP lists and hashes Resources/Client at startup, and
+-- again only on its console's `reloadmods` (3.9+): any other zip moved in later
+-- is never offered to anybody. So a map waiting in custom_maps/ means moving the
+-- map zips, rewriting the Map line in ServerConfig.toml, and restarting. That
+-- half is hosttools.lua's, which a hosted install does not have: there such a
+-- map is refused, with how to load it (needsLoading).
 --
 -- THE PIN. A game panel (Pterodactyl, Pelican) rewrites the Map line from its
 -- own setting every time it starts the server, so a map chosen in game would
@@ -32,20 +34,9 @@
 -- VOTING lets a driver call a switch; it passes at CFG.mapVotePercent of
 -- everyone connected. Admins switch at will, call votes, stop them, and lock
 -- voting with CFG.mapVoting.
---
--- RESTART is CFG.mapRestart:
---   auto      under the Management Tool: watch. In a container (a game
---             panel, Docker): exit. Anything else: relaunch.
---   watch     let the tool's "Check for config update and restart" do it
---   relaunch  start a helper that waits for this process to end and starts
---             the server again, then exit()
---   exit      exit() and let a service manager or panel start it again
---   manual    stage the switch and wait for somebody to restart by hand
 
 local M = {}
 local host
-
-local IS_WINDOWS = package.config:sub(1, 1) == '\\'
 
 -- Relative to the server's working directory, which is where BeamMP keeps
 -- ServerConfig.toml. Tests point `root` at a scratch folder.
@@ -56,30 +47,19 @@ M.paths = {
   data   = 'Resources/Server/PhoenixRM Server/Data',
 }
 
--- Process control, as a table so the tests can stand in for it. `exit` is
--- BeamMP's graceful shutdown (3.1+); os.exit would skip the server's own.
-M.sys = {
-  popen   = io.popen,
-  execute = os.execute,
-  exit    = rawget(_G, 'exit'),
-  getenv  = os.getenv,
-}
+-- hosttools.lua puts the process calls in here. Without it there is no
+-- restarting from this file, and only loaded maps can be switched to.
+M.sys = { getenv = os.getenv }
+M.restarts = false
 
 -- Seconds of warning before everyone is disconnected.
 M.COUNTDOWN = 10
 -- Seconds between the kick and the file work, so the server has closed any
 -- download streams that would hold a zip open and block the move.
 M.SETTLE = 2
--- A game panel's crash restart (Pterodactyl's Wings) gives up when the server
--- stopped less than 60 seconds after the last time: a restart this soon after
--- starting waits until the server has been up this long.
-M.RESTART_SPACING = 75
 -- A server down longer than this after stopping itself was not restarted by
 -- its host: somebody started it by hand.
 M.SLOW_RESTART = 180
--- The relaunch helper's tries (about a second each) before it stops an old
--- server that has not finished exiting.
-M.KILL_AFTER = 60
 
 -- Stock levels, from content/levels of BeamNG 0.41. Level names are the ones
 -- the Management Tool writes, so a map chosen in either place matches the
@@ -340,6 +320,7 @@ end
 --   { name, label, default, custom, zip, where = 'client' | 'store' | 'stock', current }
 -- A map zip wins a level name over the stock level of the same name, since it
 -- is what the clients would load. Resources/Client wins over custom_maps.
+M.told = {}
 function M.catalog()
   M.loadNames()
   local current = host.getCurrentMap()
@@ -348,8 +329,14 @@ function M.catalog()
     local key = e.name:lower()
     if byName[key] then
       if e.zip then
-        print('[RaceManager] Map "' .. e.name .. '" is in both ' .. tostring(byName[key].zip)
-          .. ' and ' .. e.zip .. '; using ' .. tostring(byName[key].zip or 'the stock level'))
+        local won = byName[key]
+        local function place(m) return (m.where == 'store' and 'custom_maps/' or 'Resources/Client/') .. m.zip end
+        local text = 'Map "' .. e.name .. '" is in both ' .. place(won) .. ' and ' .. place(e) .. '; using ' .. place(won)
+        -- Once: the list is built for every request and every vote.
+        if not M.told[text] then
+          M.told[text] = true
+          print('[RaceManager] ' .. text)
+        end
       end
       return
     end
@@ -379,205 +366,13 @@ function M.catalog()
 end
 
 -- ---------------------------------------------------------------------------
--- ServerConfig.toml
--- ---------------------------------------------------------------------------
--- Only the Map value changes; every other byte, line endings included, stays
--- as it was. BeamMP rewrites this file at every start, and the Management
--- Tool restarts on ANY difference, so a reformatted file would restart twice.
-function M.rewriteMap(text, value)
-  local out, n = ('\n' .. text):gsub('(\n[ \t]*Map[ \t]*=[ \t]*)["\'][^"\'\r\n]*["\']',
-    function (lead) return lead .. '"' .. value .. '"' end, 1)
-  if n ~= 1 then return nil end
-  return out:sub(2)
-end
-
--- A CHANGE THE TOOL SEES AND BEAMMP KEEPS, for the updater, which has no Map
--- line to change. BeamMP rebuilds the whole file at every start, so a comment
--- would be dropped and the tool would restart the server a second time.
--- UpdateReminderTime is a string BeamMP writes back verbatim, and its parser
--- (stof over `\d+\.?\d*(min|[dhs])`) reads 30s and 30.0s alike: the value
--- swaps between two spellings of the same time. nil when there is no such line
--- in that form.
-function M.respellReminder(text)
-  local s = '\n' .. text
-  local a, b, lead, q, num, unit = s:find(
-    '(\n[ \t]*UpdateReminderTime[ \t]*=[ \t]*)(["\'])(%d+%.?%d*)(%a+)%2')
-  if not a then return nil end
-  if unit ~= 'min' and unit ~= 'd' and unit ~= 'h' and unit ~= 's' then return nil end
-  local alt
-  if not num:find('.', 1, true) then alt = num .. '.0'
-  elseif num:sub(-2) == '.0' then alt = num:sub(1, -3)
-  elseif num:sub(-1) == '0' or num:sub(-1) == '.' then alt = num:sub(1, -2)
-  else alt = num .. '0' end
-  return (s:sub(1, a - 1) .. lead .. q .. alt .. unit .. q .. s:sub(b + 1)):sub(2)
-end
-
--- Written beside and renamed over, so the tool never reads half a file: a
--- truncated config restarts the server with its AuthKey missing. `edit` turns
--- the text into the new text, or returns nil and why not.
-local function writeConfigWith(edit)
-  local path = at(M.paths.config)
-  local text = readFile(path)
-  if not text then return false, 'ServerConfig.toml is not in the server folder' end
-  local new, why = edit(text)
-  if not new then return false, why end
-  local tmp = path .. '.rm-tmp'
-  local f = io.open(tmp, 'wb')
-  if not f then return false, 'cannot write ' .. tmp end
-  f:write(new)
-  f:close()
-  -- os.rename cannot replace a file on Windows, so there it needs BeamMP's.
-  local canReplace = (FS and FS.Rename) or not IS_WINDOWS
-  if not (canReplace and rename(tmp, path)) then
-    os.remove(tmp)
-    for try = 1, 4 do
-      f = io.open(path, 'wb')
-      if f then f:write(new); f:close(); break end
-      if try < 4 then pause(0.25) end
-    end
-  end
-  if readFile(path) ~= new then return false, 'ServerConfig.toml did not take the change' end
-  return true
-end
-
-local function writeConfig(value)
-  return writeConfigWith(function (text)
-    local new = M.rewriteMap(text, value)
-    if not new then return nil, 'ServerConfig.toml has no Map line' end
-    return new
-  end)
-end
-
--- For update.lua: can the tool's config check be made to fire, and fire it.
-function M.canNudge()
-  local text = readFile(at(M.paths.config))
-  return text ~= nil and M.respellReminder(text) ~= nil
-end
-
-function M.nudgeConfig()
-  return writeConfigWith(function (text)
-    local new = M.respellReminder(text)
-    if not new then return nil, 'ServerConfig.toml has no UpdateReminderTime to change' end
-    return new
-  end)
-end
-
--- Seconds between the Management Tool's config checks, nil when the probe did
--- not find it checking.
-function M.checkEvery(info)
-  local mt = type(info) == 'table' and info.mtconfig == 'True' and type(info.mt) == 'table' and info.mt
-  local secs = mt and mt.checkRestartCfgTimer == 'True' and tonumber(mt.checkRestartCfgTimerSeconds)
-  return (secs and secs > 0) and secs or nil
-end
-
--- THE TOOL MISSES A CHANGE WRITTEN JUST AFTER A CHECK. It compares the file
--- with a copy it takes as it re-arms, up to a few tenths of a second after
--- each check, so a write in that gap is in the copy. Once a second while
--- waiting (`s` is the waiting state, with its probe): every interval plus 2
--- seconds UpdateReminderTime is respelt again. Never two in one interval:
--- the second would spell it back to the copy.
-function M.renudge(s)
-  if s.every == nil then
-    local secs = M.checkEvery(s.probe)
-    s.every = secs and (secs + 2) or false
-    s.nudgeIn = s.every or 0
-  end
-  if not s.every then return false end
-  s.nudgeIn = s.nudgeIn - 1
-  if s.nudgeIn > 0 then return false end
-  s.nudgeIn = s.every
-  return M.canNudge() and M.nudgeConfig() == true
-end
-
--- ---------------------------------------------------------------------------
--- Who started this server
--- ---------------------------------------------------------------------------
--- The chain on Windows is BeamMP-Server -> cmd (io.popen) -> powershell, so
--- the server is the grandparent of $PID and ITS parent tells us whether the
--- Management Tool is in charge. The tool keeps its restart settings in
--- user.config, and an unsaved setting is absent there, which means off.
--- No double quotes inside: the whole thing rides in one cmd argument.
-local PS_PROBE = table.concat({
-  "$p = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $PID);",
-  "$c = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $p.ParentProcessId);",
-  "$s = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $c.ParentProcessId);",
-  "$t = Get-CimInstance Win32_Process -Filter ('ProcessId=' + $s.ParentProcessId);",
-  "'pid=' + $s.ProcessId; 'exe=' + $s.ExecutablePath; 'name=' + $s.Name;",
-  "'cmd=' + $s.CommandLine; 'cwd=' + (Get-Location).Path; 'parent=' + $t.Name;",
-  "if ($t.Name -like '*Management*') {",
-  "  $u = Get-ChildItem -Path ($env:LOCALAPPDATA + '\\*\\BeamMP.Server.Management*\\*\\user.config')",
-  "    -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending | Select-Object -First 1;",
-  "  'mtconfig=' + [bool]$u;",
-  "  if ($u) { $x = [xml](Get-Content -Raw $u.FullName);",
-  "    foreach ($n in $x.configuration.userSettings.ChildNodes.setting) { 'mt.' + $n.name + '=' + $n.value } }",
-  "}",
-}, ' ')
-
--- /bin/sh from popen is a direct child, so $PPID is the server.
-local SH_PROBE = table.concat({
-  'echo pid=$PPID;',
-  'echo exe=$(readlink /proc/$PPID/exe);',
-  'echo cwd=$(readlink /proc/$PPID/cwd);',
-  'echo parent=$(ps -o comm= -p $(ps -o ppid= -p $PPID) 2>/dev/null);',
-  "tr '\\000' '\\n' < /proc/$PPID/cmdline | tail -n +2 | sed 's/^/arg=/'",
-}, ' ')
-
--- { pid, exe, name, cmd, cwd, parent, args = {}, mt = { setting = value } }.
--- Blocks for a second or so on Windows, which is why it runs once, at the
--- start of a switch, when no session is running.
-function M.probe()
-  local info = { args = {}, mt = {} }
-  local cmd = IS_WINDOWS
-    and ('powershell -NoProfile -NonInteractive -Command "' .. PS_PROBE .. '"')
-    or SH_PROBE
-  local ok, pipe = pcall(M.sys.popen, cmd)
-  if ok and pipe then
-    for line in pipe:lines() do
-      local k, v = line:match('^([%w%.]+)=(.*)$')
-      if k then
-        v = v:gsub('%s+$', '')
-        if k == 'arg' then info.args[#info.args + 1] = v
-        elseif k:sub(1, 3) == 'mt.' then info.mt[k:sub(4)] = v
-        else info[k] = v end
-      end
-    end
-    pipe:close()
-  end
-  info.pid = tonumber(info.pid)
-  if not info.cwd or info.cwd == '' then
-    ok, pipe = pcall(M.sys.popen, IS_WINDOWS and 'cd' or 'pwd')
-    if ok and pipe then
-      info.cwd = (pipe:read('l') or ''):gsub('%s+$', '')
-      pipe:close()
-    end
-  end
-  return info
-end
-
--- { container, panel }: whether this server runs in a container, from what one
--- leaves behind, so asking starts no process. Pterodactyl and Pelican set
--- P_SERVER_UUID and run in /home/container; Docker leaves /.dockerenv, Podman
--- /run/.containerenv. When the server exits its container stops, and takes any
--- helper it started with it. Tests set hostingCache.
-M.hostingCache = nil
-function M.hosting()
-  if M.hostingCache then return M.hostingCache end
-  local h = { container = false, panel = false }
-  if not IS_WINDOWS then
-    if os.getenv('P_SERVER_UUID') or os.getenv('HOME') == '/home/container' then
-      h.container, h.panel = true, true
-    elseif exists('/.dockerenv') or exists('/run/.containerenv')
-        or os.getenv('KUBERNETES_SERVICE_HOST') then
-      h.container = true
-    end
-  end
-  M.hostingCache = h
-  return h
-end
-
--- ---------------------------------------------------------------------------
 -- What the server started with, and switching without a restart
 -- ---------------------------------------------------------------------------
+-- For hosttools.lua to replace: what kind of host this is, and how long a
+-- self-stop has to wait on it.
+function M.hosting() return { container = false, panel = false } end
+function M.restartHold() return 0 end
+
 local function boot()
   if not M.boot then
     local zips = {}
@@ -602,18 +397,64 @@ function M.liveSet()
   return true
 end
 
--- A switch with no restart: a stock level, or a zip that was in
--- Resources/Client when the server started (the ones BeamMP offers).
-function M.isInstant(e)
-  if type(e) ~= 'table' or not M.liveSet() then return false end
-  if e.where == 'stock' then return true end
-  return e.where == 'client' and type(e.zip) == 'string' and boot().zips[e.zip:lower()] == true
+-- What BeamMP offers joining players, { [lower zip name] = bytes or true }.
+-- BeamMP 3.9+ keeps Resources/Client/mods.json, rewritten at its start and by
+-- `reloadmods`: a zip added since then switches with no restart too. An older
+-- one lists the folder at its start only, and a mods.json beside it is stale.
+function M.served()
+  local ok, major, minor = pcall(MP.GetServerVersion)
+  major, minor = tonumber(major), tonumber(minor)
+  if ok and major and minor and (major > 3 or (major == 3 and minor >= 9)) then
+    local text = readFile(clientDir() .. '/mods.json')
+    local parsed, data = pcall(host.jsonParse, text or '')
+    if text and parsed and type(data) == 'table' then
+      local out = {}
+      for name, mod in pairs(data) do
+        if type(name) == 'string' then
+          out[name:lower()] = type(mod) == 'table' and tonumber(mod.filesize) or true
+        end
+      end
+      return out
+    end
+  end
+  return boot().zips
 end
 
--- Seconds a self-stop has to wait on a game panel (see RESTART_SPACING).
-function M.restartHold(method)
-  if method ~= 'exit' or not M.hosting().panel then return 0 end
-  return math.max(0, boot().at + M.RESTART_SPACING - os.time())
+-- A switch with no restart: a stock level, or a zip BeamMP offers. A zip
+-- replaced since it was listed is not one: the download would fail its hash.
+-- `served` saves reading the list again for every map.
+function M.isInstant(e, served)
+  if type(e) ~= 'table' or not M.liveSet() then return false end
+  if e.where == 'stock' then return true end
+  if e.where ~= 'client' or type(e.zip) ~= 'string' then return false end
+  local size = (served or M.served())[e.zip:lower()]
+  if not size then return false end
+  if size == true then return true end
+  local f = io.open(clientDir() .. '/' .. e.zip, 'rb')
+  if not f then return false end
+  local now = f:seek('end')
+  f:close()
+  return now == size
+end
+
+-- Why a map that is not loaded cannot be switched to from here, and what to
+-- do: only without hosttools.lua, or when the map cannot be set at all.
+function M.needsLoading(e)
+  local live, why = M.liveSet()
+  if not live then
+    return why == 'blocked'
+      and ('Your host does not let plugins change the map. Set ' .. e.label
+        .. ' as the Map in your hosting panel, then restart the server.')
+      or ('Switching the map needs BeamMP-Server 3.6 or newer. Or set ' .. e.label
+        .. ' as the Map in ServerConfig.toml (or your hosting panel) and restart the server.')
+  end
+  if e.where == 'store' then
+    return e.label .. ' is in custom_maps, which this server cannot load by itself. Move '
+      .. tostring(e.zip) .. ' to Resources/Client, then type reloadmods in the server console '
+      .. '(BeamMP 3.9 or newer) or restart the server.'
+  end
+  return e.label .. ' was added after the server started. Type reloadmods in the server '
+    .. 'console (BeamMP 3.9 or newer) or restart the server, then switch again.'
 end
 
 local function dataPath(name) return at(M.paths.data .. '/' .. name) end
@@ -648,197 +489,11 @@ local function writePin(target)
   writeJson(dataPath('mapPin.json'), M.pin)
 end
 
--- ---------------------------------------------------------------------------
--- Restarting
--- ---------------------------------------------------------------------------
 local function cfg(key, fallback)
   local v = host.CFG and host.CFG[key]
   if v == nil then return fallback end
   return v
 end
-
-local function serverPort()
-  local text = readFile(at(M.paths.config)) or ''
-  return tonumber(text:match('\n[ \t]*Port[ \t]*=[ \t]*(%d+)')) or 30814
-end
-
--- Picks the method and says, in one sentence, what will happen. `noWatch` is
--- the updater's when it has no config line to change (canNudge), so the tool's
--- watch would never fire.
-function M.resolveRestart(info, noWatch)
-  local want = cfg('mapRestart', 'auto')
-  local underTool = type(info.parent) == 'string' and info.parent:lower():find('management') ~= nil
-  local grace = cfg('mapRestartGrace', 90)
-  local note
-  local boxed = M.hosting().container
-  if want == 'auto' then want = underTool and 'watch' or (boxed and 'exit' or 'relaunch') end
-  if noWatch and want == 'watch' then
-    want = 'relaunch'
-    note = underTool and 'Race Manager restarts the server itself, outside the Management Tool.' or nil
-  end
-  if want == 'watch' and underTool and info.mtconfig == 'True' then
-    local secs = M.checkEvery(info)
-    if secs then
-      -- Two intervals: room for the respell after a missed check (renudge).
-      return 'watch', 2 * secs + 15, 'The Management Tool restarts the server within '
-        .. secs .. ' seconds of the change.'
-    end
-    want = 'relaunch'
-    note = "The Management Tool's config check is off, so Race Manager restarts "
-      .. 'the server itself, outside the tool. Turn on "Check for config update '
-      .. 'and restart" to keep the tool in charge.'
-  end
-  -- Only these two stop the server from here; watch leaves it to the tool.
-  if (want == 'relaunch' or want == 'exit') and not M.sys.exit then
-    return 'manual', grace, 'This BeamMP build cannot stop itself. Restart the server by hand to finish.'
-  end
-  if want == 'watch' then
-    return 'watch', grace, 'Waiting up to ' .. grace .. ' seconds for the config '
-      .. 'check to restart the server'
-      .. (M.sys.exit and ', then Race Manager restarts it itself.' or '.')
-  end
-  if want == 'relaunch' then
-    return 'relaunch', grace, note or 'Race Manager starts the server again once it has stopped.'
-  end
-  if want == 'exit' then
-    return 'exit', grace, boxed
-      and 'The server stops, and your host starts it again. If it stays off, start it from your panel.'
-      or 'The server stops, and your service manager starts it again.'
-  end
-  return 'manual', grace, 'Restart the server by hand to finish.'
-end
-
-local function batQuote(s) return (tostring(s):gsub('%%', '%%%%')) end
-local function shQuote(s) return "'" .. tostring(s):gsub("'", "'\\''") .. "'" end
-local function psQuote(s) return "'" .. tostring(s):gsub("'", "''") .. "'" end
-
--- The helper that outlives this process. It waits until the old server is gone
--- (its PID when the probe found one) AND its UDP port is free, then starts the
--- same command line in the same folder, and gives up after five minutes.
---
--- THE PORT, NOT ONLY THE PID: a new server that cannot bind UDP shuts itself
--- straight down, and the log says only "bind() failed".
---
--- A GRACEFUL EXIT CAN HANG, and the server sat down for minutes: still
--- running after KILL_AFTER tries (about a second each), the old server is
--- stopped hard. Everyone is off and the files are in by then.
-function M.relaunchScript(info)
-  local cwd = (info.cwd and info.cwd ~= '') and info.cwd or '.'
-  local port = serverPort()
-  if IS_WINDOWS then
-    local exe = (info.exe and info.exe ~= '') and info.exe or (cwd .. '\\BeamMP-Server.exe')
-    local image = (info.name and info.name ~= '') and info.name or exe:match('[^\\/]+$')
-    local command = (info.cmd and info.cmd ~= '') and info.cmd or ('"' .. exe .. '"')
-    -- Full paths: with Git or Cygwin on PATH, `find` is the Unix one, every
-    -- check reads as "gone", and the new server starts on top of the old.
-    local sys32 = '%SystemRoot%\\System32\\'
-    local lines = {
-      '@echo off',
-      'rem Written by Race Manager to restart the server. Safe to delete.',
-      'title Race Manager: restarting BeamMP',
-      'cd /d "' .. batQuote(cwd) .. '"',
-      'set n=0',
-      ':wait',
-    }
-    if info.pid then
-      lines[#lines + 1] = sys32 .. 'tasklist.exe /NH /FI "PID eq ' .. info.pid .. '" 2>nul | '
-        .. sys32 .. 'find.exe /I "' .. image .. '" >nul'
-      lines[#lines + 1] = 'if errorlevel 1 goto free'
-      lines[#lines + 1] = 'if %n% equ ' .. M.KILL_AFTER .. ' ' .. sys32 .. 'taskkill.exe /F /PID '
-        .. info.pid .. ' >nul 2>&1'
-      lines[#lines + 1] = 'goto again'
-      lines[#lines + 1] = ':free'
-    end
-    for _, l in ipairs({
-      sys32 .. 'netstat.exe -ano | ' .. sys32 .. 'find.exe "UDP" | '
-        .. sys32 .. 'find.exe ":' .. port .. ' " >nul',
-      'if errorlevel 1 goto start',
-      ':again',
-      'set /a n+=1',
-      'if %n% geq 300 exit /b 1',
-      sys32 .. 'PING.EXE -n 2 127.0.0.1 >nul',
-      'goto wait',
-      ':start',
-      'start "BeamMP-Server" ' .. batQuote(command),
-      '',
-    }) do lines[#lines + 1] = l end
-    return table.concat(lines, '\r\n')
-  end
-  local exe = (info.exe and info.exe ~= '') and info.exe or './BeamMP-Server'
-  local argv = { shQuote(exe) }
-  for _, a in ipairs(info.args or {}) do argv[#argv + 1] = shQuote(a) end
-  local alive = info.pid and ('kill -0 ' .. info.pid .. ' 2>/dev/null || ') or ''
-  local kill = info.pid and ('  [ $n -eq ' .. M.KILL_AFTER .. ' ] && kill -9 ' .. info.pid .. ' 2>/dev/null')
-    or '  :'
-  return table.concat({
-    '#!/bin/bash',
-    '# Written by Race Manager to restart the server. Safe to delete.',
-    -- Anything inherited from the old server, closed. A socket still open here
-    -- keeps its port. bash only: dash reads "exec 12>&-" as a command and exits.
-    -- 255 is bash reading this file.
-    'if [ -n "$BASH_VERSION" ]; then',
-    '  for fd in /proc/$$/fd/*; do n=${fd##*/}',
-    '    case $n in 0|1|2|255) ;; *) eval "exec $n>&-" ;; esac',
-    '  done 2>/dev/null',
-    'fi',
-    'cd ' .. shQuote(cwd) .. ' || exit 1',
-    'n=0',
-    'while ' .. alive .. "ss -uln 2>/dev/null | grep -q ':" .. port .. " '; do",
-    '  n=$((n+1)); [ $n -ge 300 ] && exit 1',
-    kill,
-    '  sleep 1',
-    'done',
-    'exec ' .. table.concat(argv, ' '),
-    '',
-  }, '\n')
-end
-
-local function scriptPath()
-  return at(M.paths.data .. (IS_WINDOWS and '/relaunch.cmd' or '/relaunch.sh'))
-end
-
--- NOT `start` FROM HERE. Anything this process starts inherits its open
--- sockets and files, and `start` passes them on again, so the helper, and the
--- server it starts, kept the old server's UDP socket and the new one could
--- not bind its own port. Start-Process goes through ShellExecute, which
--- inherits nothing. The cmd and powershell in between exit at once.
-local function spawnRelauncher(info)
-  host.makeDirectory(at(M.paths.data))
-  local path = scriptPath()
-  local f = io.open(path, 'wb')
-  if not f then return false end
-  f:write(M.relaunchScript(info))
-  f:close()
-  local ok, res
-  if IS_WINDOWS then
-    local cwd = (info.cwd and info.cwd ~= '') and info.cwd or nil
-    local abs = path
-    if not abs:match('^%a:') and cwd then abs = cwd .. '\\' .. path end
-    abs = abs:gsub('/', '\\')
-    ok, res = pcall(M.sys.execute, 'powershell -NoProfile -NonInteractive -Command "'
-      .. 'Start-Process -FilePath ' .. psQuote(abs)
-      .. (cwd and (' -WorkingDirectory ' .. psQuote(cwd)) or '')
-      .. ' -WindowStyle Minimized"')
-  else
-    local log = at(M.paths.data .. '/relaunch.log')
-    ok, res = pcall(M.sys.execute, '(command -v bash >/dev/null && nohup bash ' .. shQuote(path)
-      .. ' || nohup sh ' .. shQuote(path) .. ') > ' .. shQuote(log) .. ' 2>&1 < /dev/null &')
-  end
-  -- os.execute is true only for exit code 0: PowerShell exits 1 if Start-Process failed.
-  return ok and res == true
-end
-
-local function stopServer(why)
-  print('[RaceManager] Stopping the server (' .. why .. ')')
-  -- For the next start: how long the server was down says whether the host
-  -- started it again by itself.
-  writeJson(dataPath('lastStop.json'), { at = os.time(), why = why })
-  M.sys.exit()
-end
-
--- For update.lua, which restarts the same way.
-function M.spawnRelauncher(info) return spawnRelauncher(info) end
-function M.stopServer(why) return stopServer(why) end
 
 -- ---------------------------------------------------------------------------
 -- State to the panel
@@ -896,6 +551,8 @@ local function snapshot(withList, err)
     error   = err or M.lastError,
     last    = M.last,
     restart = cfg('mapRestart', 'auto'),
+    -- The hosted version: maps that are not loaded cannot be switched to.
+    noRestart = not M.restarts or nil,
     container = M.hosting().container or nil,   -- what auto means
     voting  = cfg('mapVoting', true) == true,
     votePercent = cfg('mapVotePercent', 60),
@@ -915,11 +572,11 @@ local function snapshot(withList, err)
       instant = M.isInstant(v.target) or nil }
   end
   if withList then
-    local list = {}
+    local list, served = {}, M.served()
     for _, e in ipairs(M.catalog()) do
       list[#list + 1] = { name = e.name, label = e.label, zip = e.zip,
         where = e.where, current = e.current, default = e.default, custom = e.custom,
-        instant = M.isInstant(e) or nil }
+        instant = M.isInstant(e, served) or nil }
     end
     out.list = list
   end
@@ -996,6 +653,7 @@ local function begin(name, by)
   for _, e in ipairs(list) do if e.current then fromEntry = e end end
 
   local instant = M.isInstant(target)
+  if not instant and not M.restarts then return false, M.needsLoading(target) end
   if not instant and M.hosting().panel then
     -- A restart on a game panel needs the pin, and the pin needs MP.Set: the
     -- panel puts its own Map back at every start.
@@ -1049,72 +707,10 @@ local function begin(name, by)
   return true
 end
 
--- Move the zips, rewrite the config, then restart. Any failure before the
--- config is written puts the zips back, and the server carries on as it was.
-function M.execute()
-  local s = M.state
-  local target, from = s.target, s.fromEntry
-  local client, store = clientDir(), storeDir()
-  local moved = {}
-  local function undo()
-    for i = #moved, 1, -1 do rename(moved[i][2], moved[i][1]) end
-  end
-
-  if from and from.where == 'client' and from.zip and from.zip ~= target.zip then
-    host.makeDirectory(store)
-    local a, b = client .. '/' .. from.zip, store .. '/' .. from.zip
-    local ok, err = move(a, b)
-    if not ok then return fail(err) end
-    moved[#moved + 1] = { a, b }
-  end
-  if target.where == 'store' then
-    local a, b = store .. '/' .. target.zip, client .. '/' .. target.zip
-    local ok, err = move(a, b)
-    if not ok then undo(); return fail(err) end
-    moved[#moved + 1] = { a, b }
-  end
-
-  local value = '/levels/' .. target.name .. '/info.json'
-  local ok, err = writeConfig(value)
-  if not ok then undo(); return fail(err) end
-  -- In memory too, so a server that is never restarted still hands the new
-  -- map to anyone joining. Harmless when it is.
-  if MP.Set and MP.Settings and MP.Settings.Map ~= nil then
-    pcall(MP.Set, MP.Settings.Map, value)
-  end
-
-  host.makeDirectory(at(M.paths.data))
-  local f = io.open(pendingPath(), 'w')
-  if f then
-    f:write(host.jsonStringify({
-      to = target.name, label = target.label, from = s.from, at = os.time(), method = s.method,
-    }))
-    f:close()
-  end
-  print(string.format('[RaceManager] Map switch: ServerConfig.toml now says %s (%s)',
-    value, s.method))
-  -- A panel writes its own Map at the next start: remember this one. Anywhere
-  -- else the config just written holds it.
-  if M.hosting().panel then writePin(target) else M.clearPin() end
-
-  if s.method == 'relaunch' then
-    if spawnRelauncher(s.probe) then return stopServer('map switch, relaunch') end
-    s.method, s.note = 'manual', 'Could not start the relaunch helper. Restart the server by hand.'
-  elseif s.method == 'exit' then
-    return stopServer('map switch, exit')
-  elseif s.method == 'watch' then
-    s.phase, s.left = 'restarting', s.grace
-    return
-  end
-  s.phase = 'staged'
-  timerOff()
-  print('[RaceManager] Map switch staged: restart the server to load ' .. target.label)
-end
-
 -- No restart: the map is already loaded. The setting first, then the kick, so
 -- even the fastest rejoin lands on the new map. Nothing moves and the config is
 -- not written (the Management Tool would restart on it): the pin keeps it.
-function M.executeInstant()
+function M.switchLive()
   local s = M.state
   local target = s.target
   local value = '/levels/' .. target.name .. '/info.json'
@@ -1192,6 +788,7 @@ function M.voteStart(pid, raw)
   local ok, data = pcall(Util.JsonDecode, raw or '')
   local target, err = pick(ok and type(data) == 'table' and data.map)
   if not target then return tell(pid, err) end
+  if not M.restarts and not M.isInstant(target) then return tell(pid, M.needsLoading(target)) end
 
   M.voteSeq = M.voteSeq + 1
   local by = MP.GetPlayerName(pid) or ('player ' .. pid)
@@ -1275,13 +872,13 @@ function M.tick()
         'Everyone is disconnected in 5 seconds')
     end
     if s.left > 0 then return broadcast() end
-    if s.method == 'instant' then return M.executeInstant() end
+    if s.method == 'instant' then return M.switchLive() end
     s.phase, s.left = 'kicking', M.SETTLE
     kickEveryone()
   elseif s.phase == 'kicking' then
     s.left = s.left - 1
     if s.left > 0 then return end
-    M.execute()
+    M.moveAndRestart()
   elseif s.phase == 'restarting' then
     s.left = s.left - 1
     if s.left > 0 then
@@ -1293,8 +890,8 @@ function M.tick()
     end
     print('[RaceManager] Map switch: nothing restarted the server in ' .. s.grace
       .. ' seconds; restarting it from here')
-    if M.sys.exit and spawnRelauncher(s.probe) then
-      return stopServer('map switch, relaunch after the wait')
+    if M.sys.exit and M.spawnRelauncher(s.probe) then
+      return M.stopServer('map switch, relaunch after the wait')
     end
     s.phase = 'staged'
     timerOff()
@@ -1477,6 +1074,17 @@ function M.init(h)
   function RM_MapTick() M.tick() end
   function RM_Map_onPlayerAuth() return M.onPlayerAuth() end
   function RM_Map_onPlayerDisconnect(pid) M.onPlayerDisconnect(pid) end
+end
+
+-- The half that starts processes, when this install has it.
+local haveTools, tools = pcall(require, 'hosttools')
+if haveTools and type(tools) == 'table' and tools.maps then
+  tools.maps(M, {
+    at = at, readFile = readFile, exists = exists, pause = pause, rename = rename, move = move,
+    clientDir = clientDir, storeDir = storeDir, dataPath = dataPath, writeJson = writeJson,
+    boot = boot, cfg = cfg, fail = fail, timerOff = timerOff, writePin = writePin,
+    pendingPath = pendingPath,
+  })
 end
 
 return M
