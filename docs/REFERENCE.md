@@ -91,7 +91,7 @@ hold the field, count down, run, take finished cars off the track, give
 everybody their car back. The only things that differ are the lap target, how
 a lap is scored (best lap in qualifying, running order in the race), and the
 qualifying **out lap** - the first lap of a qualifying session is not timed,
-because it starts from a standing grid (see [Step 5](#step-5--qualifying)).
+because it starts from a standing grid (see [Step 5](#step-5---qualifying)).
 
 ### Step 1 - Open the app
 
@@ -578,14 +578,16 @@ not, free roam included.
 
 - **The readout.** The driver bar and the full panel's status line show `TIRES`
   with the tread left on each tire, front left first: green, amber under 50%,
-  red under 25% or flat. Hover a tire for its name and figures. BeamNG's own
-  damage app is not used: it lights a tire for any damage at all and clears
-  only on a reset, so it cannot show how worn a tire is.
+  red under 25%, flat, or gone with its wheel. Hover a tire for its name and
+  figures. BeamNG's own damage app is not used: it lights a tire for any damage at
+  all and clears only on a reset, so it cannot show how worn a tire is.
 - **Fresh tires** at the start of each session, at a pit stop with Tires (see
   [Pit services](#pit-services-fuel-tires-and-repair)), and on a reset outside a
-  session or practice, the same way a reset there repairs the car. In a session
-  or practice the wear stays through a reset and a vehicle reload (Ctrl+R, a
-  parts change), so neither is a free set of tires.
+  session or practice, the same way a reset there repairs the car. Auto practice
+  is outside a session here. In a session or a practice you started the wear
+  stays through a reset and a vehicle reload (Ctrl+R, a parts change), so
+  neither is a free set of tires, unless race control has
+  [resets fit fresh tires](#resets-and-tires).
 - **Rate** is how fast tires wear, 100% as shipped: 200% wears them twice as
   fast. How long a set lasts depends on the car and the driving, so try a few
   laps and set it to the length of your races.
@@ -593,17 +595,27 @@ not, free roam included.
   flat, deflated the way the game deflates a punctured tire, instead of running
   on at the worn grip. Only a reset fixes a flat, and in a session or practice
   the wear stays through one: a reset puts the tire back up and it goes flat
-  again at once. New tires at a pit stop fix it, and that stop's reset needs
+  again within a second. New tires at a pit stop fix it, and that stop's reset needs
   **Repair** allowed: with repairs off a flat stays flat. Outside a session a
   reset is a fresh set, as always.
+- **By zone.** The inner, center and outer tread wear apart, by the share of the
+  work each does: negative camber wears the inner third first. The tread shown for
+  a tire, its grip and its flats go by the three together.
+- **Heat changes wear**, off as shipped, needs [warm-up](#tire-warm-up) on too. An
+  overheated tire then wears faster, up to three times as fast 40 °C over its
+  window, and a cold one up to 15% faster.
 - **Only your own car.** Each driver's game wears their own car and nobody
   else's. Nothing about wear is sent between drivers or to the server, so it
   adds no network traffic and two games cannot disagree about it. A rival's car
   on your screen is worn by their game.
 
 Each tire's wear comes from its slip energy, the game's own measure of the
-work a sliding tire does, and grip is the friction of the tire's tread, scaled
-the way the game scales it for a flat. A flat tire is left as the game made it.
+work a sliding tire does. Dirt, sand, grass, gravel, mud and snow give way under
+the tire and take part of it, so the same slide wears a tire less there. Soft
+rubber wears faster than hard: a race slick 20% faster than a sport tire. Grip is
+the friction of the tire's tread, scaled the way the game scales it for a flat. A
+flat tire is left as the game made it. [TIRE_MODEL.md](TIRE_MODEL.md#wear) has the
+figures.
 
 Set under **Race → Tires and drafting**: **Tire wear** on or off, **Rate** (10-1000%),
 **Worn grip** (50-99%) and **Flat when worn out**. Locked while a session runs
@@ -613,36 +625,103 @@ and kept in [rulesets](#rulesets).
 
 Off as shipped, and separate from [tire wear](#tire-wear): either, both or
 neither. With it on, tires start cold and grip less, down to **Cold grip** (90%
-as shipped) when stone cold, until they are driven up to working heat. Sliding,
-wheelspin and hard braking warm a tire fastest, rolling under load slowly. A
-tire cools when the car stands, and faster at speed when it is not being
-worked. BeamNG's stock tires have no heat of their own, so this is the only
-heat on them.
+as shipped) when stone cold, until they are driven up to working heat: one to
+two laps at race pace. Sliding, wheelspin and hard braking warm a tire fastest,
+rolling under load slowly. A tire cools when the car stands, and faster at speed
+when it is not being worked. BeamNG's stock tires have no heat of their own, so
+this is the only heat on them.
+
+Each tire has four temperatures: the inner, center and outer thirds of the tread
+and the core under them. The tread moves in seconds, so a locked wheel spikes it
+and a straight cools it; the core takes a lap or more. Negative camber works the
+inner third, and a corner the outer third of the tires carrying the car. The
+working window goes by the tire's tread: 85 to 105 °C for a race slick, 68 to 88
+for a standard road tire, 64 to 84 for an off-road one. The whole model, with every
+constant, is in [TIRE_MODEL.md](TIRE_MODEL.md).
 
 - **Cold tires** at the start of each session, out of a pit stop with Tires
   (the new ones only), and on a reset outside a session or practice. In a
   session or practice the heat stays through a reset and a vehicle reload.
-- **The readout** adds each tire's temperature to `TIRES`: blue while cold,
-  amber warming, green at working heat (about 90°). The degrees are for show;
-  the grip follows the heat behind them.
-- **Rate** is how fast tires warm, 100% as shipped: 200% takes half the work.
+- **The readout** adds each tire's temperature in °C to `TIRES`, tread and core
+  together: blue while cold, amber warming, green in the window, red above it.
+- **The ground counts.** Sliding on dirt, sand, grass or snow heats a tire less
+  than the same slide on pavement.
+- **The air counts.** Fresh tires start at the map's temperature, and a hot day
+  warms them sooner.
+- **Rate** is how much heat sliding makes, 100% as shipped. 200% warms tires
+  about twice as fast, and also leaves them well over the window at race pace.
+- **Overheating** (off as shipped): a tire above its window loses grip, down to
+  **Hot grip** (85% as shipped) 40 °C over it, and gets it back as it cools. Off, a
+  hot tire keeps full grip and only shows red.
+- **Brake heat** (off as shipped) lets hot brakes warm the core, and the inner
+  third a little. A car without brake temperatures is not affected.
 - **With wear on too** the two multiply: a half-worn cold tire has both cuts.
 - **Only your own car**, as with wear: nothing is sent between drivers.
+- **Details and Log to file** are each driver's own, beside their pit plan while
+  wear or warm-up is on. Details turns the [Tires app](#tires-prm) into a table of
+  figures; the log writes a spreadsheet file to
+  `settings/raceManager/tirelogs/` in the BeamNG user folder until switched off.
 
 Set under **Race → Tires and drafting**: **Tire warm-up** on or off, **Rate** (25-400%) and
-**Cold grip** (50-99%). Locked while a session runs and kept in
-[rulesets](#rulesets).
+**Cold grip** (50-99%), and with it on **Brake heat**, **Overheating** with its **Hot
+grip** (50-99%) and, with wear on, **Heat changes wear**. Locked while a session runs
+and kept in [rulesets](#rulesets).
+
+#### Resets and tires
+
+**Reset in a session** (`tireResetFresh`), under **Race → Tires and drafting**
+while wear or warm-up is on, is what a driver's reset does to their tires in a
+session or a practice they started:
+
+- **Keep tires**, as shipped: wear and heat stay, so a reset is no free tire
+  change.
+- **Fresh tires**: every reset fits a new, cold set on all four corners, and so
+  does a vehicle reload. A flat is fixed with it.
+
+With Fresh tires only a driver's own reset counts. A reset refused because the
+[allowance](#vehicle-reset-limits) is used up changes nothing, nor does one while
+the car is held on the grid or in a stall. A pit stop changes the
+tires it was asked to: a Repair stop is BeamNG's reset too, and leaves the wear
+as it was.
+
+Outside a session a reset always fits fresh tires, whichever is set. Locked
+while a session runs and kept in [rulesets](#rulesets).
+
+#### Brake cooling
+
+Off as shipped, and separate from tire wear and warm-up. With **Brake cooling** set
+to **Drivers choose** under **Race → Tires and drafting**, each driver gets two
+sliders for their own car, front and rear, from 50 to 150% of the car's stock
+cooling, in steps of 5.
+
+- **Where.** In the Race Entry row beside the pit plan, and on the driver bar in the
+  small HUD. The degrees beside each are the discs at that end, live. **Stock** puts
+  both back to 100%.
+- **Between sessions only.** While a session runs the sliders give way to the
+  figures. Practice is not a session, so it is where to try a setting.
+- **Kept for each model of car**, on that PC, in
+  `settings/raceManager/brakecooling.json` in the BeamNG user folder. A setting stays
+  through resets and vehicle reloads.
+- **What it does.** Less cooling runs hotter brakes, and more runs colder ones. Road
+  pads fade as they get hot, and race pads grip less cold. With
+  [Brake heat](#tire-warm-up) on, hotter brakes also warm the tires.
+- **Cars without brake temperatures** say **not on this car**: BeamNG has nothing
+  there to cool.
+- **Only your own car**, as with tires: nothing is sent between drivers.
+
+Switched off, every car is on its stock cooling and saved settings wait. Kept in
+[rulesets](#rulesets). The figures are in [TIRE_MODEL.md](TIRE_MODEL.md#brake-cooling).
 
 #### Switching tires off between sessions
 
 Off as shipped. With **Drivers may switch off** set to **Between sessions**
-under **Race → Tires and drafting** (shown while wear or warm-up is on), each driver may
-switch tire wear and warm-up off for their own car, to test alone without
-wearing out a set or waiting for heat.
+under **Race → Tires and drafting** (shown while wear, warm-up or brake cooling is
+on), each driver may switch all three off for their own car, to test alone
+without wearing out a set or waiting for heat.
 
 - **The driver's switch** is in the Race Entry row, and on the driver bar in
-  the small HUD: **Tire wear ✓ On** or **Off** (it names warm-up too when that
-  is on). It shows only while the switch can work.
+  the small HUD: **Tire wear ✓ On** or **Off** (it names warm-up and brake
+  cooling too when they are on). It shows only while the switch can work.
 - **Between sessions only.** No session from the grid to the flag, and no
   started practice. Auto practice counts as between sessions, and a lap driven
   with tires switched off sets no [practice time](#practice-times). Any session or started practice runs
@@ -1819,9 +1898,15 @@ crossed, so it is not left stuck, and the skip costs a **warning**, then the
 | Worn grip | `tireWearGrip` | `85` | 50-99 %: the grip a worn-out tire keeps |
 | Flat when worn out | `tireWearFlat` | `false` | `true`: a tire worn to 0% goes flat (see [Tire wear](#tire-wear)) |
 | Tire warm-up | `tireWarmup` | `false` | `true`: tires start cold and grip less until warm (see [Tire warm-up](#tire-warm-up)) |
-| Rate | `tireWarmupRate` | `100` | 25-400 %: how fast tires warm, 200 twice as fast |
+| Rate | `tireWarmupRate` | `100` | 25-400 %: how much heat sliding makes, 200 twice as much |
 | Cold grip | `tireColdGrip` | `90` | 50-99 %: the grip of a stone-cold tire |
-| Drivers may switch off | `tireOptOut` | `false` | `true` lets each driver switch tire wear and warm-up off for their own car between sessions (see [Switching tires off between sessions](#switching-tires-off-between-sessions)) |
+| Brake heat | `tireBrakeHeat` | `false` | `true`: hot brakes warm the tires. Needs warm-up |
+| Overheating | `tireOverheat` | `false` | `true`: a tire above its working heat loses grip. Needs warm-up |
+| Hot grip | `tireHotGrip` | `85` | 50-99 %: the grip of a tire 40 °C or more over its working window |
+| Heat changes wear | `tireHeatWear` | `false` | `true`: overheated tires wear faster. Needs wear and warm-up |
+| Reset in a session | `tireResetFresh` | `false` | `true`: a driver's reset in a session or practice fits fresh, cold tires (see [Resets and tires](#resets-and-tires)) |
+| Brake cooling | `brakeCooling` | `false` | `true` lets each driver set the front and rear brake cooling of their own car between sessions (see [Brake cooling](#brake-cooling)) |
+| Drivers may switch off | `tireOptOut` | `false` | `true` lets each driver switch tire wear, warm-up and brake cooling off for their own car between sessions (see [Switching tires off between sessions](#switching-tires-off-between-sessions)) |
 | Extra joker | `jokerExtra` | `"time"` | `"time"` or `"dsq"`: what a second [joker](#rallycross-joker-laps) run costs |
 | + s each | `jokerExtraSeconds` | `30` | 0-300, in steps of 0.5, per extra run under `"time"`, 0 none |
 | Joker on lap 1 | `jokerLap1` | `false` | `true` opens racing lap 1 to the joker |
@@ -5333,7 +5418,7 @@ Everything except ending the cup:
 
 Cup state lives in `Resources/Server/PhoenixRM Server/cup.json`, written on every
 change. It is deliberately **not** in the `results/` folder, because
-[Clear Results Cache](#step-7--results) deletes everything there.
+[Clear Results Cache](#step-7---results) deletes everything there.
 
 ### Standings
 
@@ -5759,18 +5844,34 @@ it went.
 
 | On each tire | What it means |
 |---|---|
-| The rubber inside, filled from the bottom | Tread left, with wear on: green, amber under 50%, red under 25% |
-| The outline | Heat, with warm-up on: blue cold, amber warming, green at working heat |
-| The big figure | Tread left in percent (heat in degrees with wear off) |
-| The figure under it | Heat in degrees, with both on |
+| Three bands of rubber, filled from the bottom | Tread left on the inner, center and outer third, and with warm-up on the heat of each: blue cold, amber warming, green in the window, red over it |
+| The number on the tire | The core's temperature |
+| The outline | The whole tire's heat, in the same colors |
+| The big figure | Tread left in percent: green, amber under 50%, red under 25% (the tire's °C with wear off) |
+| The figure under it | The whole tire's °C, with both on |
+| Three small figures | The thirds' °C, in the order they sit on the car |
 | `GRIP` | The grip the tire has now against a new, warm one: wear and heat together |
 | `FLAT`, a dashed red outline | A flat. Only a repair fixes it |
+| `GONE`, a dotted gray outline | No tire there: the wheel broke off, or the tire tore off it |
 | A dashed white box | Your next pit stop changes this tire. The line under the car says which: `NEXT STOP: FRONTS` |
 
-With wear off the rubber is full and glows the heat color instead. A corner
-with more than one tire (duals, a second rear axle) shows its worst one, a flat
-first, then the least grip, with `x2` under it. The degrees are for show: heat
-0 is 20 degrees and working heat 90.
+The words on the car are what else race control has on: `BRAKES` (hot brakes
+warm the tires), `OVERHEAT` (too hot loses grip), `HOT WEAR` (too hot wears
+faster), `RESETS` (a reset in a session fits fresh tires) and `COOLING` (you may
+set your brake cooling).
+
+With wear off the bands are full. With warm-up off they take the big figure's
+color. A corner with more than one tire (duals, a second rear axle) shows its
+worst one, a lost tire first, then a flat, then the least grip, with `x2` under it.
+
+**Details**, a button beside your pit plan in the main panel, swaps the car for a
+card a tire, scaled to the app's box. At the size the app comes in they would be
+too small to read, so the app keeps the car and asks for a bigger box: make it
+about 400 by 320. Each card has the tread left, of the tire and of each third, what
+wear and heat leave of its grip, the ground it is on, its camber, load and brake
+temperature, its working window, and the watts each source of heat puts into or
+takes out of every zone. Only you see it, and it stays as you left it.
+[TIRE_MODEL.md](TIRE_MODEL.md) says what each row is.
 
 **Cost.** None of its own: it hears the same two updates a second that feed the
 driver bar's readout, and writes them into a fixed drawing with no Angular

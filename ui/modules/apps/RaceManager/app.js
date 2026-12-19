@@ -100,6 +100,8 @@ angular.module('beamng.apps')
         // Tire warm-up: how fast (100 normal) and a cold tire's grip (%).
         tireWarmupRate: 100,
         tireColdGrip: 90,
+        // An overheated tire's grip (%).
+        tireHotGrip: 85,
         // A second joker run: the seconds it costs under 'time'.
         jokerExtraSecs: 30,
         // A jump start: the seconds it costs under 'time'.
@@ -363,15 +365,19 @@ angular.module('beamng.apps')
       // What this driver's next stop does (the client Lua owns it). tireSet:
       // which tires, with tire wear on.
       $scope.pitPlan = { fuel: true, repair: true, tires: true, tireSet: 'all' };
-      // Tire wear and warm-up, the server's rules: on every driver's own car.
-      // optOut: drivers may switch both off for their own car between events.
-      // flat: a tire worn to 0% goes flat.
+      // Tires and brake cooling, the server's rules: on every driver's own car.
+      // optOut: drivers may switch all of it off for their own car between
+      // events. flat: a tire worn to 0% goes flat. resetFresh: a reset in a
+      // session fits fresh tires.
       $scope.tireWear = { on: false, rate: 100, grip: 85, flat: false, warmup: false, warmRate: 100, coldGrip: 90,
-                          optOut: false };
+                          resetFresh: false, brakeHeat: false, heatWear: false, overheat: false, hotGrip: 85,
+                          brakeCooling: false, optOut: false };
       // Our car's tires, from the client Lua (RaceManagerTires): wear 0 fresh
-      // to 1 worn out, heat 0 cold to 1 working, front left first. canOff:
-      // this driver's own switch is live (allowed, and no event running).
-      $scope.tires = { on: false, wear: false, warm: false, wheels: [], canOff: false };
+      // to 1 worn out, temp in C (inner, center, outer, core, effective),
+      // front left first. window: the C they are judged by. canOff: this
+      // driver's own switch is live (allowed, and no event running).
+      $scope.tires = { on: false, wear: false, warm: false, wheels: [], canOff: false, window: null,
+                       logging: false, logFile: '' };
       // Put display names on BeamMP's nametags as well as on the board.
       // Server-owned so every client agrees; each client applies it locally,
       // because a nametag is drawn from that machine's own player list.
@@ -3134,8 +3140,13 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             if ($scope.tireWear.grip !== twGrip) { $scope.settingsUi.tireWearGrip = twGrip; }
             if ($scope.tireWear.warmRate !== twWarmRate) { $scope.settingsUi.tireWarmupRate = twWarmRate; }
             if ($scope.tireWear.coldGrip !== twCold) { $scope.settingsUi.tireColdGrip = twCold; }
+            var twHot = typeof tw.hotGrip === 'number' ? tw.hotGrip : 85;
+            if ($scope.tireWear.hotGrip !== twHot) { $scope.settingsUi.tireHotGrip = twHot; }
             $scope.tireWear = { on: tw.on === true, rate: twRate, grip: twGrip, flat: tw.flat === true,
-              warmup: tw.warmup === true, warmRate: twWarmRate, coldGrip: twCold, optOut: tw.optOut === true };
+              warmup: tw.warmup === true, warmRate: twWarmRate, coldGrip: twCold,
+              resetFresh: tw.resetFresh === true, brakeHeat: tw.brakeHeat === true, heatWear: tw.heatWear === true,
+              overheat: tw.overheat === true, hotGrip: twHot, brakeCooling: tw.brakeCooling === true,
+              optOut: tw.optOut === true };
           }
           $scope.nametags = !!data.nametags;
           $scope.qualiOutLap = !!data.qualiOutLap;
@@ -3289,7 +3300,16 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         if (!data) { return; }
         $scope.$evalAsync(function () {
           $scope.tires = { on: data.on === true, wear: data.wear === true, warm: data.warm === true,
-            wheels: toArray(data.wheels), canOff: data.canOff === true };
+            wheels: toArray(data.wheels), canOff: data.canOff === true, window: data.window || null,
+            logging: data.logging === true, logFile: data.logFile || '', cooling: data.cooling || null };
+          // Not under the driver's hand: a push sent before their last move
+          // would pull the slider back.
+          if ($scope.tires.cooling && Date.now() > coolingHeldUntil) {
+            $scope.brakeUi.front = $scope.tires.cooling.front;
+            $scope.brakeUi.rear = $scope.tires.cooling.rear;
+          }
+          // Lua reloaded under the panel: it lost this too.
+          if ($scope.tires.on && (data.details === true) !== $scope.tireDetails) { pushTireDetails(); }
           // Lua reloaded under the panel: it lost the driver's switch.
           if ($scope.tires.canOff && (data.off === true) !== $scope.tiresOff) { pushTiresOff(); }
           if (typeof data.set === 'string') { $scope.pitPlan.tireSet = data.set; }
@@ -7060,66 +7080,59 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         var r = $scope.pitStopRule;
         return $scope.tireWear.on && r.tireChange !== 'set' && !r.lockPlan;
       };
+      // What stands in for a lost tire's figures: its last ones say nothing.
+      $scope.tireLost = function (w) { return w.gone ? 'GONE' : w.flat ? 'FLAT' : ''; };
       // A tire's tread left, in percent.
       $scope.tireLeft = function (w) {
         return Math.max(0, Math.round((1 - (w.wear || 0)) * 100));
       };
       $scope.tireClass = function (w) {
-        if (w.flat) { return 'rm-tire-flat'; }
+        if ($scope.tireLost(w)) { return 'rm-tire-flat'; }
         if (!$scope.tires.wear) { return $scope.tireHeatClass(w); }
         var left = 1 - (w.wear || 0);
         return left > 0.5 ? 'rm-tire-ok' : left > 0.25 ? 'rm-tire-low' : 'rm-tire-worn';
       };
-      // A tire's temperature for show: heat 0 is 20 C, working heat (1) 90 C.
+      // A tire's effective temperature, what its grip goes by.
       $scope.tireTemp = function (w) {
-        return Math.round(20 + 70 * (w.heat || 0)) + '°';
+        var t = toArray(w.temp)[4];
+        return typeof t === 'number' ? Math.round(t) + '°' : '';
       };
-      $scope.tireHeatClass = function (w) {
-        var h = w.heat || 0;
-        return h < 0.5 ? 'rm-tire-cold' : h < 0.95 ? 'rm-tire-warming' : 'rm-tire-ok';
-      };
+      // Against the working window, as the Tires app colors it.
+      function tireBand(w) {
+        var t = toArray(w.temp)[4], win = w.window || $scope.tires.window;
+        if (typeof t !== 'number' || !win) { return 'cold'; }
+        return t > win.hi ? 'over' : t >= win.lo ? 'ok' : t >= (win.lo + win.air) / 2 ? 'warming' : 'cold';
+      }
+      var TIRE_BAND = { cold: 'cold', warming: 'warming', ok: 'at working heat', over: 'too hot' };
+      $scope.tireHeatClass = function (w) { return 'rm-tire-' + tireBand(w); };
       $scope.tireTitle = function (w) {
         var p = [w.name];
+        if (w.gone) { return w.name + ', gone'; }
         if ($scope.tires.wear) { p.push($scope.tireLeft(w) + '% tread'); }
         if ($scope.tires.warm) {
-          var h = w.heat || 0;
-          p.push($scope.tireTemp(w) + 'C, ' + (h < 0.5 ? 'cold' : h < 0.95 ? 'warming' : 'at working heat'));
+          p.push($scope.tireTemp(w) + 'C, ' + TIRE_BAND[tireBand(w)]);
         }
         if (w.flat) { p.push('flat'); }
         return p.join(', ');
       };
-      // Tire wear and warm-up, the admin's: on or off, how fast, the grip of a
-      // worn tire and of a cold one. A blank box is mid-edit: nothing is sent.
-      function sendTireWear(on, warmup, optOut, flat) {
+      // Tires, the admin's. Every switch and box goes at once, with `flip`
+      // turned over; a blank box keeps the server's number.
+      function sendTireWear(flip) {
         var ui = $scope.settingsUi, t = $scope.tireWear;
-        var rate = parseInt(ui.tireWearRate, 10);
-        var grip = parseInt(ui.tireWearGrip, 10);
-        var warmRate = parseInt(ui.tireWarmupRate, 10);
-        var cold = parseInt(ui.tireColdGrip, 10);
-        if (isNaN(rate)) { rate = t.rate; }
-        if (isNaN(grip)) { grip = t.grip; }
-        if (isNaN(warmRate)) { warmRate = t.warmRate; }
-        if (isNaN(cold)) { cold = t.coldGrip; }
-        bngApi.engineLua('raceManager.setTireWear(' + (on ? 'true' : 'false') + ', ' + rate + ', ' + grip + ', '
-          + (warmup ? 'true' : 'false') + ', ' + warmRate + ', ' + cold + ', ' + (optOut ? 'true' : 'false') + ', '
-          + (flat ? 'true' : 'false') + ')');
+        var args = [];
+        ['on', 'flat', 'warmup', 'resetFresh', 'brakeHeat', 'heatWear', 'overheat', 'brakeCooling',
+          'optOut'].forEach(function (k) {
+          args.push(k + '=' + ((k === flip) !== !!t[k] ? 'true' : 'false'));
+        });
+        var boxes = { rate: ui.tireWearRate, grip: ui.tireWearGrip, warmRate: ui.tireWarmupRate,
+                      coldGrip: ui.tireColdGrip, hotGrip: ui.tireHotGrip };
+        Object.keys(boxes).forEach(function (k) {
+          var n = parseInt(boxes[k], 10);
+          args.push(k + '=' + (isNaN(n) ? t[k] : n));
+        });
+        bngApi.engineLua('raceManager.setTireWear({' + args.join(',') + '})');
       }
-      $scope.toggleTireWear = function () {
-        var t = $scope.tireWear;
-        sendTireWear(!t.on, t.warmup, t.optOut, t.flat);
-      };
-      $scope.toggleTireWarmup = function () {
-        var t = $scope.tireWear;
-        sendTireWear(t.on, !t.warmup, t.optOut, t.flat);
-      };
-      $scope.toggleTireOptOut = function () {
-        var t = $scope.tireWear;
-        sendTireWear(t.on, t.warmup, !t.optOut, t.flat);
-      };
-      $scope.toggleTireFlat = function () {
-        var t = $scope.tireWear;
-        sendTireWear(t.on, t.warmup, t.optOut, !t.flat);
-      };
+      $scope.toggleTire = function (key) { sendTireWear(key); };
       // THE DRIVER'S OWN SWITCH: tires off for their car between events, where
       // race control allows it. Kept here and sent to Lua, which holds it in
       // force only while no event runs.
@@ -7134,18 +7147,67 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         pushTiresOff();
       };
       pushTiresOff();
+      // THE DRIVER'S OWN VIEW of their tires: the figures behind the grip under
+      // the Tires app, kept here, and a log file, never kept: nobody should
+      // find they have been writing one for weeks.
+      $scope.tireDetails = loadPref('tireDetails', false) === true;
+      function pushTireDetails() {
+        bngApi.engineLua('if raceManager and raceManager.setTireDetails then '
+          + 'raceManager.setTireDetails(' + ($scope.tireDetails ? 'true' : 'false') + ') end');
+      }
+      $scope.toggleTireDetails = function () {
+        $scope.tireDetails = !$scope.tireDetails;
+        savePref('tireDetails', $scope.tireDetails);
+        pushTireDetails();
+      };
+      $scope.toggleTireLog = function () {
+        bngApi.engineLua('if raceManager and raceManager.setTireLog then '
+          + 'raceManager.setTireLog(' + ($scope.tires.logging ? 'false' : 'true') + ') end');
+      };
+      pushTireDetails();
+      // THE DRIVER'S BRAKE COOLING, percent of stock. Lua keeps it for each model
+      // of car, and refuses it while a session runs.
+      $scope.brakeUi = { front: 100, rear: 100 };
+      var coolingHeldUntil = 0, coolingTimer = null;
+      $scope.applyBrakeCooling = function () {
+        coolingHeldUntil = Date.now() + 1500;
+        clearTimeout(coolingTimer);
+        coolingTimer = setTimeout(function () {
+          coolingTimer = null;
+          bngApi.engineLua('if raceManager and raceManager.setBrakeCooling then raceManager.setBrakeCooling('
+            + (parseInt($scope.brakeUi.front, 10) || 100) + ',' + (parseInt($scope.brakeUi.rear, 10) || 100) + ') end');
+        }, 250);
+      };
+      $scope.stockBrakeCooling = function () {
+        $scope.brakeUi.front = $scope.brakeUi.rear = 100;
+        $scope.applyBrakeCooling();
+      };
+      $scope.brakeCoolingStock = function () {
+        return Number($scope.brakeUi.front) === 100 && Number($scope.brakeUi.rear) === 100;
+      };
+      // What the setting is doing: the discs' heat at that end of the car.
+      $scope.discTemp = function (c) { return typeof c === 'number' ? Math.round(c) + '°' : ''; };
+      $scope.brakeCoolingTitle = function () {
+        var c = $scope.tires.cooling || {};
+        if (c.none) { return 'This car has no brake temperatures, so brake cooling changes nothing on it.'; }
+        return 'Your brake cooling, in percent of stock, kept for this model of car. Less: hotter brakes, which fade, '
+          + 'and warmer tires where race control has Brake heat on. More: colder brakes. The degrees are the discs now. '
+          + (c.locked ? 'Locked while a session runs.' : 'Locked once a session starts.');
+      };
       // What the switch turns off, as the server has it on.
       $scope.tiresOffName = function () {
         var t = $scope.tireWear;
-        return t.on && t.warmup ? 'Tire wear and warm-up' : (t.warmup ? 'Tire warm-up' : 'Tire wear');
+        var name = t.on && t.warmup ? 'Tire wear and warm-up' : (t.warmup ? 'Tire warm-up' : (t.on ? 'Tire wear' : ''));
+        if (!t.brakeCooling) { return name || 'Tire wear'; }
+        return name ? name.replace(' and ', ', ') + ' and brake cooling' : 'Brake cooling';
       };
       $scope.applyTireWear = function () {
         var ui = $scope.settingsUi;
-        var boxes = [ui.tireWearRate, ui.tireWearGrip, ui.tireWarmupRate, ui.tireColdGrip];
+        var boxes = [ui.tireWearRate, ui.tireWearGrip, ui.tireWarmupRate, ui.tireColdGrip, ui.tireHotGrip];
         for (var i = 0; i < boxes.length; i++) {
           if (isNaN(parseInt(boxes[i], 10))) { return; }
         }
-        sendTireWear($scope.tireWear.on, $scope.tireWear.warmup, $scope.tireWear.optOut, $scope.tireWear.flat);
+        sendTireWear();
       };
       $scope.setPitStopMissed = function (mode) {
         if (mode !== 'dsq' && mode !== 'time') { return; }
@@ -7357,11 +7419,16 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             p.push(tw.on ? 'Wear ' + tw.rate + '%, worn grip ' + tw.grip + '%' + (tw.flat ? ', flat at 0%' : '')
               : 'No tire wear');
             p.push(tw.warmup ? 'warm-up ' + tw.warmRate + '%, cold grip ' + tw.coldGrip + '%' : 'no warm-up');
+            if (tw.warmup && tw.brakeHeat) { p.push('brake heat'); }
+            if (tw.warmup && tw.overheat) { p.push('overheating, hot grip ' + tw.hotGrip + '%'); }
+            if (tw.on && tw.warmup && tw.heatWear) { p.push('heat changes wear'); }
+            if ((tw.on || tw.warmup) && tw.resetFresh) { p.push('every reset fits fresh tires'); }
+            if (tw.brakeCooling) { p.push('drivers set brake cooling'); }
             p.push('pit tires ' + tr.tires + 's each or ' + tr.tireSet + 's a set');
             if (tw.on && tr.allowTires && !tr.lockPlan) {
               p.push({ set: 'whole sets', pair: 'pairs' }[tr.tireChange] || 'single tires');
             }
-            if (tw.optOut && (tw.on || tw.warmup)) { p.push('drivers may switch off between sessions'); }
+            if (tw.optOut && (tw.on || tw.warmup || tw.brakeCooling)) { p.push('drivers may switch off between sessions'); }
             p.push(s.drafting ? 'drafting on' : 'no drafting');
             break;
           case 'caution':

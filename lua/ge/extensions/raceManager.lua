@@ -5712,16 +5712,21 @@ pit.wear.init({
     local ok, veh = pcall(getObjectByID, id)
     return ok and veh or nil
   end,
-  -- Wear survives a reset or reload in a session or practice. Outside them a
-  -- reset is a fresh car, tires included.
+  -- Wear survives a reset or reload in a session or a practice the driver
+  -- started. Outside them a reset is a fresh car, tires included. Auto practice
+  -- is outside them: it is on whenever a circuit is loaded.
   keepWear = function ()
-    return practice.on == true or (session.phase ~= 'waiting' and session.phase ~= 'finished')
+    return (practice.on and not practice.auto) or (session.phase ~= 'waiting' and session.phase ~= 'finished')
   end,
   -- No event: where a driver's own tire switch holds.
   free = function ()
     return (session.phase == 'waiting' or session.phase == 'finished') and not (practice.on and not practice.auto)
   end,
+  -- A session: where a driver's brake cooling is locked. Not practice, which is
+  -- where they try it.
+  locked = function () return session.phase ~= 'waiting' and session.phase ~= 'finished' end,
   now = function () return localTime end,
+  notice = function (msg) pushNotice('tires', msg) end,
   tireSet = function () return pit.plan.tireSet end,
   -- The set the next stop changes: nil with no stalls or no tires in the plan.
   pitTires = function ()
@@ -5734,6 +5739,12 @@ M.onTireWear  = pit.wear.onReport
 M.onTireHello = pit.wear.onHello
 -- The driver's own switch: tires off between events, where race control allows.
 M.setTiresOff = pit.wear.setMine
+-- Their brakes' front and rear cooling, where race control leaves it to them.
+M.setBrakeCooling = pit.wear.setCooling
+-- And what they see of their tires: the figures behind the grip, and a log file.
+M.setTireDetails = pit.wear.setDetails
+M.setTireLog     = pit.wear.setLogging
+M.onTireLog      = pit.wear.onLog
 -- The PRM - Tires HUD app, as it mounts.
 M.tiresResend = pit.wear.refresh
 
@@ -6366,12 +6377,15 @@ function M.onVehicleResetted(vehId)
     spectate.setInputsBlocked(session.spectatorLock == 'derby')
     if session.spectatorLock ~= 'derby' then ghost.setFinished(true) end
     -- ...but not a drag driver stood down for a pass: still in the ladder.
-    if block.dragLive() then block.dragRefuse() end
+    if block.dragLive() then block.dragRefuse() else pit.wear.onDriverReset(vehId) end
     return
   end
   -- A bystander is out of the race too: never counted, refused, ghosted again
   -- (theirs already is, re-asserted above) or pulled back onto the track.
-  if isBystander and (sessionRunning() or session.phase == 'countdown') then return end
+  if isBystander and (sessionRunning() or session.phase == 'countdown') then
+    pit.wear.onDriverReset(vehId)
+    return
+  end
 
   -- A driver reset on the grid dropped the freeze: back on the slot, pinned,
   -- this frame.
@@ -6424,8 +6438,10 @@ function M.onVehicleResetted(vehId)
     return
   end
 
-  -- Allowed. "Last Checkpoint" moves the car to the last gate crossed (before
-  -- the first gate it falls back to in place).
+  -- Allowed.
+  pit.wear.onDriverReset(vehId)
+  -- "Last Checkpoint" moves the car to the last gate crossed (before the first
+  -- gate it falls back to in place).
   if session.resetMode == 'checkpoint' and session.phase == 'racing' and lastGate and not session.gridFrozen then
     relocateToGate(lastGate)
     -- Moved to a checkpoint, on the track: out of the pit lane (with no gates,
@@ -6520,6 +6536,7 @@ function M.onVehicleSpawned(vehId)
   armVehicleConfigReport()
   -- Our car appearing somewhere is no checkpoint skip.
   if isOwnVehicle(vehId) then branch.skipQuiet() end
+  if not holdWanted then pit.wear.onSpawned(vehId) end
   if vehId ~= nil then ghost.born[vehId] = localTime end
   -- A car appearing under a field-wide ghost is ghosted now, not at the next
   -- sweep: a mass respawn is exactly when cars appear.
@@ -12543,18 +12560,21 @@ function M.setPitStopRule(required, missed, seconds, wrongStall, repair, fuel, f
   end
 end
 
--- Tire wear: on, how fast (100 normal), the grip a worn tire keeps (%); and
--- warm-up: on, how fast, the grip of a cold tire (%). optOut: drivers may
--- switch both off for their own car between events. flat: a tire worn to 0%
--- goes flat; nil leaves it as it is.
-function M.setTireWear(on, rate, grip, warmup, warmRate, coldGrip, optOut, flat)
-  if inMultiplayer() then
-    local flatArg = nil
-    if flat ~= nil then flatArg = flat == true end
-    TriggerServerEvent('RM_SetTireWear', jsonEncode({ on = on == true, rate = tonumber(rate),
-      grip = tonumber(grip), warmup = warmup == true, warmRate = tonumber(warmRate),
-      coldGrip = tonumber(coldGrip), optOut = optOut == true, flat = flatArg }))
+-- Tires and brake cooling, any of them: a key left out stays as it is. Wear: on,
+-- rate (100 normal), grip (a worn tire's, %), flat (worn to 0% goes flat).
+-- Warm-up: warmup, warmRate, coldGrip. resetFresh: a reset in a session fits
+-- fresh tires. brakeHeat, heatWear, overheat with hotGrip: see the server's
+-- CFG. brakeCooling: drivers set their own. optOut: drivers may switch all of
+-- it off for their own car between events.
+function M.setTireWear(t)
+  if not inMultiplayer() or type(t) ~= 'table' then return end
+  local out = {}
+  for _, k in ipairs({ 'on', 'flat', 'warmup', 'resetFresh', 'brakeHeat', 'heatWear', 'overheat', 'brakeCooling',
+      'optOut' }) do
+    if t[k] ~= nil then out[k] = t[k] == true end
   end
+  for _, k in ipairs({ 'rate', 'grip', 'warmRate', 'coldGrip', 'hotGrip' }) do out[k] = tonumber(t[k]) end
+  TriggerServerEvent('RM_SetTireWear', jsonEncode(out))
 end
 
 -- `invisible` nil leaves that switch as it is.
