@@ -1,7 +1,7 @@
 angular.module('beamng.apps')
 
 /**
- * PRM - Tires: this driver's own tires from above, a corner each: the tread
+ * PhoenixRM Tire Wear: this driver's own tires from above, a corner each: the tread
  * left, the temperatures and the grip, and which tires the next pit stop
  * changes. With the driver's Details on, the figures behind them take the
  * car's place, a card a corner.
@@ -306,7 +306,7 @@ angular.module('beamng.apps')
         var pitSet = on && typeof data.pit === 'string' ? data.pit : null;
         ['fl', 'fr', 'rl', 'rr'].forEach(function (k) { drawCorner(k, best[k], count[k] || 0, data || {}, pitSet); });
         if (preview) {
-          caption.textContent = 'PRM - TIRES';
+          caption.textContent = 'PHOENIXRM TIRE WEAR';
         } else {
           caption.textContent = pitSet ? 'NEXT STOP: ' + (SET_TEXT[pitSet] || 'TIRES') : '';
         }

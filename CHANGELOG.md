@@ -24,7 +24,8 @@ tag, the packaged zip, and the build stamp the app shows - see the note in
   refused reset and a Repair pit stop never fit tires.
 - **Tires wear across the tread.** The inner, center and outer thirds wear apart:
   negative camber wears the inner third first. A tire's tread is still one figure,
-  the three together, and wears at the rate it did. The Tires app shows each third.
+  the three together, and wears at the rate it did. The Tire Wear app shows each
+  third.
 - **Heat can change wear** (**Heat changes wear**, `tireHeatWear`, off as shipped,
   needs wear and warm-up): an overheated tire wears up to three times as fast, a
   cold one a little faster.
@@ -39,7 +40,7 @@ tag, the packaged zip, and the build stamp the app shows - see the note in
   150% of stock, with the discs' temperature. Locked while a session runs, and kept on
   the driver's PC for each model of car.
 - **Details and a log for your own tires.** Two buttons beside the pit plan while
-  wear or warm-up is on. **Details** turns the Tires app into a table, once the
+  wear or warm-up is on. **Details** turns the Tire Wear app into a table, once the
   app is big enough to read it: what wear and heat leave of the grip, camber, load,
   brake temperature, the ground, and where each tire's heat comes from and goes.
   **Log to file** writes it all to a spreadsheet file in
@@ -47,10 +48,13 @@ tag, the packaged zip, and the build stamp the app shows - see the note in
 
 #### Changed
 
-- **The HUD apps now start with "PRM - ".** PRM - Phoenix Race Manager,
-  PRM - Race Lights, PRM - Radar, PRM - Tires and PRM - Track Map sit together
-  in the game's alphabetical HUD Apps list. Apps already on your layout stay
-  where they are.
+- **The HUD apps have new names, and all start with "PhoenixRM".** PhoenixRM App
+  (the main window), PhoenixRM Lights (was Race Lights), PhoenixRM Radar,
+  PhoenixRM Mini-Map (was Track Map) and PhoenixRM Tire Wear (was Tires) sit
+  together in the game's alphabetical HUD Apps list. Search *PhoenixRM* to see all
+  five; *PRM* still finds them. Apps already on your layout stay where they are.
+- **Chat and on-screen messages name the app as the list does**: "press Ready in
+  the PhoenixRM App".
 - **Tire warm-up has real temperatures.** Each tire has an inner, center and
   outer tread temperature and a core, in °C, in place of one heat figure. The
   tread moves in seconds and the core over a lap, negative camber heats the inner
@@ -67,7 +71,7 @@ tag, the packaged zip, and the build stamp the app shows - see the note in
   slide, so tires heat and **wear less off the pavement than before**.
 - **Warm-up's Rate scales the heat from sliding**, so a high rate now also makes
   tires run hotter, not only warm sooner.
-- **The Tires app shows all four temperatures**: three colored bands a tire, the
+- **The Tire Wear app shows all four temperatures**: three colored bands a tire, the
   core's number on it, and red above the window.
 
 #### Fixed
@@ -80,7 +84,7 @@ tag, the packaged zip, and the build stamp the app shows - see the note in
   zip under the old name, so servers on 0.25.0 or newer update from the Admin tab
   with no update by hand first.
 - **A lost tire shows GONE.** With a wheel broken off or its tire torn away, the
-  Tires app and the `TIRES` readout kept showing its last wear.
+  Tire Wear app and the `TIRES` readout kept showing its last wear.
 - **A reset between sessions fits fresh tires again.** With a circuit loaded,
   auto practice counted as a practice, so a reset or a vehicle reload kept the
   wear and heat. It now does so only in a session or a practice you started.

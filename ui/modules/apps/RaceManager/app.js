@@ -7103,7 +7103,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         var t = toArray(w.temp)[4];
         return typeof t === 'number' ? Math.round(t) + '°' : '';
       };
-      // Against the working window, as the Tires app colors it.
+      // Against the working window, as the Tire Wear app colors it.
       function tireBand(w) {
         var t = toArray(w.temp)[4], win = w.window || $scope.tires.window;
         if (typeof t !== 'number' || !win) { return 'cold'; }
@@ -7154,7 +7154,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       };
       pushTiresOff();
       // THE DRIVER'S OWN VIEW of their tires: the figures behind the grip under
-      // the Tires app, kept here, and a log file, never kept: nobody should
+      // the Tire Wear app, kept here, and a log file, never kept: nobody should
       // find they have been writing one for weeks.
       $scope.tireDetails = loadPref('tireDetails', false) === true;
       function pushTireDetails() {
@@ -8227,7 +8227,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       };
 
       // ------------------------------------------------------------------
-      // 2D track preview (top-down minimap of the selected layout)
+      // 2D track preview (the selected layout from above)
       // ------------------------------------------------------------------
       function selectedLayout() {
         for (var i = 0; i < $scope.layouts.length; i++) {
@@ -8347,7 +8347,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         function px(p) { return ox + (p.x - minX) * scale; }
         function py(p) { return H - (oy + (p.y - minY) * scale); }
 
-        // A recorded line with its corners rounded, as the Track Map draws it
+        // A recorded line with its corners rounded, as the Mini-Map draws it
         // (trackmap.lua smoothWith): each cut from up to 10 m before to 10 m after.
         function trace(pts, closed) {
           var n = pts.length;

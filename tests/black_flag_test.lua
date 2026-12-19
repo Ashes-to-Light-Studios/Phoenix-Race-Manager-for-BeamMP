@@ -499,7 +499,7 @@ check(lastUpdate.driverFlag == 'black', 'it is the driver\'s flag')
 check(lastUpdate.myBlack and lastUpdate.myBlack.sec == 10 and lastUpdate.myBlack.by == 4,
   'and the driver bar gets it')
 check(lastLight() and lastLight().light == 'black' and lastLight().black.by == 4,
-  'Race Lights shows the black flag and the lap')
+  'the Lights app shows the black flag and the lap')
 notices = {}
 state({ black = 10, by = 4, why = 'Contact' })
 check(noticeOf('BLACK FLAG') == nil, 'told once, not on every push')
@@ -531,7 +531,7 @@ check(routeState.pitActive ~= true, 'released after 5 + 10 s')
 local p = lastSent('RM_PenaltyServed')
 check(p and p.black == true and p.seconds == 0, 'and reports the black flag served')
 check(noticeOf('BLACK FLAG SERVED - GO!') ~= nil, 'GO says so')
-check(momentShown('blackServed') ~= nil, 'and Race Lights has the moment')
+check(momentShown('blackServed') ~= nil, 'and the Lights app has the moment')
 notices = {}
 state()
 check(noticeOf('withdrawn') == nil, 'the row clearing after a stop is not told as withdrawn')
@@ -620,7 +620,7 @@ handlers['RM_ForceSpectate']({ reason = 'Disqualified - Contact', source = 'race
 n = noticeOf('DISQUALIFIED')
 check(n and n.color == 'black' and n.sub == 'Disqualified - Contact', 'a DQ is told as one, with the reason')
 check(noticeOf('CHECKERED FLAG') == nil, 'and is no checkered flag')
-check(momentShown('dsq') ~= nil, 'Race Lights says DISQUALIFIED')
+check(momentShown('dsq') ~= nil, 'the Lights app says DISQUALIFIED')
 
 print(string.format('black_flag_test (client): %d checks, %d failures',
   checks - serverChecks, fails - serverFails))

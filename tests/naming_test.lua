@@ -41,7 +41,11 @@ for _, name in ipairs(files) do
     local f = io.open(name, 'rb')
     if f then
       local n = 0
-      for line in (f:read('a') .. '\n'):gmatch('([^\n]*)\n') do
+      local text = f:read('a')
+      -- Over a line break too, where the line by line check cannot see it.
+      local before = text:match('([^\n]*)%f[%w]Race%s*\n%s*Manager')
+      check(not before or before:find('Phoenix%s*$') ~= nil, name .. ' uses the generic name over a line break')
+      for line in (text .. '\n'):gmatch('([^\n]*)\n') do
         n = n + 1
         local bare = line:gsub('Phoenix Race Manager', '')
         local bad = bare:find('Race Manager', 1, true) or bare:find('[RaceManager]', 1, true)
@@ -50,13 +54,19 @@ for _, name in ipairs(files) do
           if line:find(keep, 1, true) then bad = nil end
         end
         if bad then check(false, name .. ':' .. n .. ' uses the generic name: ' .. line:sub(1, 120)) end
+        -- The HUD apps' names before they began with PhoenixRM.
+        if line:find('PRM - ', 1, true) then
+          check(false, name .. ':' .. n .. ' uses an old app name: ' .. line:sub(1, 120))
+        end
       end
       f:close()
     end
   end
 end
 
--- THE HUD APPS LIST: every app leads with "PRM - ", so they sort together.
+-- THE HUD APPS LIST: every app leads with "PhoenixRM ", so they sort together and
+-- one search finds them all. "(PRM)" in the description, which the game's search
+-- reads too, so the PRM that older guides say to search for still works.
 -- Edit Layout shows an app's internal id unless its name has a translation that
 -- differs from the name, so the locale file maps each one to itself plus a space.
 local function slurp(name)
@@ -73,7 +83,9 @@ for _, name in ipairs(files) do
   if name:find('^ui/modules/apps/[^/]+/app%.json$') then
     apps = apps + 1
     local shown = slurp(name):match('"name"%s*:%s*"([^"]+)"') or ''
-    check(shown:find('^PRM %- %S') ~= nil, name .. ' is named "PRM - ...": ' .. shown)
+    check(shown:find('^PhoenixRM %S') ~= nil, name .. ' is named "PhoenixRM ...": ' .. shown)
+    check((slurp(name):match('"description"%s*:%s*"([^"]+)"') or ''):find('(PRM)', 1, true) ~= nil,
+      name .. ' is found by a search for PRM')
     check(translated[shown] == shown .. ' ', 'the locale file has "' .. shown .. '" plus a space')
     translated[shown] = nil
   end

@@ -1,6 +1,6 @@
 -- PhoenixRM: THE LIGHTS, client side.
 --
--- One light for the PRM - Race Lights app, decided here from the session, the
+-- One light for the PhoenixRM Lights app, decided here from the session, the
 -- countdown, this driver's own flag edges and the drag tree, and pushed on
 -- RaceManagerLights only when it changes: a handful of times a race. The one
 -- exception is a lift being served, whose meter is pushed up to ten times a

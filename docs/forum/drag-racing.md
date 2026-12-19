@@ -1,4 +1,4 @@
-**Drag Racing in Phoenix Race Manager (0.34.0)**
+**Drag Racing in Phoenix Race Manager**
 
 **Build the strip**
 In Track, build a sprint stage with a start line, a finish line and start positions. Set its type to Drag, save it, and load it from Layouts. The first positions are the lanes (Lanes in the Drag panel, usually 2). Any positions behind them are the drag grid, where the next pairs wait: two per pass on a two-lane strip.

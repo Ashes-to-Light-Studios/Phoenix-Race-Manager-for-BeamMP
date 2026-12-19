@@ -1,6 +1,6 @@
 -- Phoenix Race Manager: THE TRACK MAP, client side.
 --
--- The loaded track's shape and where every car is on it, for the Track Map app
+-- The loaded track's shape and where every car is on it, for the Mini-Map app
 -- (RaceManagerTrackMap) and the broadcast feed (feed.lua: /track.json,
 -- /cars.json, the stream's `track` and `cars` events).
 --

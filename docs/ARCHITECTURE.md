@@ -15,8 +15,8 @@ The BeamMP server has no physics access, so the mod is split in three:
 | UI app | `ui/modules/apps/RaceManager/` | In-game UI (Angular) | Race controls, live driver table, waypoint editor panel |
 | Lights app | `ui/modules/apps/RaceManagerLights/` | In-game UI (Angular, no bindings) | Start lights, flags and the drag tree in a box of their own. Draws the one light `raceManager/lights.lua` pushes on change, which also plays the start sounds. The lift meter is the one thing pushed faster, up to ten times a second while a lift is served |
 | Radar app | `ui/modules/apps/RaceManagerRadar/` | In-game UI (Angular, no bindings) | The cars around this driver's car, in its frame, with outline-to-outline gaps. `raceManager/radar.lua` scans four times a second alone and pushes twenty times a second only while a car is in range |
-| Tires app | `ui/modules/apps/RaceManagerTires/` | In-game UI (Angular, no bindings) | This driver's tires from above: the tread and heat of each zone, grip and the next stop's set, and the figures behind them on request ([TIRE_MODEL.md](TIRE_MODEL.md)). Draws the `RaceManagerTires` push from `raceManager/tires.lua`, twice a second from the car's own extension (`lua/vehicle/extensions/raceManager/tireWear.lua`, its math in `tireThermals.lua`), loaded into this driver's car while tire wear, warm-up or brake cooling is on; asks for one with `tiresResend` as it mounts |
-| Track Map app | `ui/modules/apps/RaceManagerMap/` | In-game UI (Angular, no bindings) | The loaded track from above with every car on it. `raceManager/trackmap.lua` scans five times a second only while the app renews a lease (a ping every two seconds) or a feed reader asks, and records a layout's map (the lap and each extra route) from an admin's driving |
+| Tire Wear app | `ui/modules/apps/RaceManagerTires/` | In-game UI (Angular, no bindings) | This driver's tires from above: the tread and heat of each zone, grip and the next stop's set, and the figures behind them on request ([TIRE_MODEL.md](TIRE_MODEL.md)). Draws the `RaceManagerTires` push from `raceManager/tires.lua`, twice a second from the car's own extension (`lua/vehicle/extensions/raceManager/tireWear.lua`, its math in `tireThermals.lua`), loaded into this driver's car while tire wear, warm-up or brake cooling is on; asks for one with `tiresResend` as it mounts |
+| Mini-Map app | `ui/modules/apps/RaceManagerMap/` | In-game UI (Angular, no bindings) | The loaded track from above with every car on it. `raceManager/trackmap.lua` scans five times a second only while the app renews a lease (a ping every two seconds) or a feed reader asks, and records a layout's map (the lap and each extra route) from an admin's driving |
 | App names | `locales/translations/en-US/phoenixRM.translation.json` | In-game (game locale file) | Each HUD app's `app.json` name mapped to itself plus a trailing space. The game's Edit Layout screen shows the `directive` id for any name whose translation is missing or identical, so the space is what makes the name appear. A new or renamed app needs its line here (`tests/naming_test.lua` checks) |
 
 Event flow: local car crosses the start/finish gate → `RM_QualiLap`/`RM_Lap`
@@ -30,24 +30,29 @@ so a late copy cannot replace a newer one.
 
 ## What the server keeps
 
-Everything durable lives beside the plugin in `Resources/Server/PhoenixRM Server/`,
+Everything durable lives under the plugin in `Resources/Server/PhoenixRM Server/Data/`,
 written as JSON on every change through one small codec in `main.lua` (the
 network payloads use BeamMP's `Util.JsonEncode`; persistence gets its own strict
 one so the headless tests exercise the real file format).
 
 | File | Holds | Cleared by |
 |------|-------|-----------|
-| `layouts.json` | Saved track layouts per map: gates, joker route, branch gates, starting grid | Overwriting a name |
-| `derbyArenas.json` | Saved derby arenas per map | Deleting an arena |
+| `config.json` | The server's settings, the passwords and the admin and moderator lists | Nothing |
+| `Race Layout/<map>.json` | That map's saved track layouts: gates, joker route, branch gates, pit lane, props, starting grid, recorded map | Overwriting a name, or deleting the layout |
+| `Derby Arena/<map>.json` | That map's saved derby arenas | Deleting an arena |
 | `dragLadder.json` | The drag tournament in progress: rules, entrants, records, every round drawn so far | Clear Ladder |
 | `garage.json` | Approved vehicles/setups and the enforcement switch | Clear Garage |
 | `roster.json` | Saved drivers: the display names an admin has assigned | Deleting a driver |
 | `cup.json` | Cup scoring rules, standings, per-round breakdown, adjustments | End Cup |
+| `teams.json` | Teams, and each driver's team, car number and color | Deleting a team or an entry |
+| `looks.json` | Overlay looks saved on the server | Deleting a look |
 | `results/*.txt` | One results file per finished session, while Save results is on for the server (`saveResultsOnServer` in `config.json`, off as shipped) | Clear Results Cache |
 | `mapSwitch.json` | A map switch waiting for its restart, so the next boot can say whether it took | The next boot |
+| `mapPin.json` | A map chosen in game on a panel that sets its own at each start | Choosing the panel's own map |
 | `mapNames.json` | Display names for maps, by level name | Renaming each map back |
 | `update/last.json` | The last in-game update: from, to, when, by whom, and the `_attic` folder holding the old files | The next update |
 | `discord.json` | The Discord webhook and which results it posts | Removing the webhook |
+| `prlm.json`, `prlm/` | The League Manager link file, and results waiting to go there or refused | Deleting the file unlinks the server |
 | `rules.json` | The race rules in force (the Race tab), the `config.json` defaults they were written against, and the saved rulesets | Deleting a ruleset; Server defaults puts the rules back |
 | `Lap Records/<map>.json` | Each driver's best lap per saved layout on that map | Clear Board, or deleting the file |
 | `Lap Records/Practice/<map>.json` | Each driver's best practice lap per saved circuit on that map | Clear Board on the Practice tab, or deleting the file |
@@ -59,18 +64,19 @@ routine housekeeping can destroy is not persistent in any sense that matters.
 
 ## Modules inside the server plugin
 
-Thirteen parts of the plugin are self-contained: **Demo Derby**, **drag racing**,
+Fifteen parts of the plugin are self-contained: **Demo Derby**, **drag racing**,
 **map switching**, **lap records**, **updates**, **Discord**, **teams and car
 numbers**, **race rules and rulesets**, **saved overlay looks**, **auto
-practice**, the **server console**, the **driver roster** and the **cup**.
+practice**, the **server console**, the **League Manager link**, the **contacts
+log**, the **driver roster** and the **cup**.
 Each has its own state tables, its own `RM_*` event namespace and its own
 broadcast channel (teams and rules excepted: see below), and none of them is
 reachable from the racing state machine except through a handful of named
 functions declared at the top of the file.
 
-The first eleven are separate FILES (`derby.lua`, `drag.lua`, `maps.lua`,
+The first thirteen are separate FILES (`derby.lua`, `drag.lua`, `maps.lua`,
 `records.lua`, `update.lua`, `discord.lua`, `teams.lua`, `rules.lua`,
-`looks.lua`, `practice.lua`, `console.lua`) required as siblings; the other two are `do ... end` blocks inside
+`looks.lua`, `practice.lua`, `console.lua`, `prlm.lua`, `contacts.lua`) required as siblings; the other two are `do ... end` blocks inside
 `main.lua`.
 Same isolation either way, reached two different ways for the same reason:
 Lua's 200-local ceiling.
@@ -78,7 +84,7 @@ Lua's 200-local ceiling.
 **BeamMP runs every `.lua` in the plugin folder on its own**, alphabetically,
 before `main.lua` requires any of them. `derby.lua` and `drag.lua` sort before
 `main.lua`, so the copy `main.lua` initialises is the one whose global handlers
-win. `maps.lua`, `practice.lua`, `records.lua`, `rules.lua`, `teams.lua` and
+win. `maps.lua`, `practice.lua`, `prlm.lua`, `records.lua`, `rules.lua`, `teams.lua` and
 `update.lua` sort after, so they define nothing global at file scope: their
 `RM_Map*`, `RM_SetAutoPractice`, `RM_Records*`, `RM_Rules`, `RM_TeamsSet` and
 `RM_Update*` handlers are installed by `init()`, and each one's test checks that loading the file alone defines

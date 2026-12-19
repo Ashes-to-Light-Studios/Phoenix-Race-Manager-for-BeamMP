@@ -595,8 +595,8 @@ namespace PhoenixRaceManager
             b.AppendLine();
             b.AppendLine("Next:");
             b.AppendLine("  1. Start the server, or restart it if it is running.");
-            b.AppendLine("  2. Players get PRM as they join. Each driver adds PRM - Phoenix Race Manager");
-            b.AppendLine("     once from HUD Apps (search PRM).");
+            b.AppendLine("  2. Players get PRM as they join. Each driver adds PhoenixRM App");
+            b.AppendLine("     once from HUD Apps (search PhoenixRM).");
             if (Previous == null)
             {
                 b.AppendLine("  3. Log in on the app's admin bar with the password from the README, then set");

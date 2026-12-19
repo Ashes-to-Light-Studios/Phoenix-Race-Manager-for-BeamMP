@@ -796,7 +796,7 @@ function M.voteStart(pid, raw)
     yes = { [pid] = true }, no = {}, left = M.VOTE_SECONDS }
   print(string.format('[PhoenixRM] Map vote for %s called by %s', target.name, by))
   host.notifyField('session', 'Map vote: ' .. target.label,
-    by .. ' wants to switch. Vote in Phoenix Race Manager (PRM).')
+    by .. ' wants to switch. Vote in the PhoenixRM App.')
   timerOn()
   checkVote()
 end

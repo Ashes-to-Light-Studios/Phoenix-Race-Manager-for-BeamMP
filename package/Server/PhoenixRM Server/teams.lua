@@ -22,7 +22,7 @@
 -- edit. No new server-to-client event: clients bind those once per session.
 --
 -- DRIVER COLORS. A driver can have a color of their own, no team needed: it
--- wins over their team's on the stream (feed.lua's `color`) and the Track Map.
+-- wins over their team's on the stream (feed.lua's `color`) and the Mini-Map.
 -- Sent on the driver row (rec.color), nil when unset.
 --
 -- PIT STALLS. A team and a driver can each have a stall number; the driver's

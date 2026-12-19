@@ -447,7 +447,7 @@
       Tires
       <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': tireDetails}"
               ng-click="toggleTireDetails()"
-              title="In the PRM - Tires app, in place of the car: each tire's grip, camber, load and brake temperature, and where its heat comes from and goes. Only you see it. Add the PRM - Tires app to your HUD first, and make it big enough to read.">{{ tireDetails ? '&#10003; ' : '' }}Details</button>
+              title="In the PhoenixRM Tire Wear app, in place of the car: each tire's grip, camber, load and brake temperature, and where its heat comes from and goes. Only you see it. Add the PhoenixRM Tire Wear app to your HUD first, and make it big enough to read.">{{ tireDetails ? '&#10003; ' : '' }}Details</button>
       <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': tires.logging}"
               ng-click="toggleTireLog()"
               title="Writes every tire's temperatures, load, slip, wear and grip to a spreadsheet file, ten times a second, until you click again or leave the server. {{ tires.logFile ? 'Writing ' + tires.logFile + ' in your BeamNG user folder.' : 'It goes in settings/raceManager/tirelogs in your BeamNG user folder.' }}">{{ tires.logging ? '&#10003; Logging' : 'Log to file' }}</button>
@@ -2150,7 +2150,7 @@
       </span>
       <span class="rm-setting-val">Half a tank: {{ pitFuelHalf() }}s</span>
     </span>
-    <span class="rm-setting" title="The most fuel a pit stop fills a car to, in liters, every fuel tank together. A car already holding more keeps what it has, and is charged nothing for fuel. Batteries still charge to full. 0 fills every tank.">
+    <span class="rm-setting" title="The most fuel a pit stop fills a car to, in liters, every fuel tank together. A car already holding more keeps what it has, and is charged nothing for fuel. Batteries still charge to the driver's own amount. 0 is no limit.">
       <label>Pit fuel limit</label>
       <input type="number" class="rm-width-num" min="0" max="2000" step="1" ng-model="settingsUi.pitFuelLimit"
              ng-model-options="{ debounce: { default: 500, blur: 0 } }"
@@ -3351,7 +3351,7 @@
     <div class="rm-cup-sep">Drivers, colors, car numbers and pit stalls</div>
     <div class="rm-cup-hint">
       Matched by display name, then BeamMP name. A driver's color is theirs on
-      the stream and the Track Map, over their team's; Team color uses the
+      the stream and the Mini-Map, over their team's; Team color uses the
       team's. A number is 1 to 3 digits and belongs to one driver (07 and 7 are
       different numbers). A pit stall (1 to 99) is where the driver stops;
       empty uses their team's. Stopping in another driver's stall adds the
@@ -3368,7 +3368,7 @@
       <div class="rm-layout-dropdown rm-teams-color"
            ng-class="{'rm-layout-dropdown-open': teamsColorMenuOpen(e.key)}">
         <button type="button" class="rm-layout-trigger" ng-click="teamsToggleColorMenu(e.key)"
-                title="This driver's color on the stream and the Track Map. Team color: their team's.">
+                title="This driver's color on the stream and the Mini-Map. Team color: their team's.">
           <span class="rm-teams-swatch" ng-style="{'background-color': teamsDriverSwatch(e)}"></span>
           <span class="rm-layout-caret">▾</span>
         </button>
@@ -4376,7 +4376,7 @@
           <button class="rm-btn rm-btn-grid" ng-click="trackMapRecord()"
                   ng-class="{'rm-admin-tab-active': trackMapUi.state !== 'off'}"
                   ng-disabled="!canEdit() && trackMapUi.state === 'off'"
-                  title="Record the loaded layout's track map, for the Track Map app and the broadcast overlay: drive the lap, the pit lane, the joker or a branch, and each is kept when you finish it. Drive one again to redo it. Press again to stop.">
+                  title="Record the loaded layout's track map, for the Mini-Map app and the broadcast overlay: drive the lap, the pit lane, the joker or a branch, and each is kept when you finish it. Drive one again to redo it. Press again to stop.">
             {{ trackMapUi.state === 'off' ? 'Record Map' : 'Stop Map' }}
           </button>
           <span class="rm-layouts-target"
@@ -6316,7 +6316,7 @@
     <span class="rm-driverbar-act" ng-if="tires.on">
       TIRES
       <button class="rm-driverbar-btn" ng-class="{'rm-flag-on': tireDetails}" ng-click="toggleTireDetails()"
-              title="In the PRM - Tires app, in place of the car: each tire's grip, camber, load and brake temperature, and where its heat comes from and goes. Only you see it. Add the PRM - Tires app to your HUD first, and make it big enough to read.">{{ tireDetails ? '&#10003; ' : '' }}Details</button>
+              title="In the PhoenixRM Tire Wear app, in place of the car: each tire's grip, camber, load and brake temperature, and where its heat comes from and goes. Only you see it. Add the PhoenixRM Tire Wear app to your HUD first, and make it big enough to read.">{{ tireDetails ? '&#10003; ' : '' }}Details</button>
       <button class="rm-driverbar-btn" ng-class="{'rm-flag-on': tires.logging}" ng-click="toggleTireLog()"
               title="Writes every tire's temperatures, load, slip, wear and grip to a spreadsheet file, ten times a second, until you click again or leave the server. {{ tires.logFile ? 'Writing ' + tires.logFile + ' in your BeamNG user folder.' : 'It goes in settings/raceManager/tirelogs in your BeamNG user folder.' }}">{{ tires.logging ? '&#10003; Logging' : 'Log' }}</button>
     </span>

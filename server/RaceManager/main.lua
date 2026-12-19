@@ -193,8 +193,8 @@ local CFG = {
   -- pitTireSetSeconds a whole set at once. Fuel fills every tank and battery:
   -- pitFuelSeconds once any goes in, plus pitFuelTankSeconds for a whole
   -- tank, prorated. 0 is free. pitFuelLimit: the most fuel, in liters, a stop
-  -- fills a car to, every fuel tank together (batteries charge to full); a car
-  -- already holding more keeps it. 0 fills every tank.
+  -- fills a car to, every fuel tank together (not batteries); a car already
+  -- holding more keeps it. 0 is no limit.
   pitRepairSeconds      = 5,
   pitTireSeconds        = 1.5,
   pitTireSetSeconds     = 6,
@@ -4290,7 +4290,7 @@ formGrid = function (kind, byName)
     else
       MP.SendChatMessage(-1, connected > 0
         and string.format('[PhoenixRM] Everyone on the server is spectating '
-          .. '(%d connected). Press Race in Phoenix Race Manager (PRM) to take part.', connected)
+          .. '(%d connected). Press Race in the PhoenixRM App to take part.', connected)
         or '[PhoenixRM] Nobody is on the server to grid.')
     end
     return false
@@ -4302,7 +4302,7 @@ formGrid = function (kind, byName)
     rec.leftOff = true
     carlessNames[#carlessNames + 1] = rec.name
     MP.SendChatMessage(rec.id, '[PhoenixRM] No car spawned, so you are not on this grid. '
-      .. 'Spawn one and press Join in Phoenix Race Manager (PRM) to start from the back.')
+      .. 'Spawn one and press Join in the PhoenixRM App to start from the back.')
   end
 
   if race.regrid then
@@ -4387,7 +4387,7 @@ formGrid = function (kind, byName)
   if race.readyCheck then
     local ready, total = race.readyCounts()
     MP.SendChatMessage(-1, string.format('[PhoenixRM] Grid called: press Ready in '
-      .. 'Phoenix Race Manager (PRM) to take your slot (%d/%d ready).', ready, total))
+      .. 'the PhoenixRM App to take your slot (%d/%d ready).', ready, total))
     race.announceIfAllReady()
   end
   return true

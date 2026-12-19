@@ -769,7 +769,7 @@ check(tiresHud and near(tiresHud.wheels[1].grip, 1 - 0.15 * hudWear('A'), 1e-3) 
 check(tiresHud and tiresHud.pit == 'all', 'and the next stop changes all four: the full service is the default')
 tiresHud = nil
 RM.tiresResend()
-check(tiresHud and tiresHud.on == true and #tiresHud.wheels == 4, 'the Tires app asks, and is sent the tires at once')
+check(tiresHud and tiresHud.on == true and #tiresHud.wheels == 4, 'the Tire Wear app asks, and is sent the tires at once')
 
 -- A reset outside a session is a fresh car, tires included.
 vmReset()

@@ -18,6 +18,6 @@ Open Race on the menu bar, then Pits:
 - Pit stops: how many stops every driver must make in a race, 0 (off) by default. If missed: Disqualify or a time penalty.
 - Pit lane speed: 40 MPH by default, off until you turn on Limiter. The car's own limiter holds it from Pit In to Pit Out. Without those gates it covers 15 m around the stalls, so keep that small if the track runs close by.
 - Wrong stall: with stalls given out on the Teams panel, stopping in someone else's adds 5 s.
-- Pit fuel limit: the most fuel, in liters, a stop fills a car to. 0 (off) fills the tank.
+- Pit fuel limit: the most fuel, in liters, a stop fills a car to. 0 is off, as shipped.
 
 To start from the stalls, turn on Start in pits in the qualifying or race settings. Stall 1 is pole, so number the stalls from the pit exit back.

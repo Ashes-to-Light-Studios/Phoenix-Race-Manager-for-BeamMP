@@ -129,7 +129,7 @@ M.SETTINGS = {
     { 'pit-fuel',         'pitAllowFuel',    'stops may refuel' },
     { 'pit-fuel-time',    'pitFuelSeconds',  'to start refuelling', 'time' },
     { 'pit-tank-time',    'pitFuelTankSeconds', 'to fill a whole tank', 'time' },
-    { 'pit-fuel-limit',   'pitFuelLimit',    'most liters a stop fills a car to, 0 for full' },
+    { 'pit-fuel-limit',   'pitFuelLimit',    'most liters a stop fills a car to, 0 for no limit' },
     { 'pit-lock',         'pitLockPlan',     'every stop does everything, drivers cannot choose' },
   },
   tires = {

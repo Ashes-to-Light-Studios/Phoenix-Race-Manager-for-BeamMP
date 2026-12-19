@@ -121,7 +121,7 @@ the old one instead of leaving two copies side by side.
 
 ## Run a race night
 
-Everything happens inside the **Phoenix Race Manager (PRM)** window in game:
+Everything happens inside the **PhoenixRM App** in game:
 
 ```
 Build/Load a track  →  Start Quali  →  Start Countdown  →  Qualifying
@@ -134,14 +134,14 @@ field, count down, run, take finished cars off the track, give everybody their
 car back. Only the lap target and the scoring differ.
 
 **1. Open the app and log in.** Join the server, open the HUD app menu and add
-**PRM - Phoenix Race Manager** (required; under *Racing* and *Info*). Everyone sees the live timing, but
+**PhoenixRM App** (required; under *Racing* and *Info*). Everyone sees the live timing, but
 the editor and race controls stay hidden until you type a master password into
 the **Admin Login** bar; anyone who just wants to watch closes it with **✕**.
 The same box takes either password: **admin** gets everything, **moderator**
 gets everything except changing passwords, clearing the server's results and
 deleting layouts.
-Four optional apps sit beside it under *Racing*: **PRM - Race Lights**,
-**PRM - Radar**, **PRM - Track Map** and **PRM - Tires** (see [what else it does](#what-else-it-does)).
+Four optional apps sit beside it under *Racing*: **PhoenixRM Lights**,
+**PhoenixRM Radar**, **PhoenixRM Mini-Map** and **PhoenixRM Tire Wear** (see [what else it does](#what-else-it-does)).
 A welcome window lists all five on join: **Open HUD Apps** goes straight to the
 app screen with the picker's search filled in. It also tells a new server owner
 the default admin password is here, never what it is or whether yours still uses
@@ -262,7 +262,7 @@ that before the first race you want to keep. Discord is its own row.
 
 ## What else it does
 
-All of it is **off by default**, so a plain race night behaves exactly as you'd
+Nearly all of it is **off by default**, so a plain race night behaves exactly as you'd
 expect without touching any of it.
 
 | Feature | What it gives you |
@@ -305,10 +305,10 @@ expect without touching any of it.
 | **[Drag racing](docs/REFERENCE.md#drag-racing-parallel-game-mode)** | A tournament ladder down a drag strip: single or double elimination, or a points shootout. Two to eight cars a pass with any number going through, a christmas tree with real red lights, reaction times, elapsed times and trap speeds, and dial-in bracket racing. Scores into the cup on a table of its own. The strip is an ordinary point-to-point layout saved with the type Drag, so the track editor already builds one, and a practice pass lets one driver try it before a field turns up. |
 | **[Broadcast board](docs/REFERENCE.md#broadcast-board-spectators)** | A spectator's board for streaming: the whole field with car numbers, team colors and last laps, the drivers who are out and why, a race control log, cup standings, a running derby or drag ladder (with its bracket) in place of the last race, and click a name to put the camera on that car in orbit. |
 | **[Broadcast feed](docs/REFERENCE.md#broadcast-feed)** | Live race data for your stream's overlay software: positions, the starting grid, laps and last laps, gaps, who has taken the joker, pit stops, flags and a feed of what just happened, and the demo derby and drag ladder with a drag bracket view, as JSON and a live stream on `http://127.0.0.1:8128`, plus a ready-made overlay for an OBS Browser Source, styled in your browser with your league's colors, logos and fonts, and team colors and car numbers from the server's [Teams](docs/REFERENCE.md#teams-and-car-numbers) list. Served by your own game, so it works on a rented server: nothing runs on the server for it. |
-| **[PRM - Race Lights](docs/REFERENCE.md#race-lights-prm)** | An optional second app with the start lights, the flags and the drag tree in a box you place anywhere on screen. GET READY is a steady caption, so the green is the first thing that changes. While a lift is owed it is a meter of how much is left and how long you have, and it shows your black flag. Start sounds for the countdown, the green and the tree, mutable from the panel. |
-| **[PRM - Radar](docs/REFERENCE.md#radar-prm)** | An optional third app: the cars around you out to 25 m, at their real size and angle, red under 2 m and amber under 6 m with the gap shown, side-by-side spotter bars, ghosts as outlines, and in a race each car's position with lapped cars in blue. Fades away when nobody is near. |
-| **[PRM - Track Map](docs/REFERENCE.md#track-map-prm)** | An optional fourth app: the loaded track from above with every car on it and its place. **Record Map** gives a layout its real shape, and its pit lane, joker and branches their own lines, from an admin driving them; until then the map joins the gates. The same map is an overlay view on the broadcast feed. |
-| **[PRM - Tires](docs/REFERENCE.md#tires-prm)** | An optional fifth app, small, for drivers who want more than the driver bar's readout: a tire at each corner of your car, filled with the tread left and colored by the heat across it, with tread, temperature and grip beside each, and the tires your next stop changes boxed. Shows while the server has tire wear or warm-up on. |
+| **[PhoenixRM Lights](docs/REFERENCE.md#race-lights-prm)** | An optional second app with the start lights, the flags and the drag tree in a box you place anywhere on screen. GET READY is a steady caption, so the green is the first thing that changes. While a lift is owed it is a meter of how much is left and how long you have, and it shows your black flag. Start sounds for the countdown, the green and the tree, mutable from the panel. |
+| **[PhoenixRM Radar](docs/REFERENCE.md#radar-prm)** | An optional third app: the cars around you out to 25 m, at their real size and angle, red under 2 m and amber under 6 m with the gap shown, side-by-side spotter bars, ghosts as outlines, and in a race each car's position with lapped cars in blue. Fades away when nobody is near. |
+| **[PhoenixRM Mini-Map](docs/REFERENCE.md#track-map-prm)** | An optional fourth app: the loaded track from above with every car on it and its place. **Record Map** gives a layout its real shape, and its pit lane, joker and branches their own lines, from an admin driving them; until then the map joins the gates. The same map is an overlay view on the broadcast feed. |
+| **[PhoenixRM Tire Wear](docs/REFERENCE.md#tires-prm)** | An optional fifth app, small, for drivers who want more than the driver bar's readout: a tire at each corner of your car, filled with the tread left and colored by the heat across it, with tread, temperature and grip beside each, and the tires your next stop changes boxed. Shows while the server has tire wear or warm-up on. |
 | **[Menu bar](docs/REFERENCE.md#the-menu-bar)** | Practice, records, the garage, the cup and every admin panel open from one row under the title and step out of the way when closed, so the board keeps the room. |
 | **[Driver UI](docs/REFERENCE.md#driver-ui-non-admins)** | Non-admins see just the leaderboard. Resizable, fades so it doesn't block the view, and collapses to a single status line. Alerts still get through. |
 | **[Admin and moderator](docs/REFERENCE.md#two-tiers-admin-and-moderator)** | Two passwords into one login box. A moderator runs the whole night; changing passwords, clearing the server's results or lap records and deleting a layout, arena, garage set or ruleset stay with the admin, because none of those can be undone. The moderator tier ships off, so nothing changes on a server that never asks for it. BeamMP accounts listed in `config.json` are signed in on join with no password. |
@@ -320,9 +320,9 @@ expect without touching any of it.
 **The app doesn't show up:**
 
 - Since BeamNG **v0.39** the app list is called **HUD Apps**, not *UI Apps*, and
-  is reached from the Pause menu (*System → HUD Apps*). PRM - Phoenix Race Manager is under
-  **Racing** and **Info**; PRM - Race Lights, PRM - Radar, PRM - Track Map and PRM - Tires are
-  under **Racing**. Search *PRM* to see all five.
+  is reached from the Pause menu (*System → HUD Apps*). PhoenixRM App is under
+  **Racing** and **Info**; PhoenixRM Lights, PhoenixRM Radar, PhoenixRM Mini-Map and PhoenixRM Tire Wear are
+  under **Racing**. Search *PhoenixRM* to see all five.
 - The game only scans mods at startup, so **restart BeamNG** after installing or
   updating. If the list is still stale, clear the cache (Launcher →
   *Manage User Folder* → *Clear Cache*).

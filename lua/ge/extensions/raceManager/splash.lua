@@ -8,8 +8,8 @@
 local D = {}
 
 local FILE = 'settings/raceManager/splash.json'
--- Pre-filled in the game's app picker: the suffix every app name shares.
-local SEARCH = 'PRM'
+-- Pre-filled in the game's app picker: what every app name starts with.
+local SEARCH = 'PhoenixRM'
 -- Seconds after the state reply, so the car has landed first.
 local DELAY = 3
 -- Text size against imgui's default, and the window sized to match.
@@ -128,11 +128,11 @@ local function body(im)
   im.TextWrapped('Qualifying, grids, race control, live timing and results all run '
     .. 'from its HUD apps. Add them to your screen to join in:')
   im.Spacing()
-  bullet(im, 'PRM - Phoenix Race Manager', 'required: timing, race entry and results.')
-  bullet(im, 'PRM - Race Lights', 'optional: start lights, flags and the drag tree.')
-  bullet(im, 'PRM - Radar', 'optional: the cars around you and how close they are.')
-  bullet(im, 'PRM - Track Map', 'optional: the track from above with every car on it.')
-  bullet(im, 'PRM - Tires', 'optional: tread, temperature and grip of each tire, and what your next '
+  bullet(im, 'PhoenixRM App', 'required: timing, race entry and results.')
+  bullet(im, 'PhoenixRM Lights', 'optional: start lights, flags and the drag tree.')
+  bullet(im, 'PhoenixRM Radar', 'optional: the cars around you and how close they are.')
+  bullet(im, 'PhoenixRM Mini-Map', 'optional: the track from above with every car on it.')
+  bullet(im, 'PhoenixRM Tire Wear', 'optional: tread, temperature and grip of each tire, and what your next '
     .. 'pit stop changes, when the server has tire wear or warm-up on.')
   im.Spacing()
   colored(im, MUTED, 'HUD Apps > Edit layout > Add app. The search is filled in for you.')
@@ -141,7 +141,7 @@ local function body(im)
   im.Spacing()
   im.Separator()
   colored(im, GOLD, 'Running this server?')
-  im.TextWrapped('Log in from Phoenix Race Manager (PRM). The default admin password is in the README: '
+  im.TextWrapped('Log in from the PhoenixRM App. The default admin password is in the README: '
     .. 'change it in the Admin password bar before your first public session.')
   im.Spacing()
   im.Separator()

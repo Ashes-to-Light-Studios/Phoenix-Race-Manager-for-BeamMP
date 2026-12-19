@@ -5767,7 +5767,7 @@ M.setBrakeCooling = pit.wear.setCooling
 M.setTireDetails = pit.wear.setDetails
 M.setTireLog     = pit.wear.setLogging
 M.onTireLog      = pit.wear.onLog
--- The PRM - Tires HUD app, as it mounts.
+-- The PhoenixRM Tire Wear HUD app, as it mounts.
 M.tiresResend = pit.wear.refresh
 
 -- ---------------------------------------------------------------------------
@@ -8520,7 +8520,7 @@ do
   M.draftSync, M.draftUpdate, M.draftRestore = draft.sync, draft.update, draft.restore
 end
 
--- The Track Map app's shape and cars, and the feed's, the same way. See
+-- The Mini-Map app's shape and cars, and the feed's, the same way. See
 -- trackmap.lua.
 do
   local trackmap = require('raceManager/trackmap')
@@ -8700,7 +8700,7 @@ function M.onUpdate(dt)
   if M.lightsUpdate then M.lightsUpdate(dt) end
   -- Drafting: one comparison while it is on.
   M.draftUpdate()
-  -- The Track Map app and the feed's map: a scan five times a second while
+  -- The Mini-Map app and the feed's map: a scan five times a second while
   -- either wants one, else two comparisons.
   M.trackMapUpdate(dt)
   M.splashUpdate(dt)        -- the welcome splash, only while it is up
@@ -11447,7 +11447,7 @@ local function onServerUpdate(rawData)
   -- not after pressing Not ready.
   if session.myStatus == 'called' and wasStatus ~= 'called' and wasStatus ~= 'gridded' then
     pushNotice('grid', 'The grid is forming', {
-      sub = 'Press READY in Phoenix Race Manager (PRM) to take '
+      sub = 'Press READY in the PhoenixRM App to take '
         .. (session.myGridPos and ('slot P' .. session.myGridPos) or 'your slot'),
     })
   end
@@ -11455,7 +11455,7 @@ local function onServerUpdate(rawData)
   -- Nothing puts us in but Join (or an admin).
   if session.myJoinable and not wasJoinable then
     pushNotice('grid', 'The grid formed without you', {
-      sub = 'Press JOIN in Phoenix Race Manager (PRM) to start from the back',
+      sub = 'Press JOIN in the PhoenixRM App to start from the back',
     })
   end
 
