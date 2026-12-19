@@ -216,8 +216,8 @@ local CFG = {
   -- in and out of sessions. tireWearRate is how fast (100 normal, 200 twice
   -- as fast), tireWearGrip the grip a worn-out tire keeps (%), tireWearFlat
   -- whether a tire worn to 0% goes flat. TIRE WARM-UP:
-  -- tires grip less cold and warm as they are worked; tireWarmupRate how
-  -- fast, tireColdGrip the grip of a cold tire (%). Fresh tires are cold.
+  -- tires grip less cold and warm as they are worked; tireWarmupRate how much
+  -- heat sliding makes (100 normal), tireColdGrip the grip of a cold tire (%). Fresh tires are cold.
   tireWear              = false,
   tireWearRate          = 100,
   tireWearGrip          = 85,
@@ -225,7 +225,20 @@ local CFG = {
   tireWarmup            = false,
   tireWarmupRate        = 100,
   tireColdGrip          = 90,
-  -- Drivers may switch wear and warm-up off for their own car between
+  -- A reset during a session or practice fits fresh, cold tires too. Off, wear
+  -- and heat stay through it. Outside them a reset always does.
+  tireResetFresh        = false,
+  -- With warm-up on: hot brakes warm the tires.
+  tireBrakeHeat         = false,
+  -- With wear and warm-up on: an overheated tire wears faster.
+  tireHeatWear          = false,
+  -- With warm-up on: a tire above its working heat loses grip, down to
+  -- tireHotGrip (%).
+  tireOverheat          = false,
+  tireHotGrip           = 85,
+  -- Drivers may set their own car's front and rear brake cooling.
+  brakeCooling          = false,
+  -- Drivers may switch every tire feature above off for their own car between
   -- events (no session, no started practice). Every event runs on the above.
   tireOptOut            = false,
   -- Furthest ahead (gates) a crossing still counts as a skip; further is
@@ -456,6 +469,12 @@ local race = {
   tireWarmup            = CFG.tireWarmup,
   tireWarmupRate        = CFG.tireWarmupRate,
   tireColdGrip          = CFG.tireColdGrip,
+  tireResetFresh        = CFG.tireResetFresh,
+  tireBrakeHeat         = CFG.tireBrakeHeat,
+  tireHeatWear          = CFG.tireHeatWear,
+  tireOverheat          = CFG.tireOverheat,
+  tireHotGrip           = CFG.tireHotGrip,
+  brakeCooling          = CFG.brakeCooling,
   tireOptOut            = CFG.tireOptOut,
   -- The mandatory pit stop rule as the race started under it (set at GO):
   -- { required, missed, seconds }. required 0 is no rule. Counting, the
@@ -1807,7 +1826,7 @@ local RM_PROTOCOL = 2
 --   tools/deploy.py                      RELEASE_NAME
 --
 -- tests/wiring_test.lua fails if they disagree.
-local RM_BUILD = '0.37.0'
+local RM_BUILD = '0.38.0'
 
 -- The ghost roster on the wire: absolute END times on race.time, so a late
 -- client works out a shorter remainder, never a longer one.
@@ -2095,6 +2114,8 @@ local function broadcastState(targetPid)
     -- Tire wear and warm-up, on every driver's own car whenever on.
     tireWear       = { on = race.tireWear, rate = race.tireWearRate, grip = race.tireWearGrip,
       flat = race.tireWearFlat, warmup = race.tireWarmup, warmRate = race.tireWarmupRate, coldGrip = race.tireColdGrip,
+      resetFresh = race.tireResetFresh, brakeHeat = race.tireBrakeHeat, heatWear = race.tireHeatWear,
+      overheat = race.tireOverheat, hotGrip = race.tireHotGrip, brakeCooling = race.brakeCooling,
       optOut = race.tireOptOut },
     -- Does this session open with an out lap (outLapOwed, races included; the
     -- name is historical). Per-driver owing rides on the rows (`outLap`).
@@ -3896,8 +3917,10 @@ function RM_onSetPitStopRule(pid, rawData)
     race.pitLockPlan and 'locked to every allowed service' or 'the drivers\' own'))
 end
 
--- Tire wear: { on, rate, grip, flat }. Locked while a session is under way, like the
--- pit stop rules: a race is driven on the wear it started with.
+-- Tires: { on, rate, grip, flat } wear, { warmup, warmRate, coldGrip } heat,
+-- { resetFresh, brakeHeat, heatWear, overheat, hotGrip, brakeCooling, optOut }.
+-- A key left out is left as it is. Locked while a session is under way, like
+-- the pit stop rules: a race is driven on the tires it started with.
 function RM_onSetTireWear(pid, rawData)
   if not requireAuth(pid) then return end
   if sessionUnderWay() then
@@ -3919,6 +3942,13 @@ function RM_onSetTireWear(pid, rawData)
   if n and n == n then race.tireWarmupRate = math.min(math.max(math.floor(n + 0.5), 25), 400) end
   n = tonumber(data.coldGrip)
   if n and n == n then race.tireColdGrip = math.min(math.max(math.floor(n + 0.5), 50), 99) end
+  if data.resetFresh ~= nil then race.tireResetFresh = data.resetFresh == true end
+  if data.brakeHeat ~= nil then race.tireBrakeHeat = data.brakeHeat == true end
+  if data.heatWear ~= nil then race.tireHeatWear = data.heatWear == true end
+  if data.overheat ~= nil then race.tireOverheat = data.overheat == true end
+  n = tonumber(data.hotGrip)
+  if n and n == n then race.tireHotGrip = math.min(math.max(math.floor(n + 0.5), 50), 99) end
+  if data.brakeCooling ~= nil then race.brakeCooling = data.brakeCooling == true end
   if data.optOut ~= nil then race.tireOptOut = data.optOut == true end
   broadcastState()
   print(string.format('[PhoenixRM] Tires set by %s: wear %s; warm-up %s', MP.GetPlayerName(pid) or pid,
@@ -3927,6 +3957,11 @@ function RM_onSetTireWear(pid, rawData)
       or 'off',
     race.tireWarmup and string.format('on, %d%% rate, %d%% grip cold', race.tireWarmupRate, race.tireColdGrip)
       or 'off')
+    .. (race.tireWarmup and race.tireBrakeHeat and '; brake heat' or '')
+    .. (race.tireWear and race.tireWarmup and race.tireHeatWear and '; heat changes wear' or '')
+    .. (race.tireWarmup and race.tireOverheat and string.format('; overheating, %d%% grip hot', race.tireHotGrip) or '')
+    .. (race.tireResetFresh and '; fresh on every reset' or '')
+    .. (race.brakeCooling and '; drivers set brake cooling' or '')
     .. (race.tireOptOut and '; drivers may switch them off between events' or ''))
 end
 
@@ -9510,6 +9545,12 @@ local function applyConfigTable(data)
   bool('tireWarmup')
   num('tireWarmupRate', 25, 400)
   num('tireColdGrip', 50, 99)
+  bool('tireResetFresh')
+  bool('tireBrakeHeat')
+  bool('tireHeatWear')
+  bool('tireOverheat')
+  num('tireHotGrip', 50, 99)
+  bool('brakeCooling')
   bool('tireOptOut')
   str('jokerExtra', { dsq = true, time = true })
   num('jokerExtraSeconds', 0, 300)
@@ -9541,6 +9582,7 @@ local function applyConfigTable(data)
   CFG.tireWearGrip          = math.floor(CFG.tireWearGrip + 0.5)
   CFG.tireWarmupRate        = math.floor(CFG.tireWarmupRate + 0.5)
   CFG.tireColdGrip          = math.floor(CFG.tireColdGrip + 0.5)
+  CFG.tireHotGrip           = math.floor(CFG.tireHotGrip + 0.5)
   -- Whole numbers where a count is meant, and half seconds where a time is.
   CFG.blackFlagSeconds              = math.floor(CFG.blackFlagSeconds)
   CFG.blackFlagLaps                 = math.floor(CFG.blackFlagLaps)
@@ -9695,6 +9737,12 @@ local function configFileText()
     tireWarmup            = CFG.tireWarmup,
     tireWarmupRate        = CFG.tireWarmupRate,
     tireColdGrip          = CFG.tireColdGrip,
+    tireResetFresh        = CFG.tireResetFresh,
+    tireBrakeHeat         = CFG.tireBrakeHeat,
+    tireHeatWear          = CFG.tireHeatWear,
+    tireOverheat          = CFG.tireOverheat,
+    tireHotGrip           = CFG.tireHotGrip,
+    brakeCooling          = CFG.brakeCooling,
     tireOptOut            = CFG.tireOptOut,
     jokerExtra            = CFG.jokerExtra,
     jokerExtraSeconds     = CFG.jokerExtraSeconds,
@@ -9811,6 +9859,12 @@ local function applyConfigToRace()
   race.tireWarmup            = CFG.tireWarmup
   race.tireWarmupRate        = CFG.tireWarmupRate
   race.tireColdGrip          = CFG.tireColdGrip
+  race.tireResetFresh        = CFG.tireResetFresh
+  race.tireBrakeHeat         = CFG.tireBrakeHeat
+  race.tireHeatWear          = CFG.tireHeatWear
+  race.tireOverheat          = CFG.tireOverheat
+  race.tireHotGrip           = CFG.tireHotGrip
+  race.brakeCooling          = CFG.brakeCooling
   race.tireOptOut            = CFG.tireOptOut
   race.jokerExtra            = CFG.jokerExtra
   race.jokerExtraSeconds     = CFG.jokerExtraSeconds
