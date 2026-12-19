@@ -1,4 +1,4 @@
--- Static check of the Race Manager UI app's two-way bindings
+-- Static check of the PhoenixRM UI app's two-way bindings
 -- (ui/modules/apps/RaceManager/app.html + app.js).
 --
 -- Why this exists: every control in the app sits inside an `ng-if` (the admin

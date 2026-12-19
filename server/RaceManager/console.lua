@@ -1,4 +1,4 @@
--- Race Manager: THE SERVER CONSOLE. `prm help` and the rest, typed where the
+-- PhoenixRM: THE SERVER CONSOLE. `prm help` and the rest, typed where the
 -- server runs: a hosting panel's console, or the server's own window.
 --
 -- THE SAME HANDLERS AS THE ADMIN PANEL, called as a full admin (auth.CONSOLE,
@@ -184,7 +184,7 @@ local SERVER = {
 -- ---------------------------------------------------------------------------
 -- Talking
 -- ---------------------------------------------------------------------------
-local function say(text) print('[PRM] ' .. text) end
+local function say(text) print('[PhoenixRM] ' .. text) end
 local function row(text) print('    ' .. text) end
 
 local function column(s, n)
@@ -223,7 +223,7 @@ local function run(name, data)
   MP.SendChatMessage = function (pid, text, ...)
     if pid ~= me then return chat(pid, text, ...) end
     told = true
-    say((tostring(text):gsub('^%[RaceManager%] ', '')))
+    say((tostring(text):gsub('^%[PhoenixRM%] ', '')))
   end
   MP.GetPlayerName = function (pid, ...)
     if pid == me then return 'the server console' end
@@ -394,7 +394,7 @@ function CMD.set(rest)
     local ok, note = host.race.rules.setOne(e[2], low)
     if not ok then return say(e[1] .. ' is still ' .. show(was, e[4]) .. '. ' .. note) end
     local now = look(group, e)
-    print('[RaceManager] ' .. e[1] .. ' set to ' .. show(now, e[4]) .. ' by the server console')
+    print('[PhoenixRM] ' .. e[1] .. ' set to ' .. show(now, e[4]) .. ' by the server console')
     return say(e[1] .. ' is now ' .. show(now, e[4]) .. '.' .. (note ~= '' and (' ' .. note) or ''))
   end
 
@@ -562,7 +562,7 @@ function CMD.update(rest)
   if u.checkError then row('The last check failed: ' .. tostring(u.checkError)) end
   if u.online and not u.available then row('Type prm update check to look for a newer one.') end
   row('By hand:')
-  row('1. Download ' .. (host.race.hosted and 'the zip ending in -hosted.zip' or 'the RaceManager zip')
+  row('1. Download ' .. (host.race.hosted and 'the zip ending in -hosted.zip' or 'the PhoenixRM zip')
     .. ' from ' .. page)
   row('2. Stop the server.')
   row('3. Extract the zip into the Resources folder, replacing the old files.')

@@ -1,4 +1,4 @@
--- Race Manager: TIRE WEAR AND WARM-UP, client side.
+-- PhoenixRM: TIRE WEAR AND WARM-UP, client side.
 --
 -- The server's switches (RM_Update tireWear = { on, rate, grip, flat, warmup,
 -- warmRate, coldGrip }) put the vehicle extension raceManager_tireWear into

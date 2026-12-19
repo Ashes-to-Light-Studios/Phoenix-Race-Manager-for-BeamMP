@@ -1,4 +1,4 @@
--- Race Manager - BeamMP server plugin (Lua 5.3)
+-- PhoenixRM - BeamMP server plugin (Lua 5.3)
 --
 -- Authoritative session state machine:
 --
@@ -779,7 +779,7 @@ end
 function auth.cleanList(v, key)
   if type(v) ~= 'table' then
     if v ~= nil then
-      print('[RaceManager] config.json: ' .. key .. ' must be a list of BeamMP names or ids, ignored')
+      print('[PhoenixRM] config.json: ' .. key .. ' must be a list of BeamMP names or ids, ignored')
     end
     return nil
   end
@@ -790,7 +790,7 @@ function auth.cleanList(v, key)
     if type(e) == 'string' and e ~= '' then
       out[#out + 1] = e
     else
-      print('[RaceManager] config.json: ' .. key .. ' has an entry that is not a name or id, skipped')
+      print('[PhoenixRM] config.json: ' .. key .. ' has an entry that is not a name or id, skipped')
     end
   end
   return out
@@ -822,7 +822,7 @@ function auth.grantAccount(pid)
   local role = auth.accountRole(pid)
   if not role or role == have then return nil end
   authenticatedPlayers[pid] = role
-  print('[RaceManager] ' .. role .. ' signed in by BeamMP account: '
+  print('[PhoenixRM] ' .. role .. ' signed in by BeamMP account: '
     .. tostring(MP.GetPlayerName(pid) or pid) .. ' (' .. tostring(auth.accountOf(pid)) .. ')')
   return role
 end
@@ -832,7 +832,7 @@ end
 -- client's cached flag shows dead admin controls.
 local function requireAuth(pid)
   if authenticatedPlayers[pid] then return true end
-  print('[RaceManager] Ignored admin command from unauthenticated player ' .. tostring(pid))
+  print('[PhoenixRM] Ignored admin command from unauthenticated player ' .. tostring(pid))
   MP.TriggerClientEvent(pid, 'RM_LoginResult', Util.JsonEncode({
     success = false, lapsed = true,
   }))
@@ -844,7 +844,7 @@ end
 function auth.requireFull(pid)
   if not requireAuth(pid) then return false end
   if auth.isFull(pid) then return true end
-  print('[RaceManager] Refused an admin-only command from moderator '
+  print('[PhoenixRM] Refused an admin-only command from moderator '
     .. (MP.GetPlayerName(pid) or tostring(pid)))
   MP.TriggerClientEvent(pid, 'RM_Denied', Util.JsonEncode({
     reason = 'That needs the admin password: a moderator cannot change '
@@ -1114,6 +1114,7 @@ local MAX_ALIAS_LEN = 20    -- results file pads the Driver column to 22
 local RESERVED_ALIASES = {
   ['admin'] = true, ['server'] = true, ['host'] = true, ['console'] = true,
   ['system'] = true, ['racemanager'] = true, ['race manager'] = true,
+  ['phoenixrm'] = true, ['phoenix race manager'] = true, ['prm'] = true,
 }
 
 -- Alias for any record with a player id. The derby's own records resolve
@@ -1257,7 +1258,7 @@ local function identityFor(pid, name)
   if not ident then return nil end
   if name and ident.name and ident.name ~= name then
     if ident.alias then
-      print(string.format('[RaceManager] Session id %d reused (%s -> %s): display name "%s" dropped',
+      print(string.format('[PhoenixRM] Session id %d reused (%s -> %s): display name "%s" dropped',
         pid, tostring(ident.name), tostring(name), ident.alias))
     end
     identities[pid] = nil
@@ -1874,7 +1875,7 @@ local function clearGhost(pid, reason)
   ghosts[pid] = nil
   broadcastGhost(pid, nil)
   local rec = players[pid]
-  print(string.format('[RaceManager] %s: ghost ended after %.1fs (%s)',
+  print(string.format('[PhoenixRM] %s: ghost ended after %.1fs (%s)',
     rec and rec.name or ('pid ' .. tostring(pid)), held, reason or 'clear'))
   return true
 end
@@ -1888,7 +1889,7 @@ local function clearAllGhosts(reason)
     any = true
   end
   if any then
-    print('[RaceManager] All reset ghosts cleared (' .. tostring(reason or 'session change') .. ')')
+    print('[PhoenixRM] All reset ghosts cleared (' .. tostring(reason or 'session change') .. ')')
   end
   return any
 end
@@ -2253,7 +2254,7 @@ race.callLate = function (rec)
   local stall = race.lateStall(rec)
   if (slots > 0 and nextPos > slots)
       or (race.gridKind == 'pits' and race.pitOrderNow() == 'assigned' and not stall) then
-    MP.SendChatMessage(rec.id, '[RaceManager] The grid is full: every start position '
+    MP.SendChatMessage(rec.id, '[PhoenixRM] The grid is full: every start position '
       .. 'is taken. You are in the next one.')
     return false
   end
@@ -2278,7 +2279,7 @@ race.joinLate = function (rec, placeNow)
   local stall = race.lateStall(rec)
   if (slots > 0 and nextPos > slots)
       or (race.gridKind == 'pits' and race.pitOrderNow() == 'assigned' and not stall) then
-    MP.SendChatMessage(rec.id, '[RaceManager] The grid is full: every start position '
+    MP.SendChatMessage(rec.id, '[PhoenixRM] The grid is full: every start position '
       .. 'is taken. You are in the next one.')
     return false
   end
@@ -2309,7 +2310,7 @@ end
 -- Chat to the logged-in admins (the derby and drag modules use it too).
 race.tellAdmins = function (msg)
   for adminPid in pairs(authenticatedPlayers) do
-    MP.SendChatMessage(adminPid, '[RaceManager] ' .. msg)
+    MP.SendChatMessage(adminPid, '[PhoenixRM] ' .. msg)
   end
 end
 
@@ -2340,9 +2341,9 @@ race.dropUnready = function ()
   end
   if #names > 0 then
     table.sort(names)
-    MP.SendChatMessage(-1, '[RaceManager] Starting without ' .. table.concat(names, ', ')
+    MP.SendChatMessage(-1, '[PhoenixRM] Starting without ' .. table.concat(names, ', ')
       .. ' (not ready).')
-    print('[RaceManager] Not ready at the start, sitting out: ' .. table.concat(names, ', '))
+    print('[PhoenixRM] Not ready at the start, sitting out: ' .. table.concat(names, ', '))
   end
   return true
 end
@@ -2418,9 +2419,9 @@ function auth.rememberAccount(pid, role)
   if auth.listed(CFG[key], account, lname) then return end
   table.insert(CFG[key], name ~= '' and name or account)
   if saveConfigToDisk(true) then
-    print('[RaceManager] ' .. name .. ' (' .. account .. ') added to '
+    print('[PhoenixRM] ' .. name .. ' (' .. account .. ') added to '
       .. key .. ' in config.json')
-    MP.SendChatMessage(pid, '[RaceManager] Your BeamMP account is now on the ' .. key
+    MP.SendChatMessage(pid, '[PhoenixRM] Your BeamMP account is now on the ' .. key
       .. ' list: you are signed in on join from now on.')
   end
 end
@@ -2434,12 +2435,12 @@ function RM_onLogin(pid, rawData)
     authenticatedPlayers[pid] = role
     auth.declined[pid] = nil
     auth.welcome(pid, role)
-    print('[RaceManager] ' .. role .. ' login OK: ' .. (MP.GetPlayerName(pid) or pid))
+    print('[PhoenixRM] ' .. role .. ' login OK: ' .. (MP.GetPlayerName(pid) or pid))
     auth.rememberAccount(pid, role)
   else
     authenticatedPlayers[pid] = nil
     MP.TriggerClientEvent(pid, 'RM_LoginResult', Util.JsonEncode({ success = false }))
-    print('[RaceManager] Admin login FAILED: ' .. (MP.GetPlayerName(pid) or pid))
+    print('[PhoenixRM] Admin login FAILED: ' .. (MP.GetPlayerName(pid) or pid))
   end
 end
 
@@ -2450,7 +2451,7 @@ function RM_onLogout(pid)
   -- A listed account stays out until it reconnects.
   auth.declined[pid] = true
   broadcastState()
-  print('[RaceManager] Admin logged out: ' .. (MP.GetPlayerName(pid) or pid))
+  print('[PhoenixRM] Admin logged out: ' .. (MP.GetPlayerName(pid) or pid))
 end
 
 -- Rotate a master password: future logins only; sessions stay at their tier.
@@ -2486,9 +2487,9 @@ function RM_onChangePassword(pid, rawData)
     label = label .. ', ' .. table.concat(deleted, ', ') .. ' deleted from the moderators list'
   end
   if saveConfigToDisk(deleted ~= nil) then
-    print('[RaceManager] ' .. label .. ' and saved to config.json')
+    print('[PhoenixRM] ' .. label .. ' and saved to config.json')
   else
-    print('[RaceManager] ' .. label .. ', but config.json could not be '
+    print('[PhoenixRM] ' .. label .. ', but config.json could not be '
       .. 'written: it will revert on restart')
   end
   MP.TriggerClientEvent(-1, 'RM_PasswordChanged', Util.JsonEncode({
@@ -2496,7 +2497,7 @@ function RM_onChangePassword(pid, rawData)
     role      = which,
     cleared   = newPass == '',
   }))
-  print('[RaceManager] ' .. label .. ' by ' .. (MP.GetPlayerName(pid) or pid))
+  print('[PhoenixRM] ' .. label .. ' by ' .. (MP.GetPlayerName(pid) or pid))
   -- Turning the tier OFF signs out every moderator, listed ones too (a
   -- rotation never does): they are told their login lapsed, which brings the
   -- login box back. A name kept on the list is out until it reconnects.
@@ -2513,7 +2514,7 @@ function RM_onChangePassword(pid, rawData)
       end
     end
     if dropped > 0 then
-      print('[RaceManager] Moderator login turned off: ' .. dropped
+      print('[PhoenixRM] Moderator login turned off: ' .. dropped
         .. ' session(s) signed out')
       broadcastState()
     end
@@ -2563,7 +2564,7 @@ function RM_onSetAccount(pid, rawData)
   if not saveConfigToDisk(true) then
     return answer(false, 'config.json could not be written: nothing changed after a restart.')
   end
-  print('[RaceManager] ' .. msg .. ' in config.json by ' .. tostring(MP.GetPlayerName(pid) or pid))
+  print('[PhoenixRM] ' .. msg .. ' in config.json by ' .. tostring(MP.GetPlayerName(pid) or pid))
   answer(true, msg .. '.')
   -- Connected on that account: moved to the tier the lists now give, up (not
   -- after Log out) or down. A password login is not told apart, so a removed
@@ -2601,7 +2602,7 @@ function race.optional(name, off)
   if ok and type(mod) == 'table' then return mod end
   local why = tostring(mod)
   if why:find("module '" .. name .. "' not found", 1, true) then why = 'the file is not installed' end
-  print('[RaceManager] ' .. name .. '.lua did not load, so ' .. off .. ': ' .. why)
+  print('[PhoenixRM] ' .. name .. '.lua did not load, so ' .. off .. ': ' .. why)
   return nil
 end
 
@@ -2615,7 +2616,7 @@ do
   elseif tostring(mod):find("module 'hosttools' not found", 1, true) then
     race.hosted = true
   else
-    print('[RaceManager] hosttools.lua did not load, so the server cannot restart itself: '
+    print('[PhoenixRM] hosttools.lua did not load, so the server cannot restart itself: '
       .. tostring(mod))
   end
 end
@@ -2701,7 +2702,7 @@ resultsFolderPath = function ()
     resultsAbsPath = cwd:gsub(string.char(92), '/'):gsub('/$', '')
       .. '/' .. RESULTS_DIR
   end
-  print('[RaceManager] Results folder: ' .. tostring(resultsAbsPath or RESULTS_DIR))
+  print('[PhoenixRM] Results folder: ' .. tostring(resultsAbsPath or RESULTS_DIR))
   return resultsAbsPath
 end
 
@@ -3190,11 +3191,11 @@ local function sendResultsToAdmins(name, text)
   if n == 0 then return 0 end
   if #text > MAX_RESULTS_PUSH then
     for pid in pairs(authenticatedPlayers) do
-      MP.SendChatMessage(pid, '[RaceManager] Results were too large to send to your PC ('
+      MP.SendChatMessage(pid, '[PhoenixRM] Results were too large to send to your PC ('
         .. #text .. ' bytes)'
         .. (CFG.saveResultsOnServer and '; the server copy is complete.' or '.'))
     end
-    print('[RaceManager] Results not sent to admins: ' .. #text .. ' bytes over the '
+    print('[PhoenixRM] Results not sent to admins: ' .. #text .. ' bytes over the '
       .. MAX_RESULTS_PUSH .. ' limit')
     return 0
   end
@@ -3202,7 +3203,7 @@ local function sendResultsToAdmins(name, text)
     MP.TriggerClientEvent(pid, 'RM_ResultsFile', Util.JsonEncode({
       name = name, text = text }))
   end
-  print(string.format('[RaceManager] Results "%s" sent to %d admin(s), %d bytes',
+  print(string.format('[PhoenixRM] Results "%s" sent to %d admin(s), %d bytes',
     name, n, #text))
   return n
 end
@@ -3249,11 +3250,11 @@ end
 -- gone once the next session starts, so this is never left unsaid.
 function resultsOut.noteUnsaved(out, posted)
   if posted or (out and (out.path or (out.sent or 0) > 0)) then return end
-  local msg = '[RaceManager] These results were not saved anywhere. To keep them, turn on '
+  local msg = '[PhoenixRM] These results were not saved anywhere. To keep them, turn on '
     .. 'Save results on the Admin panel (on the server, on admins\' PCs)'
     .. (CFG.onlineFeatures and ' or post them to Discord.' or '.')
   for pid in pairs(authenticatedPlayers) do MP.SendChatMessage(pid, msg) end
-  print('[RaceManager] Results not saved: Save results is off and nothing was posted to Discord')
+  print('[PhoenixRM] Results not saved: Save results is off and nothing was posted to Discord')
 end
 
 resultsOut.RESTART_BANNER = '\n##################################################\n'
@@ -3289,7 +3290,7 @@ local function applyJokerRuling()
   -- Never on a track with no joker gates (it would disqualify every finisher);
   -- arming is refused up front too, but this is the line that matters.
   if race.jokerGates == 0 then
-    print('[RaceManager] Joker ruling skipped: the track has no joker gates')
+    print('[PhoenixRM] Joker ruling skipped: the track has no joker gates')
     return 0
   end
   local excluded = 0
@@ -3301,7 +3302,7 @@ local function applyJokerRuling()
         and 'Disqualified - Missed Joker'
         or  'Disqualified - Extra Joker'
       excluded = excluded + 1
-      print(string.format('[RaceManager] Joker ruling: %s %s (took it %d time(s))',
+      print(string.format('[PhoenixRM] Joker ruling: %s %s (took it %d time(s))',
         rec.name, rec.outReason, rec.jokerTaken or 0))
     end
   end
@@ -3362,8 +3363,8 @@ function race.otherSessionRefuses(pid, action)
   local busy = (race.derbyUnderWay() and 'A derby is formed up or running: press End Derby')
     or (race.dragUnderWay() and 'A drag pass is on the strip: let it finish')
   if not busy then return false end
-  MP.SendChatMessage(pid, '[RaceManager] ' .. busy .. ' first, then ' .. action .. '.')
-  print('[RaceManager] ' .. action .. ' refused: ' .. busy:match('^[^:]+'):lower())
+  MP.SendChatMessage(pid, '[PhoenixRM] ' .. busy .. ' first, then ' .. action .. '.')
+  print('[PhoenixRM] ' .. action .. ' refused: ' .. busy:match('^[^:]+'):lower())
   return true
 end
 
@@ -3438,7 +3439,7 @@ end
 race.noteFinisher = function (rec)
   if not race.flagOut then
     race.flagOut = true
-    MP.SendChatMessage(-1, '[RaceManager] CHECKERED FLAG: ' .. displayName(rec) .. ' wins.')
+    MP.SendChatMessage(-1, '[PhoenixRM] CHECKERED FLAG: ' .. displayName(rec) .. ' wins.')
   end
   if race.closeAt or race.finishTimer <= 0 or driversOnTrack() == 0 then return end
   local home = 0
@@ -3449,9 +3450,9 @@ race.noteFinisher = function (rec)
   race.closeAt = race.time + race.finishTimer
   notifyField('flag', 'RACE ENDS IN ' .. race.finishTimer .. 's',
     'Complete the distance to finish. Then laps completed decide the order.', 'checkered')
-  MP.SendChatMessage(-1, string.format('[RaceManager] %d car%s home: the race closes in %d seconds.',
+  MP.SendChatMessage(-1, string.format('[PhoenixRM] %d car%s home: the race closes in %d seconds.',
     home, home == 1 and '' or 's', race.finishTimer))
-  print(string.format('[RaceManager] Finish countdown: %ds after %d car(s) home, %d still out',
+  print(string.format('[PhoenixRM] Finish countdown: %ds after %d car(s) home, %d still out',
     race.finishTimer, home, driversOnTrack()))
 end
 
@@ -3499,7 +3500,7 @@ local function respawnField(source, participants, bystanders)
   for _, rec in ipairs(bystanders or {}) do
     MP.TriggerClientEvent(rec.id, 'RM_ReleaseSpectate', Util.JsonEncode({ source = source }))
   end
-  print(string.format('[RaceManager] Respawning %d %s participant(s) (%d bystander(s))',
+  print(string.format('[PhoenixRM] Respawning %d %s participant(s) (%d bystander(s))',
     #participants, source, bystanders and #bystanders or 0))
 end
 
@@ -3559,13 +3560,13 @@ local function finishSession(reason)
     -- Qualifying points are held for the race's round (no-op without a cup).
     if cupOnSessionComplete then
       local done, err = pcall(cupOnSessionComplete, 'quali')
-      if not done then print('[RaceManager] Cup scoring failed: ' .. tostring(err)) end
+      if not done then print('[PhoenixRM] Cup scoring failed: ' .. tostring(err)) end
     end
     if race.recordsSession then race.recordsSession('quali') end
     respawnAll('race')
     broadcastState()
-    MP.SendChatMessage(-1, '[RaceManager] Qualifying is over: ' .. reason .. '.')
-    print('[RaceManager] Qualifying closed: ' .. reason)
+    MP.SendChatMessage(-1, '[PhoenixRM] Qualifying is over: ' .. reason .. '.')
+    print('[PhoenixRM] Qualifying closed: ' .. reason)
     if race.discordPost then race.discordPost('quali', { reason = reason }) end
     return
   end
@@ -3594,10 +3595,10 @@ local function finishSession(reason)
         rememberIdentity(rec)
       end
     end
-    print(string.format('[RaceManager] Heat %d classified: %d transfer to the feature',
+    print(string.format('[PhoenixRM] Heat %d classified: %d transfer to the feature',
       race.heatCurrent, transferred))
     MP.SendChatMessage(-1, string.format(
-      '[RaceManager] HEAT %d COMPLETE: %d driver%s transferred to the feature.',
+      '[PhoenixRM] HEAT %d COMPLETE: %d driver%s transferred to the feature.',
       race.heatCurrent, transferred, transferred == 1 and '' or 's'))
   end
   -- The cup is scored AFTER the joker ruling, and the round it banks is carried
@@ -3609,7 +3610,7 @@ local function finishSession(reason)
   if cupOnSessionComplete and not race.voided then
     local done, round = pcall(cupOnSessionComplete, 'race')
     if done then cupRound = round
-    else print('[RaceManager] Cup scoring failed: ' .. tostring(round)) end
+    else print('[PhoenixRM] Cup scoring failed: ' .. tostring(round)) end
   end
   -- After the joker ruling too: a disqualified lap sets no record.
   if race.recordsSession then race.recordsSession('race') end
@@ -3617,33 +3618,33 @@ local function finishSession(reason)
   broadcastState()
   if excluded > 0 then
     MP.SendChatMessage(-1, string.format(
-      '[RaceManager] Joker lap ruling: %d driver%s disqualified for not taking the Joker Route '
+      '[PhoenixRM] Joker lap ruling: %d driver%s disqualified for not taking the Joker Route '
         .. (race.jokerExtra == 'dsq' and 'exactly as owed.' or 'as owed.'),
       excluded, excluded == 1 and '' or 's'))
   end
   if unserved > 0 then
     MP.SendChatMessage(-1, string.format(
-      '[RaceManager] Pit ruling: %d driver%s disqualified for a penalty not served in the pits.',
+      '[PhoenixRM] Pit ruling: %d driver%s disqualified for a penalty not served in the pits.',
       unserved, unserved == 1 and '' or 's'))
   end
-  print('[RaceManager] Race over: ' .. reason)
+  print('[PhoenixRM] Race over: ' .. reason)
   race.closedHow = race.voided
     and (race.voided .. '. Not scored in the cup; the rerun is added below.') or reason
   race.lastResults = nil
   local ok, out = pcall(writeResults, cupRound)
   race.closedHow = nil
   if not ok then
-    print('[RaceManager] Failed to build the results: ' .. tostring(out))
+    print('[PhoenixRM] Failed to build the results: ' .. tostring(out))
     out = nil
   elseif out.err then
-    print('[RaceManager] Failed to write results: ' .. out.err)
+    print('[PhoenixRM] Failed to write results: ' .. out.err)
   end
   if out and out.path then
-    MP.SendChatMessage(-1, '[RaceManager] Session complete! Results saved on the server: ' .. out.path
+    MP.SendChatMessage(-1, '[PhoenixRM] Session complete! Results saved on the server: ' .. out.path
       .. (out.appended and ' (added below the race it restarted)' or ''))
-    print('[RaceManager] Results written to ' .. out.path)
+    print('[PhoenixRM] Results written to ' .. out.path)
   else
-    MP.SendChatMessage(-1, '[RaceManager] Session complete!')
+    MP.SendChatMessage(-1, '[PhoenixRM] Session complete!')
   end
   -- Not a race stopped to be run again: the rerun posts, with both in its file.
   local posted = false
@@ -3674,7 +3675,7 @@ race.closeField = function (reason)
     retireDriver(rec, 'Race over: classified on the laps you completed', false)
   end
   if #out > 0 then
-    MP.SendChatMessage(-1, string.format('[RaceManager] Race closed (%s): %d car%s classified '
+    MP.SendChatMessage(-1, string.format('[PhoenixRM] Race closed (%s): %d car%s classified '
       .. 'on laps completed.', reason, #out, #out == 1 and '' or 's'))
   end
   finishSession(reason)
@@ -3701,12 +3702,12 @@ function RM_onStartQualifying(pid)
   race.endsAt, race.endReason = nil, nil
   race.qualiTime = 0.0
   if not formGrid('quali', MP.GetPlayerName(pid) or pid) then return end
-  print(string.format('[RaceManager] Qualifying grid formed by %s (%d entrant(s), entry: %s%s%s)',
+  print(string.format('[PhoenixRM] Qualifying grid formed by %s (%d entrant(s), entry: %s%s%s)',
     MP.GetPlayerName(pid) or pid, entrantCount(), 'everyone races',
     race.qualiLapLimit > 0 and (', ' .. race.qualiLapLimit .. ' timed lap limit') or '',
     race.qualiTimeLimit > 0 and (', ' .. race.qualiTimeLimit .. 's limit') or ''))
   MP.SendChatMessage(-1, string.format(
-    '[RaceManager] Qualifying grid formed (%s%s). Start Countdown to begin the session.',
+    '[PhoenixRM] Qualifying grid formed (%s%s). Start Countdown to begin the session.',
     race.qualiLapLimit > 0
       and (race.qualiLapLimit .. ' timed lap' .. (race.qualiLapLimit == 1 and '' or 's'))
       or 'unlimited laps',
@@ -3720,16 +3721,16 @@ function RM_onRetire(pid)
   local rec = players[pidKey(pid)]
   if not rec then return end
   if not sessionUnderWay() then
-    MP.SendChatMessage(pid, '[RaceManager] Nothing to retire from.')
+    MP.SendChatMessage(pid, '[PhoenixRM] Nothing to retire from.')
     return
   end
   if not onTrack(rec) then return end
   retireAsDnf(rec, 'Retired')
   clearGhost(rec.id, 'driver retired')
   forceSpectate(rec.id, 'You retired from the session', 'race')
-  MP.SendChatMessage(-1, string.format('[RaceManager] %s RETIRED (classified P%d).',
+  MP.SendChatMessage(-1, string.format('[PhoenixRM] %s RETIRED (classified P%d).',
     rec.name, rec.dnfPos or 0))
-  print(string.format('[RaceManager] %s retired, classified P%s',
+  print(string.format('[PhoenixRM] %s retired, classified P%s',
     rec.name, tostring(rec.dnfPos)))
   -- The last car out: the session is over, as when it disconnects. It stayed
   -- RUNNING with nobody left to end it.
@@ -3760,9 +3761,9 @@ function RM_onSetSpectating(pid, rawData)
   -- a running race is Retire.
   if sessionUnderWay() then
     MP.SendChatMessage(pid, want
-      and '[RaceManager] A session is running. Use Retire to pull out of it; you '
+      and '[PhoenixRM] A session is running. Use Retire to pull out of it; you '
         .. 'can sit the next one out once this ends.'
-      or  '[RaceManager] A session is running: you can rejoin the field when it ends.')
+      or  '[PhoenixRM] A session is running: you can rejoin the field when it ends.')
     return
   end
   rec.spectating = want
@@ -3775,17 +3776,17 @@ function RM_onSetSpectating(pid, rawData)
     rec.gridPos = nil
     rec.status  = 'waiting'
     assignGridSlot(rec.id, nil)
-    MP.SendChatMessage(-1, '[RaceManager] ' .. rec.name .. ' is spectating.')
+    MP.SendChatMessage(-1, '[PhoenixRM] ' .. rec.name .. ' is spectating.')
     -- The last unready driver may have been this one.
     if race.phase == 'grid' then race.announceIfAllReady() end
   else
     rec.bystander = nil
-    MP.SendChatMessage(-1, '[RaceManager] ' .. rec.name .. ' rejoined the field'
+    MP.SendChatMessage(-1, '[PhoenixRM] ' .. rec.name .. ' rejoined the field'
       .. (race.carOut(rec) and ' (no car spawned yet: spawn one to take a slot).' or '.'))
     -- While the grid is being called, rejoining means the back of it.
     race.callLate(rec)
   end
-  print(string.format('[RaceManager] %s set spectating=%s', rec.name, tostring(want)))
+  print(string.format('[PhoenixRM] %s set spectating=%s', rec.name, tostring(want)))
   -- The derby and drag panels derive their fields from this list.
   if derbyEntryListChanged then derbyEntryListChanged() end
   race.dragEntryChanged()
@@ -3806,7 +3807,7 @@ function RM_onSetNametags(pid, rawData)
   if not data then return end
   race.nametags = data.enabled == true or data.enabled == 1
   broadcastState()
-  print('[RaceManager] Display names on nametags '
+  print('[PhoenixRM] Display names on nametags '
     .. (race.nametags and 'ENABLED' or 'disabled')
     .. ' by ' .. (MP.GetPlayerName(pid) or pid))
 end
@@ -3833,7 +3834,7 @@ function RM_onSetPitStart(pid, rawData)
   end
   if #what == 0 then return end
   broadcastState()
-  print(string.format('[RaceManager] %s from the pit stalls: %s by %s',
+  print(string.format('[PhoenixRM] %s from the pit stalls: %s by %s',
     quali and 'Qualifying' or 'Race', table.concat(what, ', '), MP.GetPlayerName(pid) or pid))
 end
 
@@ -3842,7 +3843,7 @@ end
 function RM_onSetPitStopRule(pid, rawData)
   if not requireAuth(pid) then return end
   if sessionUnderWay() then
-    MP.SendChatMessage(pid, '[RaceManager] Mandatory pit stops are locked while a session '
+    MP.SendChatMessage(pid, '[PhoenixRM] Mandatory pit stops are locked while a session '
       .. 'is running. Change them before the next one.')
     broadcastState(pid)
     return
@@ -3880,7 +3881,7 @@ function RM_onSetPitStopRule(pid, rawData)
   if race.pitAllowFuel then allowed[#allowed + 1] = 'fuel' end
   if race.pitAllowTires then allowed[#allowed + 1] = 'tires' end
   if race.pitAllowRepair then allowed[#allowed + 1] = 'repair' end
-  print(string.format('[RaceManager] Mandatory pit stops set by %s: %d, missed: %s; '
+  print(string.format('[PhoenixRM] Mandatory pit stops set by %s: %d, missed: %s; '
       .. 'wrong stall: %s; repair %gs, tires %gs each or %gs a set, fuel %gs + %gs a tank, %s; allowed: %s; '
       .. 'tires by the %s; strategy %s', MP.GetPlayerName(pid) or pid,
     race.pitStopsRequired,
@@ -3900,7 +3901,7 @@ end
 function RM_onSetTireWear(pid, rawData)
   if not requireAuth(pid) then return end
   if sessionUnderWay() then
-    MP.SendChatMessage(pid, '[RaceManager] Tire wear is locked while a session is running. '
+    MP.SendChatMessage(pid, '[PhoenixRM] Tire wear is locked while a session is running. '
       .. 'Change it before the next one.')
     broadcastState(pid)
     return
@@ -3920,7 +3921,7 @@ function RM_onSetTireWear(pid, rawData)
   if n and n == n then race.tireColdGrip = math.min(math.max(math.floor(n + 0.5), 50), 99) end
   if data.optOut ~= nil then race.tireOptOut = data.optOut == true end
   broadcastState()
-  print(string.format('[RaceManager] Tires set by %s: wear %s; warm-up %s', MP.GetPlayerName(pid) or pid,
+  print(string.format('[PhoenixRM] Tires set by %s: wear %s; warm-up %s', MP.GetPlayerName(pid) or pid,
     race.tireWear and string.format('on, %d%% rate, %d%% grip when worn%s', race.tireWearRate,
       race.tireWearGrip, race.tireWearFlat and ', flat at 0%' or '')
       or 'off',
@@ -3939,7 +3940,7 @@ function RM_onSetGhostQuali(pid, rawData)
     race.ghostQualiInvisible = data.invisible == true or data.invisible == 1
   end
   broadcastState()
-  print('[RaceManager] Ghost qualifying ' .. (race.ghostQuali and 'ENABLED' or 'disabled')
+  print('[PhoenixRM] Ghost qualifying ' .. (race.ghostQuali and 'ENABLED' or 'disabled')
     .. (race.ghostQualiInvisible and ' (rivals invisible)' or '')
     .. ' by ' .. (MP.GetPlayerName(pid) or pid))
 end
@@ -3949,7 +3950,7 @@ end
 function RM_onSetDrafting(pid, rawData)
   if not requireAuth(pid) then return end
   if sessionUnderWay() then
-    MP.SendChatMessage(pid, '[RaceManager] Drafting is locked while a session is running. '
+    MP.SendChatMessage(pid, '[PhoenixRM] Drafting is locked while a session is running. '
       .. 'Change it before the next one.')
     broadcastState(pid)
     return
@@ -3958,7 +3959,7 @@ function RM_onSetDrafting(pid, rawData)
   if not data then return end
   race.drafting = data.enabled == true or data.enabled == 1
   broadcastState()
-  print('[RaceManager] Drafting ' .. (race.drafting and 'on' or 'OFF')
+  print('[PhoenixRM] Drafting ' .. (race.drafting and 'on' or 'OFF')
     .. ' by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
@@ -3980,7 +3981,7 @@ function RM_onSetQualiLimits(pid, rawData)
     race.qualiTimeLimit = secs
   end
   broadcastState()
-  print(string.format('[RaceManager] Qualifying limits set by %s: %s laps, %s',
+  print(string.format('[PhoenixRM] Qualifying limits set by %s: %s laps, %s',
     MP.GetPlayerName(pid) or pid,
     race.qualiLapLimit == 0 and 'unlimited' or tostring(race.qualiLapLimit),
     race.qualiTimeLimit == 0 and 'no time limit' or (race.qualiTimeLimit .. 's')))
@@ -4008,7 +4009,7 @@ local function beginFinalLap()
   broadcastState()
   notifyField('session', 'TIME EXPIRED', 'The lap you are on is your '
     .. 'FINAL LAP. Your session ends as you cross the line.')
-  print(string.format('[RaceManager] Qualifying time expired: final lap armed for %d driver(s)',
+  print(string.format('[PhoenixRM] Qualifying time expired: final lap armed for %d driver(s)',
     driversOnTrack()))
 end
 
@@ -4026,7 +4027,7 @@ local function armRaceFinalLap(fromLap, why)
   broadcastState()
   notifyField('flag', 'FINAL LAP', 'The leader has taken the line. '
     .. 'Everyone still running finishes at the end of lap ' .. fromLap .. '.', 'white')
-  print(string.format('[RaceManager] Timed race: final lap is lap %d (%s), %d driver(s) out',
+  print(string.format('[PhoenixRM] Timed race: final lap is lap %d (%s), %d driver(s) out',
     fromLap, why or 'leader crossed after the clock expired', driversOnTrack()))
 end
 
@@ -4243,19 +4244,19 @@ formGrid = function (kind, byName)
     local connected = 0
     for _ in pairs(online) do connected = connected + 1 end
     print(string.format(
-      '[RaceManager] Grid not formed: no entrants (%d connected, %d record(s): %s)',
+      '[PhoenixRM] Grid not formed: no entrants (%d connected, %d record(s): %s)',
       connected, #skipped,
       #skipped > 0 and table.concat(skipped, ', ') or 'none'))
     -- Empty means nobody is here, nobody is in a car, or everybody pressed
     -- Spectate.
     if #carless > 0 then
-      MP.SendChatMessage(-1, string.format('[RaceManager] Nobody in the field has a car '
+      MP.SendChatMessage(-1, string.format('[PhoenixRM] Nobody in the field has a car '
         .. 'spawned (%d connected). Spawn a vehicle, or an admin can Add a driver.', connected))
     else
       MP.SendChatMessage(-1, connected > 0
-        and string.format('[RaceManager] Everyone on the server is spectating '
+        and string.format('[PhoenixRM] Everyone on the server is spectating '
           .. '(%d connected). Press Race in Phoenix Race Manager (PRM) to take part.', connected)
-        or '[RaceManager] Nobody is on the server to grid.')
+        or '[PhoenixRM] Nobody is on the server to grid.')
     end
     return false
   end
@@ -4265,7 +4266,7 @@ formGrid = function (kind, byName)
   for _, rec in ipairs(carless) do
     rec.leftOff = true
     carlessNames[#carlessNames + 1] = rec.name
-    MP.SendChatMessage(rec.id, '[RaceManager] No car spawned, so you are not on this grid. '
+    MP.SendChatMessage(rec.id, '[PhoenixRM] No car spawned, so you are not on this grid. '
       .. 'Spawn one and press Join in Phoenix Race Manager (PRM) to start from the back.')
   end
 
@@ -4296,9 +4297,9 @@ formGrid = function (kind, byName)
     local plan = race.pitStartPlan(ordered)
     local problem = race.pitGridProblem(#ordered, plan)
     if problem then
-      MP.SendChatMessage(-1, string.format('[RaceManager] %s from the track grid: %s.',
+      MP.SendChatMessage(-1, string.format('[PhoenixRM] %s from the track grid: %s.',
         race.sessionKind == 'quali' and 'Qualifying' or 'Race', problem))
-      print('[RaceManager] Pit start not used: ' .. problem)
+      print('[PhoenixRM] Pit start not used: ' .. problem)
     else
       race.gridKind = 'pits'
       for i, rec in ipairs(ordered) do rec.startStall = plan[i] end
@@ -4334,23 +4335,23 @@ formGrid = function (kind, byName)
   broadcastState()
   if race.gridKind ~= 'pits' and race.startSlots > 0 and #ordered > race.startSlots then
     MP.SendChatMessage(-1, string.format(
-      '[RaceManager] Warning: %d drivers but only %d start positions placed: '
+      '[PhoenixRM] Warning: %d drivers but only %d start positions placed: '
         .. 'the back of the grid has nowhere to line up.', #ordered, race.startSlots))
   end
-  print(string.format('[RaceManager] %s grid formed by %s (%d drivers, %s order, pole: %s)%s',
+  print(string.format('[PhoenixRM] %s grid formed by %s (%d drivers, %s order, pole: %s)%s',
     isQualiSession() and 'Qualifying' or 'Race', tostring(byName), #ordered, race.gridMode,
     ordered[1] and ordered[1].name or 'n/a',
     race.gridKind == 'pits' and ', from the pit stalls' or ''))
   if #carlessNames > 0 then
     table.sort(carlessNames)
     local list = table.concat(carlessNames, ', ')
-    print('[RaceManager] Left off the grid with no car: ' .. list)
+    print('[PhoenixRM] Left off the grid with no car: ' .. list)
     race.tellAdmins('Left off the grid with no car: ' .. list .. '. They can press Join '
       .. 'once they spawn one; Place or Add under Not in the field puts one in.')
   end
   if race.readyCheck then
     local ready, total = race.readyCounts()
-    MP.SendChatMessage(-1, string.format('[RaceManager] Grid called: press Ready in '
+    MP.SendChatMessage(-1, string.format('[PhoenixRM] Grid called: press Ready in '
       .. 'Phoenix Race Manager (PRM) to take your slot (%d/%d ready).', ready, total))
     race.announceIfAllReady()
   end
@@ -4365,9 +4366,9 @@ function RM_onGenerateGrid(pid)
   if not requireAuth(pid) then return end
   local who = MP.GetPlayerName(pid) or pid
   if race.phase == 'racing' or race.phase == 'countdown' then
-    MP.SendChatMessage(pid, '[RaceManager] A race is under way: press End Session '
+    MP.SendChatMessage(pid, '[PhoenixRM] A race is under way: press End Session '
       .. 'first, then Generate Grid.')
-    print('[RaceManager] Generate Grid refused: a race is already running')
+    print('[PhoenixRM] Generate Grid refused: a race is already running')
     return
   end
   if race.otherSessionRefuses(pid, 'Generate Grid') then return end
@@ -4376,7 +4377,7 @@ function RM_onGenerateGrid(pid)
     MP.CancelEventTimer('RM_CountdownTick')
     broadcastCountdown(-1)
     finishSession('qualifying closed by ' .. who .. ' to form the race grid')
-    print('[RaceManager] Qualifying superseded by Generate Grid (' .. who .. ')')
+    print('[PhoenixRM] Qualifying superseded by Generate Grid (' .. who .. ')')
   end
   formGrid('race', who)
 end
@@ -4404,11 +4405,11 @@ function RM_onSetReady(pid, rawData)
   if want and rec.status == 'called' then
     race.readyUp(rec)
     local ready, total = race.readyCounts()
-    print(string.format('[RaceManager] %s is ready%s: %d/%d', rec.name, by, ready, total))
+    print(string.format('[PhoenixRM] %s is ready%s: %d/%d', rec.name, by, ready, total))
     race.announceIfAllReady()
   elseif not want and rec.status == 'gridded' and race.readyCheck then
     race.callToGrid(rec, rec.gridPos)
-    print(string.format('[RaceManager] %s is not ready any more%s', rec.name, by))
+    print(string.format('[PhoenixRM] %s is not ready any more%s', rec.name, by))
   end
   broadcastState()
 end
@@ -4423,7 +4424,7 @@ function RM_onReadyAll(pid)
   end
   table.sort(called, function (a, b) return (a.gridPos or 0) < (b.gridPos or 0) end)
   for i, rec in ipairs(called) do race.readyUp(rec, i, #called) end
-  print(string.format('[RaceManager] Ready All by %s: %d placed',
+  print(string.format('[PhoenixRM] Ready All by %s: %d placed',
     MP.GetPlayerName(pid) or pid, #called))
   broadcastState()
 end
@@ -4448,15 +4449,15 @@ function RM_onJoinField(pid, rawData)
     return
   end
   if race.phase ~= 'grid' then
-    MP.SendChatMessage(pid, '[RaceManager] There is no grid to join: you are in the next one '
+    MP.SendChatMessage(pid, '[PhoenixRM] There is no grid to join: you are in the next one '
       .. 'if you are in a car when it forms.')
     broadcastState(pid)
     return
   end
   if rec.spectating then
     MP.SendChatMessage(pid, byAdmin
-      and ('[RaceManager] ' .. rec.name .. ' is spectating: only they can rejoin the field.')
-      or '[RaceManager] You are spectating: press Race first.')
+      and ('[PhoenixRM] ' .. rec.name .. ' is spectating: only they can rejoin the field.')
+      or '[PhoenixRM] You are spectating: press Race first.')
     return
   end
   -- A driver's own Join is for the one the grid left off; anyone else waiting
@@ -4468,8 +4469,8 @@ function RM_onJoinField(pid, rawData)
   if not race.hasCar(rec.id) then
     rec.noCar = true
     MP.SendChatMessage(pid, byAdmin
-      and ('[RaceManager] ' .. rec.name .. ' has no car spawned: Add puts them in without one.')
-      or '[RaceManager] Spawn a car first, then press Join.')
+      and ('[PhoenixRM] ' .. rec.name .. ' has no car spawned: Add puts them in without one.')
+      or '[PhoenixRM] Spawn a car first, then press Join.')
     broadcastState()
     return
   end
@@ -4479,9 +4480,9 @@ function RM_onJoinField(pid, rawData)
     return
   end
   local by = byAdmin and (' (placed by ' .. tostring(MP.GetPlayerName(pid) or pid) .. ')') or ''
-  MP.SendChatMessage(-1, string.format('[RaceManager] %s joined the grid at P%d%s.',
+  MP.SendChatMessage(-1, string.format('[PhoenixRM] %s joined the grid at P%d%s.',
     rec.name, rec.gridPos, by))
-  print(string.format('[RaceManager] %s joined the grid late at P%d%s', rec.name, rec.gridPos, by))
+  print(string.format('[PhoenixRM] %s joined the grid late at P%d%s', rec.name, rec.gridPos, by))
   broadcastState()
 end
 
@@ -4510,9 +4511,9 @@ function RM_onSetAdminEntry(pid, rawData)
     -- A derby being called takes them too.
     race.derbyLateEntry(rec.id)
     MP.SendChatMessage(rec.id, called
-      and string.format('[RaceManager] An admin added you to the grid at P%d: press Ready '
+      and string.format('[PhoenixRM] An admin added you to the grid at P%d: press Ready '
         .. 'once you are in a car.', rec.gridPos)
-      or '[RaceManager] An admin added you to the field: you are in, with or without a car, '
+      or '[PhoenixRM] An admin added you to the field: you are in, with or without a car, '
         .. 'until you leave the server.')
   elseif race.carOut(rec) and rec.status == 'called' then
     -- Still no car and never placed: stood down, and left off again.
@@ -4521,7 +4522,7 @@ function RM_onSetAdminEntry(pid, rawData)
     assignGridSlot(rec.id, nil)
     race.announceIfAllReady()
   end
-  print(string.format('[RaceManager] %s %s the field by %s', rec.name,
+  print(string.format('[PhoenixRM] %s %s the field by %s', rec.name,
     on and 'added to' or 'no longer added to', who))
   if derbyEntryListChanged then derbyEntryListChanged() end
   race.dragEntryChanged()
@@ -4533,7 +4534,7 @@ function RM_onSetReadyCheck(pid, rawData)
   local data = adminPayload(pid, rawData, true)
   if not data or type(data.on) ~= 'boolean' then return end
   race.readyCheck = data.on
-  print(string.format('[RaceManager] Ready check %s by %s',
+  print(string.format('[PhoenixRM] Ready check %s by %s',
     data.on and 'on' or 'off', MP.GetPlayerName(pid) or pid))
   broadcastState()
 end
@@ -4550,14 +4551,14 @@ function RM_onSetGridMode(pid, rawData)
   end
   -- Heats order needs a heat program, or it silently falls back to quali.
   if mode == 'heats' and race.heatCount == 0 then
-    MP.SendChatMessage(pid, '[RaceManager] Heats order needs a heat program: set the '
+    MP.SendChatMessage(pid, '[PhoenixRM] Heats order needs a heat program: set the '
       .. 'number of heats and draw the field first.')
     broadcastState()
     return
   end
   race.gridMode = mode
   broadcastState()
-  print('[RaceManager] Grid mode set to "' .. mode .. '" by ' .. (MP.GetPlayerName(pid) or pid))
+  print('[PhoenixRM] Grid mode set to "' .. mode .. '" by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
 -- Custom grid: pin one driver to one slot, unpinning whoever held it.
@@ -4576,7 +4577,7 @@ function RM_onSetDriverGrid(pid, rawData)
   rec.customGrid = slot
   race.gridMode = 'custom'
   broadcastState()
-  print(string.format('[RaceManager] %s pinned to grid slot %d by %s',
+  print(string.format('[PhoenixRM] %s pinned to grid slot %d by %s',
     rec.name, slot, MP.GetPlayerName(pid) or pid))
 end
 
@@ -4607,9 +4608,9 @@ function RM_onStartPositionCount(pid, rawData)
           race.jokerGates = math.max(math.floor(jg), 0)
           if race.jokerGates == 0 and race.jokerEnabled then
             race.jokerEnabled = false
-            MP.SendChatMessage(-1, '[RaceManager] Joker lap switched off: '
+            MP.SendChatMessage(-1, '[PhoenixRM] Joker lap switched off: '
               .. 'the Joker Route was cleared.')
-            print('[RaceManager] Joker lap auto-disabled: the joker route was cleared')
+            print('[PhoenixRM] Joker lap auto-disabled: the joker route was cleared')
             -- Broadcast here: the tail below returns early when the slot count
             -- did not change.
             broadcastState()
@@ -4660,7 +4661,7 @@ function RM_onPitStop(pid, rawData)
   race.countRequiredStop(rec)
   -- Under a caution the stop gives the car's frozen place up.
   race.pitUnderCaution(rec)
-  print(string.format('[RaceManager] %s pitted (stall %s) on lap %s at race time %.1fs: stop #%d (%s)%s%s',
+  print(string.format('[PhoenixRM] %s pitted (stall %s) on lap %s at race time %.1fs: stop #%d (%s)%s%s',
     rec.name, tostring(stall), tostring(rec.currentLap or '?'), race.time, rec.pitStops,
     #services > 0 and table.concat(services, ', ') or 'no service',
     rec.pitServing and string.format(', serving %.1fs', rec.pitServing) or '',
@@ -4679,12 +4680,12 @@ function RM_onSetPointToPoint(pid, rawData)
   -- ENABLED while doing nothing).
   if race.pointToPoint and race.paceLap then
     race.paceLap = false
-    MP.SendChatMessage(-1, '[RaceManager] Pace lap switched off: a sprint stage '
+    MP.SendChatMessage(-1, '[PhoenixRM] Pace lap switched off: a sprint stage '
       .. 'is driven once and has no lap to form up on.')
-    print('[RaceManager] Pace lap auto-disabled: the track is point-to-point')
+    print('[PhoenixRM] Pace lap auto-disabled: the track is point-to-point')
   end
   broadcastState()
-  print('[RaceManager] Track mode: '
+  print('[PhoenixRM] Track mode: '
     .. (race.dragStrip and 'DRAG STRIP' or race.pointToPoint and 'POINT TO POINT' or 'circuit')
     .. ' (by ' .. (MP.GetPlayerName(pid) or pid) .. ')')
 end
@@ -4754,7 +4755,7 @@ function RM_onHoldPos(pid, rawData)
     reason = string.format('%.2fm off slot %d', drift, rec.gridPos),
   }))
   print(string.format(
-    '[RaceManager] HOLD violation: %s was %.2fm off grid slot %d during %s '
+    '[PhoenixRM] HOLD violation: %s was %.2fm off grid slot %d during %s '
     .. '(tolerance %.2fm): pulled back, correction #%d',
     rec.name, drift, rec.gridPos, race.phase, CFG.holdTolerance, rec.holdCorrections))
 end
@@ -4767,7 +4768,7 @@ local function aliasResult(pid, ok, msg)
     success = ok and true or false,
     message = msg,
   }))
-  print('[RaceManager] Alias: ' .. msg)
+  print('[PhoenixRM] Alias: ' .. msg)
 end
 
 -- Apply or clear (blank) a display name: THE single place, so the cup roster
@@ -4805,7 +4806,7 @@ end
 function RM_onSetAlias(pid, rawData)
   -- Not silently: the client may believe it is admin after a server restart.
   if not isAuthenticated(pid) then
-    print('[RaceManager] Ignored alias command from unauthenticated player ' .. tostring(pid))
+    print('[PhoenixRM] Ignored alias command from unauthenticated player ' .. tostring(pid))
     MP.TriggerClientEvent(pid, 'RM_LoginResult', Util.JsonEncode({ success = false }))
     aliasResult(pid, false, 'Not logged in as an admin on this server: log in again.')
     return
@@ -4863,7 +4864,7 @@ function RM_onSetRaceLimits(pid, rawData)
     race.raceMode = 'laps'
   end
   broadcastState()
-  print(string.format('[RaceManager] Race length set by %s: %s',
+  print(string.format('[PhoenixRM] Race length set by %s: %s',
     MP.GetPlayerName(pid) or pid, raceLengthLabel()))
 end
 
@@ -4877,7 +4878,7 @@ function RM_onSetFinishRule(pid, rawData)
   if after then race.finishAfter = math.min(math.max(math.floor(after), 1), 99) end
   if secs then race.finishTimer = math.min(math.max(math.floor(secs), 0), 3600) end
   broadcastState()
-  print(string.format('[RaceManager] Finish countdown set by %s: %s',
+  print(string.format('[PhoenixRM] Finish countdown set by %s: %s',
     MP.GetPlayerName(pid) or pid, race.finishTimer > 0
       and string.format('%ds after %d car(s) home', race.finishTimer, race.finishAfter)
       or 'off, waits for every car'))
@@ -4892,7 +4893,7 @@ function RM_onSetTotalLaps(pid, rawData)
   if n < 1 then n = 1 elseif n > CFG.maxTotalLaps then n = CFG.maxTotalLaps end
   race.totalLaps = n
   broadcastState()
-  print('[RaceManager] Total laps set to ' .. n .. ' by ' .. (MP.GetPlayerName(pid) or pid))
+  print('[PhoenixRM] Total laps set to ' .. n .. ' by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
 -- ---------------------------------------------------------------------------
@@ -4909,7 +4910,7 @@ function RM_onSetMaxResets(pid, rawData)
   if n < 0 then n = CFG.unlimitedResets elseif n > CFG.maxResetLimit then n = CFG.maxResetLimit end
   race.maxResets = n
   broadcastState()
-  print('[RaceManager] Max vehicle resets set to '
+  print('[PhoenixRM] Max vehicle resets set to '
     .. (n < 0 and 'unlimited' or tostring(n)) .. ' by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
@@ -4930,7 +4931,7 @@ function RM_onSetResetMode(pid, rawData)
   end
   if #what == 0 then return end
   broadcastState()
-  print('[RaceManager] Resets: ' .. table.concat(what, ', ') .. ' set by ' .. (MP.GetPlayerName(pid) or pid))
+  print('[PhoenixRM] Resets: ' .. table.concat(what, ', ') .. ' set by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
 -- A client spent a reset; the server keeps the tally for the table and results.
@@ -4946,7 +4947,7 @@ function RM_onVehicleReset(pid)
     return
   end
   rec.resets = (rec.resets or 0) + 1
-  print(string.format('[RaceManager] %s used reset %d/%s',
+  print(string.format('[PhoenixRM] %s used reset %d/%s',
     rec.name, rec.resets, race.maxResets < 0 and '∞' or tostring(race.maxResets)))
   -- What it costs, under the reset penalty.
   race.resetPenaltyFor(rec)
@@ -4960,7 +4961,7 @@ function RM_onResetDenied(pid)
   if not sessionUnderWay() then return end
   if not onTrack(rec) and rec.status ~= 'gridded' then return end
   rec.resetsBlocked = (rec.resetsBlocked or 0) + 1
-  print(string.format('[RaceManager] %s: reset BLOCKED (%d blocked, allowance %s spent)',
+  print(string.format('[PhoenixRM] %s: reset BLOCKED (%d blocked, allowance %s spent)',
     rec.name, rec.resetsBlocked,
     race.maxResets < 0 and 'unlimited' or tostring(race.maxResets)))
   broadcastState()
@@ -4997,7 +4998,7 @@ function RM_onGhostStart(pid, rawData)
   -- The audit line: position, lap and distance at the moment it went intangible,
   -- from telemetry already reported.
   print(string.format(
-    '[RaceManager] %s GHOSTED %.1fs at race time %.1fs: P%s, lap %s, %s to next gate%s (ghost #%d this session)',
+    '[PhoenixRM] %s GHOSTED %.1fs at race time %.1fs: P%s, lap %s, %s to next gate%s (ghost #%d this session)',
     rec.name, requested, race.time,
     tostring(rec.position or '?'), tostring(rec.currentLap or '?'),
     rec.distNext and string.format('%.0fm', rec.distNext) or 'distance unknown',
@@ -5025,7 +5026,7 @@ function RM_onGhostBlocked(pid, rawData)
     if ok and type(data) == 'table' then seconds = tonumber(data.seconds) or 0 end
   end
   print(string.format(
-    '[RaceManager] %s is still ghosted: another car has been occupying its space '
+    '[PhoenixRM] %s is still ghosted: another car has been occupying its space '
     .. 'for %.1fs (race time %.1fs). Not forced: restoring collision on '
     .. 'overlapping cars would weld them together.', rec.name, seconds, race.time))
 end
@@ -5041,16 +5042,16 @@ function RM_onSetJokerEnabled(pid, rawData)
   -- A joker lap with no joker route disqualifies the whole field at the flag:
   -- refused out loud.
   if want and race.jokerGates == 0 then
-    MP.SendChatMessage(pid, '[RaceManager] This track has no Joker Route. '
+    MP.SendChatMessage(pid, '[PhoenixRM] This track has no Joker Route. '
       .. 'Place joker gates in the editor first: arming the joker lap without '
       .. 'them would disqualify everyone who finishes.')
-    print('[RaceManager] Joker lap refused: the loaded track has no joker gates')
+    print('[PhoenixRM] Joker lap refused: the loaded track has no joker gates')
     broadcastState()
     return
   end
   race.jokerEnabled = want
   broadcastState()
-  print('[RaceManager] Joker lap ' .. (race.jokerEnabled and 'ENABLED' or 'disabled')
+  print('[PhoenixRM] Joker lap ' .. (race.jokerEnabled and 'ENABLED' or 'disabled')
     .. ' by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
@@ -5062,7 +5063,7 @@ function RM_onSetJokerExtra(pid, rawData)
   local n = tonumber(data.seconds)
   if n and n == n then race.jokerExtraSeconds = race.halfStep(n, 0, 300) end
   broadcastState()
-  print('[RaceManager] Extra joker set by ' .. tostring(MP.GetPlayerName(pid) or pid) .. ': '
+  print('[PhoenixRM] Extra joker set by ' .. tostring(MP.GetPlayerName(pid) or pid) .. ': '
     .. race.jokerExtraText())
 end
 
@@ -5079,7 +5080,7 @@ function RM_onSetJokerLap1(pid, rawData)
   if not data then return end
   race.jokerLap1 = data.enabled == true or data.enabled == 1
   broadcastState()
-  print('[RaceManager] Joker on lap 1 ' .. (race.jokerLap1 and 'allowed' or 'closed')
+  print('[PhoenixRM] Joker on lap 1 ' .. (race.jokerLap1 and 'allowed' or 'closed')
     .. ' by ' .. tostring(MP.GetPlayerName(pid) or pid))
 end
 
@@ -5123,21 +5124,21 @@ function race.jumpPenalty(rec)
   if race.jumpStartPenalty == 'joker' and race.jumpJokerPossible() then
     rec.jokerDue = 2
     race.tellDriver(rec, 'JUMP START: take the joker twice')
-    race.tellRaceControl(string.format('[RaceManager] Race control: %s jump start: owes the joker twice',
+    race.tellRaceControl(string.format('[PhoenixRM] Race control: %s jump start: owes the joker twice',
       displayName(rec)))
     race.stewardNote(rec, 'jump start: owes the joker twice')
     return
   end
   local add = race.jumpStartSeconds or 0
   if add <= 0 then
-    print(string.format('[RaceManager] %s: jump start, no penalty set', rec.name))
+    print(string.format('[PhoenixRM] %s: jump start, no penalty set', rec.name))
     race.stewardNote(rec, 'jump start: no penalty')
     return
   end
   rec.penaltySeconds = (rec.penaltySeconds or 0) + add
   race.owePitTime(rec)
   race.tellDriver(rec, string.format('JUMP START: +%.1fs penalty%s', add, race.pitServeHint()))
-  race.tellRaceControl(string.format('[RaceManager] Race control: %s jump start: +%.1fs',
+  race.tellRaceControl(string.format('[PhoenixRM] Race control: %s jump start: +%.1fs',
     displayName(rec), add))
   race.stewardNote(rec, string.format('jump start: +%.1fs', add))
 end
@@ -5149,7 +5150,7 @@ function RM_onJumpStart(pid)
   if race.phase == 'countdown' then
     if rec.status ~= 'gridded' or not race.freeStartNow() then return end
     rec.jumped = true
-    print(string.format('[RaceManager] %s jumped the start (ruled at GO)', rec.name))
+    print(string.format('[PhoenixRM] %s jumped the start (ruled at GO)', rec.name))
     return
   end
   -- Crossed the GO broadcast: ruled at once.
@@ -5165,7 +5166,7 @@ function RM_onSetFreeStart(pid, rawData)
   if not data then return end
   race.freeStart = data.enabled == true or data.enabled == 1
   broadcastState()
-  print('[RaceManager] Free start ' .. (race.freeStart and 'ENABLED' or 'disabled')
+  print('[PhoenixRM] Free start ' .. (race.freeStart and 'ENABLED' or 'disabled')
     .. ' by ' .. tostring(MP.GetPlayerName(pid) or pid))
 end
 
@@ -5177,7 +5178,7 @@ function RM_onSetJumpStart(pid, rawData)
   local n = tonumber(data.seconds)
   if n and n == n then race.jumpStartSeconds = race.halfStep(n, 0, 60) end
   broadcastState()
-  print('[RaceManager] Jump start set by ' .. tostring(MP.GetPlayerName(pid) or pid) .. ': '
+  print('[PhoenixRM] Jump start set by ' .. tostring(MP.GetPlayerName(pid) or pid) .. ': '
     .. race.jumpStartText())
 end
 
@@ -5198,7 +5199,7 @@ function RM_onSetResetPenalty(pid, rawData)
   n = tonumber(data.before)
   if n and n == n then race.resetTailBefore = math.min(math.max(math.floor(n), 0), 60) end
   broadcastState()
-  print('[RaceManager] Reset penalty set by ' .. tostring(MP.GetPlayerName(pid) or pid) .. ': '
+  print('[PhoenixRM] Reset penalty set by ' .. tostring(MP.GetPlayerName(pid) or pid) .. ': '
     .. (race.resetPenalty and race.resetPenaltyText() or 'off'))
 end
 
@@ -5209,16 +5210,16 @@ function RM_onSetPaceLap(pid, rawData)
   if not data then return end
   local want = data.enabled == true or data.enabled == 1
   if want and race.pointToPoint then
-    MP.SendChatMessage(pid, '[RaceManager] This track is a sprint stage, which is '
+    MP.SendChatMessage(pid, '[PhoenixRM] This track is a sprint stage, which is '
       .. 'driven once from the first gate to the last. There is no lap to form '
       .. 'up on, so a pace lap cannot be run on it.')
-    print('[RaceManager] Pace lap refused: the loaded track is point-to-point')
+    print('[PhoenixRM] Pace lap refused: the loaded track is point-to-point')
     broadcastState()
     return
   end
   race.paceLap = want
   broadcastState()
-  print('[RaceManager] Pace lap ' .. (race.paceLap and 'ENABLED' or 'disabled')
+  print('[PhoenixRM] Pace lap ' .. (race.paceLap and 'ENABLED' or 'disabled')
     .. ' by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
@@ -5229,7 +5230,7 @@ function RM_onSetLuckyDog(pid, rawData)
   if not data then return end
   race.luckyDog = data.enabled == true or data.enabled == 1
   broadcastState()
-  print('[RaceManager] Lucky dog ' .. (race.luckyDog and 'ENABLED' or 'disabled')
+  print('[PhoenixRM] Lucky dog ' .. (race.luckyDog and 'ENABLED' or 'disabled')
     .. ' by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
@@ -5240,7 +5241,7 @@ function RM_onSetBlueFlags(pid, rawData)
   if not data then return end
   race.blueFlags = data.enabled == true or data.enabled == 1
   broadcastState()
-  print('[RaceManager] Blue flags ' .. (race.blueFlags and 'on' or 'OFF')
+  print('[PhoenixRM] Blue flags ' .. (race.blueFlags and 'on' or 'OFF')
     .. ' (set by ' .. tostring(MP.GetPlayerName(pid) or pid) .. ')')
 end
 
@@ -5254,7 +5255,7 @@ function RM_onSetCautionLastLaps(pid, rawData)
   if not n or n ~= n then return end
   race.cautionLastLaps = math.min(math.max(math.floor(n), 0), 50)
   broadcastState()
-  print('[RaceManager] No finish under caution: ' .. (race.cautionLastLaps > 0
+  print('[PhoenixRM] No finish under caution: ' .. (race.cautionLastLaps > 0
     and ('caution laps in the last ' .. race.cautionLastLaps .. ' do not count') or 'off')
     .. ' (set by ' .. tostring(MP.GetPlayerName(pid) or pid) .. ')')
 end
@@ -5268,7 +5269,7 @@ function RM_onSetGwcAttempts(pid, rawData)
   if not n or n ~= n then return end
   race.gwcAttempts = math.min(math.max(math.floor(n), 0), 10)
   broadcastState()
-  print('[RaceManager] Green-white-checkered: ' .. (race.gwcAttempts > 0
+  print('[PhoenixRM] Green-white-checkered: ' .. (race.gwcAttempts > 0
     and (race.gwcAttempts .. ' attempt' .. (race.gwcAttempts == 1 and '' or 's')) or 'off')
     .. ' (set by ' .. tostring(MP.GetPlayerName(pid) or pid) .. ')')
 end
@@ -5293,9 +5294,9 @@ function race.cautionLapNotCounted(completed)
   race.extraLaps = race.extraLaps + 1
   race.extraCaution = race.extraCaution + 1
   local distance = raceDistance()
-  MP.SendChatMessage(-1, string.format('[RaceManager] Caution lap not counted (last %d laps): '
+  MP.SendChatMessage(-1, string.format('[PhoenixRM] Caution lap not counted (last %d laps): '
     .. 'the race is now %d laps.', n, distance))
-  print(string.format('[RaceManager] Caution lap on lap %d not counted: distance now %d laps', completed, distance))
+  print(string.format('[PhoenixRM] Caution lap on lap %d not counted: distance now %d laps', completed, distance))
 end
 
 -- Green-white-checkered is on with a restart left.
@@ -5313,7 +5314,7 @@ function race.gwcStretch(lap)
   if not race.gwcLive() then
     if not race.gwcSaidOut then
       race.gwcSaidOut = true
-      MP.SendChatMessage(-1, string.format('[RaceManager] Green-white-checkered: all %d attempt%s '
+      MP.SendChatMessage(-1, string.format('[PhoenixRM] Green-white-checkered: all %d attempt%s '
         .. 'used, so the race is not extended. It can end under this caution.',
         race.gwcAttempts, race.gwcAttempts == 1 and '' or 's'))
     end
@@ -5324,10 +5325,10 @@ function race.gwcStretch(lap)
   race.extraLaps = race.extraLaps + add
   race.extraGwc  = race.extraGwc + add
   local distance = raceDistance()
-  MP.SendChatMessage(-1, string.format('[RaceManager] GREEN-WHITE-CHECKERED: the race is now %d laps. '
+  MP.SendChatMessage(-1, string.format('[PhoenixRM] GREEN-WHITE-CHECKERED: the race is now %d laps. '
     .. 'After the restart: a green lap, the white flag, the checkered (attempt %d of %d).',
     distance, race.gwcTried + 1, race.gwcAttempts))
-  print(string.format('[RaceManager] Green-white-checkered: leader on lap %d under caution, distance now %d laps',
+  print(string.format('[PhoenixRM] Green-white-checkered: leader on lap %d under caution, distance now %d laps',
     lap, distance))
 end
 
@@ -5338,7 +5339,7 @@ function race.gwcAttempt(lap)
   local target = race.liveLapTarget()
   if not target or target - lap > 2 then return '' end
   race.gwcTried = race.gwcTried + 1
-  print(string.format('[RaceManager] Green-white-checkered attempt %d of %d', race.gwcTried, race.gwcAttempts))
+  print(string.format('[PhoenixRM] Green-white-checkered attempt %d of %d', race.gwcTried, race.gwcAttempts))
   return string.format(' GREEN-WHITE-CHECKERED, attempt %d of %d: the white flag is next time by.%s',
     race.gwcTried, race.gwcAttempts, race.gwcTried >= race.gwcAttempts
       and ' Last attempt: a caution now can end the race under yellow.' or '')
@@ -5364,12 +5365,12 @@ function RM_onAdjustLaps(pid, rawData)
   if delta == 0 then return end
   local target = sessionRunning() and race.liveLapTarget() or nil
   if not target then
-    MP.SendChatMessage(pid, '[RaceManager] Laps can be added or taken off only while a lap race runs. '
+    MP.SendChatMessage(pid, '[PhoenixRM] Laps can be added or taken off only while a lap race runs. '
       .. 'Between sessions, set the race length.')
     return
   end
   if race.flagOut then
-    MP.SendChatMessage(pid, '[RaceManager] The checkered flag is out: the distance is final.')
+    MP.SendChatMessage(pid, '[PhoenixRM] The checkered flag is out: the distance is final.')
     return
   end
   -- The lap the leader is on: the target may come down to it, no further.
@@ -5380,21 +5381,21 @@ function RM_onAdjustLaps(pid, rawData)
   local want = target + delta
   local floor = math.max(leaderLap, target - raceDistance() + 1)
   if want < floor then
-    MP.SendChatMessage(pid, string.format('[RaceManager] The leader is already on lap %d: '
+    MP.SendChatMessage(pid, string.format('[PhoenixRM] The leader is already on lap %d: '
       .. 'the race cannot be shorter than that.', math.max(leaderLap - (target - raceDistance()), 1)))
     return
   end
   if raceDistance() + delta > CFG.maxTotalLaps then
-    MP.SendChatMessage(pid, string.format('[RaceManager] %d laps is the most a race may run.', CFG.maxTotalLaps))
+    MP.SendChatMessage(pid, string.format('[PhoenixRM] %d laps is the most a race may run.', CFG.maxTotalLaps))
     return
   end
   race.extraLaps = race.extraLaps + delta
   broadcastState()
   local distance = raceDistance()
-  MP.SendChatMessage(-1, string.format('[RaceManager] Race control %s: the race is now %d laps.',
+  MP.SendChatMessage(-1, string.format('[PhoenixRM] Race control %s: the race is now %d laps.',
     delta > 0 and string.format('added %d lap%s', delta, delta == 1 and '' or 's')
       or string.format('took %d lap%s off', -delta, delta == -1 and '' or 's'), distance))
-  print(string.format('[RaceManager] Distance %+d by %s: now %d laps', delta,
+  print(string.format('[PhoenixRM] Distance %+d by %s: now %d laps', delta,
     tostring(MP.GetPlayerName(pid) or pid), distance))
 end
 
@@ -5407,7 +5408,7 @@ function RM_onSetLapsBack(pid, rawData)
   if not data then return end
   race.lapsBack = data.enabled == true or data.enabled == 1
   broadcastState()
-  print('[RaceManager] Laps back ' .. (race.lapsBack and 'ENABLED' or 'disabled')
+  print('[PhoenixRM] Laps back ' .. (race.lapsBack and 'ENABLED' or 'disabled')
     .. ' by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
@@ -5421,13 +5422,13 @@ function RM_onSetCautionMode(pid, rawData)
   local want = (data.mode == 'call' or data.mode == 'line') and data.mode or nil
   if not want or want == race.cautionMode then return end
   if race.caution or race.cautionPending then
-    MP.SendChatMessage(pid, '[RaceManager] Not while a caution is out: it runs under '
+    MP.SendChatMessage(pid, '[PhoenixRM] Not while a caution is out: it runs under '
       .. 'the rule it was called under until the restart.')
     return
   end
   race.cautionMode = want
   broadcastState()
-  print('[RaceManager] Caution rule: ' .. (want == 'call' and 'freeze at the call'
+  print('[PhoenixRM] Caution rule: ' .. (want == 'call' and 'freeze at the call'
     or 'race back to the line') .. ' (set by ' .. tostring(MP.GetPlayerName(pid) or pid) .. ')')
 end
 
@@ -5477,7 +5478,7 @@ function RM_onSetCautionSpeed(pid, rawData)
     race.cautionSpeedUnit = data.unit
   end
   broadcastState()
-  print('[RaceManager] Caution speed ' .. race.cautionSpeedText() .. ', warning '
+  print('[PhoenixRM] Caution speed ' .. race.cautionSpeedText() .. ', warning '
     .. (race.cautionSpeedWarn and 'on' or 'off') .. ', limiter '
     .. (race.cautionSpeedLimiter and 'on' or 'off') .. ', safety car '
     .. (race.cautionSpeedLeader and (race.cautionLeaderOnly and 'on, the leader only'
@@ -5503,7 +5504,7 @@ function RM_onSetPitSpeed(pid, rawData)
     race.pitLaneRadius = math.min(math.max(math.floor(r + 0.5), 5), 100)
   end
   broadcastState()
-  print('[RaceManager] Pit lane speed ' .. race.speedText(race.pitSpeed, race.pitSpeedUnit)
+  print('[PhoenixRM] Pit lane speed ' .. race.speedText(race.pitSpeed, race.pitSpeedUnit)
     .. ', limiter ' .. (race.pitSpeedLimiter and 'on' or 'off')
     .. ', stall radius ' .. race.pitLaneRadius .. ' m (set by '
     .. tostring(MP.GetPlayerName(pid) or pid) .. ')')
@@ -5515,22 +5516,22 @@ function race.jokerExtraRun(rec)
   local what = rec.jokerTaken == 2 and 'joker taken twice'
     or string.format('joker taken %d times', rec.jokerTaken)
   if race.jokerExtra == 'dsq' then
-    MP.SendChatMessage(rec.id, '[RaceManager] Joker already taken: disqualified at the flag')
-    race.tellRaceControl(string.format('[RaceManager] Race control: %s %s: disqualified at the flag',
+    MP.SendChatMessage(rec.id, '[PhoenixRM] Joker already taken: disqualified at the flag')
+    race.tellRaceControl(string.format('[PhoenixRM] Race control: %s %s: disqualified at the flag',
       displayName(rec), what))
     race.stewardNote(rec, what .. ': disqualified at the flag')
     return
   end
   local add = race.jokerExtraSeconds or 0
   if add <= 0 then
-    print(string.format('[RaceManager] %s: %s, no penalty set', rec.name, what))
+    print(string.format('[PhoenixRM] %s: %s, no penalty set', rec.name, what))
     return
   end
   rec.penaltySeconds = (rec.penaltySeconds or 0) + add
   race.owePitTime(rec)
-  MP.SendChatMessage(rec.id, string.format('[RaceManager] Joker already taken: +%.1fs penalty%s',
+  MP.SendChatMessage(rec.id, string.format('[PhoenixRM] Joker already taken: +%.1fs penalty%s',
     add, race.pitServeHint()))
-  race.tellRaceControl(string.format('[RaceManager] Race control: %s %s: +%.1fs',
+  race.tellRaceControl(string.format('[PhoenixRM] Race control: %s %s: +%.1fs',
     displayName(rec), what, add))
   race.stewardNote(rec, string.format('%s: +%.1fs', what, add))
 end
@@ -5551,7 +5552,7 @@ function RM_onJokerLap(pid, rawData)
     rec.jokerLap = lap and math.floor(lap)
       or math.max(1, (rec.currentLap or 1) - (paceLapArmed() and 1 or 0))
   end
-  print(string.format('[RaceManager] %s took the joker route on lap %s (total %d)',
+  print(string.format('[PhoenixRM] %s took the joker route on lap %s (total %d)',
     rec.name, tostring(rec.jokerLap), rec.jokerTaken))
   broadcastState()
 end
@@ -5568,7 +5569,7 @@ local function reportGridAudit(pid)
   end
   local line = 'Starting with ' .. #bad .. ' car(s) not on the Garage List: '
     .. table.concat(names, ', ')
-  print('[RaceManager] ' .. line)
+  print('[PhoenixRM] ' .. line)
   MP.TriggerClientEvent(pid, 'RM_GarageResult', Util.JsonEncode({
     added = false, message = line,
   }))
@@ -5578,7 +5579,7 @@ function RM_onStartCountdown(pid)
   if not requireAuth(pid) then return end
   if race.phase ~= 'grid' then return end
   if not race.dropUnready() then
-    MP.SendChatMessage(pid, '[RaceManager] Nobody is ready yet. Wait for Ready, '
+    MP.SendChatMessage(pid, '[PhoenixRM] Nobody is ready yet. Wait for Ready, '
       .. 'or press Ready All to place everyone.')
     return
   end
@@ -5590,7 +5591,7 @@ function RM_onStartCountdown(pid)
   broadcastState()
   broadcastCountdown(countdownValue)
   MP.CreateEventTimer('RM_CountdownTick', 1000)
-  print('[RaceManager] Countdown started by ' .. (MP.GetPlayerName(pid) or pid))
+  print('[PhoenixRM] Countdown started by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
 -- GO: THE ONE PLACE THE FIELD IS RELEASED, for the lights (RM_CountdownTick) and
@@ -5692,14 +5693,14 @@ local function releaseField(pacing)
   }
   broadcastState()
   if race.pitStopRun.required > 0 then
-    MP.SendChatMessage(-1, '[RaceManager] ' .. race.pitStopRuleText() .. '.')
+    MP.SendChatMessage(-1, '[PhoenixRM] ' .. race.pitStopRuleText() .. '.')
   end
   -- Each driver with a stall of their own is told which, and what another
   -- driver's costs.
   for _, rec in pairs(players) do
     local stall = onTrack(rec) and race.stallOf(rec)
     if stall then
-      MP.SendChatMessage(rec.id, string.format('[RaceManager] Your pit stall: PIT %d%s', stall,
+      MP.SendChatMessage(rec.id, string.format('[PhoenixRM] Your pit stall: PIT %d%s', stall,
         race.pitWrongStallSeconds > 0 and string.format(
           ' (a stop in another driver\'s stall takes %gs longer)', race.pitWrongStallSeconds) or ''))
     end
@@ -5721,7 +5722,7 @@ local function releaseField(pacing)
     -- No field notice for a race's out lap (it describes the results table, not
     -- when to go). Restore this notifyField and the client's matching arm
     -- together to bring it back. Logged, so an owed lap can be traced.
-    print('[RaceManager] Out lap owed: sessionKind=' .. tostring(race.sessionKind)
+    print('[PhoenixRM] Out lap owed: sessionKind=' .. tostring(race.sessionKind)
       .. ', gridOffLine=' .. tostring(race.gridOffLine))
   end
   local target = sessionLapTarget()
@@ -5735,7 +5736,7 @@ local function releaseField(pacing)
     lapNote = (target and (target .. ' laps') or 'unlimited laps')
       .. (outLapOwed() and ' (incl. out lap)' or '')
   end
-  print('[RaceManager] ' .. (race.pacing and 'PACE LAP!' or 'GO!')
+  print('[PhoenixRM] ' .. (race.pacing and 'PACE LAP!' or 'GO!')
     .. ' (' .. (isQualiSession() and 'qualifying' or 'race') .. ', '
     .. lapNote .. ')'
     .. (race.jokerEnabled and not isQualiSession() and ': JOKER LAP REQUIRED' or '')
@@ -5751,7 +5752,7 @@ local function dropGreenFlag(why)
   race.greenAt = race.time
   notifyField('flag', 'GREEN FLAG - GO!', 'The pace lap is over '
     .. 'and the race is on.', 'green')
-  print(string.format('[RaceManager] GREEN FLAG at %.1fs: %s', race.time,
+  print(string.format('[PhoenixRM] GREEN FLAG at %.1fs: %s', race.time,
     why or 'pace lap complete'))
   broadcastState()
   return true
@@ -5791,7 +5792,7 @@ function race.drawGreenZone()
     end
     race.greenZone = lo + math.random() * (hi - lo)
   end
-  print(string.format('[RaceManager] Green zone: %.0fm before the line (range %.0f-%.0fm)',
+  print(string.format('[PhoenixRM] Green zone: %.0fm before the line (range %.0f-%.0fm)',
     race.greenZone, lo, math.max(lo, hi)))
   return race.greenZone
 end
@@ -5803,7 +5804,7 @@ end
 function race.greenApproach(leader)
   if not race.greenReady and leader.distNext <= CFG.paceReadyAt then
     race.greenReady = true
-    print(string.format('[RaceManager] GET READY: %s is %.0fm from the line',
+    print(string.format('[PhoenixRM] GET READY: %s is %.0fm from the line',
       leader.name, leader.distNext))
     broadcastState()
   end
@@ -5846,7 +5847,7 @@ local function paceLapWatch()
     if (leader.cpCleared or 0) < race.slotCount - 1 then return end
     if not race.paceArmed then
       race.paceArmed = true
-      print(string.format('[RaceManager] Pace lap on its final sector: %s leads, %.0fm from the line',
+      print(string.format('[PhoenixRM] Pace lap on its final sector: %s leads, %.0fm from the line',
         leader.name, leader.distNext))
     end
     if race.greenApproach(leader) then
@@ -5858,7 +5859,7 @@ local function paceLapWatch()
     if not race.paceArmed then
       if leader.distNext > CFG.paceArmAt then
         race.paceArmed = true
-        print(string.format('[RaceManager] Pace lap under way: %s leads, %.0fm from the line',
+        print(string.format('[PhoenixRM] Pace lap under way: %s leads, %.0fm from the line',
           leader.name, leader.distNext))
       end
       return
@@ -5917,7 +5918,7 @@ function RM_onSetHeats(pid, rawData)
     if race.gridMode == 'heats' then race.gridMode = 'quali' end
   end
   broadcastState()
-  print(string.format('[RaceManager] Heat program: %s (by %s)',
+  print(string.format('[PhoenixRM] Heat program: %s (by %s)',
     count == 0 and 'off' or (count .. ' heats, top ' .. transfer .. ' transfer, '
       .. (laps > 0 and (laps .. ' laps each') or 'race distance')),
     MP.GetPlayerName(pid) or pid))
@@ -5929,11 +5930,11 @@ end
 function RM_onDrawHeats(pid)
   if not requireAuth(pid) then return end
   if sessionUnderWay() then
-    MP.SendChatMessage(pid, '[RaceManager] Cannot redraw the heats while a session is under way.')
+    MP.SendChatMessage(pid, '[PhoenixRM] Cannot redraw the heats while a session is under way.')
     return
   end
   if race.heatCount < 2 then
-    MP.SendChatMessage(pid, '[RaceManager] Set the number of heats to 2 or more first.')
+    MP.SendChatMessage(pid, '[PhoenixRM] Set the number of heats to 2 or more first.')
     return
   end
   -- The whole field: the draw creates the heats (isEntrant would filter). No
@@ -5944,7 +5945,7 @@ function RM_onDrawHeats(pid)
     if not rec.spectating and not race.carOut(rec) then field[#field + 1] = rec end
   end
   if #field == 0 then
-    MP.SendChatMessage(pid, '[RaceManager] Nobody to draw: every connected driver is '
+    MP.SendChatMessage(pid, '[PhoenixRM] Nobody to draw: every connected driver is '
       .. 'sitting out or has no car spawned.')
     return
   end
@@ -5964,7 +5965,7 @@ function RM_onDrawHeats(pid)
     end
     if seeded == 0 then
       -- Refused: with no points it would quietly become join order.
-      MP.SendChatMessage(pid, '[RaceManager] Nobody in the field has any '
+      MP.SendChatMessage(pid, '[PhoenixRM] Nobody in the field has any '
         .. 'championship points, so there is no order to seed from. Run a cup '
         .. 'round first, or draw on qualifying times or at random.')
       return
@@ -5991,7 +5992,7 @@ function RM_onDrawHeats(pid)
     end)
     -- Said out loud when no qualifying times exist: the draw is join order.
     if seeded == 0 then
-      MP.SendChatMessage(pid, '[RaceManager] Nobody set a qualifying time, so '
+      MP.SendChatMessage(pid, '[PhoenixRM] Nobody set a qualifying time, so '
         .. 'this draw is in join order. Draw at random or on championship '
         .. 'points if you want a real seeding.')
     end
@@ -6020,10 +6021,10 @@ function RM_onDrawHeats(pid)
     points = 'seeded on championship points',
   }
   MP.SendChatMessage(-1, string.format(
-    '[RaceManager] HEATS DRAWN: %d drivers into %d heats (%s), %s. Top %d from '
+    '[PhoenixRM] HEATS DRAWN: %d drivers into %d heats (%s), %s. Top %d from '
     .. 'each transfer to the feature.', #field, n, table.concat(sizes, ' '),
     SEED_WORDS[mode] or SEED_WORDS.quali, race.heatTransfer))
-  print(string.format('[RaceManager] Heats drawn by %s: %d drivers, %d heats (%s)',
+  print(string.format('[PhoenixRM] Heats drawn by %s: %d drivers, %d heats (%s)',
     MP.GetPlayerName(pid) or pid, #field, n, table.concat(sizes, ' ')))
   broadcastState()
 end
@@ -6036,7 +6037,7 @@ function RM_onSetHeatDraw(pid, rawData)
   if mode ~= 'quali' and mode ~= 'random' and mode ~= 'points' then return end
   race.heatDraw = mode
   broadcastState()
-  print(string.format('[RaceManager] Heat draw seeded on %s (by %s)',
+  print(string.format('[PhoenixRM] Heat draw seeded on %s (by %s)',
     mode, MP.GetPlayerName(pid) or pid))
 end
 
@@ -6048,7 +6049,7 @@ function RM_onSetHeatCurrent(pid, rawData)
   if heat < 0 or heat > race.heatCount then return end
   race.heatCurrent = heat
   broadcastState()
-  print(string.format('[RaceManager] Next session: %s (by %s)',
+  print(string.format('[PhoenixRM] Next session: %s (by %s)',
     heat == 0 and 'the FEATURE' or ('heat ' .. heat), MP.GetPlayerName(pid) or pid))
 end
 
@@ -6133,10 +6134,10 @@ local function awardLuckyDog(why)
       race.cautionLucky = rec.id
       race.noteLapCredits('free pass', { car })
       MP.SendChatMessage(-1, string.format(
-        '[RaceManager] FREE PASS: %s gets their lap back and restarts at the tail '
+        '[PhoenixRM] FREE PASS: %s gets their lap back and restarts at the tail '
         .. 'of the lead lap. It counts once they are there: behind every lead-lap car.',
         displayName(rec)))
-      print(string.format('[RaceManager] Lucky dog: %s awarded a lap, owed until at the tail (%s)',
+      print(string.format('[PhoenixRM] Lucky dog: %s awarded a lap, owed until at the tail (%s)',
         rec.name, why or 'field locked'))
       return rec
     end
@@ -6168,12 +6169,12 @@ function race.awardLapsBack(why)
     race.awardCautionLaps(rec, laps, 'lapsback', car)
     cars[#cars + 1] = car
     said[#said + 1] = string.format('%s (+%d)', displayName(rec), laps)
-    print(string.format('[RaceManager] Laps back: %s awarded +%d lap%s, owed until at the tail (%s)',
+    print(string.format('[PhoenixRM] Laps back: %s awarded +%d lap%s, owed until at the tail (%s)',
       rec.name, laps, laps == 1 and '' or 's', why or 'field locked'))
   end
   race.noteLapCredits('laps back', cars)
   MP.SendChatMessage(-1, string.format(
-    '[RaceManager] LAPS BACK: every lapped car gets its laps back and restarts at '
+    '[PhoenixRM] LAPS BACK: every lapped car gets its laps back and restarts at '
     .. 'the tail of the lead lap: %s. They count once each car is there: behind '
     .. 'every lead-lap car.', table.concat(said, ', ')))
   return given
@@ -6264,18 +6265,18 @@ function race.pitUnderCaution(rec)
       local passer = players[p.passerId]
       if passer and passer.ucPass then passer.ucPass[p.passedId] = nil end
       if p.passedId == rec.id and passer then
-        MP.SendChatMessage(passer.id, string.format('[RaceManager] No need to give the place '
+        MP.SendChatMessage(passer.id, string.format('[PhoenixRM] No need to give the place '
           .. 'back to %s: they pitted.', displayName(rec)))
       end
     end
   end
   MP.SendChatMessage(rec.id, rec.resetTailDue
-    and '[RaceManager] PITTED UNDER CAUTION: you reset, so you still restart at the tail of your lap.'
-    or  '[RaceManager] PITTED UNDER CAUTION: you restart where you rejoin the field, behind '
+    and '[PhoenixRM] PITTED UNDER CAUTION: you reset, so you still restart at the tail of your lap.'
+    or  '[PhoenixRM] PITTED UNDER CAUTION: you restart where you rejoin the field, behind '
       .. 'every car that went by while you were stopped.')
-  race.tellRaceControl(string.format('[RaceManager] Race control: %s pitted under caution: %s.',
+  race.tellRaceControl(string.format('[PhoenixRM] Race control: %s pitted under caution: %s.',
     displayName(rec), rec.resetTailDue and 'still to the tail of their lap' or 'restarts where they rejoin'))
-  print(string.format('[RaceManager] %s pitted under caution #%d', rec.name, race.cautionCount))
+  print(string.format('[PhoenixRM] %s pitted under caution #%d', rec.name, race.cautionCount))
 end
 
 -- Back out of the pits: a gate cleared since the stop. `final` is the green:
@@ -6338,15 +6339,15 @@ function race.pitRejoinSlot(rec)
   local behind = anchor and displayName(anchor) or nil
   if rec.pitNote then rec.pitNote.behind = behind or false end
   rec.pitNote = nil
-  race.tellRaceControl(string.format('[RaceManager] Race control: %s rejoined %s after pitting '
+  race.tellRaceControl(string.format('[PhoenixRM] Race control: %s rejoined %s after pitting '
     .. 'under caution.', displayName(rec), behind and ('behind ' .. behind) or 'at the head of their lap'))
   -- Reset before the stop or during it: the tail of its lap, from here, and
   -- not told to hold the place it rejoined in.
   if rec.resetTailDue then race.sendToTail(rec) return end
   MP.SendChatMessage(rec.id, behind
-    and string.format('[RaceManager] REJOINED behind %s: that is your place for the restart. '
+    and string.format('[PhoenixRM] REJOINED behind %s: that is your place for the restart. '
       .. 'Hold it until the green.', behind)
-    or  '[RaceManager] REJOINED at the head of your lap: that is your place for the restart. '
+    or  '[PhoenixRM] REJOINED at the head of your lap: that is your place for the restart. '
       .. 'Hold it until the green.')
 end
 
@@ -6357,10 +6358,10 @@ function race.takeOwedLaps(rec)
   race.creditCautionLaps(rec, laps, rec.lapsOwedWhy)
   rec.lapsOwedWhy, rec.lapsOwedNote = nil, nil
   MP.SendChatMessage(rec.id, string.format(
-    '[RaceManager] IN POSITION: %d lap%s back. You restart P%d at the tail of the '
+    '[PhoenixRM] IN POSITION: %d lap%s back. You restart P%d at the tail of the '
     .. 'lead lap. Hold it until the green.', laps, laps == 1 and '' or 's', rec.position or 0))
   race.tellRaceControl(string.format(
-    '[RaceManager] Race control: %s is at the tail, +%d lap%s credited.',
+    '[PhoenixRM] Race control: %s is at the tail, +%d lap%s credited.',
     displayName(rec), laps, laps == 1 and '' or 's'))
 end
 
@@ -6373,11 +6374,11 @@ function race.forfeitOwedLaps(rec)
   rec.lapsOwed, rec.lapsOwedWhy, rec.lapsOwedNote = nil, nil, nil
   rec.tailSeen, rec.tailBehind = nil, nil
   MP.SendChatMessage(rec.id, string.format(
-    '[RaceManager] GREEN FLAG: you were not at the tail of the lead lap, so your '
+    '[PhoenixRM] GREEN FLAG: you were not at the tail of the lead lap, so your '
     .. '%d lap%s back did not count. You race on from your own laps.',
     laps, laps == 1 and '' or 's'))
   race.tellRaceControl(string.format(
-    '[RaceManager] Race control: %s was not at the tail at the green: +%d lap%s NOT credited.',
+    '[PhoenixRM] Race control: %s was not at the tail at the green: +%d lap%s NOT credited.',
     displayName(rec), laps, laps == 1 and '' or 's'))
 end
 
@@ -6431,13 +6432,13 @@ function race.freezeAtCall(who, underRed)
   race.cautionLap = leader and progress.lapsDone(leader) or nil
   -- Under a red the field is stopped where it stands, which is the order taken.
   MP.SendChatMessage(-1, underRed
-    and string.format('[RaceManager] CAUTION CALLED UNDER THE RED FLAG: positions '
+    and string.format('[PhoenixRM] CAUTION CALLED UNDER THE RED FLAG: positions '
       .. 'are frozen where you stand. Stay stopped; when the red is lifted, hold your '
       .. 'place under caution. By %s.', tostring(who))
-    or  string.format('[RaceManager] CAUTION - FULL COURSE YELLOW: POSITIONS ARE '
+    or  string.format('[PhoenixRM] CAUTION - FULL COURSE YELLOW: POSITIONS ARE '
       .. 'FROZEN AS OF NOW. Slow down and hold your place: a pass under yellow does '
       .. 'not count, and race control is told.%s By %s.', race.cautionSpeedLine(), tostring(who)))
-  print(string.format('[RaceManager] CAUTION #%d called by %s at %.1fs: frozen at the call',
+  print(string.format('[PhoenixRM] CAUTION #%d called by %s at %.1fs: frozen at the call',
     race.cautionCount, tostring(who), race.time))
   if leader then race.gwcStretch(leader.currentLap or 0) end
   -- The whole field is locked, so the free pass (or laps back) is decided now.
@@ -6577,7 +6578,7 @@ function race.packWatch()
     -- Otherwise it looks like the switch did nothing. Once per caution.
     if not race.packNoRoute then
       race.packNoRoute = true
-      race.tellRaceControl('[RaceManager] Race control: the safety car needs a saved '
+      race.tellRaceControl('[PhoenixRM] Race control: the safety car needs a saved '
         .. 'layout loaded to measure the gaps along. None is, so every car is held '
         .. 'as its place locks.')
     end
@@ -6699,9 +6700,9 @@ function race.checkCautionPasses()
           open.restored = true
           a.ucPass[b.id], a.ucSeen[b.id] = nil, nil
           MP.SendChatMessage(a.id, string.format(
-            '[RaceManager] Place given back to %s. Hold it until the green.', displayName(b)))
+            '[PhoenixRM] Place given back to %s. Hold it until the green.', displayName(b)))
           race.tellRaceControl(string.format(
-            '[RaceManager] Race control: %s gave the place back to %s.', open.passer, open.passed))
+            '[PhoenixRM] Race control: %s gave the place back to %s.', open.passer, open.passed))
         else
           names = names and (names .. ', ' .. displayName(b)) or displayName(b)
         end
@@ -6720,12 +6721,12 @@ function race.checkCautionPasses()
         -- goes back once the red is lifted, not by moving now.
         entry.underRed = race.flag == 'red' or nil
         MP.SendChatMessage(a.id, string.format(entry.underRed
-          and '[RaceManager] PASSED UNDER THE RED FLAG: you went by %s. Stay stopped, '
+          and '[PhoenixRM] PASSED UNDER THE RED FLAG: you went by %s. Stay stopped, '
             .. 'and give the place back when the red is lifted. Race control has been told.'
-          or  '[RaceManager] PASSED UNDER CAUTION: you went by %s. Give the place '
+          or  '[PhoenixRM] PASSED UNDER CAUTION: you went by %s. Give the place '
             .. 'back now: it does not count, and race control has been told.', entry.passed))
         race.tellRaceControl(string.format(
-          '[RaceManager] Race control: %s passed %s under %s (lap %d).',
+          '[PhoenixRM] Race control: %s passed %s under %s (lap %d).',
           entry.passer, entry.passed, entry.underRed and 'the red flag' or 'caution', entry.lap))
       end
     end
@@ -6752,7 +6753,7 @@ local function restartRace(why)
     if not p.restored and not p.reported then
       p.reported = true
       race.tellRaceControl(string.format(
-        '[RaceManager] Race control: at the green, %s is still ahead of %s after '
+        '[PhoenixRM] Race control: at the green, %s is still ahead of %s after '
         .. 'passing under caution (lap %d).', p.passer, p.passed, p.lap))
     end
   end
@@ -6765,9 +6766,9 @@ local function restartRace(why)
   race.flag           = 'green'
   thawOrder()
   MP.SendChatMessage(-1, string.format(
-    '[RaceManager] GREEN FLAG - RESTART! Racing resumes after %d lap%s under caution.%s',
+    '[PhoenixRM] GREEN FLAG - RESTART! Racing resumes after %d lap%s under caution.%s',
     race.cautionLaps, race.cautionLaps == 1 and '' or 's', gwc))
-  print(string.format('[RaceManager] RESTART at %.1fs after %d caution lap(s): %s',
+  print(string.format('[PhoenixRM] RESTART at %.1fs after %d caution lap(s): %s',
     race.time, race.cautionLaps, why or 'called by an admin'))
   broadcastState()
   return true
@@ -6796,24 +6797,24 @@ end
 function RM_onCaution(pid)
   if not requireAuth(pid) then return end
   if not sessionRunning() then
-    MP.SendChatMessage(pid, '[RaceManager] No race is running, so there is nothing to neutralise.')
+    MP.SendChatMessage(pid, '[PhoenixRM] No race is running, so there is nothing to neutralise.')
     return
   end
   -- Qualifying runs but has no order to freeze (a separate test, or it was
   -- told no session was running).
   if isQualiSession() then
-    MP.SendChatMessage(pid, '[RaceManager] Qualifying has no running order to freeze: '
+    MP.SendChatMessage(pid, '[PhoenixRM] Qualifying has no running order to freeze: '
       .. 'drivers are on their own laps and the board is a list of best times.')
     return
   end
   -- Already under yellow on the pace lap: the green ends it.
   if race.pacing then
-    MP.SendChatMessage(pid, '[RaceManager] The field is already under yellow on the '
+    MP.SendChatMessage(pid, '[PhoenixRM] The field is already under yellow on the '
       .. 'pace lap. The green flag is what ends it.')
     return
   end
   if race.caution or race.cautionPending then
-    MP.SendChatMessage(pid, '[RaceManager] The race is already under caution. '
+    MP.SendChatMessage(pid, '[PhoenixRM] The race is already under caution. '
       .. 'Restart when the track is clear.')
     return
   end
@@ -6843,21 +6844,21 @@ function RM_onCaution(pid)
   race.cautionPending = true
   if underRed then
     MP.SendChatMessage(-1, string.format(
-      '[RaceManager] CAUTION CALLED UNDER THE RED FLAG: stay stopped. When the red '
+      '[PhoenixRM] CAUTION CALLED UNDER THE RED FLAG: stay stopped. When the red '
       .. 'is lifted, race back to the line: positions lock as you complete that lap. '
       .. 'By %s.', tostring(who)))
-    print(string.format('[RaceManager] CAUTION #%d called by %s at %.1fs under the red: '
+    print(string.format('[PhoenixRM] CAUTION #%d called by %s at %.1fs under the red: '
       .. 'racing back to the line once it is lifted', race.cautionCount, tostring(who), race.time))
     race.resetCautionCalled()
     broadcastState()
     return
   end
   MP.SendChatMessage(-1, string.format(
-    '[RaceManager] CAUTION - FULL COURSE YELLOW: RACE BACK TO THE LINE. Positions '
+    '[PhoenixRM] CAUTION - FULL COURSE YELLOW: RACE BACK TO THE LINE. Positions '
     .. 'lock as you complete this lap, and the leader decides which lap that is. '
     .. 'Slow down and hold station once you are past.%s By %s.',
     race.cautionSpeedLine(), tostring(who)))
-  print(string.format('[RaceManager] CAUTION #%d called by %s at %.1fs: racing back to the line',
+  print(string.format('[PhoenixRM] CAUTION #%d called by %s at %.1fs: racing back to the line',
     race.cautionCount, tostring(who), race.time))
   race.resetCautionCalled()
   broadcastState()
@@ -6869,13 +6870,13 @@ function RM_onRestart(pid)
   if not requireAuth(pid) then return end
   if not race.caution then
     MP.SendChatMessage(pid, race.cautionPending
-      and '[RaceManager] The field is still racing back to the line. The restart '
+      and '[PhoenixRM] The field is still racing back to the line. The restart '
           .. 'can be called once the caution is official.'
-      or  '[RaceManager] The race is not under caution, so there is nothing to restart.')
+      or  '[PhoenixRM] The race is not under caution, so there is nothing to restart.')
     return
   end
   if race.restartPending then
-    MP.SendChatMessage(pid, '[RaceManager] A restart is already called: the green '
+    MP.SendChatMessage(pid, '[PhoenixRM] A restart is already called: the green '
       .. 'falls on the run to the line. Cancel it to hold the caution.')
     return
   end
@@ -6888,23 +6889,23 @@ function RM_onRestart(pid)
   race.drawGreenZone()
   local who = MP.GetPlayerName(pid) or pid
   MP.SendChatMessage(-1, string.format(
-    '[RaceManager] RESTART THIS LAP: the green flag can fall anywhere on the run '
+    '[PhoenixRM] RESTART THIS LAP: the green flag can fall anywhere on the run '
     .. 'to the line. Close up, hold position until then. By %s.', tostring(who)))
   -- Race control hears who still has to get to the tail: a lap back not taken
   -- by the green is not credited.
   for _, rec in pairs(players) do
     if rec.lapsOwed and onTrack(rec) then
       race.tellRaceControl(string.format(
-        '[RaceManager] Race control: %s is OUT OF POSITION: owed %d lap%s back, '
+        '[PhoenixRM] Race control: %s is OUT OF POSITION: owed %d lap%s back, '
         .. 'and must drop behind %s before the green.', displayName(rec), rec.lapsOwed,
         rec.lapsOwed == 1 and '' or 's', rec.tailBehind or 'the lead lap'))
     elseif rec.resetTail and onTrack(rec) then
       race.tellRaceControl(string.format(
-        '[RaceManager] Race control: %s is OUT OF POSITION after a reset, and must drop '
+        '[PhoenixRM] Race control: %s is OUT OF POSITION after a reset, and must drop '
         .. 'behind %s before the green.', displayName(rec), rec.tailBehind or 'the last car of their lap'))
     end
   end
-  print(string.format('[RaceManager] Restart called by %s at %.1fs, waiting on the leader',
+  print(string.format('[PhoenixRM] Restart called by %s at %.1fs, waiting on the leader',
     tostring(who), race.time))
   broadcastState()
   -- Judged now too, for a leader already on the last leg.
@@ -6917,16 +6918,16 @@ end
 function RM_onCancelRestart(pid)
   if not requireAuth(pid) then return end
   if not race.restartPending then
-    MP.SendChatMessage(pid, '[RaceManager] No restart is called, so there is nothing '
+    MP.SendChatMessage(pid, '[PhoenixRM] No restart is called, so there is nothing '
       .. 'to wave off.')
     return
   end
   race.restartPending = false
   local who = MP.GetPlayerName(pid) or pid
   MP.SendChatMessage(-1, string.format(
-    '[RaceManager] RESTART WAVED OFF: stay under caution, hold your position. '
+    '[PhoenixRM] RESTART WAVED OFF: stay under caution, hold your position. '
     .. 'By %s.', tostring(who)))
-  print(string.format('[RaceManager] Restart cancelled by %s at %.1fs',
+  print(string.format('[PhoenixRM] Restart cancelled by %s at %.1fs',
     tostring(who), race.time))
   broadcastState()
 end
@@ -6937,13 +6938,13 @@ function RM_onStartRace(pid)
   if not requireAuth(pid) then return end
   if race.phase ~= 'grid' then return end
   if not paceLapArmed() then
-    MP.SendChatMessage(pid, '[RaceManager] Start Race runs a PACE LAP, and the '
+    MP.SendChatMessage(pid, '[PhoenixRM] Start Race runs a PACE LAP, and the '
       .. 'pace lap is not armed for this session. Use Start Countdown, or turn '
       .. 'the pace lap on in Race settings.')
     return
   end
   if not race.dropUnready() then
-    MP.SendChatMessage(pid, '[RaceManager] Nobody is ready yet. Wait for Ready, '
+    MP.SendChatMessage(pid, '[PhoenixRM] Nobody is ready yet. Wait for Ready, '
       .. 'or press Ready All to place everyone.')
     return
   end
@@ -6951,7 +6952,7 @@ function RM_onStartRace(pid)
   -- Hide a countdown left up by an aborted start.
   broadcastCountdown(-1)
   releaseField(true)
-  print('[RaceManager] Race started behind the pace car by '
+  print('[PhoenixRM] Race started behind the pace car by '
     .. (MP.GetPlayerName(pid) or pid))
 end
 
@@ -6971,7 +6972,7 @@ function RM_onEndRace(pid)
     end
     respawnAll('race')
     broadcastState()
-    print('[RaceManager] Grid stood down by ' .. (MP.GetPlayerName(pid) or pid))
+    print('[PhoenixRM] Grid stood down by ' .. (MP.GetPlayerName(pid) or pid))
     return
   end
   if not sessionUnderWay() then return end
@@ -7016,9 +7017,9 @@ function RM_onRestartFromGrid(pid)
   local formed = formGrid('race', who)
   race.regrid = false
   if not formed then race.appendTo = nil return end
-  MP.SendChatMessage(-1, '[RaceManager] RACE RESTART: the field is back on the same grid. '
+  MP.SendChatMessage(-1, '[PhoenixRM] RACE RESTART: the field is back on the same grid. '
     .. 'Start Countdown when everyone is ready.')
-  print('[RaceManager] Race restarted from the grid by ' .. who
+  print('[PhoenixRM] Race restarted from the grid by ' .. who
     .. (race.appendTo and (', rerun goes into ' .. (race.appendTo.path or race.appendTo.name)) or ''))
 end
 
@@ -7088,7 +7089,7 @@ function RM_onResetLeaderboard(pid)
   end
   respawnAll('race')
   broadcastState()
-  print('[RaceManager] Session reset by ' .. (MP.GetPlayerName(pid) or pid))
+  print('[PhoenixRM] Session reset by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
 -- ---------------------------------------------------------------------------
@@ -7151,9 +7152,9 @@ function RM_onLap(pid, rawData)
     rec.joinOut = nil
     progress.clear(rec)
     progress.record(rec, rec.currentLap or 1, 0)
-    MP.SendChatMessage(rec.id, quali and '[RaceManager] You are on a timed lap.'
-      or string.format('[RaceManager] You are racing: lap %d starts now.', rec.currentLap or 1))
-    print(string.format('[RaceManager] %s took the line: back in on lap %d', rec.name, rec.currentLap or 1))
+    MP.SendChatMessage(rec.id, quali and '[PhoenixRM] You are on a timed lap.'
+      or string.format('[PhoenixRM] You are racing: lap %d starts now.', rec.currentLap or 1))
+    print(string.format('[PhoenixRM] %s took the line: back in on lap %d', rec.name, rec.currentLap or 1))
     broadcastState()
     return
   end
@@ -7176,8 +7177,8 @@ function RM_onLap(pid, rawData)
     untimedFirstLap = true
     -- A formation lap is a different fact: lap 1 of the race is starting.
     MP.SendChatMessage(rec.id, paced
-      and '[RaceManager] Pace lap complete: you are racing. This is lap 1.'
-      or  '[RaceManager] First lap done: it counts, but it set no lap time.')
+      and '[PhoenixRM] Pace lap complete: you are racing. This is lap 1.'
+      or  '[PhoenixRM] First lap done: it counts, but it set no lap time.')
   end
   if rec.outLap and quali then
     rec.outLap = false
@@ -7187,9 +7188,9 @@ function RM_onLap(pid, rawData)
     -- Told to that driver alone, qualifying only.
     if isQualiSession() then
       MP.SendChatMessage(rec.id,
-        '[RaceManager] Out lap complete: your next lap is TIMED.')
+        '[PhoenixRM] Out lap complete: your next lap is TIMED.')
     end
-    print(string.format('[RaceManager] %s completed their out lap (not timed)', rec.name))
+    print(string.format('[PhoenixRM] %s completed their out lap (not timed)', rec.name))
     return
   end
 
@@ -7203,11 +7204,11 @@ function RM_onLap(pid, rawData)
     lapTime = nil
     if quali then
       rec.qualiCutLaps = (rec.qualiCutLaps or 0) + 1
-      MP.SendChatMessage(rec.id, '[RaceManager] Lap not timed: you skipped a checkpoint on it.')
+      MP.SendChatMessage(rec.id, '[PhoenixRM] Lap not timed: you skipped a checkpoint on it.')
     else
       rec.cutLaps = (rec.cutLaps or 0) + 1
     end
-    print(string.format('[RaceManager] %s: lap %d was cut (time not counted)',
+    print(string.format('[PhoenixRM] %s: lap %d was cut (time not counted)',
       rec.name, rec.currentLap or 0))
   end
   -- The broadcast feed's last lap: this crossing's time, or none (the launch, a
@@ -7226,12 +7227,12 @@ function RM_onLap(pid, rawData)
     if not race.bestLapTime or lapTime < race.bestLapTime then
       race.bestLapTime = lapTime
       race.bestLapPid  = rec.id
-      print(string.format('[RaceManager] FASTEST LAP: %s %.3fs', rec.name, lapTime))
+      print(string.format('[PhoenixRM] FASTEST LAP: %s %.3fs', rec.name, lapTime))
     end
     -- Qualifying scores on the best lap.
     if quali and (not rec.qualiBest or lapTime < rec.qualiBest) then
       rec.qualiBest = lapTime
-      print(string.format('[RaceManager] %s quali best: %.3fs (lap %d)',
+      print(string.format('[PhoenixRM] %s quali best: %.3fs (lap %d)',
         rec.name, lapTime, (rec.qualiLaps or 0) + 1))
     end
   end
@@ -7254,7 +7255,7 @@ function RM_onLap(pid, rawData)
     if race.caution or race.restartLap == completed then
       if race.caution then race.cautionLaps = race.cautionLaps + 1 end
       race.cautionLapsTotal = race.cautionLapsTotal + 1
-      print(string.format('[RaceManager] Caution lap %d (leader %s on lap %d)%s',
+      print(string.format('[PhoenixRM] Caution lap %d (leader %s on lap %d)%s',
         race.cautionLaps, rec.name, completed, race.caution and '' or ', the restart lap'))
       -- Green until the call (freeze at the call): not a lap under it.
       if completed ~= race.cautionCalledOn then race.cautionLapNotCounted(completed) end
@@ -7268,10 +7269,10 @@ function RM_onLap(pid, rawData)
       race.cautionLap     = completed
       race.cautionSeq     = 0
       MP.SendChatMessage(-1, string.format(
-        '[RaceManager] CAUTION IS OUT on lap %d: %s leads it. Positions lock as '
+        '[PhoenixRM] CAUTION IS OUT on lap %d: %s leads it. Positions lock as '
         .. 'you complete this lap. Hold station once you are past the line.%s',
         completed, displayName(rec), race.cautionSpeedLine()))
-      print(string.format('[RaceManager] Caution official on lap %d, led by %s',
+      print(string.format('[PhoenixRM] Caution official on lap %d, led by %s',
         completed, rec.name))
     end
   end
@@ -7330,15 +7331,15 @@ function RM_onLap(pid, rawData)
     end
     -- A finished car leaves the race (ghosted; back at the flag).
     retireDriver(rec, why, true)
-    print(string.format('[RaceManager] %s completed %d lap(s) at %.3fs (led %d)%s',
+    print(string.format('[PhoenixRM] %s completed %d lap(s) at %.3fs (led %d)%s',
       rec.name, completed, race.time, rec.lapsLed, race.finalLap and ' [final lap]' or ''))
     if quali and target and completed >= target then
       -- The allowance, not the crossing count it became.
       local used = race.qualiLapLimit
-      MP.SendChatMessage(-1, string.format('[RaceManager] %s has used all %d qualifying lap%s.',
+      MP.SendChatMessage(-1, string.format('[PhoenixRM] %s has used all %d qualifying lap%s.',
         displayName(rec), used, used == 1 and '' or 's'))
     elseif race.finalLap then
-      MP.SendChatMessage(-1, string.format('[RaceManager] %s has taken the flag (%d still out).',
+      MP.SendChatMessage(-1, string.format('[PhoenixRM] %s has taken the flag (%d still out).',
         displayName(rec), driversOnTrack()))
     end
     if not quali then race.noteFinisher(rec) end
@@ -7368,8 +7369,8 @@ function RM_onLap(pid, rawData)
     race.endsAt    = race.time + race.endDelay
     race.endReason = why
     MP.SendChatMessage(-1, string.format(
-      '[RaceManager] %s: results in %d seconds.', why, race.endDelay))
-    print('[RaceManager] Race decided (' .. why .. '), closing in '
+      '[PhoenixRM] %s: results in %d seconds.', why, race.endDelay))
+    print('[PhoenixRM] Race decided (' .. why .. '), closing in '
       .. race.endDelay .. 's')
     broadcastState()
     return
@@ -7440,9 +7441,9 @@ function race.convertLift(rec, why)
   rec.liftsConverted = (rec.liftsConverted or 0) + n
   rec.liftOwed, rec.liftDeadline, rec.liftWindowLeft, rec.liftFrom = 0, nil, nil, nil
   race.owePitTime(rec)
-  MP.SendChatMessage(rec.id, string.format('[RaceManager] Lift not served: +%.1fs penalty%s', add,
+  MP.SendChatMessage(rec.id, string.format('[PhoenixRM] Lift not served: +%.1fs penalty%s', add,
     onTrack(rec) and race.pitServeHint() or ''))
-  race.tellRaceControl(string.format('[RaceManager] Race control: %s lift converted to +%.1fs (%s)',
+  race.tellRaceControl(string.format('[PhoenixRM] Race control: %s lift converted to +%.1fs (%s)',
     displayName(rec), add, why or 'not served'))
   return add
 end
@@ -7651,10 +7652,10 @@ end
 -- out at the flag (race.pitRuling), as a missed joker is.
 function race.missPit(rec)
   rec.pitServeBy, rec.pitMissed = nil, true
-  MP.SendChatMessage(rec.id, string.format('[RaceManager] Penalty not served in the pits '
+  MP.SendChatMessage(rec.id, string.format('[PhoenixRM] Penalty not served in the pits '
     .. 'within %d lap%s: disqualified at the flag', race.checkpointSkipPitLaps,
     race.checkpointSkipPitLaps == 1 and '' or 's'))
-  race.tellRaceControl(string.format('[RaceManager] Race control: %s did not serve %.1fs in '
+  race.tellRaceControl(string.format('[PhoenixRM] Race control: %s did not serve %.1fs in '
     .. 'the pits in time: disqualified at the flag', displayName(rec), rec.penaltySeconds or 0))
 end
 
@@ -7780,7 +7781,7 @@ function race.resetTimePenalty(rec, why)
     return
   end
   race.tellDriver(rec, string.format('RESET PENALTY: +%.1fs%s%s', add, tail, race.resetServeHint()))
-  race.tellRaceControl(string.format('[RaceManager] Race control: %s reset: +%.1fs%s',
+  race.tellRaceControl(string.format('[PhoenixRM] Race control: %s reset: +%.1fs%s',
     displayName(rec), add, tail))
   race.stewardNote(rec, string.format('reset: +%.1fs%s', add, tail))
 end
@@ -7789,10 +7790,10 @@ end
 -- the flag (race.pitRuling), as for a cut's.
 function race.missResetPit(rec)
   rec.resetServeBy, rec.pitMissed = nil, true
-  MP.SendChatMessage(rec.id, string.format('[RaceManager] Reset penalty not served in the pits '
+  MP.SendChatMessage(rec.id, string.format('[PhoenixRM] Reset penalty not served in the pits '
     .. 'within %d lap%s: disqualified at the flag', race.resetPenaltyLaps,
     race.resetPenaltyLaps == 1 and '' or 's'))
-  race.tellRaceControl(string.format('[RaceManager] Race control: %s did not serve a reset '
+  race.tellRaceControl(string.format('[PhoenixRM] Race control: %s did not serve a reset '
     .. 'penalty (%.1fs) in the pits in time: disqualified at the flag', displayName(rec),
     rec.resetOwed or 0))
   race.stewardNote(rec, 'reset penalty not served in the pits')
@@ -7833,7 +7834,7 @@ function race.resetToTail(rec)
   race.tellDriver(rec, rec.pitRejoin
     and 'RESET UNDER CAUTION: you restart at the tail of your lap, from where you rejoin'
     or  'RESET UNDER CAUTION: you restart at the tail of your lap, once your place locks at the line')
-  race.tellRaceControl(string.format('[RaceManager] Race control: %s reset under caution: '
+  race.tellRaceControl(string.format('[PhoenixRM] Race control: %s reset under caution: '
     .. 'to the tail of their lap.', displayName(rec)))
   race.stewardNote(rec, 'reset under caution: to the tail')
 end
@@ -7868,19 +7869,19 @@ function race.sendToTail(rec)
       local passer = players[p.passerId]
       if passer and passer.ucPass then passer.ucPass[p.passedId] = nil end
       if p.passedId == rec.id and passer then
-        MP.SendChatMessage(passer.id, string.format('[RaceManager] No need to give the place '
+        MP.SendChatMessage(passer.id, string.format('[PhoenixRM] No need to give the place '
           .. 'back to %s: they reset and restart at the tail.', displayName(rec)))
       end
     end
   end
   if said then
-    MP.SendChatMessage(rec.id, '[RaceManager] RESET UNDER CAUTION: you are at the back of '
+    MP.SendChatMessage(rec.id, '[PhoenixRM] RESET UNDER CAUTION: you are at the back of '
       .. 'your lap on the board. Drop back behind the last car of your lap and hold it '
       .. 'until the green.')
     return
   end
   race.tellDriver(rec, 'RESET UNDER CAUTION: you restart at the tail of your lap')
-  race.tellRaceControl(string.format('[RaceManager] Race control: %s reset under caution: '
+  race.tellRaceControl(string.format('[PhoenixRM] Race control: %s reset under caution: '
     .. 'to the tail of their lap.', displayName(rec)))
   race.stewardNote(rec, 'reset under caution: to the tail')
 end
@@ -7904,9 +7905,9 @@ end
 -- There: the tail of its lap on the road. Watched for passes from here.
 function race.resetAtTail(rec)
   rec.resetTail, rec.tailSeen, rec.tailBehind = nil, nil, nil
-  MP.SendChatMessage(rec.id, string.format('[RaceManager] IN POSITION: you restart P%d at the '
+  MP.SendChatMessage(rec.id, string.format('[PhoenixRM] IN POSITION: you restart P%d at the '
     .. 'tail of your lap. Hold it until the green.', rec.position or 0))
-  race.tellRaceControl(string.format('[RaceManager] Race control: %s is at the tail after '
+  race.tellRaceControl(string.format('[PhoenixRM] Race control: %s is at the tail after '
     .. 'their reset.', displayName(rec)))
 end
 
@@ -7914,9 +7915,9 @@ end
 -- would have under green.
 function race.resetTailMissed(rec)
   rec.resetTail, rec.tailSeen, rec.tailBehind = nil, nil, nil
-  MP.SendChatMessage(rec.id, '[RaceManager] GREEN FLAG: you were not at the tail of your lap '
+  MP.SendChatMessage(rec.id, '[PhoenixRM] GREEN FLAG: you were not at the tail of your lap '
     .. 'after your reset under caution, so the reset penalty applies instead.')
-  race.tellRaceControl(string.format('[RaceManager] Race control: %s was not at the tail at '
+  race.tellRaceControl(string.format('[PhoenixRM] Race control: %s was not at the tail at '
     .. 'the green after a reset under caution.', displayName(rec)))
   race.resetTimePenalty(rec, 'not at the tail at the green')
 end
@@ -7955,10 +7956,10 @@ function race.resetCautionCalled()
       if rec.penaltySeconds < 0.05 then rec.penaltySeconds = 0 end
       rec.resetPen = math.max(0, (rec.resetPen or 0) - back)
       race.trimResetOwed(rec, c.owed)
-      race.tellRaceControl(string.format('[RaceManager] Race control: %s reset just before the '
+      race.tellRaceControl(string.format('[PhoenixRM] Race control: %s reset just before the '
         .. 'caution: %.1fs taken back, to the tail instead.', displayName(rec), back))
       race.stewardNote(rec, string.format('reset before the caution: %.1fs taken back', back))
-      MP.SendChatMessage(rec.id, string.format('[RaceManager] CAUTION: your reset penalty '
+      MP.SendChatMessage(rec.id, string.format('[PhoenixRM] CAUTION: your reset penalty '
         .. '(%.1fs) is taken back. You restart at the tail of your lap instead.', back))
     end
     race.resetToTail(rec)
@@ -8019,13 +8020,13 @@ function race.countRequiredStop(rec)
   if race.sessionKind ~= 'race' or need <= 0 then return end
   local lap = rec.currentLap or 0
   if rec.pitLastLap == lap then
-    MP.SendChatMessage(rec.id, string.format('[RaceManager] Same lap as your last stop: '
+    MP.SendChatMessage(rec.id, string.format('[PhoenixRM] Same lap as your last stop: '
       .. 'not counted (%d of %d required stops made)', rec.pitCounted or 0, need))
     return
   end
   rec.pitLastLap = lap
   rec.pitCounted = (rec.pitCounted or 0) + 1
-  MP.SendChatMessage(rec.id, string.format('[RaceManager] Pit stop %d of %d done%s',
+  MP.SendChatMessage(rec.id, string.format('[PhoenixRM] Pit stop %d of %d done%s',
     rec.pitCounted, need, rec.pitCounted >= need and ': all required stops made' or ''))
 end
 
@@ -8060,14 +8061,14 @@ function race.pitStopsAtFlag(rec)
     local pen = rec.penaltySeconds or 0
     local all = pen > 0 and string.format(' (%.1fs of time penalties in all)',
       pen + rec.pitStopPenalty) or ''
-    MP.SendChatMessage(rec.id, string.format('[RaceManager] %s: +%.1fs on your race time%s',
+    MP.SendChatMessage(rec.id, string.format('[PhoenixRM] %s: +%.1fs on your race time%s',
       what, rec.pitStopPenalty, all))
-    race.tellRaceControl(string.format('[RaceManager] Race control: %s finished with %s: +%.1fs%s',
+    race.tellRaceControl(string.format('[PhoenixRM] Race control: %s finished with %s: +%.1fs%s',
       displayName(rec), what, rec.pitStopPenalty, all))
   else
     rec.pitStopsShort = true
-    MP.SendChatMessage(rec.id, '[RaceManager] ' .. what .. ': disqualified at the flag')
-    race.tellRaceControl(string.format('[RaceManager] Race control: %s finished with %s: '
+    MP.SendChatMessage(rec.id, '[PhoenixRM] ' .. what .. ': disqualified at the flag')
+    race.tellRaceControl(string.format('[PhoenixRM] Race control: %s finished with %s: '
       .. 'disqualified', displayName(rec), what))
   end
 end
@@ -8080,7 +8081,7 @@ function race.pitStopRuling()
       rec.status = 'dsq'
       rec.outReason = 'Disqualified - Pit Stop Not Made'
       n = n + 1
-      print(string.format('[RaceManager] Pit stop ruling: %s %s (%d of %d)', rec.name,
+      print(string.format('[PhoenixRM] Pit stop ruling: %s %s (%d of %d)', rec.name,
         rec.outReason, rec.pitCounted or 0, race.pitStopRun.required or 0))
     end
   end
@@ -8095,7 +8096,7 @@ function race.pitRuling()
       rec.status = 'dsq'
       rec.outReason = 'Disqualified - Penalty Not Served'
       n = n + 1
-      print(string.format('[RaceManager] Pit ruling: %s %s (%.1fs owed)', rec.name,
+      print(string.format('[PhoenixRM] Pit ruling: %s %s (%.1fs owed)', rec.name,
         rec.outReason, rec.penaltySeconds or 0))
     end
   end
@@ -8147,7 +8148,7 @@ function race.servePitSeconds(rec, claimed)
   local served = math.min(claimed, owed, rec.penaltySeconds or 0)
   if served <= 0 then return nil end
   if race.time - from < served - 0.5 then
-    print(string.format('[RaceManager] %s: %.1fs served %.1fs after the stop began: ignored',
+    print(string.format('[PhoenixRM] %s: %.1fs served %.1fs after the stop began: ignored',
       rec.name, served, race.time - from))
     return nil
   end
@@ -8159,8 +8160,8 @@ function race.servePitSeconds(rec, claimed)
   race.trimResetOwed(rec, served)
   local left = rec.penaltySeconds > 0
     and string.format(' (%.1fs still owed)', rec.penaltySeconds) or ''
-  MP.SendChatMessage(rec.id, string.format('[RaceManager] Penalty served: %.1fs%s', served, left))
-  race.tellRaceControl(string.format('[RaceManager] Race control: %s served %.1fs in the pits%s',
+  MP.SendChatMessage(rec.id, string.format('[PhoenixRM] Penalty served: %.1fs%s', served, left))
+  race.tellRaceControl(string.format('[PhoenixRM] Race control: %s served %.1fs in the pits%s',
     displayName(rec), served, left))
   return served
 end
@@ -8227,7 +8228,7 @@ function RM_onCheckpointSkip(pid, rawData)
   -- Qualifying throws the lap time away (RM_onLap) and nothing else; nobody is
   -- scored on a formation lap.
   if isQualiSession() or race.pacing then
-    print(string.format('[RaceManager] %s skipped %s on lap %d: lap not timed, no penalty (%s)',
+    print(string.format('[PhoenixRM] %s skipped %s on lap %d: lap not timed, no penalty (%s)',
       rec.name, cps, lap, isQualiSession() and 'qualifying' or 'pace lap'))
     return
   end
@@ -8286,7 +8287,7 @@ function RM_onCheckpointSkip(pid, rawData)
     end
   end
   if penalised > 0 and hasTime then msg = msg .. race.pitServeHint() end
-  MP.SendChatMessage(rec.id, '[RaceManager] ' .. msg)
+  MP.SendChatMessage(rec.id, '[PhoenixRM] ' .. msg)
 
   local ruling = {}
   if warn > 0 then
@@ -8300,7 +8301,7 @@ function RM_onCheckpointSkip(pid, rawData)
       and string.format('lift %.1fs owed', race.checkpointSkipLiftSeconds)
       or string.format('lift %d x %.1fs owed', penalised, race.checkpointSkipLiftSeconds)
   end
-  race.tellRaceControl(string.format('[RaceManager] Race control: %s skipped %s on lap %d: %s',
+  race.tellRaceControl(string.format('[PhoenixRM] Race control: %s skipped %s on lap %d: %s',
     name, cps, racingLap, table.concat(ruling, ', ')))
   broadcastState()
 end
@@ -8313,7 +8314,7 @@ function RM_onLiftServed(pid, rawData)
   local rec = players[pidKey(pid) or -1]
   if not onTrack(rec) or (rec.liftOwed or 0) <= 0 then return end
   if rec.liftFrom and race.time - rec.liftFrom < race.checkpointSkipLiftSeconds - 0.5 then
-    print(string.format('[RaceManager] %s: lift served %.1fs after it was owed, '
+    print(string.format('[PhoenixRM] %s: lift served %.1fs after it was owed, '
       .. 'quicker than %.1fs: ignored', rec.name, race.time - rec.liftFrom,
       race.checkpointSkipLiftSeconds))
     return
@@ -8327,8 +8328,8 @@ function RM_onLiftServed(pid, rawData)
     -- The next one is timed from here.
     rec.liftFrom = race.time
   end
-  MP.SendChatMessage(rec.id, '[RaceManager] Lift served - carry on')
-  race.tellRaceControl(string.format('[RaceManager] Race control: %s lift served%s',
+  MP.SendChatMessage(rec.id, '[PhoenixRM] Lift served - carry on')
+  race.tellRaceControl(string.format('[PhoenixRM] Race control: %s lift served%s',
     displayName(rec), rec.liftOwed > 0 and string.format(' (%d more owed)', rec.liftOwed) or ''))
   broadcastState()
 end
@@ -8386,11 +8387,11 @@ function race.raiseBlack(rec, seconds, why, by)
   rec.blackWhy  = why
   rec.blackFlags = (rec.blackFlags or 0) + 1
   local name = displayName(rec)
-  MP.SendChatMessage(-1, string.format('[RaceManager] BLACK FLAG for %s: %s', name, why))
-  MP.SendChatMessage(rec.id, string.format('[RaceManager] BLACK FLAG: stop in a pit stall for '
+  MP.SendChatMessage(-1, string.format('[PhoenixRM] BLACK FLAG for %s: %s', name, why))
+  MP.SendChatMessage(rec.id, string.format('[PhoenixRM] BLACK FLAG: stop in a pit stall for '
     .. '%ds by lap %d, or you are disqualified%s', rec.blackFlag, rec.blackBy,
     stacked and ' (added to the one already out)' or ''))
-  race.tellRaceControl(string.format('[RaceManager] Race control: %s black flag, %ds by lap %d (%s%s)',
+  race.tellRaceControl(string.format('[PhoenixRM] Race control: %s black flag, %ds by lap %d (%s%s)',
     name, rec.blackFlag, rec.blackBy, why, by and (', by ' .. by) or ''))
   race.stewardNote(rec, string.format('black flag, %ds (%s)', n, why))
   return true
@@ -8399,8 +8400,8 @@ end
 function race.clearBlack(rec, by)
   if rec.blackFlag == nil then return nil, displayName(rec) .. ' has no black flag out' end
   race.dropBlack(rec)
-  MP.SendChatMessage(-1, '[RaceManager] Black flag withdrawn for ' .. displayName(rec))
-  race.tellRaceControl(string.format('[RaceManager] Race control: %s black flag withdrawn%s',
+  MP.SendChatMessage(-1, '[PhoenixRM] Black flag withdrawn for ' .. displayName(rec))
+  race.tellRaceControl(string.format('[PhoenixRM] Race control: %s black flag withdrawn%s',
     displayName(rec), by and (' by ' .. by) or ''))
   race.stewardNote(rec, 'black flag withdrawn')
   return true
@@ -8414,7 +8415,7 @@ function race.serveBlack(rec, also)
   rec.blackStopAt, rec.blackServing, rec.blackStopCount = nil, nil, nil
   if not from or rec.blackFlag == nil then return false end
   if race.time - from < owed + (also or 0) - 0.5 then
-    print(string.format('[RaceManager] %s: black flag served %.1fs after the stop began: ignored',
+    print(string.format('[PhoenixRM] %s: black flag served %.1fs after the stop began: ignored',
       rec.name, race.time - from))
     return false
   end
@@ -8425,8 +8426,8 @@ function race.serveBlack(rec, also)
   local left = math.max(rec.blackFlag - owed, 0)
   if raised then rec.blackFlag = left else race.dropBlack(rec) end
   local more = raised and string.format(' (one raised during the stop is still out: %ds)', left) or ''
-  MP.SendChatMessage(rec.id, '[RaceManager] Black flag served' .. (more ~= '' and more or ' - carry on'))
-  race.tellRaceControl(string.format('[RaceManager] Race control: %s served the black flag%s',
+  MP.SendChatMessage(rec.id, '[PhoenixRM] Black flag served' .. (more ~= '' and more or ' - carry on'))
+  race.tellRaceControl(string.format('[PhoenixRM] Race control: %s served the black flag%s',
     displayName(rec), more))
   race.stewardNote(rec, 'black flag served')
   return true
@@ -8440,8 +8441,8 @@ function race.convertBlack(rec)
   rec.penaltySeconds = (rec.penaltySeconds or 0) + add
   rec.blackConverted = (rec.blackConverted or 0) + 1
   race.dropBlack(rec)
-  MP.SendChatMessage(rec.id, string.format('[RaceManager] Black flag not served by the flag: +%.1fs', add))
-  race.tellRaceControl(string.format('[RaceManager] Race control: %s black flag converted to +%.1fs '
+  MP.SendChatMessage(rec.id, string.format('[PhoenixRM] Black flag not served by the flag: +%.1fs', add))
+  race.tellRaceControl(string.format('[PhoenixRM] Race control: %s black flag converted to +%.1fs '
     .. 'at the flag', displayName(rec), add))
   race.stewardNote(rec, string.format('black flag not served by the flag: +%.1fs', add))
   return add
@@ -8468,11 +8469,11 @@ function race.disqualify(rec, reason, by)
     forceSpectate(rec.id, rec.outReason, 'race', nil, nil, 'dsq')
   end
   local name = displayName(rec)
-  MP.SendChatMessage(-1, string.format('[RaceManager] %s DISQUALIFIED: %s', name, reason or 'Race Control'))
-  race.tellRaceControl(string.format('[RaceManager] Race control: %s disqualified (%s)%s', name,
+  MP.SendChatMessage(-1, string.format('[PhoenixRM] %s DISQUALIFIED: %s', name, reason or 'Race Control'))
+  race.tellRaceControl(string.format('[PhoenixRM] Race control: %s disqualified (%s)%s', name,
     reason or 'Race Control', by and (' by ' .. by) or ''))
   race.stewardNote(rec, 'disqualified: ' .. (reason or 'Race Control'))
-  print(string.format('[RaceManager] %s disqualified%s: %s', rec.name, by and (' by ' .. by) or '',
+  print(string.format('[PhoenixRM] %s disqualified%s: %s', rec.name, by and (' by ' .. by) or '',
     rec.outReason))
   if was == 'racing' and driversOnTrack() == 0 then
     finishSession('every driver is home or out')
@@ -8531,12 +8532,12 @@ function race.adjustDriverLaps(rec, laps, why, by)
     local car = { name = name, laps = n }
     race.awardCautionLaps(rec, n, 'racecontrol', car)
     race.noteLapCredits('race control', { car })
-    MP.SendChatMessage(-1, string.format('[RaceManager] Race control: %s %s%s. It counts once '
+    MP.SendChatMessage(-1, string.format('[PhoenixRM] Race control: %s %s%s. It counts once '
       .. 'they are at the tail of their new lap.', name, what, tail))
-    race.tellRaceControl(string.format('[RaceManager] Race control: %s awarded %s%s, owed until at '
+    race.tellRaceControl(string.format('[PhoenixRM] Race control: %s awarded %s%s, owed until at '
       .. 'the tail%s', name, what, tail, by and (', by ' .. by) or ''))
     race.stewardNote(rec, string.format('%s awarded under caution%s', what, tail))
-    print(string.format('[RaceManager] %s awarded %s by race control%s', rec.name, what,
+    print(string.format('[PhoenixRM] %s awarded %s by race control%s', rec.name, what,
       by and (' (' .. by .. ')') or ''))
     return true
   end
@@ -8544,12 +8545,12 @@ function race.adjustDriverLaps(rec, laps, why, by)
   MP.TriggerClientEvent(rec.id, 'RM_LapCredit', Util.JsonEncode({
     lap = rec.currentLap, laps = n, reason = 'racecontrol',
   }))
-  MP.SendChatMessage(-1, string.format('[RaceManager] Race control: %s %s%s. Now on lap %d.',
+  MP.SendChatMessage(-1, string.format('[PhoenixRM] Race control: %s %s%s. Now on lap %d.',
     name, what, tail, rec.currentLap))
-  race.tellRaceControl(string.format('[RaceManager] Race control: %s %s%s, now on lap %d%s',
+  race.tellRaceControl(string.format('[PhoenixRM] Race control: %s %s%s, now on lap %d%s',
     name, what, tail, rec.currentLap, by and (', by ' .. by) or ''))
   race.stewardNote(rec, string.format('%s%s', what, tail))
-  print(string.format('[RaceManager] %s %s by race control, now on lap %d%s', rec.name, what,
+  print(string.format('[PhoenixRM] %s %s by race control, now on lap %d%s', rec.name, what,
     rec.currentLap, by and (' (' .. by .. ')') or ''))
   return true
 end
@@ -8581,14 +8582,14 @@ function race.adjustPenalty(rec, seconds, why, by)
     rec.penaltySeconds = pen + n
     race.owePitTime(rec)
     local total = rec.penaltySeconds + pit
-    MP.SendChatMessage(-1, string.format('[RaceManager] TIME PENALTY for %s: +%.1fs%s',
+    MP.SendChatMessage(-1, string.format('[PhoenixRM] TIME PENALTY for %s: +%.1fs%s',
       name, n, tail))
     race.tellDriver(rec, string.format('TIME PENALTY: +%.1fs%s', n,
       onTrack(rec) and race.pitServeHint() or ''))
-    race.tellRaceControl(string.format('[RaceManager] Race control: %s +%.1fs time penalty%s, '
+    race.tellRaceControl(string.format('[PhoenixRM] Race control: %s +%.1fs time penalty%s, '
       .. '%.1fs in all%s', name, n, tail, total, by and (', by ' .. by) or ''))
     race.stewardNote(rec, string.format('+%.1fs time penalty%s', n, tail))
-    print(string.format('[RaceManager] %s +%.1fs time penalty by race control%s', rec.name, n,
+    print(string.format('[PhoenixRM] %s +%.1fs time penalty by race control%s', rec.name, n,
       by and (' (' .. by .. ')') or ''))
     return true
   end
@@ -8606,13 +8607,13 @@ function race.adjustPenalty(rec, seconds, why, by)
   end
   local left = (rec.penaltySeconds or 0) + (rec.pitStopPenalty or 0)
   local still = left > 0 and string.format('%.1fs still on', left) or 'none left'
-  MP.SendChatMessage(-1, string.format('[RaceManager] Time penalty taken off %s: -%.1fs%s',
+  MP.SendChatMessage(-1, string.format('[PhoenixRM] Time penalty taken off %s: -%.1fs%s',
     name, off, tail))
   race.tellDriver(rec, string.format('TIME PENALTY REMOVED: -%.1fs (%s)', off, still))
-  race.tellRaceControl(string.format('[RaceManager] Race control: %s -%.1fs time penalty%s, %s%s',
+  race.tellRaceControl(string.format('[PhoenixRM] Race control: %s -%.1fs time penalty%s, %s%s',
     name, off, tail, still, by and (', by ' .. by) or ''))
   race.stewardNote(rec, string.format('-%.1fs time penalty removed%s', off, tail))
-  print(string.format('[RaceManager] %s -%.1fs time penalty by race control%s', rec.name, off,
+  print(string.format('[PhoenixRM] %s -%.1fs time penalty by race control%s', rec.name, off,
     by and (' (' .. by .. ')') or ''))
   return true
 end
@@ -8694,14 +8695,14 @@ function race.moveCautionPlace(rec, pos, why, by)
   -- the pass watch takes it from there.
   rec.resetTail, rec.tailSeen, rec.tailBehind, rec.cautionTail = nil, nil, nil, nil
   local tail = why and (' (' .. why .. ')') or ''
-  MP.SendChatMessage(-1, string.format('[RaceManager] Race control: %s placed P%d for the '
+  MP.SendChatMessage(-1, string.format('[PhoenixRM] Race control: %s placed P%d for the '
     .. 'restart%s. Hold that order on the road until the green.', name, n, tail))
-  MP.SendChatMessage(rec.id, string.format('[RaceManager] RACE CONTROL: you restart P%d. '
+  MP.SendChatMessage(rec.id, string.format('[PhoenixRM] RACE CONTROL: you restart P%d. '
     .. 'Take that place on the road by the green.', n))
-  race.tellRaceControl(string.format('[RaceManager] Race control: %s moved P%d to P%d under '
+  race.tellRaceControl(string.format('[PhoenixRM] Race control: %s moved P%d to P%d under '
     .. 'caution%s%s', name, from, n, tail, by and (', by ' .. by) or ''))
   race.stewardNote(rec, string.format('placed P%d under caution (was P%d)%s', n, from, tail))
-  print(string.format('[RaceManager] %s moved P%d to P%d under caution by race control%s',
+  print(string.format('[PhoenixRM] %s moved P%d to P%d under caution by race control%s',
     rec.name, from, n, by and (' (' .. by .. ')') or ''))
   return true
 end
@@ -8788,14 +8789,14 @@ function race.putIn(rec, by)
   rememberIdentity(rec)
   local kind = isQualiSession() and 'session' or 'race'
   local lap = rec.currentLap
-  MP.SendChatMessage(-1, string.format('[RaceManager] %s is %s the %s on lap %d.', name,
+  MP.SendChatMessage(-1, string.format('[PhoenixRM] %s is %s the %s on lap %d.', name,
     fresh and 'joining' or 'back in', kind, lap))
-  MP.SendChatMessage(rec.id, string.format('[RaceManager] Race control put you in the %s. Drive to the '
+  MP.SendChatMessage(rec.id, string.format('[PhoenixRM] Race control put you in the %s. Drive to the '
     .. 'start/finish line: lap %d starts as you cross it. Your car is a ghost until then.', kind, lap))
-  race.tellRaceControl(string.format('[RaceManager] Race control: %s put in the %s on lap %d%s.',
+  race.tellRaceControl(string.format('[PhoenixRM] Race control: %s put in the %s on lap %d%s.',
     name, kind, lap, by and (' by ' .. by) or ''))
   race.stewardNote(rec, fresh and 'put in the race from lap 1' or ('put back in the race on lap ' .. lap))
-  print(string.format('[RaceManager] %s put in the %s on lap %d%s (%s)', rec.name, kind, lap,
+  print(string.format('[PhoenixRM] %s put in the %s on lap %d%s (%s)', rec.name, kind, lap,
     by and (' by ' .. by) or '', fresh and 'new entry' or 'laps kept'))
   return true
 end
@@ -8817,7 +8818,7 @@ function race.blackTick()
   end
   if not out then return end
   for _, rec in ipairs(out) do
-    MP.SendChatMessage(rec.id, '[RaceManager] Black flag not served in time: disqualified')
+    MP.SendChatMessage(rec.id, '[PhoenixRM] Black flag not served in time: disqualified')
     local _, ended = race.disqualify(rec, 'Black Flag Ignored')
     if ended then return end
   end
@@ -8853,7 +8854,7 @@ function RM_onSteward(pid, rawData)
     return
   end
   if not ok then
-    MP.SendChatMessage(pid, '[RaceManager] Not done: ' .. tostring(why) .. '.')
+    MP.SendChatMessage(pid, '[PhoenixRM] Not done: ' .. tostring(why) .. '.')
     broadcastState(pid)
     return
   end
@@ -8866,7 +8867,7 @@ end
 function RM_onSetCheckpointSkip(pid, rawData)
   if not requireAuth(pid) then return end
   if sessionUnderWay() then
-    MP.SendChatMessage(pid, '[RaceManager] Checkpoint skip rules are locked while a session '
+    MP.SendChatMessage(pid, '[PhoenixRM] Checkpoint skip rules are locked while a session '
       .. 'is running. Change them before the next one.')
     broadcastState(pid)
     return
@@ -8902,7 +8903,7 @@ function RM_onSetCheckpointSkip(pid, rawData)
     race.checkpointSkipLiftUnserved = data.liftUnserved
   end
   broadcastState()
-  print(string.format('[RaceManager] Checkpoint skips %s by %s: %d warning(s), then %s '
+  print(string.format('[PhoenixRM] Checkpoint skips %s by %s: %d warning(s), then %s '
     .. '(%.1fs, lift %.1fs within %ds or %s, pit serving %s within %d laps)',
     race.enableCheckpointSkipPenalty and 'ENABLED' or 'disabled',
     tostring(MP.GetPlayerName(pid) or pid), race.checkpointSkipWarningsAllowed,
@@ -8917,7 +8918,7 @@ end
 function RM_onSetBlackFlag(pid, rawData)
   if not requireAuth(pid) then return end
   if sessionUnderWay() then
-    MP.SendChatMessage(pid, '[RaceManager] Black flag rules are locked while a session '
+    MP.SendChatMessage(pid, '[PhoenixRM] Black flag rules are locked while a session '
       .. 'is running. Change them before the next one.')
     broadcastState(pid)
     return
@@ -8929,7 +8930,7 @@ function RM_onSetBlackFlag(pid, rawData)
   n = tonumber(data.laps)
   if n and n == n then race.blackFlagLaps = math.min(math.max(math.floor(n), 1), 20) end
   broadcastState()
-  print(string.format('[RaceManager] Black flags set by %s: stop %ds, within %d lap(s)',
+  print(string.format('[PhoenixRM] Black flags set by %s: stop %ds, within %d lap(s)',
     tostring(MP.GetPlayerName(pid) or pid), race.blackFlagSeconds, race.blackFlagLaps))
 end
 
@@ -8940,10 +8941,10 @@ function RM_onClearResults(pid)
   if not auth.requireFull(pid) then return end
   local ok, removed = pcall(clearResultsCache)
   if not ok then
-    print('[RaceManager] Failed to clear results cache: ' .. tostring(removed))
+    print('[PhoenixRM] Failed to clear results cache: ' .. tostring(removed))
     return
   end
-  local msg = string.format('[RaceManager] Results cache cleared by %s (%d file%s removed from %s)',
+  local msg = string.format('[PhoenixRM] Results cache cleared by %s (%d file%s removed from %s)',
     MP.GetPlayerName(pid) or pid, removed, removed == 1 and '' or 's', RESULTS_DIR)
   MP.SendChatMessage(-1, msg)
   print(msg)
@@ -8968,7 +8969,7 @@ function RM_onSetResultsSave(pid, rawData)
   end
   if #said > 0 then
     local kept = saveConfigToDisk()
-    print('[RaceManager] Save results: ' .. table.concat(said, ', ') .. ' by '
+    print('[PhoenixRM] Save results: ' .. table.concat(said, ', ') .. ' by '
       .. (MP.GetPlayerName(pid) or pid)
       .. (kept and '' or ' (config.json could not be written: it reverts on restart)'))
   end
@@ -9001,7 +9002,7 @@ function RM_onSetOnlineFeatures(pid, rawData)
   -- Only while it is ON the network: an upload from an admin's PC uses none.
   local onNet = race.updateNetworkBusy or race.updateBusy
   if not data.on and onNet and onNet() then
-    MP.SendChatMessage(pid, '[RaceManager] Not while an update is under way: it is '
+    MP.SendChatMessage(pid, '[PhoenixRM] Not while an update is under way: it is '
       .. 'using the network until it is done. Stop it on the Updates row first.')
     return pushAdmins()
   end
@@ -9009,12 +9010,12 @@ function RM_onSetOnlineFeatures(pid, rawData)
   local kept = saveConfigToDisk()
   local who = tostring(MP.GetPlayerName(pid) or pid)
   race.tellRaceControl(data.on
-    and string.format('[RaceManager] Online features turned ON by %s: update checks, '
+    and string.format('[PhoenixRM] Online features turned ON by %s: update checks, '
       .. 'Update and restart and Discord posts can now reach the internet. If players '
       .. 'start being kicked with "Invalid key", set onlineFeatures to false in '
       .. 'config.json and restart the server.%s', who,
       kept and '' or ' (config.json could not be written: it reverts on restart)')
-    or string.format('[RaceManager] Online features turned OFF by %s: the server no '
+    or string.format('[PhoenixRM] Online features turned OFF by %s: the server no '
       .. 'longer goes online by itself.%s', who,
       kept and '' or ' (config.json could not be written: it reverts on restart)'))
   pushAdmins()
@@ -9281,10 +9282,10 @@ local function migrateToDataFolder()
     end
   end
   if moved > 0 then
-    print(string.format('[RaceManager] Moved %d server file(s) into %s/. The '
+    print(string.format('[PhoenixRM] Moved %d server file(s) into %s/. The '
       .. 'originals are kept as a backup and are no longer read.', moved, DATA_DIR))
   else
-    print('[RaceManager] Created ' .. DATA_DIR .. '/ (nothing to migrate)')
+    print('[PhoenixRM] Created ' .. DATA_DIR .. '/ (nothing to migrate)')
   end
 end
 
@@ -9292,16 +9293,16 @@ end
 -- client mod Resources/Client/RaceManager.zip; they are now "PhoenixRM Server"
 -- and "PhoenixRM Client.zip". The installers clean up behind themselves, but a
 -- release unzipped by hand over Resources/ leaves the old pair in place, and
--- BeamMP loads EVERY plugin folder and sends players EVERY client zip: two Race
--- Managers. So at boot, before anything is read:
+-- BeamMP loads EVERY plugin folder and sends players EVERY client zip: two
+-- copies. So at boot, before anything is read:
 --   1. the old Data folder (tracks, cup, garage, settings, results) is MOVED
 --      here, whole, if this folder has none yet; if it cannot be moved, what
---      Race Manager keeps is copied and the original stays as a backup;
+--      PhoenixRM keeps is copied and the original stays as a backup;
 --   2. the old plugin's .lua files and the old client zip go to _attic/, so the
---      next start loads one Race Manager. THIS start already loaded both, and
+--      next start loads one PhoenixRM. THIS start already loaded both, and
 --      listed the old zip for players, so the console and every admin who logs
 --      in are told to restart once (race.oldInstallNote).
--- Only files that are Race Manager's are touched: the old main.lua must carry
+-- Only files that are PhoenixRM's are touched: the old main.lua must carry
 -- RM_BUILD and the [RaceManager] tag, and the old zip the client extension.
 function race.adoptOldInstall()
   local OLD_DIR, OLD_CLIENT = 'Resources/Server/RaceManager', 'Resources/Client/RaceManager.zip'
@@ -9382,7 +9383,7 @@ function race.adoptOldInstall()
   end
 
   if #done == 0 then return end
-  local msg = '[RaceManager] Found the older install in ' .. OLD_DIR .. ': '
+  local msg = '[PhoenixRM] Found the older install in ' .. OLD_DIR .. ': '
     .. table.concat(done, '; ') .. '.'
   if moved > 0 then
     -- Told to every admin at login until the restart clears it.
@@ -9410,7 +9411,7 @@ local function applyConfigTable(data)
     local v = tonumber(data[key])
     if v == nil then return end
     if v < lo or v > hi then
-      print(string.format('[RaceManager] config.json: %s = %s is outside %s..%s, keeping %s',
+      print(string.format('[PhoenixRM] config.json: %s = %s is outside %s..%s, keeping %s',
         key, tostring(data[key]), tostring(lo), tostring(hi), tostring(CFG[key])))
       return
     end
@@ -9424,7 +9425,7 @@ local function applyConfigTable(data)
     local v = data[key]
     if type(v) ~= 'string' or v == '' then return end
     if allowed and not allowed[v] then
-      print('[RaceManager] config.json: ' .. key .. ' = "' .. v .. '" is not a valid value, ignored')
+      print('[PhoenixRM] config.json: ' .. key .. ' = "' .. v .. '" is not a valid value, ignored')
       return
     end
     CFG[key] = v; applied = applied + 1
@@ -9582,19 +9583,19 @@ local function applyConfigTable(data)
     if #repo <= 140 and repo:match('^[%w][%w%-]*/[%w%-%._]+$') and not repo:find('..', 1, true) then
       CFG.updateRepo = repo; applied = applied + 1
     else
-      print('[RaceManager] config.json: updateRepo is not owner/name, ignored')
+      print('[PhoenixRM] config.json: updateRepo is not owner/name, ignored')
     end
   end
   -- min above max would ghost nobody: swapped.
   if CFG.ghostMinSeconds > CFG.ghostMaxSeconds then
-    print('[RaceManager] config.json: ghostMinSeconds is above ghostMaxSeconds; swapping them')
+    print('[PhoenixRM] config.json: ghostMinSeconds is above ghostMaxSeconds; swapping them')
     CFG.ghostMinSeconds, CFG.ghostMaxSeconds = CFG.ghostMaxSeconds, CFG.ghostMinSeconds
   end
   -- The green threshold at or above the arming one fires at the release, so
   -- paceArmAt is pushed clear (not swapped: the numbers mean different things).
   if CFG.paceArmAt <= CFG.paceGreenAt then
     CFG.paceArmAt = CFG.paceGreenAt * 2
-    print(string.format('[RaceManager] config.json: paceArmAt must be above '
+    print(string.format('[PhoenixRM] config.json: paceArmAt must be above '
       .. 'paceGreenAt or the green falls at the release; raised it to %.0fm',
       CFG.paceArmAt))
   end
@@ -9604,14 +9605,14 @@ local function applyConfigTable(data)
   end
   if CFG.paceReadyAt < CFG.paceGreenFar then
     CFG.paceReadyAt = CFG.paceGreenFar
-    print(string.format('[RaceManager] config.json: paceReadyAt is inside the green '
+    print(string.format('[PhoenixRM] config.json: paceReadyAt is inside the green '
       .. 'zone, so GET READY could come after the green; raised it to %.0fm', CFG.paceReadyAt))
   end
   -- blueFlagClear at or below blueFlagWithin has no hysteresis and strobes:
   -- pushed clear.
   if CFG.blueFlagClear <= CFG.blueFlagWithin then
     CFG.blueFlagClear = CFG.blueFlagWithin * 2
-    print(string.format('[RaceManager] config.json: blueFlagClear must be above '
+    print(string.format('[PhoenixRM] config.json: blueFlagClear must be above '
       .. 'blueFlagWithin or the flag strobes; raised it to %.1fs',
       CFG.blueFlagClear))
   end
@@ -9739,7 +9740,7 @@ saveConfigToDisk = function (listsSet)
   if not listsSet then auth.reloadLists() end
   local f = io.open(CONFIG_FILE, 'w')
   if not f then
-    print('[RaceManager] Could not write ' .. CONFIG_FILE)
+    print('[PhoenixRM] Could not write ' .. CONFIG_FILE)
     return false
   end
   f:write(configFileText())
@@ -9835,7 +9836,7 @@ local function loadConfigFromDisk()
   if not f then
     -- First run: write the shipped settings as a complete file to edit.
     if saveConfigToDisk() then
-      print('[RaceManager] Wrote default settings to ' .. CONFIG_FILE)
+      print('[PhoenixRM] Wrote default settings to ' .. CONFIG_FILE)
     end
     return
   end
@@ -9844,7 +9845,7 @@ local function loadConfigFromDisk()
   local ok, data = pcall(jsonParse, text)
   if not ok or type(data) ~= 'table' then
     -- A broken file never stops the boot.
-    print('[RaceManager] ' .. CONFIG_FILE .. ' could not be read ('
+    print('[PhoenixRM] ' .. CONFIG_FILE .. ' could not be read ('
       .. tostring(data) .. '); using built-in defaults')
     return
   end
@@ -9859,13 +9860,13 @@ local function loadConfigFromDisk()
   end
   if #unknown > 0 then
     table.sort(unknown)
-    print('[RaceManager] config.json: ' .. table.concat(unknown, ', ')
+    print('[PhoenixRM] config.json: ' .. table.concat(unknown, ', ')
       .. ' are not settings this plugin has; they do nothing and are not kept')
   end
   race.configCount = n
   if text ~= configFileText() then
     if saveConfigToDisk() then
-      print('[RaceManager] Rewrote ' .. CONFIG_FILE
+      print('[PhoenixRM] Rewrote ' .. CONFIG_FILE
         .. ' with every setting, laid out to be edited')
     end
   end
@@ -9920,7 +9921,7 @@ local function readLayoutFile(path, fallbackMap)
   f:close()
   local ok, data = pcall(jsonParse, text)
   if not ok or type(data) ~= 'table' or type(data.layouts) ~= 'table' then
-    print('[RaceManager] Could not parse ' .. path
+    print('[PhoenixRM] Could not parse ' .. path
       .. ', skipping it. It is LEFT ALONE, layouts in it are not loaded, and it '
       .. 'will not be deleted or overwritten.')
     return {}, false
@@ -10062,14 +10063,14 @@ getLayouts = function ()
     else
       -- First boot after the upgrade: split the flat file per map, once.
       layouts = readLegacyLayouts()
-      print(string.format('[RaceManager] Migrating %d layout(s) from %s into %s/',
+      print(string.format('[PhoenixRM] Migrating %d layout(s) from %s into %s/',
         #layouts, LAYOUTS_FILE, LAYOUTS_TRACKS))
       local ok, err = saveLayoutsToDisk()
       if ok then
-        print('[RaceManager] Migration done. ' .. LAYOUTS_FILE
+        print('[PhoenixRM] Migration done. ' .. LAYOUTS_FILE
           .. ' is kept as a backup and is no longer read.')
       else
-        print('[RaceManager] Migration FAILED (' .. tostring(err)
+        print('[PhoenixRM] Migration FAILED (' .. tostring(err)
           .. '); still running from ' .. LAYOUTS_FILE)
       end
     end
@@ -10131,7 +10132,7 @@ function race.sanitizeProps(raw)
   local out = {}
   for _, p in ipairs(raw) do
     if #out >= MAX then
-      print('[RaceManager] Props over the cap of ' .. MAX .. ': the rest were dropped')
+      print('[PhoenixRM] Props over the cap of ' .. MAX .. ': the rest were dropped')
       break
     end
     if type(p) == 'table' and type(p.kind) == 'string' and KINDS[p.kind] then
@@ -10248,7 +10249,7 @@ local function sendLayoutList(targetPid)
   -- Broadcast is -1, not nil.
   if targetPid and targetPid ~= -1 then
     local list = layoutsVisibleTo(targetPid, all)
-    print(string.format('[RaceManager] Sending layout list to %s: %d of %d layout(s), map %s',
+    print(string.format('[PhoenixRM] Sending layout list to %s: %d of %d layout(s), map %s',
       tostring(targetPid), #list, #all, map))
     MP.TriggerClientEvent(targetPid, 'RM_Layouts',
       Util.JsonEncode({ map = map, layouts = list }))
@@ -10265,14 +10266,14 @@ local function sendLayoutList(targetPid)
     MP.TriggerClientEvent(pid, 'RM_Layouts', Util.JsonEncode({ map = map, layouts = list }))
     sent = sent + 1
   end
-  print(string.format('[RaceManager] Sent the layout list to %d player(s): %d layout(s), '
+  print(string.format('[PhoenixRM] Sent the layout list to %d player(s): %d layout(s), '
     .. '%d given the practice-only view, map %s', sent, #all, withheld, map))
 
   -- KEPT, GUARDED: the old broadcast, for a build where MP.GetPlayers() is empty
   -- with players connected.
   if sent == 0 then
     local safe = layoutsVisibleTo(nil, all)
-    print('[RaceManager] No players enumerated; falling back to a broadcast of '
+    print('[PhoenixRM] No players enumerated; falling back to a broadcast of '
       .. #safe .. ' layout(s)')
     MP.TriggerClientEvent(-1, 'RM_Layouts', Util.JsonEncode({ map = map, layouts = safe }))
   end
@@ -10294,13 +10295,13 @@ function RM_onSetLayoutPractice(pid, rawData)
       l.practice = data.practice == true
       local wrote, werr = saveLayoutsToDisk()
       if not wrote then
-        print('[RaceManager] Failed to write ' .. LAYOUTS_FILE .. ': ' .. tostring(werr))
+        print('[PhoenixRM] Failed to write ' .. LAYOUTS_FILE .. ': ' .. tostring(werr))
         return
       end
       sendLayoutList(-1)
-      MP.SendChatMessage(pid, string.format('[RaceManager] "%s" is %s for practice.',
+      MP.SendChatMessage(pid, string.format('[PhoenixRM] "%s" is %s for practice.',
         l.name, l.practice and 'OPEN' or 'closed'))
-      print(string.format('[RaceManager] Layout "%s" practice %s by %s',
+      print(string.format('[PhoenixRM] Layout "%s" practice %s by %s',
         l.name, l.practice and 'ENABLED' or 'disabled', MP.GetPlayerName(pid) or pid))
       return
     end
@@ -10313,7 +10314,7 @@ function RM_onPracticeEnd(pid)
   if not rec or not rec.practicing then return end
   local wasGhost = rec.practiceGhost
   rec.practicing, rec.practiceGhost = nil, nil
-  print(string.format('[RaceManager] %s stopped practising', rec.name or pid))
+  print(string.format('[PhoenixRM] %s stopped practising', rec.name or pid))
   if wasGhost then broadcastState() end
 end
 
@@ -10326,7 +10327,7 @@ function RM_onPracticeGhost(pid, rawData)
   local on = data.on == true
   if (rec.practiceGhost == true) == on then return end
   rec.practiceGhost = on
-  print(string.format('[RaceManager] %s is practising %s', rec.name or pid,
+  print(string.format('[PhoenixRM] %s is practising %s', rec.name or pid,
     on and 'ghosted' or 'solid'))
   broadcastState()
 end
@@ -10388,7 +10389,7 @@ local function clearTrackState(reason, quiet, spare, also)
   end
   -- And the panel: RM_ClearTrack only carries the gates.
   broadcastState()
-  if not quiet then print('[RaceManager] Track state cleared: ' .. (reason or 'clear')) end
+  if not quiet then print('[PhoenixRM] Track state cleared: ' .. (reason or 'clear')) end
 end
 
 -- An explicit full clear (also refreshes everyone's layout list).
@@ -10406,7 +10407,7 @@ end
 function RM_onClearEverything(pid)
   if not requireAuth(pid) then return end
   if sessionUnderWay() then
-    MP.SendChatMessage(pid, '[RaceManager] Not while a session is running: end it first.')
+    MP.SendChatMessage(pid, '[PhoenixRM] Not while a session is running: end it first.')
     return
   end
   local who = MP.GetPlayerName(pid) or pid
@@ -10417,7 +10418,7 @@ function RM_onClearEverything(pid)
   -- each handler refuses on its own during a running derby.
   RM_onDerbyClearBoundary(pid)
   RM_onDerbyClearStarts(pid)
-  local msg = '[RaceManager] Everything cleared by ' .. who
+  local msg = '[PhoenixRM] Everything cleared by ' .. who
     .. ': no race track and no derby arena are loaded.'
   MP.SendChatMessage(-1, msg)
   print(msg)
@@ -10556,7 +10557,7 @@ function RM_onSaveOutline(pid, rawData)
   if not requireAuth(pid) then return end
   local ok, data = pcall(Util.JsonDecode, rawData or '')
   if not ok or type(data) ~= 'table' or type(data.name) ~= 'string' then
-    print('[RaceManager] RM_SaveOutline rejected: undecodable payload')
+    print('[PhoenixRM] RM_SaveOutline rejected: undecodable payload')
     return
   end
   local list, map = layoutsForCurrentMap()
@@ -10565,8 +10566,8 @@ function RM_onSaveOutline(pid, rawData)
     if e.name:lower() == data.name:lower() then l = e; break end
   end
   local function badRoute(why)
-    print('[RaceManager] RM_SaveOutline rejected: ' .. why)
-    MP.SendChatMessage(pid, '[RaceManager] Map not saved: the recorded route did not check out.')
+    print('[PhoenixRM] RM_SaveOutline rejected: ' .. why)
+    MP.SendChatMessage(pid, '[PhoenixRM] Map not saved: the recorded route did not check out.')
   end
   local what, count
   if data.kind == nil then
@@ -10574,7 +10575,7 @@ function RM_onSaveOutline(pid, rawData)
     if not outline then return badRoute('the lap is malformed or over ' .. race.OUTLINE_MAX .. ' numbers') end
     if not l then
       MP.SendChatMessage(pid, string.format(
-        '[RaceManager] Map not saved: there is no layout "%s" on this map. Save the layout first.', data.name))
+        '[PhoenixRM] Map not saved: there is no layout "%s" on this map. Save the layout first.', data.name))
       return
     end
     l.outline = outline
@@ -10582,7 +10583,7 @@ function RM_onSaveOutline(pid, rawData)
   else
     if not l then
       MP.SendChatMessage(pid, string.format(
-        '[RaceManager] Map not saved: there is no layout "%s" on this map. Save the layout first.', data.name))
+        '[PhoenixRM] Map not saved: there is no layout "%s" on this map. Save the layout first.', data.name))
       return
     end
     local path = race.sanitizePath({ kind = data.kind, slot = data.slot, alt = data.alt, points = data.outline },
@@ -10606,7 +10607,7 @@ function RM_onSaveOutline(pid, rawData)
   end
   local wrote, werr = saveLayoutsToDisk()
   if not wrote then
-    print('[RaceManager] Failed to write ' .. LAYOUTS_FILE .. ': ' .. tostring(werr))
+    print('[PhoenixRM] Failed to write ' .. LAYOUTS_FILE .. ': ' .. tostring(werr))
     return
   end
   sendLayoutList(-1)
@@ -10619,9 +10620,9 @@ function RM_onSaveOutline(pid, rawData)
     race.outlineDirty = true
     broadcastState()
   end
-  MP.SendChatMessage(pid, string.format('[RaceManager] Map: %s saved for "%s" (%d points).',
+  MP.SendChatMessage(pid, string.format('[PhoenixRM] Map: %s saved for "%s" (%d points).',
     what, l.name, count))
-  print(string.format('[RaceManager] Map for "%s" on %s: %s recorded by %s, %d points',
+  print(string.format('[PhoenixRM] Map for "%s" on %s: %s recorded by %s, %d points',
     l.name, map, what, MP.GetPlayerName(pid) or pid, count))
 end
 
@@ -10629,15 +10630,15 @@ end
 -- overwrites. Every rejection is logged.
 function RM_onSaveLayout(pid, rawData)
   if not requireAuth(pid) then return end
-  print(string.format('[RaceManager] RM_SaveLayout from %s: %s byte(s)',
+  print(string.format('[PhoenixRM] RM_SaveLayout from %s: %s byte(s)',
     MP.GetPlayerName(pid) or pid, type(rawData) == 'string' and #rawData or 'non-string'))
   if type(rawData) ~= 'string' or rawData == '' then
-    print('[RaceManager] Save rejected: empty payload')
+    print('[PhoenixRM] Save rejected: empty payload')
     return
   end
   local ok, data = pcall(Util.JsonDecode, rawData)
   if not ok or type(data) ~= 'table' then
-    print('[RaceManager] Save rejected: JSON decode failed (' .. tostring(data) .. ')')
+    print('[PhoenixRM] Save rejected: JSON decode failed (' .. tostring(data) .. ')')
     return
   end
 
@@ -10645,11 +10646,11 @@ function RM_onSaveLayout(pid, rawData)
     and data.name:gsub('^%s+', ''):gsub('%s+$', ''):sub(1, MAX_LAYOUT_NAME) or ''
   local checkpoints = sanitizeCheckpoints(data.checkpoints)
   if name == '' then
-    print('[RaceManager] Save rejected: missing/empty layout name')
+    print('[PhoenixRM] Save rejected: missing/empty layout name')
     return
   end
   if not checkpoints then
-    print('[RaceManager] Save rejected: checkpoint array missing or malformed')
+    print('[PhoenixRM] Save rejected: checkpoint array missing or malformed')
     return
   end
 
@@ -10663,14 +10664,14 @@ function RM_onSaveLayout(pid, rawData)
   local starts = entry.startPositions
   -- A branch array sent but invalid rejects the save.
   if data.branches ~= nil and not entry.branches then
-    print('[RaceManager] Save rejected: branch gates malformed '
+    print('[PhoenixRM] Save rejected: branch gates malformed '
       .. '(bad or out-of-range checkpoint number, or bad coordinates)')
     return
   end
   if entry.sectors == false then
-    print('[RaceManager] Save rejected: sectors malformed (a checkpoint number '
+    print('[PhoenixRM] Save rejected: sectors malformed (a checkpoint number '
       .. 'out of range, one starting and ending at the same gate, or over 20)')
-    MP.SendChatMessage(pid, '[RaceManager] Save refused: the sectors do not fit this route.')
+    MP.SendChatMessage(pid, '[PhoenixRM] Save refused: the sectors do not fit this route.')
     return
   end
   -- THE SILENT-DROP GUARD: a save writes what the client holds, so a client path
@@ -10698,7 +10699,7 @@ function RM_onSaveLayout(pid, rawData)
       local parts = {}
       for k, n in pairs(lost) do parts[#parts + 1] = n .. ' ' .. k end
       table.sort(parts)
-      print('[RaceManager] Save held back: overwriting "' .. name .. '" would drop '
+      print('[PhoenixRM] Save held back: overwriting "' .. name .. '" would drop '
         .. table.concat(parts, ', ') .. ' -- waiting for the admin to confirm')
       MP.TriggerClientEvent(pid, 'RM_SaveHeld', Util.JsonEncode({ name = name, lost = lost }))
       return
@@ -10721,10 +10722,10 @@ function RM_onSaveLayout(pid, rawData)
 
   local wrote, werr = saveLayoutsToDisk()
   if not wrote then
-    print('[RaceManager] Failed to write ' .. LAYOUTS_FILE .. ': ' .. tostring(werr))
+    print('[PhoenixRM] Failed to write ' .. LAYOUTS_FILE .. ': ' .. tostring(werr))
     return
   end
-  local msg = string.format('[RaceManager] Layout "%s" (%d gates%s%s%s, %s) %s by %s',
+  local msg = string.format('[PhoenixRM] Layout "%s" (%d gates%s%s%s, %s) %s by %s',
     name, #checkpoints,
     entry.joker and (' + ' .. #entry.joker .. ' joker gates') or '',
     starts and (' + ' .. #starts .. ' start positions') or '',
@@ -10769,14 +10770,14 @@ function RM_onExportLayouts(pid, rawData)
     if wanted[l.name:lower()] then out[#out + 1] = l end
   end
   if #out == 0 then
-    MP.SendChatMessage(pid, '[RaceManager] None of those layouts are on this map.')
+    MP.SendChatMessage(pid, '[PhoenixRM] None of those layouts are on this map.')
     return
   end
   for i, l in ipairs(out) do
     MP.TriggerClientEvent(pid, 'RM_LayoutExport',
       Util.JsonEncode({ map = map, index = i, total = #out, layout = l }))
   end
-  print(string.format('[RaceManager] Sent %d layout(s) on %s to %s to export',
+  print(string.format('[PhoenixRM] Sent %d layout(s) on %s to %s to export',
     #out, map, tostring(MP.GetPlayerName(pid) or pid)))
 end
 
@@ -10822,7 +10823,7 @@ function RM_onImportLayout(pid, rawData)
     end
     if taken[name:lower()] then
       rec.same = rec.same + 1
-      print(string.format('[RaceManager] Import: "%s" is already here as "%s", skipped', base, name))
+      print(string.format('[PhoenixRM] Import: "%s" is already here as "%s", skipped', base, name))
     else
       entry.name = name
       local all = getLayouts()
@@ -10831,23 +10832,23 @@ function RM_onImportLayout(pid, rawData)
       if wrote then
         rec.added = rec.added + 1
         if name ~= base then rec.renamed[#rec.renamed + 1] = '"' .. base .. '" as "' .. name .. '"' end
-        print(string.format('[RaceManager] Import: "%s" saved on %s (%d gates)', name, map, #checkpoints))
+        print(string.format('[PhoenixRM] Import: "%s" saved on %s (%d gates)', name, map, #checkpoints))
       else
         all[#all] = nil
         rec.failed = rec.failed + 1
-        print('[RaceManager] Import: failed to write ' .. LAYOUTS_FILE .. ': ' .. tostring(werr))
+        print('[PhoenixRM] Import: failed to write ' .. LAYOUTS_FILE .. ': ' .. tostring(werr))
       end
     end
   else
     rec.failed = rec.failed + 1
-    print(string.format('[RaceManager] Import of "%s" refused: %s', base, why))
+    print(string.format('[PhoenixRM] Import of "%s" refused: %s', base, why))
   end
 
   local index, total = tonumber(data.index), tonumber(data.total)
   if not index or not total or index >= total then
     race.imports[pid] = nil
     local who = tostring(MP.GetPlayerName(pid) or pid)
-    local msg = string.format('[RaceManager] %d layout(s) imported on %s by %s', rec.added, map, who)
+    local msg = string.format('[PhoenixRM] %d layout(s) imported on %s by %s', rec.added, map, who)
     if #rec.renamed > 0 then msg = msg .. ', name taken so saved as: ' .. table.concat(rec.renamed, ', ') end
     if rec.same > 0 then msg = msg .. string.format('. %d already here, skipped', rec.same) end
     if rec.failed > 0 then msg = msg .. string.format('. %d refused (see the server log)', rec.failed) end
@@ -10864,7 +10865,7 @@ function RM_onSetFlag(pid, rawData)
   local want = tostring(data.flag or '')
   if want ~= 'green' and want ~= 'yellow' and want ~= 'red' then return end
   if not sessionUnderWay() then
-    MP.SendChatMessage(pid, '[RaceManager] No session is running, so there is nothing to flag.')
+    MP.SendChatMessage(pid, '[PhoenixRM] No session is running, so there is nothing to flag.')
     return
   end
   -- LIFTING A RED IS NOT A GREEN: checked first, the field goes back to the pace
@@ -10878,12 +10879,12 @@ function RM_onSetFlag(pid, rawData)
       and (race.pacing or race.caution or race.cautionPending) then
     race.flag = 'yellow'
     MP.SendChatMessage(-1, string.format(
-      '[RaceManager] The red is lifted and the clock runs again: %s. By %s.',
+      '[PhoenixRM] The red is lifted and the clock runs again: %s. By %s.',
       race.pacing and 'the PACE LAP resumes, hold position'
         or race.cautionPending and 'the CAUTION is still out, race back to the line'
         or 'the race is STILL UNDER CAUTION, hold your position',
       tostring(MP.GetPlayerName(pid) or pid)))
-    print('[RaceManager] Red lifted back to '
+    print('[PhoenixRM] Red lifted back to '
       .. (race.pacing and 'the pace lap' or 'the caution') .. ' by '
       .. tostring(MP.GetPlayerName(pid) or pid))
     broadcastState()
@@ -10913,19 +10914,19 @@ function RM_onSetFlag(pid, rawData)
   local wasRed = race.flag == 'red'
   race.flag = want
   if want == 'red' then
-    MP.SendChatMessage(-1, '[RaceManager] RED FLAG: stop where you are and wait. '
+    MP.SendChatMessage(-1, '[PhoenixRM] RED FLAG: stop where you are and wait. '
       .. 'The session is still running; the race clock is stopped until the red '
       .. 'is lifted. By ' .. who .. '.')
   elseif want == 'yellow' then
     -- NOT a caution (RM_onCaution is): a hazard pointed at, nothing frozen.
     -- It once said "race back to the line", which is the caution's instruction.
-    MP.SendChatMessage(-1, '[RaceManager] YELLOW FLAG: hazard on track, take care. '
+    MP.SendChatMessage(-1, '[PhoenixRM] YELLOW FLAG: hazard on track, take care. '
       .. (wasRed and 'The race clock is running again. ' or '') .. 'By ' .. who .. '.')
   else
-    MP.SendChatMessage(-1, '[RaceManager] GREEN FLAG: racing. '
+    MP.SendChatMessage(-1, '[PhoenixRM] GREEN FLAG: racing. '
       .. (wasRed and 'The race clock is running again. ' or '') .. 'By ' .. who .. '.')
   end
-  print('[RaceManager] Flag set to ' .. want .. ' by ' .. tostring(who))
+  print('[PhoenixRM] Flag set to ' .. want .. ' by ' .. tostring(who))
   broadcastState()
 end
 
@@ -10934,7 +10935,7 @@ end
 function RM_onDeleteLayout(pid, rawData)
   if not auth.requireFull(pid) then return end
   if sessionUnderWay() then
-    MP.SendChatMessage(pid, '[RaceManager] Cannot delete a layout while a session is under way.')
+    MP.SendChatMessage(pid, '[PhoenixRM] Cannot delete a layout while a session is under way.')
     return
   end
   if type(rawData) ~= 'string' or rawData == '' then return end
@@ -10949,7 +10950,7 @@ function RM_onDeleteLayout(pid, rawData)
       table.remove(all, i)
       local wrote, werr = saveLayoutsToDisk()
       if not wrote then
-        print('[RaceManager] Failed to write ' .. LAYOUTS_FILE .. ': ' .. tostring(werr))
+        print('[PhoenixRM] Failed to write ' .. LAYOUTS_FILE .. ': ' .. tostring(werr))
         return
       end
       -- By name, not identity: a public load drops the cache (clearTrackState),
@@ -10960,7 +10961,7 @@ function RM_onDeleteLayout(pid, rawData)
         clearTrackState('deleted the loaded layout "' .. gone .. '"', nil, true)
         if race.practiceRemember then race.practiceRemember(nil) end
       end
-      local msg = string.format('[RaceManager] Layout "%s" deleted on %s by %s',
+      local msg = string.format('[PhoenixRM] Layout "%s" deleted on %s by %s',
         gone, map, MP.GetPlayerName(pid) or pid)
       MP.SendChatMessage(-1, msg)
       print(msg)
@@ -10968,7 +10969,7 @@ function RM_onDeleteLayout(pid, rawData)
       return
     end
   end
-  print(string.format('[RaceManager] Delete failed: no layout "%s" for map %s', data.name, map))
+  print(string.format('[PhoenixRM] Delete failed: no layout "%s" for map %s', data.name, map))
 end
 
 -- The PUBLIC load: the server's raced track, broadcast to everybody. Also the
@@ -10989,20 +10990,20 @@ function race.loadPublic(l, byPid)
   race.jokerGates  = (type(l.joker) == 'table') and #l.joker or 0
   if race.jokerGates == 0 and race.jokerEnabled then
     race.jokerEnabled = false
-    MP.SendChatMessage(-1, '[RaceManager] Joker lap switched off: "' .. l.name
+    MP.SendChatMessage(-1, '[PhoenixRM] Joker lap switched off: "' .. l.name
       .. '" has no Joker Route.')
-    print('[RaceManager] Joker lap auto-disabled: the loaded track has no joker gates')
+    print('[PhoenixRM] Joker lap auto-disabled: the loaded track has no joker gates')
   end
   -- ...and the pace lap on a sprint stage (as RM_onSetPointToPoint).
   if race.pointToPoint and race.paceLap then
     race.paceLap = false
-    MP.SendChatMessage(-1, '[RaceManager] Pace lap switched off: "' .. l.name
+    MP.SendChatMessage(-1, '[PhoenixRM] Pace lap switched off: "' .. l.name
       .. '" is a sprint stage, driven once, with no lap to form up on.')
-    print('[RaceManager] Pace lap auto-disabled: the loaded track is point-to-point')
+    print('[PhoenixRM] Pace lap auto-disabled: the loaded track is point-to-point')
   end
   race.layout = l
   if race.practiceRemember then race.practiceRemember(l.name) end
-  print(string.format('[RaceManager] Broadcasting RM_ApplyLayout: "%s", %d checkpoint(s), %d start position(s), width %s',
+  print(string.format('[PhoenixRM] Broadcasting RM_ApplyLayout: "%s", %d checkpoint(s), %d start position(s), width %s',
     l.name, #l.checkpoints, race.startSlots, tostring(l.width)))
   race.toPublic('RM_ApplyLayout', Util.JsonEncode(l), byPid)
   -- On the server's track now: the admin who loaded it, and a driver whose own
@@ -11050,7 +11051,7 @@ function RM_onLoadLayout(pid, rawData)
           and tostring(race.layout.name):lower() == l.name:lower()
         if l.practice ~= true and not public then
           MP.SendChatMessage(pid, string.format(
-            '[RaceManager] "%s" is not open for practice.', l.name))
+            '[PhoenixRM] "%s" is not open for practice.', l.name))
           return
         end
         -- WAITING only: the grid phase is not "under way", and reloading a
@@ -11058,7 +11059,7 @@ function RM_onLoadLayout(pid, rawData)
         -- drag pass counts as a session too.
         if race.phase ~= 'waiting' or race.derbyUnderWay() or race.dragUnderWay() then
           MP.SendChatMessage(pid,
-            '[RaceManager] Practice is for between sessions.')
+            '[PhoenixRM] Practice is for between sessions.')
           return
         end
         MP.TriggerClientEvent(pid, 'RM_ClearTrack', Util.JsonEncode({
@@ -11071,7 +11072,7 @@ function RM_onLoadLayout(pid, rawData)
         -- No run, no roster entry, no chat: the client times it on its own and
         -- the panel says so. Start Practice sends this load without `auto`.
         if data.auto == true then
-          print(string.format('[RaceManager] Practice layout "%s" picked by %s (auto practice)',
+          print(string.format('[PhoenixRM] Practice layout "%s" picked by %s (auto practice)',
             l.name, MP.GetPlayerName(pid) or pid))
           return
         end
@@ -11086,10 +11087,10 @@ function RM_onLoadLayout(pid, rawData)
         -- A drag strip practises as solo passes (client drag.lua), not laps.
         -- A circuit's best lap goes on its practice board (records.lua).
         MP.SendChatMessage(pid, string.format(l.pointToPoint == true
-          and '[RaceManager] Practising on "%s". Your %s timed for you only, and count for nothing.'
-          or '[RaceManager] Practising on "%s". Your best lap goes on its practice board under Records.',
+          and '[PhoenixRM] Practising on "%s". Your %s timed for you only, and count for nothing.'
+          or '[PhoenixRM] Practising on "%s". Your best lap goes on its practice board under Records.',
           l.name, l.drag == true and 'passes are' or 'laps are'))
-        print(string.format('[RaceManager] Practice layout "%s" loaded by %s (%s)',
+        print(string.format('[PhoenixRM] Practice layout "%s" loaded by %s (%s)',
           l.name, MP.GetPlayerName(pid) or pid,
           (rec and rec.practiceGhost) and 'ghosted' or 'solid'))
         broadcastState()
@@ -11103,23 +11104,23 @@ function RM_onLoadLayout(pid, rawData)
         }))
         MP.TriggerClientEvent(pid, 'RM_ApplyLayout', Util.JsonEncode(l))
         MP.SendChatMessage(pid, string.format(
-          '[RaceManager] "%s" is open in your editor only. Nobody else has it: '
+          '[PhoenixRM] "%s" is open in your editor only. Nobody else has it: '
           .. 'press Load Layout when you want the server on it.', l.name))
         print(string.format(
-          '[RaceManager] Layout "%s" opened for editing by %s (private, %d gates)',
+          '[PhoenixRM] Layout "%s" opened for editing by %s (private, %d gates)',
           l.name, MP.GetPlayerName(pid) or pid, #l.checkpoints))
         return
       end
 
       race.loadPublic(l, pid)
-      local msg = string.format('[RaceManager] Layout "%s" loaded on %s by %s (%d gates, %d start positions)',
+      local msg = string.format('[PhoenixRM] Layout "%s" loaded on %s by %s (%d gates, %d start positions)',
         l.name, map, MP.GetPlayerName(pid) or pid, #l.checkpoints, race.startSlots)
       MP.SendChatMessage(-1, msg)
       print(msg)
       return
     end
   end
-  print(string.format('[RaceManager] Load failed: no layout "%s" for map %s', data.name, map))
+  print(string.format('[PhoenixRM] Load failed: no layout "%s" for map %s', data.name, map))
 end
 
 -- ---------------------------------------------------------------------------
@@ -11202,7 +11203,7 @@ local function loadGarageFromDisk()
   f:close()
   local ok, data = pcall(jsonParse, text)
   if not ok or type(data) ~= 'table' then
-    print('[RaceManager] Could not parse ' .. GARAGE_FILE .. ', starting with an empty garage')
+    print('[PhoenixRM] Could not parse ' .. GARAGE_FILE .. ', starting with an empty garage')
     return
   end
   garage.enforce = data.enforce == true
@@ -11237,7 +11238,7 @@ local function loadGarageFromDisk()
     end
   end
   if derived > 0 then
-    print('[RaceManager] Garage list: derived the parts signature for '
+    print('[PhoenixRM] Garage list: derived the parts signature for '
       .. derived .. ' entr' .. (derived == 1 and 'y' or 'ies') .. ' captured before '
       .. 'parts/tuning were split (no re-capture needed)')
   end
@@ -11514,7 +11515,7 @@ rejectVehicle = function (pid, vid, why, advisory)
     -- The client deletes its own car on this flag alone.
     remove  = not advisory,
   }))
-  print(string.format('[RaceManager] %s vehicle from %s (%s)',
+  print(string.format('[PhoenixRM] %s vehicle from %s (%s)',
     advisory and 'Flagged' or 'Rejected',
     MP.GetPlayerName(pid) or pid, why or 'not on the Garage List'))
 end
@@ -11525,13 +11526,13 @@ function RM_onWhitelistVehicle(pid, rawData)
   if type(rawData) ~= 'string' or rawData == '' then return end
   local ok, data = pcall(Util.JsonDecode, rawData)
   if not ok or type(data) ~= 'table' then
-    print('[RaceManager] Whitelist rejected: undecodable payload')
+    print('[PhoenixRM] Whitelist rejected: undecodable payload')
     return
   end
   local sig = data.sig and tostring(data.sig) or ''
   if sig == '' or #sig > MAX_SIG_LENGTH then
     -- Answered to the admin, or the car is believed listed when it is not.
-    print('[RaceManager] Whitelist rejected: missing or oversized configuration signature ('
+    print('[PhoenixRM] Whitelist rejected: missing or oversized configuration signature ('
       .. #sig .. ' bytes, limit ' .. MAX_SIG_LENGTH .. ')')
     MP.TriggerClientEvent(pid, 'RM_GarageResult', Util.JsonEncode({
       added = false,
@@ -11564,7 +11565,7 @@ function RM_onWhitelistVehicle(pid, rawData)
         message = 'Added the stored parts for "' .. garage.nameOf(dupe)
           .. '", so every driver can take this car',
       }))
-      print('[RaceManager] Garage entry "' .. garage.nameOf(dupe) .. '" gained stored parts ('
+      print('[PhoenixRM] Garage entry "' .. garage.nameOf(dupe) .. '" gained stored parts ('
         .. cfgLen .. ' bytes, by ' .. (MP.GetPlayerName(pid) or pid) .. ')')
       return
     end
@@ -11580,7 +11581,7 @@ function RM_onWhitelistVehicle(pid, rawData)
           .. garage.nameOf(dupe) .. '". This car still has no stored parts, so only '
           .. 'someone who already has that file can take it.',
       }))
-      print('[RaceManager] Garage entry "' .. garage.nameOf(dupe) .. '" '
+      print('[PhoenixRM] Garage entry "' .. garage.nameOf(dupe) .. '" '
         .. (had and 'repointed to' or 'gained') .. ' config ' .. incoming
         .. ' (by ' .. (MP.GetPlayerName(pid) or pid) .. ')')
       return
@@ -11615,21 +11616,21 @@ function RM_onWhitelistVehicle(pid, rawData)
     cfg      = (newCfgLen <= MAX_CFG_LENGTH) and newCfg or nil,
   }
   if newCfg and newCfgLen > MAX_CFG_LENGTH then
-    print('[RaceManager] Garage entry "' .. entry.label .. '" came with a '
+    print('[PhoenixRM] Garage entry "' .. entry.label .. '" came with a '
       .. newCfgLen .. ' byte configuration, over the ' .. MAX_CFG_LENGTH
       .. ' byte limit; stored without it, so only a client that already has the '
       .. 'saved file can take this car')
   end
   g.list[#g.list + 1] = entry
   local wrote, werr = saveGarageToDisk()
-  if not wrote then print('[RaceManager] Failed to write ' .. GARAGE_FILE .. ': ' .. tostring(werr)) end
+  if not wrote then print('[PhoenixRM] Failed to write ' .. GARAGE_FILE .. ': ' .. tostring(werr)) end
   MP.TriggerClientEvent(pid, 'RM_GarageResult', Util.JsonEncode({
     added = true, message = 'Added "' .. entry.label .. '" to the Garage List ('
       .. (g.mode == 'strict' and 'Strict: this exact tune'
           or g.mode == 'model' and 'Model: this model, any parts and tune'
           or 'Parts: these parts, any tune') .. ')',
   }))
-  local msg = string.format('[RaceManager] "%s" added to the Garage List by %s (%d approved)',
+  local msg = string.format('[PhoenixRM] "%s" added to the Garage List by %s (%d approved)',
     entry.label, MP.GetPlayerName(pid) or pid, #g.list)
   MP.SendChatMessage(-1, msg)
   print(msg)
@@ -11676,7 +11677,7 @@ function RM_onClearGarage(pid)
   g.list = {}
   saveGarageToDisk()
   broadcastState()
-  print('[RaceManager] Garage List cleared by ' .. (MP.GetPlayerName(pid) or pid)
+  print('[PhoenixRM] Garage List cleared by ' .. (MP.GetPlayerName(pid) or pid)
     .. ' (' .. n .. ' entr' .. (n == 1 and 'y' or 'ies') .. ' removed)')
 end
 
@@ -11691,7 +11692,7 @@ function RM_onRemoveGarageEntry(pid, rawData)
   local removed = table.remove(g.list, idx)
   saveGarageToDisk()
   broadcastState()
-  print('[RaceManager] "' .. garage.nameOf(removed) .. '" removed from the Garage List by '
+  print('[PhoenixRM] "' .. garage.nameOf(removed) .. '" removed from the Garage List by '
     .. (MP.GetPlayerName(pid) or pid))
 end
 
@@ -11713,7 +11714,7 @@ function RM_onSetGarageClass(pid, rawData)
   g.list[idx].class = (class ~= '') and class or nil
   saveGarageToDisk()
   broadcastState()
-  print(string.format('[RaceManager] "%s" is now %s (by %s)',
+  print(string.format('[PhoenixRM] "%s" is now %s (by %s)',
     garage.nameOf(g.list[idx]),
     g.list[idx].class and ('class ' .. g.list[idx].class) or 'unclassified',
     MP.GetPlayerName(pid) or pid))
@@ -11738,7 +11739,7 @@ function RM_onSetGarageName(pid, rawData)
   e.name = name
   saveGarageToDisk()
   broadcastState()
-  print(string.format('[RaceManager] Garage entry "%s" is now shown as "%s" (by %s)',
+  print(string.format('[PhoenixRM] Garage entry "%s" is now shown as "%s" (by %s)',
     e.label, garage.nameOf(e), MP.GetPlayerName(pid) or pid))
 end
 
@@ -11768,13 +11769,13 @@ function RM_onSaveGarageSet(pid, rawData)
   end
   local ok, err = gset.save(name)
   if not ok then
-    print('[RaceManager] Could not write garage set "' .. name .. '": ' .. tostring(err))
+    print('[PhoenixRM] Could not write garage set "' .. name .. '": ' .. tostring(err))
     MP.TriggerClientEvent(pid, 'RM_GarageResult', Util.JsonEncode({
       added = false, message = 'Could not write that garage set to disk' }))
     return
   end
   garage.changed()       -- the set list changed, and it rides the push
-  local msg = string.format('[RaceManager] Garage set "%s" %s by %s (%d car(s), %s)',
+  local msg = string.format('[PhoenixRM] Garage set "%s" %s by %s (%d car(s), %s)',
     name, existing and 'updated' or 'saved', MP.GetPlayerName(pid) or pid, #g.list, g.mode)
   MP.TriggerClientEvent(pid, 'RM_GarageResult', Util.JsonEncode({
     added = true, message = 'Saved "' .. name .. '" (' .. #g.list .. ' car(s), '
@@ -11881,7 +11882,7 @@ function RM_onLoadGarageSet(pid, rawData)
   broadcastState()
   local dupNote = skipped > 0
     and (', ' .. skipped .. ' already on the list') or ''
-  local msg = string.format('[RaceManager] Garage set "%s" %s by %s (%d car(s)%s, %d total, %s%s)',
+  local msg = string.format('[PhoenixRM] Garage set "%s" %s by %s (%d car(s)%s, %d total, %s%s)',
     name, append and 'added' or 'loaded', MP.GetPlayerName(pid) or pid, added, dupNote,
     #g.list, garage.modeLabel(g.mode),
     g.enforce and ', enforcing' or ', not enforced')
@@ -11907,7 +11908,7 @@ function RM_onDeleteGarageSet(pid, rawData)
   if name == '' then return end
   removeFile(gset.fileFor(name))
   garage.changed()
-  print('[RaceManager] Garage set "' .. name .. '" deleted by '
+  print('[PhoenixRM] Garage set "' .. name .. '" deleted by '
     .. (MP.GetPlayerName(pid) or pid))
 end
 
@@ -11917,7 +11918,7 @@ function RM_onSetGarageEnforce(pid, rawData)
   getGarage().enforce = data.enabled == true or data.enabled == 1
   saveGarageToDisk()
   broadcastState()
-  print('[RaceManager] Garage enforcement '
+  print('[PhoenixRM] Garage enforcement '
     .. (garage.enforce and ('ENABLED (' .. garage.mode .. ')') or 'disabled')
     .. ' by ' .. (MP.GetPlayerName(pid) or pid))
 end
@@ -11933,7 +11934,7 @@ function RM_onSetGarageMode(pid, rawData)
   g.mode = mode
   saveGarageToDisk()
   broadcastState()
-  print('[RaceManager] Garage mode set to ' .. mode .. ' by ' .. (MP.GetPlayerName(pid) or pid))
+  print('[PhoenixRM] Garage mode set to ' .. mode .. ' by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
 -- A client declared its car's configuration. Recorded whether or not enforcing,
@@ -11982,13 +11983,13 @@ function RM_onVehicleConfig(pid, rawData)
   -- Both signatures side by side in the console, for the admin (truncated).
   local gmode = getGarage().mode
   local shown = gmode == 'strict' and sig or gmode == 'model' and model or partsSig
-  print(string.format('[RaceManager] Garage mismatch (%s mode) for %s',
+  print(string.format('[PhoenixRM] Garage mismatch (%s mode) for %s',
     getGarage().mode, MP.GetPlayerName(pid) or pid))
-  print('[RaceManager]   driving: ' .. shown:sub(1, 300))
+  print('[PhoenixRM]   driving: ' .. shown:sub(1, 300))
   for _, e in ipairs(getGarage().list) do
     if garageModelKey(e.model) == garageModelKey(model) then
       local listed = gmode == 'strict' and e.sig or gmode == 'model' and e.model or e.partsSig
-      print('[RaceManager]   listed : ' .. tostring(listed):sub(1, 300))
+      print('[PhoenixRM]   listed : ' .. tostring(listed):sub(1, 300))
     end
   end
 
@@ -12035,7 +12036,7 @@ function RM_onVehicleSpawn(pid, vid, data)
       broadcastState()
     end
   end)
-  if not ok then print('[RaceManager] Car spawn bookkeeping failed: ' .. tostring(err)) end
+  if not ok then print('[PhoenixRM] Car spawn bookkeeping failed: ' .. tostring(err)) end
 end
 
 -- A car gone: still one left? The deleted one may still be on BeamMP's list.
@@ -12258,7 +12259,7 @@ end)()
   -- A records fault must never stop a session closing.
   race.recordsSession = function (kind)
     local done, err = pcall(mod.onSession, kind)
-    if not done then print('[RaceManager] Lap records failed: ' .. tostring(err)) end
+    if not done then print('[PhoenixRM] Lap records failed: ' .. tostring(err)) end
   end
 end)()
 
@@ -12295,7 +12296,7 @@ end)()
   -- its way, so the session can tell whether its results were kept anywhere.
   race.discordPost = function (kind, data)
     local done, res = pcall(mod.post, kind, data)
-    if not done then print('[RaceManager] Discord post failed: ' .. tostring(res)) end
+    if not done then print('[PhoenixRM] Discord post failed: ' .. tostring(res)) end
     return done and res == true
   end
 end)()
@@ -12342,7 +12343,7 @@ end)()
   -- results were kept by it (on the server, an admin's PC, or on their way).
   race.prlmSession = function (kind, data)
     local done, res = pcall(mod.session, kind, data)
-    if not done then print('[RaceManager] League Manager results failed: ' .. tostring(res)) end
+    if not done then print('[PhoenixRM] League Manager results failed: ' .. tostring(res)) end
     return done and res == true
   end
 end)()
@@ -12536,7 +12537,7 @@ local function loadRosterFromDisk()
   f:close()
   local ok, data = pcall(jsonParse, text)
   if not ok or type(data) ~= 'table' or type(data.entries) ~= 'table' then
-    print('[RaceManager] Could not parse ' .. ROSTER_FILE .. ', starting with an empty roster')
+    print('[PhoenixRM] Could not parse ' .. ROSTER_FILE .. ', starting with an empty roster')
     return {}
   end
   local out = {}
@@ -12571,7 +12572,7 @@ local function saveRosterToDisk()
   ensureLayoutsDir()
   local f, ferr = io.open(ROSTER_FILE, 'w')
   if not f then
-    print('[RaceManager] Could not write ' .. ROSTER_FILE .. ': ' .. tostring(ferr))
+    print('[PhoenixRM] Could not write ' .. ROSTER_FILE .. ': ' .. tostring(ferr))
     return false
   end
   f:write(jsonStringify({ version = 1, nextId = rosterNextId, entries = getRoster() }))
@@ -12642,12 +12643,12 @@ local function rosterLinkAccount(entry, rec)
   for _, e in ipairs(holders) do
     if not rosterAbsorb(e, entry) then
       e.account = nil
-      print(string.format('[RaceManager] Roster: account of %s moved from "%s" to "%s"',
+      print(string.format('[PhoenixRM] Roster: account of %s moved from "%s" to "%s"',
         rec.name, e.name, entry.name))
     end
   end
   if entry.account then
-    print(string.format('[RaceManager] Roster: "%s" is now recognized by the account of %s',
+    print(string.format('[PhoenixRM] Roster: "%s" is now recognized by the account of %s',
       entry.name, rec.name))
   end
   entry.account = account
@@ -12686,7 +12687,7 @@ rosterUnbind = function (pid, disown)
   if entry and entry.account and rec and entry.account == accountFor(rec) then
     entry.account = nil
     saveRosterToDisk()
-    print(string.format('[RaceManager] Roster: "%s" no longer recognizes %s',
+    print(string.format('[PhoenixRM] Roster: "%s" no longer recognizes %s',
       entry.name, rec.name))
   end
 end
@@ -12704,7 +12705,7 @@ rosterRemember = function (rec)
   local entry
   if named then
     if bound and bound.id ~= named.id then
-      print(string.format('[RaceManager] Roster: %s re-bound from "%s" to the existing entry "%s"',
+      print(string.format('[PhoenixRM] Roster: %s re-bound from "%s" to the existing entry "%s"',
         rec.name, bound.name, named.name))
       -- Their provisional points move with them.
       rosterAbsorb(bound, named)
@@ -12713,19 +12714,19 @@ rosterRemember = function (rec)
     named.name = rec.alias
     entry = named
   elseif bound then
-    print(string.format('[RaceManager] Roster: entry "%s" renamed to "%s"', bound.name, rec.alias))
+    print(string.format('[PhoenixRM] Roster: entry "%s" renamed to "%s"', bound.name, rec.alias))
     bound.name = rec.alias
     entry = bound
   else
     if #list >= MAX_ROSTER_ENTRIES then
-      print('[RaceManager] Roster full (' .. MAX_ROSTER_ENTRIES .. ' entries): "'
+      print('[PhoenixRM] Roster full (' .. MAX_ROSTER_ENTRIES .. ' entries): "'
         .. rec.alias .. '" not saved. Reset the cup or prune the roster.')
       return nil
     end
     entry = { id = rosterNextId, name = rec.alias }
     rosterNextId = rosterNextId + 1
     list[#list + 1] = entry
-    print(string.format('[RaceManager] Roster: new entry #%d "%s"', entry.id, entry.name))
+    print(string.format('[PhoenixRM] Roster: new entry #%d "%s"', entry.id, entry.name))
   end
   entry.provisional = nil
   -- For the admin's eyes only, never matched on (see rosterEnsure).
@@ -12749,7 +12750,7 @@ rosterAbsorb = function (from, into)
   for pid, id in pairs(rosterBound) do
     if id == from.id then rosterBound[pid] = into.id end
   end
-  print(string.format('[RaceManager] Roster: provisional entry "%s" merged into "%s"',
+  print(string.format('[PhoenixRM] Roster: provisional entry "%s" merged into "%s"',
     from.name, into.name))
   return true
 end
@@ -12780,7 +12781,7 @@ rosterBindTo = function (rec, entryId)
   rosterBound[rec.id] = entry.id
   rememberIdentity(rec)
   saveRosterToDisk()
-  print(string.format('[RaceManager] Roster: %s bound to "%s"', rec.name, entry.name))
+  print(string.format('[PhoenixRM] Roster: %s bound to "%s"', rec.name, entry.name))
   return true, rec.name .. ' is now racing as "' .. entry.name .. '".'
 end
 
@@ -12798,7 +12799,7 @@ rosterForget = function (entryId)
         end
       end
       saveRosterToDisk()
-      print('[RaceManager] Roster: entry "' .. gone.name .. '" forgotten')
+      print('[PhoenixRM] Roster: entry "' .. gone.name .. '" forgotten')
       return true
     end
   end
@@ -12849,7 +12850,7 @@ local function rosterEnsure(rec)
   if not entry then
     -- A provisional entry of their own: a place to keep points, not a claim.
     if #list >= MAX_ROSTER_ENTRIES then
-      print('[RaceManager] Roster full (' .. MAX_ROSTER_ENTRIES
+      print('[PhoenixRM] Roster full (' .. MAX_ROSTER_ENTRIES
         .. ' entries): ' .. rec.name .. ' could not be entered')
       return nil
     end
@@ -12859,7 +12860,7 @@ local function rosterEnsure(rec)
     rosterNextId = rosterNextId + 1
     list[#list + 1] = entry
     print(string.format(
-      '[RaceManager] Roster: provisional entry #%d for %s (no display name set): '
+      '[PhoenixRM] Roster: provisional entry #%d for %s (no display name set): '
         .. 'bind them to a driver to keep their points together',
       entry.id, entry.name))
   end
@@ -12882,7 +12883,7 @@ race.rosterOnJoin = function (rec)
   -- The id's registry hands a name back on the same id and name, which an
   -- account repeats on every reconnect. It yields to whoever holds it now.
   if rec.alias and aliasInUse(rec.alias, rec.id, rec.account) then
-    print(string.format('[RaceManager] Roster: %s rejoined without "%s": somebody else has it',
+    print(string.format('[PhoenixRM] Roster: %s rejoined without "%s": somebody else has it',
       rec.name, rec.alias))
     rec.alias = nil
     rememberIdentity(rec)
@@ -12891,14 +12892,14 @@ race.rosterOnJoin = function (rec)
   if not entry or rosterBound[rec.id] == entry.id then return end
   local heldBy = rosterHeldAgainst(entry.id, rec)
   if heldBy then
-    print(string.format('[RaceManager] Roster: %s not reattached to "%s": held by %s',
+    print(string.format('[PhoenixRM] Roster: %s not reattached to "%s": held by %s',
       rec.name, entry.name, tostring(players[heldBy] and players[heldBy].name or heldBy)))
     return
   end
   -- A placeholder is named after them already: no display name to set.
   if not entry.provisional then
     if aliasInUse(entry.name, rec.id, rec.account) then
-      print(string.format('[RaceManager] Roster: %s reattached to "%s" without the name: '
+      print(string.format('[PhoenixRM] Roster: %s reattached to "%s" without the name: '
         .. 'somebody else on the server is using it', rec.name, entry.name))
     else
       rec.alias = entry.name
@@ -12908,7 +12909,7 @@ race.rosterOnJoin = function (rec)
   rosterBound[rec.id] = entry.id
   rememberIdentity(rec)
   saveRosterToDisk()
-  print(string.format('[RaceManager] Roster: %s recognized as "%s" by BeamMP account',
+  print(string.format('[PhoenixRM] Roster: %s recognized as "%s" by BeamMP account',
     rec.name, entry.name))
 end
 
@@ -13060,7 +13061,7 @@ local function loadCupFromDisk()
   f:close()
   local ok, data = pcall(jsonParse, text)
   if not ok or type(data) ~= 'table' then
-    print('[RaceManager] Could not parse ' .. CUP_FILE .. ', starting with no cup')
+    print('[PhoenixRM] Could not parse ' .. CUP_FILE .. ', starting with no cup')
     return
   end
   cup.enabled = data.enabled == true
@@ -13163,7 +13164,7 @@ local function getCup()
     cupLoaded = true
     loadCupFromDisk()
     if cup.enabled then
-      print(string.format('[RaceManager] Cup "%s" resumed: round %d, %d driver(s)',
+      print(string.format('[PhoenixRM] Cup "%s" resumed: round %d, %d driver(s)',
         cup.name ~= '' and cup.name or 'unnamed', cup.round, #cup.entries))
     end
   end
@@ -13176,7 +13177,7 @@ local function saveCupToDisk()
   ensureLayoutsDir()
   local f, ferr = io.open(CUP_FILE, 'w')
   if not f then
-    print('[RaceManager] Could not write ' .. CUP_FILE .. ': ' .. tostring(ferr))
+    print('[PhoenixRM] Could not write ' .. CUP_FILE .. ': ' .. tostring(ferr))
     return false
   end
   f:write(jsonStringify({
@@ -13445,7 +13446,7 @@ local function cupScoreQuali()
     end
   end
   saveCupToDisk()
-  print(string.format('[RaceManager] Cup: qualifying scored for %d driver(s), held for round %d',
+  print(string.format('[PhoenixRM] Cup: qualifying scored for %d driver(s), held for round %d',
     #cup.pendingQuali, cup.round + 1))
 end
 
@@ -13468,11 +13469,11 @@ local function cupAwardBonuses(kind, ctx, byPid)
       if target then
         if b.key == 'fastestLap' and cup.scoring.fastestLapRequiresFinish
             and not target.classified then
-          print('[RaceManager] Cup: fastest lap bonus withheld: ' .. target.entry.name
+          print('[PhoenixRM] Cup: fastest lap bonus withheld: ' .. target.entry.name
             .. ' did not finish')
         else
           target.row.bonus[b.key] = worth
-          print(string.format('[RaceManager] Cup: %s +%d (%s)',
+          print(string.format('[PhoenixRM] Cup: %s +%d (%s)',
             target.entry.name, worth, b.label))
         end
       end
@@ -13483,7 +13484,7 @@ end
 -- A race ended. This is the only place a race round is banked.
 local function cupScoreRace()
   if cup.round >= MAX_CUP_ROUNDS then
-    print('[RaceManager] Cup: round limit reached (' .. MAX_CUP_ROUNDS .. '), not scoring')
+    print('[PhoenixRM] Cup: round limit reached (' .. MAX_CUP_ROUNDS .. '), not scoring')
     return
   end
   local final  = raceClassification()
@@ -13537,11 +13538,11 @@ local function cupScoreRace()
 
   local standings = cupStandings()
   local leader = standings[1]
-  print(string.format('[RaceManager] Cup "%s" round %d scored for %d driver(s)',
+  print(string.format('[PhoenixRM] Cup "%s" round %d scored for %d driver(s)',
     cup.name ~= '' and cup.name or 'unnamed', round, scored))
   if leader then
     MP.SendChatMessage(-1, string.format(
-      '[RaceManager] Cup round %d scored: %s leads on %d point%s.',
+      '[PhoenixRM] Cup round %d scored: %s leads on %d point%s.',
       round, leader.name, leader.total, leader.total == 1 and '' or 's'))
   end
   -- The round this race banked, for the results file about to be written.
@@ -13554,7 +13555,7 @@ end
 -- survivor is 'winner': a derby can end with nobody alive.
 local function cupScoreDerby(classification, info)
   if cup.round >= MAX_CUP_ROUNDS then
-    print('[RaceManager] Cup: round limit reached (' .. MAX_CUP_ROUNDS .. '), not scoring')
+    print('[PhoenixRM] Cup: round limit reached (' .. MAX_CUP_ROUNDS .. '), not scoring')
     return
   end
   local round = cup.round + 1
@@ -13591,11 +13592,11 @@ local function cupScoreDerby(classification, info)
 
   local standings = cupStandings()
   local leader = standings[1]
-  print(string.format('[RaceManager] Cup "%s" round %d (derby) scored for %d driver(s)',
+  print(string.format('[PhoenixRM] Cup "%s" round %d (derby) scored for %d driver(s)',
     cup.name ~= '' and cup.name or 'unnamed', round, scored))
   if leader then
     MP.SendChatMessage(-1, string.format(
-      '[RaceManager] Cup round %d (derby) scored: %s leads on %d point%s.',
+      '[PhoenixRM] Cup round %d (derby) scored: %s leads on %d point%s.',
       round, leader.name, leader.total, leader.total == 1 and '' or 's'))
   end
   -- The round this derby banked, for the results file about to be written.
@@ -13606,7 +13607,7 @@ end
 -- scores, as with a derby, from the order the ladder handed over.
 local function cupScoreDrag(classification, info)
   if cup.round >= MAX_CUP_ROUNDS then
-    print('[RaceManager] Cup: round limit reached (' .. MAX_CUP_ROUNDS .. '), not scoring')
+    print('[PhoenixRM] Cup: round limit reached (' .. MAX_CUP_ROUNDS .. '), not scoring')
     return
   end
   local round = cup.round + 1
@@ -13652,11 +13653,11 @@ local function cupScoreDrag(classification, info)
 
   local standings = cupStandings()
   local leader = standings[1]
-  print(string.format('[RaceManager] Cup "%s" round %d (drag) scored for %d driver(s)',
+  print(string.format('[PhoenixRM] Cup "%s" round %d (drag) scored for %d driver(s)',
     cup.name ~= '' and cup.name or 'unnamed', round, scored))
   if leader then
     MP.SendChatMessage(-1, string.format(
-      '[RaceManager] Cup round %d (drag) scored: %s leads on %d point%s.',
+      '[PhoenixRM] Cup round %d (drag) scored: %s leads on %d point%s.',
       round, leader.name, leader.total, leader.total == 1 and '' or 's'))
   end
   return round
@@ -13787,7 +13788,7 @@ function RM_onCupSetEnabled(pid, rawData)
   if not data then return end
   getCup().enabled = data.enabled == true or data.enabled == 1
   saveCupToDisk()
-  print('[RaceManager] Cup points ' .. (cup.enabled and 'ENABLED' or 'disabled')
+  print('[PhoenixRM] Cup points ' .. (cup.enabled and 'ENABLED' or 'disabled')
     .. ' by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
@@ -13797,7 +13798,7 @@ function RM_onCupStart(pid, rawData)
   local name = decodeString(rawData, 'name') or ''
   name = name:gsub('%s+', ' '):gsub('^%s', ''):gsub('%s$', ''):sub(1, MAX_CUP_NAME)
   if name:find('[^%w %-%_%.]') then
-    print('[RaceManager] Cup name rejected: letters, digits, spaces and - _ . only')
+    print('[PhoenixRM] Cup name rejected: letters, digits, spaces and - _ . only')
     return
   end
   getCup()
@@ -13807,9 +13808,9 @@ function RM_onCupStart(pid, rawData)
   cup.pendingQuali = {}
   cup.enabled = true
   saveCupToDisk()
-  MP.SendChatMessage(-1, '[RaceManager] Cup started: '
+  MP.SendChatMessage(-1, '[PhoenixRM] Cup started: '
     .. (name ~= '' and name or 'unnamed') .. '. Points now count across races.')
-  print('[RaceManager] Cup "' .. name .. '" started by ' .. (MP.GetPlayerName(pid) or pid))
+  print('[PhoenixRM] Cup "' .. name .. '" started by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
 -- End the cup and clear its points: THE only thing that does. The roster stays
@@ -13824,8 +13825,8 @@ function RM_onCupReset(pid)
   cup.entries = {}
   cup.pendingQuali = {}
   saveCupToDisk()
-  MP.SendChatMessage(-1, '[RaceManager] Cup ended and standings cleared.')
-  print(string.format('[RaceManager] Cup "%s" (%d round(s)) reset by %s',
+  MP.SendChatMessage(-1, '[PhoenixRM] Cup ended and standings cleared.')
+  print(string.format('[PhoenixRM] Cup "%s" (%d round(s)) reset by %s',
     was ~= '' and was or 'unnamed', rounds, MP.GetPlayerName(pid) or pid))
 end
 
@@ -13835,7 +13836,7 @@ function RM_onCupSetPreset(pid, rawData)
   local key = decodeString(rawData, 'preset')
   local preset = key and cupAnyPresetByKey(key)
   if not preset then
-    print('[RaceManager] Unknown cup scoring preset: ' .. tostring(key))
+    print('[PhoenixRM] Unknown cup scoring preset: ' .. tostring(key))
     return
   end
   local sent = decodeString(rawData, 'target')
@@ -13852,7 +13853,7 @@ function RM_onCupSetPreset(pid, rawData)
     cup.scoring.race = cupCopyTable(preset.race)
   end
   saveCupToDisk()
-  print('[RaceManager] Cup ' .. target .. ' scoring preset "' .. preset.label
+  print('[PhoenixRM] Cup ' .. target .. ' scoring preset "' .. preset.label
     .. '" applied by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
@@ -13867,20 +13868,20 @@ function RM_onCupSavePreset(pid, rawData)
   if type(name) ~= 'string' then return end
   name = name:gsub('%s+', ' '):gsub('^ ', ''):gsub(' $', '')
   if name == '' then
-    MP.SendChatMessage(pid, '[RaceManager] A saved scoring system needs a name.')
+    MP.SendChatMessage(pid, '[PhoenixRM] A saved scoring system needs a name.')
     return
   end
   -- The cup name's rule. A moderator can save one, and the key is spliced into
   -- Lua in every admin's panel: luaStr escapes it there, this keeps it plain.
   if name:find('[^%w %-%_%.]') then
-    MP.SendChatMessage(pid, '[RaceManager] A scoring system name can use letters, '
+    MP.SendChatMessage(pid, '[PhoenixRM] A scoring system name can use letters, '
       .. 'digits, spaces and - _ . only.')
     return
   end
   if #name > MAX_PRESET_NAME then name = name:sub(1, MAX_PRESET_NAME) end
   getCup()
   if #cup.scoring.race == 0 then
-    MP.SendChatMessage(pid, '[RaceManager] There is nothing to save: the race points table is empty.')
+    MP.SendChatMessage(pid, '[PhoenixRM] There is nothing to save: the race points table is empty.')
     return
   end
   -- Namespaced: a saved system cannot shadow a built-in key.
@@ -13892,13 +13893,13 @@ function RM_onCupSavePreset(pid, rawData)
   end
   if not replaced then
     if #cup.savedPresets >= MAX_SAVED_PRESETS then
-      MP.SendChatMessage(pid, '[RaceManager] Too many saved scoring systems; delete one first.')
+      MP.SendChatMessage(pid, '[PhoenixRM] Too many saved scoring systems; delete one first.')
       return
     end
     cup.savedPresets[#cup.savedPresets + 1] = entry
   end
   saveCupToDisk()
-  local msg = string.format('[RaceManager] Scoring system "%s" %s by %s (%d position%s deep)',
+  local msg = string.format('[PhoenixRM] Scoring system "%s" %s by %s (%d position%s deep)',
     name, replaced and 'updated' or 'saved', MP.GetPlayerName(pid) or pid,
     #entry.race, #entry.race == 1 and '' or 's')
   MP.SendChatMessage(-1, msg)
@@ -13915,12 +13916,12 @@ function RM_onCupDeletePreset(pid, rawData)
     if p.key == key then
       table.remove(cup.savedPresets, i)
       saveCupToDisk()
-      print('[RaceManager] Saved scoring system "' .. p.label .. '" deleted by '
+      print('[PhoenixRM] Saved scoring system "' .. p.label .. '" deleted by '
         .. (MP.GetPlayerName(pid) or pid))
       return
     end
   end
-  MP.SendChatMessage(pid, '[RaceManager] That scoring system is built in and cannot be deleted.')
+  MP.SendChatMessage(pid, '[PhoenixRM] That scoring system is built in and cannot be deleted.')
 end
 
 -- Custom scoring: every field optional, a present one replaced outright.
@@ -13974,7 +13975,7 @@ function RM_onCupSetScoring(pid, rawData)
   end
   if not touched then return end
   saveCupToDisk()
-  print('[RaceManager] Cup scoring updated by ' .. (MP.GetPlayerName(pid) or pid)
+  print('[PhoenixRM] Cup scoring updated by ' .. (MP.GetPlayerName(pid) or pid)
     .. ' (race ' .. #cup.scoring.race .. ' deep, derby '
     .. (#cup.scoring.derby > 0 and (#cup.scoring.derby .. ' deep') or 'off')
     .. ', drag '
@@ -14011,7 +14012,7 @@ cupAbsorbEntry = function (fromId, toId)
   for i = #cup.entries, 1, -1 do
     if cup.entries[i].entryId == fromId then table.remove(cup.entries, i) end
   end
-  print(string.format('[RaceManager] Cup: %d round(s) and %d adjustment(s) moved to "%s"',
+  print(string.format('[PhoenixRM] Cup: %d round(s) and %d adjustment(s) moved to "%s"',
     #from.rounds, #from.adjustments, into.name))
   saveCupToDisk()
   return true
@@ -14046,7 +14047,7 @@ function RM_onCupBindDriver(pid, rawData)
     if broadcastCupState then broadcastCupState() end
     MP.TriggerClientEvent(pid, 'RM_AliasResult', Util.JsonEncode({
       success = true, message = rec.name .. ' is unassigned.' }))
-    print('[RaceManager] Roster: ' .. rec.name .. ' unassigned by '
+    print('[PhoenixRM] Roster: ' .. rec.name .. ' unassigned by '
       .. (MP.GetPlayerName(pid) or pid))
     return
   end
@@ -14073,7 +14074,7 @@ function RM_onCupForgetDriver(pid, rawData)
     end
     saveCupToDisk()
     broadcastState()
-    print('[RaceManager] Roster: entry ' .. entryId .. ' forgotten by '
+    print('[PhoenixRM] Roster: entry ' .. entryId .. ' forgotten by '
       .. (MP.GetPlayerName(pid) or pid))
   end
 end
@@ -14114,7 +14115,7 @@ function RM_onRosterAdd(pid, rawData)
   if broadcastCupState then broadcastCupState() end
   MP.TriggerClientEvent(pid, 'RM_AliasResult', Util.JsonEncode({
     success = true, message = '"' .. clean .. '" added to the roster.' }))
-  print(string.format('[RaceManager] Roster: "%s" added by %s (entry #%d, %d on the roster)',
+  print(string.format('[PhoenixRM] Roster: "%s" added by %s (entry #%d, %d on the roster)',
     clean, MP.GetPlayerName(pid) or pid, entry.id, #list))
 end
 
@@ -14140,7 +14141,7 @@ function RM_onCupAdjust(pid, rawData)
   if not data then return end
   getCup()
   if not cup.enabled then
-    print('[RaceManager] Cup adjustment ignored: no cup is running')
+    print('[PhoenixRM] Cup adjustment ignored: no cup is running')
     return
   end
   local entryId = tonumber(data.entryId)
@@ -14152,7 +14153,7 @@ function RM_onCupAdjust(pid, rawData)
   if delta < -MAX_ADJUST then delta = -MAX_ADJUST end
   local entry = cupFindEntry(math.floor(entryId))
   if not entry then
-    print('[RaceManager] Cup adjustment ignored: no entry ' .. tostring(entryId))
+    print('[PhoenixRM] Cup adjustment ignored: no entry ' .. tostring(entryId))
     return
   end
   entry.adjustments[#entry.adjustments + 1] = {
@@ -14162,7 +14163,7 @@ function RM_onCupAdjust(pid, rawData)
     at     = os.time(),
   }
   saveCupToDisk()
-  local msg = string.format('[RaceManager] Cup: %s %s%d point%s%s',
+  local msg = string.format('[PhoenixRM] Cup: %s %s%d point%s%s',
     entry.name, delta > 0 and '+' or '', delta,
     (delta == 1 or delta == -1) and '' or 's',
     cupCleanNote(data.reason) ~= '' and (': ' .. cupCleanNote(data.reason)) or '')
@@ -14180,7 +14181,7 @@ function RM_onCupRemoveAdjust(pid, rawData)
   if not entry or index < 1 or index > #entry.adjustments then return end
   local removed = table.remove(entry.adjustments, index)
   saveCupToDisk()
-  print(string.format('[RaceManager] Cup: adjustment of %+d removed from %s by %s',
+  print(string.format('[PhoenixRM] Cup: adjustment of %+d removed from %s by %s',
     removed.delta or 0, entry.name, MP.GetPlayerName(pid) or pid))
 end
 
@@ -14202,7 +14203,7 @@ function RM_onCupDropRound(pid, rawData)
   end
   if dropped == 0 then return end
   saveCupToDisk()
-  print(string.format('[RaceManager] Cup: round %d dropped from %s by %s',
+  print(string.format('[PhoenixRM] Cup: round %d dropped from %s by %s',
     round, entry.name, MP.GetPlayerName(pid) or pid))
 end
 
@@ -14282,7 +14283,7 @@ function RM_Tick()
       end
       if #stranded > 0 then
         MP.SendChatMessage(-1, string.format(
-          '[RaceManager] Final-lap grace expired: %d driver%s taken where they stood.',
+          '[PhoenixRM] Final-lap grace expired: %d driver%s taken where they stood.',
           #stranded, #stranded == 1 and '' or 's'))
       end
       finishSession('the final-lap grace expired')
@@ -14304,9 +14305,9 @@ function RM_Tick()
         race.raceExpired   = true
         race.raceExpiredAt = race.time
         broadcastState()
-        MP.SendChatMessage(-1, '[RaceManager] TIME UP: the FINAL LAP starts when the '
+        MP.SendChatMessage(-1, '[PhoenixRM] TIME UP: the FINAL LAP starts when the '
           .. 'leader next takes the line.')
-        print(string.format('[RaceManager] Timed race: %ds elapsed, waiting on the leader',
+        print(string.format('[PhoenixRM] Timed race: %ds elapsed, waiting on the leader',
           math.floor(race.raceTimeLimit)))
       end
     elseif not race.lastLapNum
@@ -14316,9 +14317,9 @@ function RM_Tick()
       race.finalLap     = true
       race.finalLapLeft = CFG.finalLapGrace
       broadcastState()
-      MP.SendChatMessage(-1, '[RaceManager] CHECKERED FLAG: no leader crossing since the '
+      MP.SendChatMessage(-1, '[PhoenixRM] CHECKERED FLAG: no leader crossing since the '
         .. 'clock expired. Everyone still out is classified as they cross.')
-      print('[RaceManager] Timed race: no lead-lap crossing within the grace, flag out')
+      print('[PhoenixRM] Timed race: no lead-lap crossing within the grace, flag out')
     end
   end
   -- Owed lifts: the serve window runs on green-flag running only.
@@ -14374,7 +14375,7 @@ function RM_onPlayerJoin(pid)
   end
   -- Guarded: a roster fault must not cost the player their join.
   local okRoster, rosterErr = pcall(race.rosterOnJoin, rec)
-  if not okRoster then print('[RaceManager] Roster on join failed: ' .. tostring(rosterErr)) end
+  if not okRoster then print('[PhoenixRM] Roster on join failed: ' .. tostring(rosterErr)) end
   -- A fresh connection is not practising, whatever a recycled id carried.
   rec.practicing, rec.practiceGhost = nil, nil
   rec.ownTrack = nil
@@ -14398,7 +14399,7 @@ function RM_onPlayerJoin(pid)
         if o ~= rec and not online[id] and o.status == 'dnf' and o.name == rec.name then left = o break end
       end
     end
-    MP.SendChatMessage(pid, '[RaceManager] A session is already running: you are '
+    MP.SendChatMessage(pid, '[PhoenixRM] A session is already running: you are '
       .. 'a spectator until it ends, and your car is a ghost so you cannot '
       .. 'interfere with it.' .. (left and ' Race control can put you back in it.' or ''))
     if left then
@@ -14406,7 +14407,7 @@ function RM_onPlayerJoin(pid)
         .. 'puts them back in the %s once they are in a car.', displayName(rec), left.currentLap or 0,
         isQualiSession() and 'session' or 'race'))
     end
-    print(string.format('[RaceManager] %s joined mid-session: bystander + ghosted%s',
+    print(string.format('[PhoenixRM] %s joined mid-session: bystander + ghosted%s',
       rec.name, left and ' (left it earlier: can be put back in)' or ''))
   elseif race.phase == 'qualifying' and isEntrant(rec) then
     rec.status = 'qualifying'
@@ -14416,7 +14417,7 @@ function RM_onPlayerJoin(pid)
   end
   -- Guarded: a bad config line must not cost the player their join.
   local okAuth, authErr = pcall(auth.signInAccount, pid)
-  if not okAuth then print('[RaceManager] Account sign-in failed: ' .. tostring(authErr)) end
+  if not okAuth then print('[PhoenixRM] Account sign-in failed: ' .. tostring(authErr)) end
   broadcastState()
 end
 
@@ -14477,11 +14478,11 @@ function onInit()
   local initBuild = rawget(_G, 'RM_initBuild')
   if initBuild ~= nil then
     if initBuild ~= RM_BUILD then
-      print('[RaceManager] Plugin files changed while the server runs (' .. tostring(initBuild)
+      print('[PhoenixRM] Plugin files changed while the server runs (' .. tostring(initBuild)
         .. ' -> ' .. RM_BUILD .. '): restart the server to finish the update. Players '
         .. 'still get the client mod the server started with.')
     else
-      print('[RaceManager] Plugin files reloaded while the server runs')
+      print('[PhoenixRM] Plugin files reloaded while the server runs')
     end
   end
   rawset(_G, 'RM_initBuild', RM_BUILD)
@@ -14763,21 +14764,21 @@ function onInit()
   some(#g.list, 'approved vehicle')
   if g.enforce then got[#got] = got[#got] .. ' (enforced: ' .. tostring(g.mode) .. ')' end
   some(#rosterWarm(), 'display name')
-  print('[RaceManager] Server plugin loaded (build ' .. RM_BUILD
+  print('[PhoenixRM] Server plugin loaded (build ' .. RM_BUILD
     .. ', circuit edition, map: ' .. getCurrentMap() .. '): ' .. table.concat(got, ', '))
   -- Only the lines that apply: nothing here is an error.
   if race.hosted then
-    print('[RaceManager] Hosted version: this server runs no other programs, so it does not '
+    print('[PhoenixRM] Hosted version: this server runs no other programs, so it does not '
       .. 'restart or update itself, or post to Discord.')
     for _, name in ipairs({ 'update', 'discord' }) do
       local f = io.open(SERVER_DIR .. '/' .. name .. '.lua', 'r')
       if f then
         f:close()
-        print('[RaceManager] ' .. name .. '.lua is left from a full install and is not used: delete it.')
+        print('[PhoenixRM] ' .. name .. '.lua is left from a full install and is not used: delete it.')
       end
     end
   end
   if rawget(_G, 'RM_onConsoleInput') then
-    print('[RaceManager] Type "prm help" on this console for its commands.')
+    print('[PhoenixRM] Type "prm help" on this console for its commands.')
   end
 end

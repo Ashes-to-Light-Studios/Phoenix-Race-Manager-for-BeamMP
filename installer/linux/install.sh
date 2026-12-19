@@ -170,8 +170,8 @@ shopt -u nocaseglob
 for d in "$res"/Server/*/; do
   d=${d%/}
   [ "$d" -ef "$plugin" ] && continue
-  if [ "$d" -ef "$old_plugin" ]; then what="the install from before 0.24.0"; else what="another Race Manager plugin"; fi
-  [ -f "$d/main.lua" ] && grep -q 'RM_BUILD' "$d/main.lua" && grep -qF '[RaceManager]' "$d/main.lua" \
+  if [ "$d" -ef "$old_plugin" ]; then what="the install from before 0.24.0"; else what="another PhoenixRM plugin"; fi
+  [ -f "$d/main.lua" ] && grep -q 'RM_BUILD' "$d/main.lua" && grep -qF -e '[PhoenixRM]' -e '[RaceManager]' "$d/main.lua" \
     && move_out "$d" "$attic/Server/${d##*/}" "$what"
 done
 # Packages up to 0.6.0 spelled the folders in lower case, which BeamMP never reads.

@@ -1,4 +1,4 @@
--- Race Manager: DEMO DERBY, as its own module.
+-- PhoenixRM: DEMO DERBY, as its own module.
 --
 -- Its own module (the extension's locals ceiling): separate state, its own
 -- server events (RM_Derby*), guihooks channels and editor.

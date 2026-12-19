@@ -525,7 +525,7 @@ do
   tick(maps.state.left - 1)
   check(exited == 0, 'the whole of it')
   tick(1)
-  check(exited == 1 and #spawned == 1, 'then Race Manager restarts the server itself')
+  check(exited == 1 and #spawned == 1, 'then PhoenixRM restarts the server itself')
   write(root .. '/ServerConfig.toml', (read(root .. '/ServerConfig.toml'):gsub('UpdateReminderTime = "[^"]*"\r\n', '')))
   maps.state = { phase = 'idle' }
   maps.ticking = false

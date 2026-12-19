@@ -8,7 +8,7 @@ Pick the way that fits your server.
 By hand, below, with the zip ending in -hosted.zip.
 
 **Full version on a hosting panel: from inside the game**
-1. Download RaceManager-vX.Y.Z.zip from the release page.
+1. Download PhoenixRM-vX.Y.Z.zip from the release page.
 2. Log in with the admin password. On the Admin tab, in the Updates row, press Open folder, put the zip there and press Refresh.
 3. Press Send to server. Nobody is disconnected.
 4. Check the SHA-256 the row shows against the release page, then press Install and restart.

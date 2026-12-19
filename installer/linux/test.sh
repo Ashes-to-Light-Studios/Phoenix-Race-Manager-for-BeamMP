@@ -48,6 +48,8 @@ printf -- '-- an old module' > "$old/maps.lua"
 printf '{"adminPassword": "theirs"}' > "$old/Data/config.json"
 printf 'P1 somebody' > "$old/Data/results/race.txt"
 printf "local RM_BUILD = '0.0.0'\nprint('[RaceManager] loaded')" > "$res/Server/RaceManager_old/main.lua"
+mkdir -p "$res/Server/PhoenixRM copy"
+printf "local RM_BUILD = '0.0.0'\nprint('[PhoenixRM] loaded')" > "$res/Server/PhoenixRM copy/main.lua"
 printf "print('RM_ is not ours')" > "$res/Server/OtherPlugin/main.lua"
 zip_with "$res/Client/RaceManager-v0.19.0.zip" lua/ge/extensions/raceManager.lua scripts/raceManager/modScript.lua
 zip_with "$res/Client/RaceManager-cars.zip" vehicles/buggy/buggy.jbeam
@@ -58,7 +60,7 @@ check '! [ -e "$old" ]' 'the old plugin folder is moved out: BeamMP would run it
 check '! [ -e "$res/Client/RaceManager.zip" ]' 'and so is the old client zip: players would be sent both'
 check '! [ -e "$res/Client/RaceManager-v0.19.0.zip" ]' 'a second copy of the client is moved out'
 check '[ -e "$res/Client/RaceManager-cars.zip" ]' 'a zip that only shares the name stays'
-check '! [ -e "$res/Server/RaceManager_old" ] && [ -e "$res/Server/OtherPlugin/main.lua" ]' 'another Race Manager plugin moves out, other plugins stay'
+check '! [ -e "$res/Server/RaceManager_old" ] && ! [ -e "$res/Server/PhoenixRM copy" ] && [ -e "$res/Server/OtherPlugin/main.lua" ]' 'another Race Manager plugin moves out, other plugins stay'
 attic=$(ls -d "$up"/_attic/install-0.0.1-to-* 2>/dev/null | head -n 1)
 check '[ -n "$attic" ]' 'the attic folder names both versions'
 check '[ -e "$attic/Client/RaceManager.zip" ] && [ -e "$attic/Server/RaceManager/main.lua" ] && [ -e "$attic/Server/RaceManager/maps.lua" ] && [ -e "$attic/Client/RaceManager-v0.19.0.zip" ] && [ -e "$attic/Server/RaceManager_old/main.lua" ]' 'and holds everything it replaced or moved'

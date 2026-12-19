@@ -1,4 +1,4 @@
--- Race Manager: MAP SWITCHING, as its own module.
+-- PhoenixRM: MAP SWITCHING, as its own module.
 --
 -- INSTANT WHEN THE MAP IS ALREADY LOADED. BeamMP hands every joining player the
 -- map in its settings, and MP.Set changes that setting in the running server
@@ -281,7 +281,7 @@ function M.loadNames()
       if label then names[k:lower()] = { name = k, label = label } end
     end
     if not ok then
-      print('[RaceManager] Could not parse ' .. namesPath()
+      print('[PhoenixRM] Could not parse ' .. namesPath()
         .. ': map display names are off until it is fixed. It is left as it is.')
     end
   end
@@ -335,7 +335,7 @@ function M.catalog()
         -- Once: the list is built for every request and every vote.
         if not M.told[text] then
           M.told[text] = true
-          print('[RaceManager] ' .. text)
+          print('[PhoenixRM] ' .. text)
         end
       end
       return
@@ -611,7 +611,7 @@ local function reset()
 end
 
 local function fail(msg)
-  print('[RaceManager] Map switch failed: ' .. msg)
+  print('[PhoenixRM] Map switch failed: ' .. msg)
   M.lastError = msg
   M.last = { ok = false, to = M.state.target and M.state.target.label, note = msg, at = os.time() }
   reset()
@@ -623,8 +623,8 @@ local function pendingPath() return at(M.paths.data .. '/mapSwitch.json') end
 local function kickEveryone()
   local label = M.state.target.label
   local reason = M.state.method == 'manual'
-    and ('Race Manager: switching the map to ' .. label .. '. Rejoin once the server has been restarted.')
-    or ('Race Manager: the server is restarting onto ' .. label .. '. Rejoin in about a minute.')
+    and ('PhoenixRM: switching the map to ' .. label .. '. Rejoin once the server has been restarted.')
+    or ('PhoenixRM: the server is restarting onto ' .. label .. '. Rejoin in about a minute.')
   if M.state.method == 'exit' and M.hosting().container then
     reason = reason .. ' If it stays down, start it from your hosting panel.'
   end
@@ -687,16 +687,16 @@ local function begin(name, by)
     from = host.getCurrentMap(), probe = info, method = method, grace = grace, note = note,
     by = by,
   }
-  print(string.format('[RaceManager] Map switch to %s by %s: %s (parent %s, pid %s)',
+  print(string.format('[PhoenixRM] Map switch to %s by %s: %s (parent %s, pid %s)',
     target.name, by, method, tostring(info.parent), tostring(info.pid)))
   if instant then
-    MP.SendChatMessage(-1, string.format('[RaceManager] Switching the map to %s (%s). '
+    MP.SendChatMessage(-1, string.format('[PhoenixRM] Switching the map to %s (%s). '
       .. 'Everyone is disconnected in %d seconds: rejoin straight away, no restart.',
       target.label, by, left))
     host.notifyField('session', 'Map change to ' .. target.label,
       'Everyone is disconnected in ' .. left .. ' seconds. Rejoin straight away.')
   else
-    MP.SendChatMessage(-1, string.format('[RaceManager] Switching the map to %s (%s). '
+    MP.SendChatMessage(-1, string.format('[PhoenixRM] Switching the map to %s (%s). '
       .. 'Everyone is disconnected in %d seconds and the server restarts.',
       target.label, by, left))
     host.notifyField('session', 'Map change to ' .. target.label,
@@ -721,14 +721,14 @@ function M.switchLive()
     return fail('The server did not take the new map: your host does not let plugins '
       .. 'change it. Set ' .. target.label .. ' as the Map in your hosting panel and restart.')
   end
-  print(string.format('[RaceManager] Map switched to %s with no restart (%s)', value, tostring(s.by)))
+  print(string.format('[PhoenixRM] Map switched to %s with no restart (%s)', value, tostring(s.by)))
   -- What belonged to the old map goes, as a restart would have dropped it.
   if host.mapChanged then
     local ok, err = pcall(host.mapChanged, 'map switched to ' .. target.label)
-    if not ok then print('[RaceManager] Map switch: clearing the old track failed: ' .. tostring(err)) end
+    if not ok then print('[PhoenixRM] Map switch: clearing the old track failed: ' .. tostring(err)) end
   end
   writePin(target)
-  local reason = 'Race Manager: the map is now ' .. target.label .. '. Rejoin now.'
+  local reason = 'PhoenixRM: the map is now ' .. target.label .. '. Rejoin now.'
   for pid in pairs(MP.GetPlayers() or {}) do
     if MP.DropPlayer then pcall(MP.DropPlayer, pid, reason) end
   end
@@ -744,7 +744,7 @@ end
 local function endVote(passed, why)
   local v = M.vote
   M.vote = nil
-  print(string.format('[RaceManager] Map vote for %s %s: %s', v.target.name,
+  print(string.format('[PhoenixRM] Map vote for %s %s: %s', v.target.name,
     passed and 'passed' or 'failed', why))
   if passed then
     local ok, err = begin(v.target.name, 'vote called by ' .. v.by)
@@ -794,7 +794,7 @@ function M.voteStart(pid, raw)
   local by = MP.GetPlayerName(pid) or ('player ' .. pid)
   M.vote = { id = M.voteSeq, target = target, by = by, byAdmin = admin,
     yes = { [pid] = true }, no = {}, left = M.VOTE_SECONDS }
-  print(string.format('[RaceManager] Map vote for %s called by %s', target.name, by))
+  print(string.format('[PhoenixRM] Map vote for %s called by %s', target.name, by))
   host.notifyField('session', 'Map vote: ' .. target.label,
     by .. ' wants to switch. Vote in Phoenix Race Manager (PRM).')
   timerOn()
@@ -815,7 +815,7 @@ local function stopVote(why)
   local label = M.vote.target.label
   M.vote = nil
   if M.state.phase == 'idle' then timerOff() end
-  print('[RaceManager] Map vote for ' .. label .. ' stopped: ' .. why)
+  print('[PhoenixRM] Map vote for ' .. label .. ' stopped: ' .. why)
   host.notifyField('session', 'Map vote stopped', label .. ': ' .. why)
   broadcast()
 end
@@ -839,7 +839,7 @@ function M.voteConfig(pid, raw)
     if pct >= 1 and pct <= 100 then host.CFG.mapVotePercent = pct end
   end
   host.saveConfig()
-  print(string.format('[RaceManager] Map voting %s, passes at %d%%',
+  print(string.format('[PhoenixRM] Map voting %s, passes at %d%%',
     host.CFG.mapVoting and 'open' or 'locked', host.CFG.mapVotePercent))
   if M.vote and not host.CFG.mapVoting and not M.vote.byAdmin then
     return stopVote('voting was locked')
@@ -883,19 +883,19 @@ function M.tick()
     s.left = s.left - 1
     if s.left > 0 then
       if M.renudge(s) then
-        print('[RaceManager] Map switch: the config check has not restarted the server yet; '
+        print('[PhoenixRM] Map switch: the config check has not restarted the server yet; '
           .. 'ServerConfig.toml respelt again')
       end
       return
     end
-    print('[RaceManager] Map switch: nothing restarted the server in ' .. s.grace
+    print('[PhoenixRM] Map switch: nothing restarted the server in ' .. s.grace
       .. ' seconds; restarting it from here')
     if M.sys.exit and M.spawnRelauncher(s.probe) then
       return M.stopServer('map switch, relaunch after the wait')
     end
     s.phase = 'staged'
     timerOff()
-    print('[RaceManager] Map switch staged: restart the server to load ' .. s.target.label)
+    print('[PhoenixRM] Map switch staged: restart the server to load ' .. s.target.label)
   end
 end
 
@@ -925,7 +925,7 @@ function M.rename(pid, raw)
   if label == e.default then label = nil end
   M.names[e.name:lower()] = label and { name = e.name, label = label } or nil
   if not saveNames() then return tell(pid, 'Could not write mapNames.json.') end
-  print(string.format('[RaceManager] Map %s is now shown as "%s" (%s)', e.name,
+  print(string.format('[PhoenixRM] Map %s is now shown as "%s" (%s)', e.name,
     label or e.default, MP.GetPlayerName(pid) or pid))
   -- Everyone's list: the name shows in their vote menu and in a switch too.
   MP.TriggerClientEvent(-1, 'RM_Maps', Util.JsonEncode(snapshot(true)))
@@ -954,7 +954,7 @@ function M.cancel(pid)
   if M.state.phase ~= 'countdown' then return send(pid, false) end
   local label = M.state.target.label
   reset()
-  print('[RaceManager] Map switch to ' .. label .. ' cancelled')
+  print('[PhoenixRM] Map switch to ' .. label .. ' cancelled')
   host.notifyField('session', 'Map change cancelled', 'Staying on this map')
   broadcast()
 end
@@ -975,7 +975,7 @@ local function applyPin(b)
   if not pin or type(pin.to) ~= 'string' then return end
   if same(b.map, pin.to) then return M.clearPin() end   -- the config holds it now
   if not same(b.map, pin.base) then
-    print('[RaceManager] The Map setting is ' .. tostring(b.map) .. ' now, not '
+    print('[PhoenixRM] The Map setting is ' .. tostring(b.map) .. ' now, not '
       .. tostring(pin.base) .. ': following it rather than ' .. pin.to .. ', chosen in game')
     return M.clearPin()
   end
@@ -990,7 +990,7 @@ local function applyPin(b)
         .. 'stays on ' .. tostring(b.map) .. '.')
     M.clearPin()
     M.last = { ok = false, to = pin.label or pin.to, at = os.time(), note = note }
-    print('[RaceManager] Map chosen in game not kept: ' .. note)
+    print('[PhoenixRM] Map chosen in game not kept: ' .. note)
     return
   end
   pcall(MP.Set, MP.Settings.Map, '/levels/' .. e.name .. '/info.json')
@@ -1000,12 +1000,12 @@ local function applyPin(b)
     M.last = { ok = false, to = e.label, at = os.time(),
       note = 'Your host does not let plugins change the map: set ' .. e.label
         .. ' as the Map in your hosting panel.' }
-    print('[RaceManager] Map chosen in game not kept: MP.Set was refused')
+    print('[PhoenixRM] Map chosen in game not kept: MP.Set was refused')
     return
   end
   M.pin = pin
   M.pinned = { to = e.label, base = b.map }
-  print(string.format('[RaceManager] Kept %s, chosen in game. The Map setting (your hosting '
+  print(string.format('[PhoenixRM] Kept %s, chosen in game. The Map setting (your hosting '
     .. "panel's) still says %s: set it there to make the choice permanent.", e.label, tostring(b.map)))
 end
 
@@ -1026,7 +1026,7 @@ function M.warm()
       if secs and secs >= 0 then
         M.hostRestart = { secs = secs, auto = secs <= M.SLOW_RESTART, at = b.at }
         writeJson(dataPath('hostRestart.json'), M.hostRestart)
-        print(string.format('[RaceManager] The server was down %d seconds after stopping itself%s',
+        print(string.format('[PhoenixRM] The server was down %d seconds after stopping itself%s',
           secs, M.hostRestart.auto and '' or ': its host did not start it again by itself'))
       end
     else
@@ -1052,10 +1052,10 @@ function M.warm()
       .. 'hosting panel, or keep the maps you use in Resources/Client so they switch with no restart.'
   end
   if took then
-    print(string.format('[RaceManager] Map switch to %s complete%s', rec.to,
+    print(string.format('[PhoenixRM] Map switch to %s complete%s', rec.to,
       secs and (' (' .. secs .. ' s)') or ''))
   else
-    print('[RaceManager] Map switch did not take: ' .. M.last.note)
+    print('[PhoenixRM] Map switch did not take: ' .. M.last.note)
   end
 end
 

@@ -1,4 +1,4 @@
--- Race Manager: LAP RECORDS, the client half.
+-- PhoenixRM: LAP RECORDS, the client half.
 --
 -- The boards live on the server (server/RaceManager/records.lua), which scores
 -- them at the end of each session and owns the files. This file only carries

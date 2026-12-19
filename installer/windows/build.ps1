@@ -1,6 +1,6 @@
 # Builds PRM-Setup.exe: a release zip inside a small Windows installer.
 #
-#   pwsh installer/windows/build.ps1 -Zip dist/RaceManager-v0.22.0.zip -Out dist/PRM-Setup.exe
+#   pwsh installer/windows/build.ps1 -Zip dist/PhoenixRM-v0.22.0.zip -Out dist/PRM-Setup.exe
 #
 # The compiler is the one in .NET Framework 4.x, part of every Windows 10 and
 # 11 and of GitHub's Windows runners, so there is nothing to install. That pins
@@ -43,7 +43,7 @@ using System.Reflection;
 "@
   & $csc /nologo /target:winexe /optimize+ /platform:anycpu "/out:$Out" `
     "/win32icon:$here\prm.ico" "/win32manifest:$here\app.manifest" `
-    "/resource:$zipPath,RaceManager.zip" "/resource:$here\prm.ico,prm.ico" `
+    "/resource:$zipPath,PhoenixRM.zip" "/resource:$here\prm.ico,prm.ico" `
     /reference:System.IO.Compression.dll /reference:System.Windows.Forms.dll /reference:System.Drawing.dll `
     "$here\Setup.cs" $versionCs
   if ($LASTEXITCODE -ne 0) { throw "csc failed with exit code $LASTEXITCODE" }

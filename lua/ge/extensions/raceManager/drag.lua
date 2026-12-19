@@ -1,4 +1,4 @@
--- Race Manager: DRAG RACING, as its own module.
+-- PhoenixRM: DRAG RACING, as its own module.
 --
 -- The client half of the ladder in server/RaceManager/drag.lua: the server owns
 -- the bracket, this file does what only a client can.

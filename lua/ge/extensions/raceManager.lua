@@ -1,4 +1,4 @@
--- Race Manager - client GE extension (BeamMP bridge + checkpoint editor)
+-- PhoenixRM - client GE extension (BeamMP bridge + checkpoint editor)
 --
 -- Multiplayer-only for racing. The BeamMP server (server/RaceManager/main.lua)
 -- owns the session state; this extension does what only a client can do:
@@ -1687,7 +1687,7 @@ local function fromCurrentServer(data)
   if type(data) == 'table' and data.rmProtocol == RM_PROTOCOL then return true end
   if not staleServerWarned then
     staleServerWarned = true
-    pushNotice('server', 'Ignoring broadcasts from an outdated Race Manager server plugin: '
+    pushNotice('server', 'Ignoring broadcasts from an outdated PhoenixRM server plugin: '
       .. 'remove old copies from the server\'s Resources/Server folder')
     log('W', 'raceManager', 'Dropped a state broadcast without the current protocol stamp: '
       .. 'an outdated copy of the server plugin appears to be installed alongside this one')
@@ -3855,7 +3855,7 @@ end
 -- Console diagnosis for a refused Whitelist: raceManager.diagnoseVehicleConfig()
 -- Prints what every configuration source answers, which the panel cannot.
 function M.diagnoseVehicleConfig()
-  local function line(s) log('I', 'raceManager', s); print('[RaceManager] ' .. s) end
+  local function line(s) log('I', 'raceManager', s); print('[PhoenixRM] ' .. s) end
   local function describe(cfg)
     if type(cfg) ~= 'table' then return 'not a table (' .. type(cfg) .. ')' end
     local np, nv = 0, 0
@@ -8195,7 +8195,7 @@ local DERBY_TARGETS = { derbyMarker = true, derbyStart = true, derbyCenter = tru
 -- Prints what this mod armed AND what the engine reports: an action blocked
 -- that none of ours covers is BeamNG's or BeamMP's filter, not this mod.
 function M.inputDiag()
-  local function line(s) log('I', 'raceManager', s); print('[RaceManager] ' .. s) end
+  local function line(s) log('I', 'raceManager', s); print('[PhoenixRM] ' .. s) end
   line('--- input diagnosis ---')
   line('phase: ' .. tostring(session.phase)
     .. ', spectatorLock: ' .. tostring(session.spectatorLock)
@@ -13192,7 +13192,7 @@ function M.onExtensionLoaded()
   bindServerHandlers()
   -- The broadcast feed, if it was left on.
   M.feedBoot()
-  log('I', 'raceManager', 'Race Manager client bridge loaded (build ' .. RM_BUILD
+  log('I', 'raceManager', 'PhoenixRM client bridge loaded (build ' .. RM_BUILD
     .. ', multiplayer=' .. tostring(inMultiplayer()) .. ')')
 end
 

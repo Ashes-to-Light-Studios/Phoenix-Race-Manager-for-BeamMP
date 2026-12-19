@@ -3,7 +3,7 @@
 # running server, a write that fails, and a folder that is not a server. The
 # release workflow runs it on every build; it runs on any Windows PC too.
 #
-#   pwsh installer/windows/test.ps1 -Exe dist/PRM-Setup.exe -Zip dist/RaceManager-v0.22.0.zip
+#   pwsh installer/windows/test.ps1 -Exe dist/PRM-Setup.exe -Zip dist/PhoenixRM-v0.22.0.zip
 param(
   [Parameter(Mandatory = $true)][string]$Exe,
   [Parameter(Mandatory = $true)][string]$Zip
@@ -99,6 +99,8 @@ try {
   Set-Content -LiteralPath (Join-Path $old 'Data\config.json') -Value '{"adminPassword": "theirs"}' -NoNewline
   Set-Content -LiteralPath (Join-Path $old 'Data\results\race.txt') -Value 'P1 somebody' -NoNewline
   Set-Content -LiteralPath (Join-Path $res 'Server\RaceManager_old\main.lua') -Value "local RM_BUILD = '0.0.0'`nprint('[RaceManager] loaded')" -NoNewline
+  New-Item -ItemType Directory -Force (Join-Path $res 'Server\PhoenixRM copy') | Out-Null
+  Set-Content -LiteralPath (Join-Path $res 'Server\PhoenixRM copy\main.lua') -Value "local RM_BUILD = '0.0.0'`nprint('[PhoenixRM] loaded')" -NoNewline
   Set-Content -LiteralPath (Join-Path $res 'Server\OtherPlugin\main.lua') -Value "print('RM_ is not ours')" -NoNewline
   ZipWith (Join-Path $res 'Client\RaceManager-v0.19.0.zip') @('lua/ge/extensions/raceManager.lua', 'scripts/raceManager/modScript.lua')
   ZipWith (Join-Path $res 'Client\cars.zip') @('vehicles/buggy/buggy.jbeam')
@@ -109,7 +111,8 @@ try {
   Check (-not (Test-Path -LiteralPath $old)) 'the old plugin folder is moved out: BeamMP would run it beside the new one'
   Check (-not (Test-Path -LiteralPath (Join-Path $res 'Client\RaceManager.zip'))) 'and so is the old client zip: players would be sent both'
   Check (-not (Test-Path -LiteralPath (Join-Path $res 'Client\RaceManager-v0.19.0.zip'))) 'a second copy of the client is moved out'
-  Check (-not (Test-Path -LiteralPath (Join-Path $res 'Server\RaceManager_old'))) 'and so is another Race Manager plugin'
+  Check (-not (Test-Path -LiteralPath (Join-Path $res 'Server\RaceManager_old'))) 'and so is another PhoenixRM plugin'
+  Check (-not (Test-Path -LiteralPath (Join-Path $res 'Server\PhoenixRM copy'))) 'and a copy with the new tag'
   Check ((Test-Path -LiteralPath (Join-Path $res 'Client\cars.zip')) -and (Test-Path -LiteralPath (Join-Path $res 'Server\OtherPlugin\main.lua'))) 'other mods and plugins stay'
   $attic = Get-ChildItem -Path (Join-Path $up '_attic') -Directory | Where-Object Name -like 'install-0.0.1-to-*' | Select-Object -First 1
   Check ($null -ne $attic) 'the attic folder names both versions'

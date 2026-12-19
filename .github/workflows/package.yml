@@ -1,4 +1,4 @@
-name: Build RaceManager Package
+name: Build PhoenixRM Package
 
 # NO VERSION INPUT. There is nothing to choose: the release is named by the
 # RM_BUILD in the source, so bumping is an edit to the files and a commit, not a
@@ -120,7 +120,7 @@ jobs:
           r=$(read_one 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' ui/modules/apps/RaceManagerRadar/app.json)
           m=$(read_one 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' ui/modules/apps/RaceManagerMap/app.json)
           t=$(read_one 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' ui/modules/apps/RaceManagerTires/app.json)
-          d=$(read_one "s/.*RELEASE_NAME = 'RaceManager-v\([^']*\)\.zip'.*/\1/p" tools/deploy.py)
+          d=$(read_one "s/.*RELEASE_NAME = 'PhoenixRM-v\([^']*\)\.zip'.*/\1/p" tools/deploy.py)
           echo "server=$v client=$c app.js=$a app.json=$j lights=$l radar=$r map=$m tires=$t deploy.py=$d"
           [ -n "$v" ] || fail "could not read RM_BUILD from server/RaceManager/main.lua"
 
@@ -165,12 +165,16 @@ jobs:
       - name: Create main zip
         run: |
           cd package
-          zip -r ../RaceManager-${{ steps.version.outputs.new_tag }}.zip .
+          zip -r ../PhoenixRM-${{ steps.version.outputs.new_tag }}.zip .
 
       # --- The hosted zip: the same release without the files that start other
       # programs (tools/deploy.py, FULL_ONLY), for game hosts that refuse them.
       - name: Collect the hosted zip
-        run: cp "dist/RaceManager-${{ steps.version.outputs.new_tag }}-hosted.zip" .
+        run: |
+          cp "dist/PhoenixRM-${{ steps.version.outputs.new_tag }}-hosted.zip" .
+          # The same file under a name that never changes, for a host's catalog:
+          # releases/latest/download/PhoenixRM-hosted.zip (docs/GAME-HOSTS.md).
+          cp "dist/PhoenixRM-${{ steps.version.outputs.new_tag }}-hosted.zip" PhoenixRM-hosted.zip
 
       # --- Show what shipped, and fail if anything is missing ---
       #
@@ -188,7 +192,7 @@ jobs:
       # release is worth one deliberate list of what must be in it.
       - name: Verify package layout
         run: |
-          unzip -l RaceManager-${{ steps.version.outputs.new_tag }}.zip
+          unzip -l PhoenixRM-${{ steps.version.outputs.new_tag }}.zip
           unzip -l "package/Client/PhoenixRM Client.zip"
           fail() { echo "::error::$1"; exit 1; }
           test -f "package/Client/PhoenixRM Client.zip"      || fail "Client/PhoenixRM Client.zip missing (check the folder case)"
@@ -207,16 +211,16 @@ jobs:
           # here would strand every server on the previous version. Teach the
           # updater first, then widen this. Nothing at the root: everything is
           # in Client/ or the server folder.
-          bad=$(unzip -Z1 RaceManager-${{ steps.version.outputs.new_tag }}.zip \
+          bad=$(unzip -Z1 PhoenixRM-${{ steps.version.outputs.new_tag }}.zip \
             | grep -Ev '^(Client/|Client/PhoenixRM Client\.zip|Server/|Server/PhoenixRM Server/|Server/PhoenixRM Server/[A-Za-z0-9_-]+\.lua|Server/PhoenixRM Server/LICENSE)$' || true)
           [ -z "$bad" ] || fail "the in-game updater refuses a release with these paths: $bad"
 
           # THE HOSTED ZIP: the same files less the three, and its README, which
           # is also what stops an older in-game updater installing it.
-          hosted="RaceManager-${{ steps.version.outputs.new_tag }}-hosted.zip"
+          hosted="PhoenixRM-${{ steps.version.outputs.new_tag }}-hosted.zip"
           unzip -l "$hosted"
           names() { unzip -Z1 "$1" | grep -v '/$' | sort; }
-          want=$( { names RaceManager-${{ steps.version.outputs.new_tag }}.zip \
+          want=$( { names PhoenixRM-${{ steps.version.outputs.new_tag }}.zip \
             | grep -Ev '^Server/PhoenixRM Server/(hosttools|update|discord)\.lua$'; \
             echo 'Server/PhoenixRM Server/README.txt'; } | sort)
           [ "$(names "$hosted")" = "$want" ] || fail "the hosted zip does not hold the files it should"
@@ -225,6 +229,10 @@ jobs:
             || fail "the hosted zip has a file that starts other programs"
           cmp "package/Client/PhoenixRM Client.zip" "hosted-check/Client/PhoenixRM Client.zip" \
             || fail "the hosted zip has a different client mod"
+          v="${{ steps.version.outputs.new_tag }}"
+          grep -qF "Version ${v#v}" "hosted-check/Server/PhoenixRM Server/README.txt" \
+            || fail "the hosted zip's README.txt does not say which version it is"
+          cmp "$hosted" PhoenixRM-hosted.zip || fail "PhoenixRM-hosted.zip is not this release"
 
       # --- The Linux installer: one file, the package packed onto a script ---
       #
@@ -282,8 +290,9 @@ jobs:
           if-no-files-found: error
           retention-days: 14
           path: |
-            RaceManager-${{ steps.version.outputs.new_tag }}.zip
-            RaceManager-${{ steps.version.outputs.new_tag }}-hosted.zip
+            PhoenixRM-${{ steps.version.outputs.new_tag }}.zip
+            PhoenixRM-${{ steps.version.outputs.new_tag }}-hosted.zip
+            PhoenixRM-hosted.zip
             PRM-Install.sh
             notes.md
 
@@ -309,7 +318,7 @@ jobs:
 
       - name: Build and test PRM-Setup.exe
         run: |
-          $zip = "dist/RaceManager-${{ needs.package.outputs.tag }}.zip"
+          $zip = "dist/PhoenixRM-${{ needs.package.outputs.tag }}.zip"
           ./installer/windows/build.ps1 -Zip $zip -Out dist/PRM-Setup.exe
           ./installer/windows/test.ps1 -Exe dist/PRM-Setup.exe -Zip $zip
           if ($LASTEXITCODE -ne 0) { exit 1 }
@@ -353,9 +362,9 @@ jobs:
             git push origin "$tag"
           fi
 
-      # PRM-Setup.exe and PRM-Install.sh carry no version in their names, so
-      # releases/latest/download/<name> is a link that always gets the newest:
-      # the README's install links depend on it.
+      # PRM-Setup.exe, PRM-Install.sh and PhoenixRM-hosted.zip carry no version
+      # in their names, so releases/latest/download/<name> is a link that always
+      # gets the newest: the README's install links and game hosts depend on it.
       - name: Create Release
         uses: softprops/action-gh-release@v3
         with:
@@ -365,8 +374,9 @@ jobs:
           files: |
             dist/PRM-Setup.exe
             dist/PRM-Install.sh
-            dist/RaceManager-${{ needs.package.outputs.tag }}.zip
-            dist/RaceManager-${{ needs.package.outputs.tag }}-hosted.zip
+            dist/PhoenixRM-${{ needs.package.outputs.tag }}.zip
+            dist/PhoenixRM-${{ needs.package.outputs.tag }}-hosted.zip
+            dist/PhoenixRM-hosted.zip
 
       # --- Tell the Discord channel ---
       #

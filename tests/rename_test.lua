@@ -11,9 +11,9 @@
 --   * the old Data folder (tracks, cup, garage, settings, results) is moved in,
 --     so nothing an owner built is left behind in a folder nothing reads;
 --   * the old plugin's .lua files and the old client zip go to _attic/, so the
---     next start runs one Race Manager -- and since this one ran two, the admin
+--     next start runs one PhoenixRM -- and since this one ran two, the admin
 --     is told to restart;
---   * nothing that is not Race Manager's is touched.
+--   * nothing that is not PhoenixRM's is touched.
 --
 -- Run from the repo root: lua5.3 tests/rename_test.lua
 
@@ -119,7 +119,7 @@ local note = nil
 for _, m in ipairs(chat) do
   if m.to == 0 and m.msg:find('RESTART THE SERVER', 1, true) then note = m.msg end
 end
-check(note ~= nil, 'and the admin is told to restart: this start ran two Race Managers')
+check(note ~= nil, 'and the admin is told to restart: this start ran two copies')
 check(printedHas('RESTART THE SERVER'), 'so is the console')
 
 check(read(OLD .. '/main.lua') == nil and read(OLD .. '/maps.lua') == nil,

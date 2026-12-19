@@ -98,6 +98,19 @@ for _, word in ipairs(BANNED) do
   check(not read('installer/hosted/README.txt'):find(word), 'the hosted README does not say "' .. word .. '"')
 end
 
+-- The link game hosts use has no version in it: the file must be in every
+-- release, under the one name.
+do
+  local LINK = '/releases/latest/download/PhoenixRM-hosted.zip'
+  for _, p in ipairs({ 'README.md', 'docs/GAME-HOSTS.md', 'installer/hosted/README.txt',
+      'docs/forum/rented-servers.md' }) do
+    check(has(read(p), LINK), p .. ' links the newest hosted zip')
+  end
+  check(has(read('.github/workflows/package.yml'), 'dist/PhoenixRM-hosted.zip'),
+    'and the release workflow publishes it')
+  check(has(read('installer/hosted/README.txt'), '@VERSION@'), 'the hosted README says which version it is')
+end
+
 -- ---------------------------------------------------------------------------
 -- A server on those files, with every process call rigged
 -- ---------------------------------------------------------------------------

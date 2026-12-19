@@ -1,4 +1,4 @@
--- Race Manager: BeamNG's DRAFTING, on or off by the server's switch.
+-- PhoenixRM: BeamNG's DRAFTING, on or off by the server's switch.
 --
 -- The game's drafting is the GE extension core_interAero: every frame it gives
 -- each car a wind (veh:setWindAero) worked out from the cars around it. It

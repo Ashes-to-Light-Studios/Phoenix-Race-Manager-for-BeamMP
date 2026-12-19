@@ -1,4 +1,4 @@
--- Race Manager: THE LIGHTS, client side.
+-- PhoenixRM: THE LIGHTS, client side.
 --
 -- One light for the Race Lights (PRM) app, decided here from the session, the
 -- countdown, this driver's own flag edges and the drag tree, and pushed on

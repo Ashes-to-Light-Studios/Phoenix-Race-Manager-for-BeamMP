@@ -1,4 +1,4 @@
--- Race Manager: CONTACTS LOG, game side (a test build; the server half is
+-- PhoenixRM: CONTACTS LOG, game side (a test build; the server half is
 -- server/RaceManager/contacts.lua).
 --
 -- While the server's log is on, this game reports when ITS OWN car starts

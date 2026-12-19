@@ -107,7 +107,7 @@ namespace PhoenixRaceManager
 
         public static Release Load()
         {
-            using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("RaceManager.zip"))
+            using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("PhoenixRM.zip"))
             {
                 if (s == null)
                     throw new InvalidOperationException("This installer is damaged: there is no release inside it. Download it again.");
@@ -528,9 +528,9 @@ namespace PhoenixRaceManager
                 string text;
                 try { text = File.Exists(main) ? File.ReadAllText(main) : ""; }
                 catch { text = ""; }
-                if (text.Contains("RM_BUILD") && text.Contains("[RaceManager]"))
+                if (text.Contains("RM_BUILD") && (text.Contains("[PhoenixRM]") || text.Contains("[RaceManager]")))
                     Move(dir, Path.Combine(Attic, @"Server\" + Path.GetFileName(dir)),
-                        Server.Same(dir, OldPluginDir) ? "the install from before 0.24.0" : "another Race Manager plugin");
+                        Server.Same(dir, OldPluginDir) ? "the install from before 0.24.0" : "another PhoenixRM plugin");
             }
         }
 

@@ -1,4 +1,4 @@
--- Race Manager: TIRE WEAR AND WARM-UP, vehicle side.
+-- PhoenixRM: TIRE WEAR AND WARM-UP, vehicle side.
 --
 -- Loaded by the GE side into the player's own cars only, never into a remote
 -- BeamMP car, so nothing here crosses between clients.

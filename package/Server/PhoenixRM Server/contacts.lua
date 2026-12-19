@@ -1,4 +1,4 @@
--- Race Manager: CONTACTS LOG, a test build (docs/plans/PRLM-LINK.md, "Contacts
+-- PhoenixRM: CONTACTS LOG, a test build (docs/plans/PRLM-LINK.md, "Contacts
 -- between cars").
 --
 -- The question it answers: can PRM tell when two cars touch? Each game reports
@@ -133,7 +133,7 @@ function M.set(pid, want)
     M.stats = { reports = 0, both = 0, oneSided = 0, dropped = 0, unsupported = {} }
     M.on = true
     line({ 'time_utc', 'lap', 'reported_by', 'touched', 'seen_by', 'damage_a', 'damage_b' })
-    print('[RaceManager] Contacts log (test): started, writing ' .. M.file)
+    print('[PhoenixRM] Contacts log (test): started, writing ' .. M.file)
     notice(pid, 'Started. Every game logs its own contacts; nothing about the race changes.')
   else
     M.sweep(math.huge)
@@ -141,7 +141,7 @@ function M.set(pid, want)
     local s = M.stats
     local total = s.both + s.oneSided
     local agree = total > 0 and math.floor(s.both * 100 / total + 0.5) or 0
-    print(string.format('[RaceManager] Contacts log (test): stopped. %d contacts, %d seen by both games '
+    print(string.format('[PhoenixRM] Contacts log (test): stopped. %d contacts, %d seen by both games '
       .. '(%d%%), %d one-sided, %d reports dropped. %s', total, s.both, agree, s.oneSided, s.dropped, M.file))
     notice(pid, string.format('Stopped: %d contacts, %d seen by both games, %d one-sided. %s',
       total, s.both, s.oneSided, M.file))

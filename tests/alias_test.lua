@@ -160,7 +160,7 @@ check(driver(3).alias == nil, 'the collision check is case-insensitive')
 setAlias(1, 3, 'Guest_1111')
 check(driver(3).alias == nil, 'an alias cannot impersonate another driver\'s real name')
 
-for _, reserved in ipairs({ 'admin', 'ADMIN', 'Server', 'console', 'Race Manager' }) do
+for _, reserved in ipairs({ 'admin', 'ADMIN', 'Server', 'console', 'Race Manager', 'PhoenixRM', 'Phoenix Race Manager' }) do
   setAlias(1, 3, reserved)
   check(driver(3).alias == nil, 'the reserved name "' .. reserved .. '" is refused')
 end

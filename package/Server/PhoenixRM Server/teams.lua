@@ -1,4 +1,4 @@
--- Race Manager: TEAMS AND CAR NUMBERS, league-wide.
+-- PhoenixRM: TEAMS AND CAR NUMBERS, league-wide.
 --
 -- An admin names the teams (name, a short code, a color and a logo link) and
 -- gives drivers a team and a car number, once, on the server. Every client gets
@@ -201,7 +201,7 @@ local function save()
     entries = doc.entries }, '  ')
   local ok, err = host.writeFile(teamsFile(), text)
   if not ok then
-    print('[RaceManager] Teams: could not write ' .. teamsFile() .. ': ' .. tostring(err))
+    print('[PhoenixRM] Teams: could not write ' .. teamsFile() .. ': ' .. tostring(err))
     return false
   end
   return true
@@ -262,7 +262,7 @@ local function changed(pid, what)
   rebuild()
   dirty = true
   local kept = save()
-  print('[RaceManager] Teams: ' .. what .. ' (' .. tostring(MP.GetPlayerName(pid) or pid) .. ')')
+  print('[PhoenixRM] Teams: ' .. what .. ' (' .. tostring(MP.GetPlayerName(pid) or pid) .. ')')
   if not kept then notice(pid, 'Changed, but Data/teams.json could not be written: it reverts on restart.') end
   if host.broadcast then host.broadcast() end
   if host.pushAdmins then host.pushAdmins() end
@@ -412,7 +412,7 @@ function M.warm()
     if not ok or type(t) ~= 'table' then
       M.broken = 'Data/teams.json does not parse, so teams cannot be changed until it is fixed '
         .. 'or removed on the server.'
-      print('[RaceManager] Teams: ' .. M.broken)
+      print('[PhoenixRM] Teams: ' .. M.broken)
       doc = { version = 1, nextId = 1, teams = {}, entries = {} }
     else
       doc = fromFile(t)

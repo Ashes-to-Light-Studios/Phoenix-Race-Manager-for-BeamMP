@@ -1,4 +1,4 @@
--- Race Manager: DRAG RACING, as its own module.
+-- PhoenixRM: DRAG RACING, as its own module.
 --
 -- A tournament ladder down a drag strip: its own state, events (RM_Drag*),
 -- broadcast channel (RM_DragUpdate), persistence and results, isolated from
@@ -562,7 +562,7 @@ local function saveLadder()
   ensureLayoutsDir()
   local f, ferr = io.open(DRAG_FILE, 'w')
   if not f then
-    print('[RaceManager] Could not write ' .. DRAG_FILE .. ': ' .. tostring(ferr))
+    print('[PhoenixRM] Could not write ' .. DRAG_FILE .. ': ' .. tostring(ferr))
     return false
   end
   f:write(jsonStringify(ladderToDisk()))
@@ -579,7 +579,7 @@ local function loadLadder()
   f:close()
   local ok, data = pcall(jsonParse, text)
   if not ok or type(data) ~= 'table' then
-    print('[RaceManager] Could not parse ' .. DRAG_FILE .. ', starting with no ladder')
+    print('[PhoenixRM] Could not parse ' .. DRAG_FILE .. ', starting with no ladder')
     return
   end
   local cfg = type(data.config) == 'table' and data.config or {}
@@ -654,7 +654,7 @@ local function loadLadder()
   -- A ladder always comes back AT REST. Whatever was staged or running when the
   -- server went down went down with it, and the pass is re-called by hand.
   drag.phase = ladder.champion and 'complete' or 'ready'
-  print(string.format('[RaceManager] Drag ladder restored: %d entrant(s), %d round(s), %s',
+  print(string.format('[PhoenixRM] Drag ladder restored: %d entrant(s), %d round(s), %s',
     #ladder.entrants, #ladder.rounds, ladder.champion
       and ('won by ' .. ladder.champion) or 'in progress'))
 end
@@ -811,7 +811,7 @@ local function eliminate(e, roundIndex, reason)
   e.status   = 'out'
   e.outRound = roundIndex
   if e.id then
-    MP.SendChatMessage(e.id, '[RaceManager] ' .. (reason or 'Knocked out of the drag ladder')
+    MP.SendChatMessage(e.id, '[PhoenixRM] ' .. (reason or 'Knocked out of the drag ladder')
       .. '. Your car is your own again; you will not be called for another pass.')
   end
 end
@@ -1068,7 +1068,7 @@ finishTournament = function (reason)
   drag.lineUp({})
   saveLadder()
   broadcastDragState()
-  print('[RaceManager] Drag tournament over: ' .. tostring(reason))
+  print('[PhoenixRM] Drag tournament over: ' .. tostring(reason))
   -- Score it into the cup (handed the classification). The banked round goes to
   -- the results file: at the round cap, "the current round" is the last one.
   local cupRound = nil
@@ -1080,19 +1080,19 @@ finishTournament = function (reason)
       entrants = #ladder.entrants,
     })
     if okCup then cupRound = banked
-    else print('[RaceManager] Cup scoring failed for the drag round: ' .. tostring(banked)) end
+    else print('[PhoenixRM] Cup scoring failed for the drag round: ' .. tostring(banked)) end
   end
   local ok, out = pcall(writeResults, cupRound)
   if not ok then
-    print('[RaceManager] Failed to build the drag results: ' .. tostring(out))
+    print('[PhoenixRM] Failed to build the drag results: ' .. tostring(out))
     out = nil
   elseif out.err then
-    print('[RaceManager] Failed to write drag results: ' .. out.err)
+    print('[PhoenixRM] Failed to write drag results: ' .. out.err)
   end
-  MP.SendChatMessage(-1, '[RaceManager] DRAG TOURNAMENT WINNER: '
+  MP.SendChatMessage(-1, '[PhoenixRM] DRAG TOURNAMENT WINNER: '
     .. tostring(ladder.champion) .. '!'
     .. (out and out.path and (' Results saved: ' .. out.path) or ''))
-  if out and out.path then print('[RaceManager] Drag results written to ' .. out.path) end
+  if out and out.path then print('[PhoenixRM] Drag results written to ' .. out.path) end
   -- The optional Discord add-on (server/RaceManager/discord.lua).
   local posted = false
   if race.discordPost then
@@ -1116,13 +1116,13 @@ local function roundComplete()
   if not r then return end
   r.done = true
   if drag.format == 'points' then applyCut(r) end
-  print('[RaceManager] Drag: ' .. r.label .. ' complete')
+  print('[PhoenixRM] Drag: ' .. r.label .. ' complete')
   if buildNextRound() then
     drag.phase = 'ready'
     saveLadder()
     broadcastDragState()
     local nr = ladder.rounds[ladder.round]
-    MP.SendChatMessage(-1, '[RaceManager] Drag: ' .. nr.label .. ' is up, '
+    MP.SendChatMessage(-1, '[PhoenixRM] Drag: ' .. nr.label .. ' is up, '
       .. #nr.passes .. ' pass' .. (#nr.passes == 1 and '' or 'es') .. ' to run.')
   end
 end
@@ -1325,15 +1325,15 @@ local function stagePass(index)
   local names = {}
   for _, e in ipairs(p.lanes) do names[#names + 1] = e.name end
   MP.SendChatMessage(-1, practice.on
-    and string.format('[RaceManager] Drag practice pass: %s. Nothing is scored.',
+    and string.format('[PhoenixRM] Drag practice pass: %s. Nothing is scored.',
       table.concat(names, ', '))
-    or string.format('[RaceManager] Drag %s, pass %d/%d: %s%s',
+    or string.format('[PhoenixRM] Drag %s, pass %d/%d: %s%s',
       r.label, index, #r.passes, table.concat(names, ' vs '),
       p.bye and '  (bye run)' or ''))
-  print(string.format('[RaceManager] Drag pass staged: %s pass %d (%s)',
+  print(string.format('[PhoenixRM] Drag pass staged: %s pass %d (%s)',
     r.label, index, table.concat(names, ', ')))
   if called then
-    MP.SendChatMessage(-1, '[RaceManager] Drag: press Ready in Phoenix Race Manager (PRM) '
+    MP.SendChatMessage(-1, '[PhoenixRM] Drag: press Ready in Phoenix Race Manager (PRM) '
       .. 'to put your car on the strip.')
   end
   -- The tick runs through STAGING too under roll-up: something has to notice
@@ -1387,7 +1387,7 @@ local function runPass()
       forceSpectate(e.id, 'You were not ready for this pass', 'drag')
       names[#names + 1] = e.name
     end
-    MP.SendChatMessage(-1, '[RaceManager] Drag: ' .. table.concat(names, ', ')
+    MP.SendChatMessage(-1, '[PhoenixRM] Drag: ' .. table.concat(names, ', ')
       .. ' not ready, no-show this pass.')
   end
   seedOnce()
@@ -1412,7 +1412,7 @@ local function runPass()
   }))
   MP.CreateEventTimer('RM_DragTick', DRAG_TICK_MS)
   broadcastDragState()
-  print(string.format('[RaceManager] Drag tree dropped: %s pass %d (%s, preroll %.2fs)',
+  print(string.format('[PhoenixRM] Drag tree dropped: %s pass %d (%s, preroll %.2fs)',
     r.label, ladder.pass, drag.tree, preroll))
   return true
 end
@@ -1456,12 +1456,12 @@ settlePass = function (reason)
   for _, t in ipairs(results) do if t.pos == 1 then top = t end end
   -- All three numbers in chat, labelled (two of them are seconds).
   MP.SendChatMessage(-1, string.format(
-    '[RaceManager] Drag %s pass %d: %s takes it (RT %s, ET %s, %s mph)%s',
+    '[PhoenixRM] Drag %s pass %d: %s takes it (RT %s, ET %s, %s mph)%s',
     r.label, ladder.pass, top and top.entrant.name or '?',
     top and fmtET(top.rt) or '--', top and fmtET(top.et) or '--',
     top and fmtSpeed(top.speed) or '--',
     p.bye and '  (bye run)' or ''))
-  print('[RaceManager] Drag pass settled: ' .. tostring(reason))
+  print('[PhoenixRM] Drag pass settled: ' .. tostring(reason))
   saveLadder()
   broadcastDragState()
   MP.CreateEventTimer('RM_DragTick', DRAG_TICK_MS)
@@ -1524,7 +1524,7 @@ function RM_DragTick()
       runPass()
     elseif pass.time >= drag.stageWait then
       -- The tree drops on whoever is staged: a late car is a result.
-      MP.SendChatMessage(-1, '[RaceManager] Drag: courtesy stage expired, the '
+      MP.SendChatMessage(-1, '[PhoenixRM] Drag: courtesy stage expired, the '
         .. 'tree is coming down.')
       -- Nobody ready at all: nothing to run, so the pass is waved off and
       -- offered again rather than scored as everybody failing to turn up.
@@ -1661,7 +1661,7 @@ function RM_onDragSetConfig(pid, rawData)
   if drag.advance > drag.lanes - 1 then drag.advance = drag.lanes - 1 end
   saveLadder()
   broadcastDragState()
-  print(string.format('[RaceManager] Drag config by %s: %s, %d lane(s), %d through, '
+  print(string.format('[PhoenixRM] Drag config by %s: %s, %d lane(s), %d through, '
     .. '%s tree, seed %s, dial-in %s, repair %s, refuel %s',
     MP.GetPlayerName(pid) or pid, drag.format, drag.lanes, drag.advance,
     drag.tree, drag.seed, drag.dialIn and 'on' or 'off',
@@ -1678,24 +1678,24 @@ function RM_onDragBuild(pid, rawData)
   end
   -- The strip (a finish and a lane) comes with the loaded track layout.
   if stripGates() < 1 then
-    MP.SendChatMessage(pid, '[RaceManager] Load a track layout first: the drag '
+    MP.SendChatMessage(pid, '[PhoenixRM] Load a track layout first: the drag '
       .. 'strip is a point-to-point layout, and its last gate is the finish line.')
     return
   end
   if stripLanes() < DRAG_MIN_LANES then
-    MP.SendChatMessage(pid, '[RaceManager] The loaded layout has '
+    MP.SendChatMessage(pid, '[PhoenixRM] The loaded layout has '
       .. stripLanes() .. ' start position(s). A drag strip needs at least '
       .. DRAG_MIN_LANES .. ', one per lane.')
     return
   end
   local list = candidates()
   if #list < 2 then
-    MP.SendChatMessage(pid, '[RaceManager] Not enough entrants: a ladder needs '
+    MP.SendChatMessage(pid, '[PhoenixRM] Not enough entrants: a ladder needs '
       .. 'at least two drivers who have not opted out.')
     return
   end
   if #list > DRAG_MAX_FIELD then
-    MP.SendChatMessage(pid, '[RaceManager] Too many entrants (' .. #list
+    MP.SendChatMessage(pid, '[PhoenixRM] Too many entrants (' .. #list
       .. '); the ladder holds ' .. DRAG_MAX_FIELD .. '.')
     return
   end
@@ -1705,7 +1705,7 @@ function RM_onDragBuild(pid, rawData)
   if drag.lanes > stripLanes() then
     drag.lanes = stripLanes()
     if drag.advance > drag.lanes - 1 then drag.advance = drag.lanes - 1 end
-    MP.SendChatMessage(pid, '[RaceManager] Lanes reduced to ' .. drag.lanes
+    MP.SendChatMessage(pid, '[PhoenixRM] Lanes reduced to ' .. drag.lanes
       .. ': that is what the loaded strip has start positions for.')
   end
   seedField(list, order)
@@ -1727,10 +1727,10 @@ function RM_onDragBuild(pid, rawData)
   broadcastDragState()
   local r = ladder.rounds[ladder.round]
   MP.SendChatMessage(-1, string.format(
-    '[RaceManager] DRAG LADDER: %d entrants, %s, %d lane%s per pass. %s is up.',
+    '[PhoenixRM] DRAG LADDER: %d entrants, %s, %d lane%s per pass. %s is up.',
     #ladder.entrants, drag.format, drag.lanes, drag.lanes == 1 and '' or 's',
     r and r.label or 'Round 1'))
-  print(string.format('[RaceManager] Drag ladder built by %s: %d entrants, %s, seed %s',
+  print(string.format('[PhoenixRM] Drag ladder built by %s: %d entrants, %s, seed %s',
     MP.GetPlayerName(pid) or pid, #ladder.entrants, drag.format, drag.seed))
 end
 
@@ -1741,13 +1741,13 @@ function RM_onDragPractice(pid)
   if not requireAuth(pid) then return end
   if dragActive() then return end
   if stripGates() < 1 or stripLanes() < 1 then
-    MP.SendChatMessage(pid, '[RaceManager] Load a track layout first: the drag '
+    MP.SendChatMessage(pid, '[PhoenixRM] Load a track layout first: the drag '
       .. 'strip is a point-to-point layout with a start position to line up on.')
     return
   end
   local list = candidates()
   if #list == 0 then
-    MP.SendChatMessage(pid, '[RaceManager] Nobody to run: everybody connected is '
+    MP.SendChatMessage(pid, '[PhoenixRM] Nobody to run: everybody connected is '
       .. 'sitting this one out.')
     return
   end
@@ -1772,7 +1772,7 @@ function RM_onDragPractice(pid)
     passes = { { lanes = lanes, bye = false, done = false, results = nil } },
   }
   stagePass(1)
-  print(string.format('[RaceManager] Drag practice pass by %s (%d car%s)',
+  print(string.format('[PhoenixRM] Drag practice pass by %s (%d car%s)',
     MP.GetPlayerName(pid) or pid, #lanes, #lanes == 1 and '' or 's'))
 end
 
@@ -1782,7 +1782,7 @@ function RM_onDragStage(pid, rawData)
   if not requireAuth(pid) then return end
   if drag.phase ~= 'ready' then
     if drag.phase == 'idle' then
-      MP.SendChatMessage(pid, '[RaceManager] Build the ladder first.')
+      MP.SendChatMessage(pid, '[PhoenixRM] Build the ladder first.')
     end
     return
   end
@@ -1795,7 +1795,7 @@ function RM_onDragStage(pid, rawData)
       stagePass(want)
       return
     elseif want then
-      MP.SendChatMessage(pid, '[RaceManager] Pass ' .. want .. ' is not one still to run.')
+      MP.SendChatMessage(pid, '[PhoenixRM] Pass ' .. want .. ' is not one still to run.')
       return
     end
   end
@@ -1817,14 +1817,14 @@ function RM_onDragGrid(pid)
   if not requireAuth(pid) then return end
   if drag.phase ~= 'ready' then
     if drag.phase == 'idle' then
-      MP.SendChatMessage(pid, '[RaceManager] Build the ladder first.')
+      MP.SendChatMessage(pid, '[PhoenixRM] Build the ladder first.')
     end
     return
   end
   local r = ladder.rounds[ladder.round]
   local plan = drag.gridPlan(r, nil, 1)
   if #plan == 0 then
-    MP.SendChatMessage(pid, '[RaceManager] No pass fits on the grid: the strip has '
+    MP.SendChatMessage(pid, '[PhoenixRM] No pass fits on the grid: the strip has '
       .. stripLanes() .. ' start position(s) for ' .. drag.lanes .. ' lane(s) a pass.')
     return
   end
@@ -1835,9 +1835,9 @@ function RM_onDragGrid(pid)
   local n = 0
   for _ in pairs(passes) do n = n + 1 end
   broadcastDragState()
-  MP.SendChatMessage(-1, string.format('[RaceManager] Drag grid: %d car%s lined up, %d pass%s paired.',
+  MP.SendChatMessage(-1, string.format('[PhoenixRM] Drag grid: %d car%s lined up, %d pass%s paired.',
     #plan, #plan == 1 and '' or 's', n, n == 1 and '' or 'es'))
-  print(string.format('[RaceManager] Drag grid generated by %s: %d car(s), %d pass(es)',
+  print(string.format('[PhoenixRM] Drag grid generated by %s: %d car(s), %d pass(es)',
     MP.GetPlayerName(pid) or pid, #plan, n))
 end
 
@@ -1856,7 +1856,7 @@ function RM_onDragRerun(pid, rawData)
   if not p or not p.done then return end
   -- A pass saved before reruns existed has no record of what it changed.
   if type(p.before) ~= 'table' then
-    MP.SendChatMessage(pid, '[RaceManager] That pass cannot be rerun: it was run '
+    MP.SendChatMessage(pid, '[PhoenixRM] That pass cannot be rerun: it was run '
       .. 'before this server kept what a pass changes.')
     return
   end
@@ -1866,7 +1866,7 @@ function RM_onDragRerun(pid, rawData)
     pass = { lanes = {}, times = {}, staged = {}, time = 0 }
     releaseSpectators('drag')
   elseif drag.phase ~= 'ready' then
-    MP.SendChatMessage(pid, '[RaceManager] Not while a pass is on the strip.')
+    MP.SendChatMessage(pid, '[PhoenixRM] Not while a pass is on the strip.')
     return
   end
   drag.unrun(p)
@@ -1877,9 +1877,9 @@ function RM_onDragRerun(pid, rawData)
   broadcastDragState()
   local names = {}
   for _, e in ipairs(p.lanes) do names[#names + 1] = e.name end
-  MP.SendChatMessage(-1, string.format('[RaceManager] Drag %s pass %d (%s) will be run '
+  MP.SendChatMessage(-1, string.format('[PhoenixRM] Drag %s pass %d (%s) will be run '
     .. 'again: its result is void.', r.label, idx, table.concat(names, ' vs ')))
-  print(string.format('[RaceManager] Drag: %s pass %d rerun by %s',
+  print(string.format('[PhoenixRM] Drag: %s pass %d rerun by %s',
     r.label, idx, MP.GetPlayerName(pid) or pid))
 end
 
@@ -1908,7 +1908,7 @@ function RM_onDragSwap(pid, rawData)
   local pa, la = find(sa)
   local pb, lb = find(sb)
   if not pa or not pb then
-    MP.SendChatMessage(pid, '[RaceManager] Only drivers in passes still to run can be '
+    MP.SendChatMessage(pid, '[PhoenixRM] Only drivers in passes still to run can be '
       .. 'moved, and not the pass on the strip.')
     return
   end
@@ -1926,7 +1926,7 @@ function RM_onDragSwap(pid, rawData)
   end
   saveLadder()
   broadcastDragState()
-  print(string.format('[RaceManager] Drag: %s and %s swapped by %s',
+  print(string.format('[PhoenixRM] Drag: %s and %s swapped by %s',
     pa.lanes[la].name, pb.lanes[lb].name, MP.GetPlayerName(pid) or pid))
 end
 
@@ -1934,13 +1934,13 @@ function RM_onDragRun(pid)
   if not requireAuth(pid) then return end
   if drag.phase ~= 'staging' then
     if drag.phase == 'ready' then
-      MP.SendChatMessage(pid, '[RaceManager] Press Stage first: it puts the cars '
+      MP.SendChatMessage(pid, '[PhoenixRM] Press Stage first: it puts the cars '
         .. 'on their lanes and holds them for the tree.')
     end
     return
   end
   if not runPass() then
-    MP.SendChatMessage(pid, '[RaceManager] Nobody in this pass is ready yet. Wait '
+    MP.SendChatMessage(pid, '[PhoenixRM] Nobody in this pass is ready yet. Wait '
       .. 'for Ready, or press Ready All to put every car on the strip.')
   end
 end
@@ -1962,12 +1962,12 @@ function RM_onDragReady(pid, rawData)
       if data.ready ~= false and pass.ready[i] == false then
         pass.ready[i] = true
         drag.sendLane(i, e, p, 1, 1)
-        print('[RaceManager] Drag: ' .. e.name .. ' is ready (lane ' .. i .. ')')
+        print('[PhoenixRM] Drag: ' .. e.name .. ' is ready (lane ' .. i .. ')')
         drag.announceIfAllReady(p)
       elseif data.ready == false and pass.ready[i] == true and race.readyCheck then
         pass.ready[i], pass.staged[i], pass.prestaged[i] = false, false, false
         MP.TriggerClientEvent(e.id, 'RM_DragLane', Util.JsonEncode({ release = true }))
-        print('[RaceManager] Drag: ' .. e.name .. ' is not ready any more')
+        print('[PhoenixRM] Drag: ' .. e.name .. ' is not ready any more')
       end
       break
     end
@@ -1987,7 +1987,7 @@ function RM_onDragReadyAll(pid)
     pass.ready[i] = true
     drag.sendLane(i, p.lanes[i], p, n, #todo)
   end
-  print(string.format('[RaceManager] Drag Ready All by %s: %d placed',
+  print(string.format('[PhoenixRM] Drag Ready All by %s: %d placed',
     MP.GetPlayerName(pid) or pid, #todo))
   broadcastDragState()
 end
@@ -2035,8 +2035,8 @@ function drag.waveOff(why)
   MP.TriggerClientEvent(-1, 'RM_DragAborted', Util.JsonEncode({ reason = 'waved off' }))
   releaseSpectators('drag')
   broadcastDragState()
-  MP.SendChatMessage(-1, '[RaceManager] Drag pass waved off (' .. why .. '). Re-staging.')
-  print('[RaceManager] Drag pass waved off: ' .. why)
+  MP.SendChatMessage(-1, '[PhoenixRM] Drag pass waved off (' .. why .. '). Re-staging.')
+  print('[PhoenixRM] Drag pass waved off: ' .. why)
 end
 
 function RM_onDragClear(pid)
@@ -2046,7 +2046,7 @@ function RM_onDragClear(pid)
   releaseSpectators('drag')
   saveLadder()
   broadcastDragState()
-  print('[RaceManager] Drag ladder cleared by ' .. (MP.GetPlayerName(pid) or pid))
+  print('[PhoenixRM] Drag ladder cleared by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
 -- Pull an entrant out: their passes are walkovers, not a lane that never
@@ -2065,7 +2065,7 @@ function RM_onDragWithdraw(pid, rawData)
         lineup.ids[e.id] = nil
       end
       if e.id then forceSpectate(e.id, 'Withdrawn from the drag ladder', 'drag') end
-      print('[RaceManager] Drag: ' .. e.name .. ' withdrawn by '
+      print('[PhoenixRM] Drag: ' .. e.name .. ' withdrawn by '
         .. (MP.GetPlayerName(pid) or pid))
       saveLadder()
       broadcastDragState()
@@ -2119,7 +2119,7 @@ function RM_onDragStaged(pid, rawData)
       pass.staged[i]    = data.staged == true
       pass.prestaged[i] = data.prestaged == true or pass.staged[i]
       if was ~= pass.staged[i] then
-        print(string.format('[RaceManager] Drag: %s %s lane %d',
+        print(string.format('[PhoenixRM] Drag: %s %s lane %d',
           lane.name, pass.staged[i] and 'staged in' or 'rolled out of', i))
       end
       broadcastDragPass()

@@ -1,5 +1,6 @@
 Phoenix Race Manager (PRM), hosted version
 ==========================================
+Version @VERSION@
 
 A BeamMP mod for running races. This version is for rented servers. It is the
 same mod as the full version, without the server files that start other programs.
@@ -20,9 +21,15 @@ FIRST LOGIN
   Change it there.
 
 UPDATE
-  Do the same again with the newer zip. Tracks, results and settings are kept.
+  Do the same again with the newer zip. Keep the Data folder inside
+  Resources/Server/PhoenixRM Server: it holds the tracks, results and settings.
+  The zip has no Data folder, so extracting it over the old files never touches
+  them. Newest version, always at this address:
+  https://github.com/Ashes-to-Light-Studios/Phoenix-Race-Manager-for-BeamMP/releases/latest/download/PhoenixRM-hosted.zip
 
 FOR THE HOST'S STAFF
+  Adding PRM to a catalog:
+      https://github.com/Ashes-to-Light-Studios/Phoenix-Race-Manager-for-BeamMP/blob/main/docs/GAME-HOSTS.md
   What the server files do:
     - Lua source only, not packed or obfuscated. Source and issues:
       https://github.com/Ashes-to-Light-Studios/Phoenix-Race-Manager-for-BeamMP

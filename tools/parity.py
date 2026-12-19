@@ -72,7 +72,7 @@ NORMALIZE = [
 ]
 
 # Server log chatter is not test output; it is the plugin narrating itself.
-CHATTER = re.compile(r"^\[RaceManager\]")
+CHATTER = re.compile(r"^\[(PhoenixRM|RaceManager)\]")
 
 
 def capture():

@@ -177,7 +177,7 @@ local appJson = readFile('ui/modules/apps/RaceManager/app.json')
 -- the stamp exists to prevent.
 local stamps = {
   ['tools/deploy.py']                      =
-    readFile('tools/deploy.py'):match("RELEASE_NAME%s*=%s*'RaceManager%-v([^']+)%.zip'"),
+    readFile('tools/deploy.py'):match("RELEASE_NAME%s*=%s*'PhoenixRM%-v([^']+)%.zip'"),
   ['server/RaceManager/main.lua']          = server:match("RM_BUILD%s*=%s*'([^']+)'"),
   ['lua/ge/extensions/raceManager.lua']    = client:match("RM_BUILD%s*=%s*'([^']+)'"),
   ['ui/modules/apps/RaceManager/app.js']   = appJs:match("APP_BUILD%s*=%s*'([^']+)'"),

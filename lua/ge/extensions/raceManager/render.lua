@@ -1,4 +1,4 @@
--- Race Manager: THE RENDERER, as its own module.
+-- PhoenixRM: THE RENDERER, as its own module.
 --
 -- Everything this mod draws in the 3D world: the palette, gate geometry and its
 -- cache, checkpoint and joker gates, the starting grid, pit stalls, direction

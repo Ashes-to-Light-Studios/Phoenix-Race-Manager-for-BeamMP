@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Build the Race Manager package and deploy it to a BeamMP server.
+"""Build the PhoenixRM package and deploy it to a BeamMP server.
 
     python3 tools/deploy.py                 build, then deploy to the server it finds
     python3 tools/deploy.py --build-only    just write dist/ and package/
     python3 tools/deploy.py --dry-run       say what it would do, write nothing
     python3 tools/deploy.py --server PATH   skip discovery, use this server
-    python3 tools/deploy.py --tidy          also attic loose Race Manager files
+    python3 tools/deploy.py --tidy          also attic loose PhoenixRM files
     python3 tools/deploy.py --force         write the plugin even with the server up
     python3 tools/deploy.py --no-tests      skip the suite (it already skips a tree that passed)
 
@@ -93,7 +93,7 @@ def server_files():
     )
     found.sort(key=lambda f: (f != SERVER_PLUGIN, f))
     return found
-RELEASE_NAME = 'RaceManager-v0.37.0.zip'
+RELEASE_NAME = 'PhoenixRM-v0.37.0.zip'
 # THE HOSTED ZIP: the same release for a rented server. Some game hosts refuse a
 # plugin that can start other programs, so it leaves out every server file that
 # does (tests/hosted_test.lua fails any other file that starts one). The plugin
@@ -109,7 +109,7 @@ HOSTED_README = 'installer/hosted/README.txt'
 CLIENT_ZIP = 'PhoenixRM Client.zip'
 SERVER_FOLDER = 'PhoenixRM Server'
 
-# Loose Race Manager files that collect in a server root from hand-installs.
+# Loose PhoenixRM files that collect in a server root from hand-installs.
 # Other mods' files are never in this list: tidying somebody else's install is
 # not this script's business.
 TIDY_ITEMS = ['app.html', 'app.js', 'app.json', 'app.zip', 'app(1).js',
@@ -204,7 +204,12 @@ def build_hosted(path, client, server_lua):
             if os.path.basename(f) not in FULL_ONLY:
                 z.write(f, inside + os.path.basename(f))
         z.write('LICENSE', inside + 'LICENSE')
-        z.write(HOSTED_README, inside + 'README.txt')
+        with open(HOSTED_README, encoding='utf-8') as f:
+            readme = f.read()
+        if '@VERSION@' not in readme:
+            raise SystemExit(HOSTED_README + ' has lost its @VERSION@')
+        version = RELEASE_NAME[len('PhoenixRM-v'):-len('.zip')]
+        z.writestr(inside + 'README.txt', readme.replace('@VERSION@', version))
 
 
 def find_server(explicit=None):
@@ -241,11 +246,11 @@ def find_server(explicit=None):
 
 
 def rival_plugins(server):
-    """Any OTHER Race Manager under Resources/Server.
+    """Any OTHER PhoenixRM under Resources/Server.
 
     BeamMP loads EVERY folder under Resources/Server as a plugin, so a folder
     named "deactivated_plugins" is not deactivated in the slightest. One sat
-    there for weeks holding a Race Manager from July, running beside the real
+    there for weeks holding a PhoenixRM from July, running beside the real
     one, registering the same events and keeping its own auth state. The admin
     logged in against the old copy, so End Session and Reset went to a plugin
     that was not running the race and the real one answered "unauthenticated".
@@ -383,7 +388,7 @@ def main():
     ap.add_argument('--force', action='store_true',
                     help='write the server plugin even while the server is up')
     ap.add_argument('--tidy', action='store_true',
-                    help='also move loose Race Manager files into _attic')
+                    help='also move loose PhoenixRM files into _attic')
     ap.add_argument('--no-tests', action='store_true',
                     help='deploy without the test suite')
     args = ap.parse_args()

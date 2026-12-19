@@ -208,7 +208,7 @@ local function release(fields)
   local r = {
     tag_name = 'v9.9.9', name = 'v9.9.9 - Faster pit stops', draft = false, prerelease = false,
     body = '## Added\n- A thing', assets = { {
-      name = 'RaceManager-v9.9.9.zip', size = 4096, digest = 'sha256:' .. string.rep('ab', 32),
+      name = 'PhoenixRM-v9.9.9.zip', size = 4096, digest = 'sha256:' .. string.rep('ab', 32),
       browser_download_url = 'https://evil.example/x.zip',
     } },
   }
@@ -225,15 +225,25 @@ do
   check(update.plainNotes('#### Fixed\n- one\n  **two**\nthree\n\nA new\nparagraph\n- next')
     == 'Fixed\n- one two three\n\nA new paragraph\n- next',
     'hard-wrapped lines are rejoined, bold at the start too, and a new item or paragraph is not')
-  check(r and r.download == 'https://github.com/' .. REPO .. '/releases/download/v9.9.9/RaceManager-v9.9.9.zip',
+  check(r and r.download == 'https://github.com/' .. REPO .. '/releases/download/v9.9.9/PhoenixRM-v9.9.9.zip',
     'the download URL is built from the repo and version, never the one GitHub sent')
   for _, tag in ipairs({ 'v9.9.9"&calc&"', 'v9.9', 'latest', '9.9.9', 'v9.9.9 ' }) do
     check(update.readRelease(release({ tag_name = tag }), REPO) == nil, 'tag "' .. tag .. '" is refused')
   end
   check(update.readRelease(release({ draft = true }), REPO) == nil, 'a draft is refused')
   local noAsset = release()
-  noAsset.assets[1].name = 'RaceManager-v9.9.8.zip'
+  noAsset.assets[1].name = 'PhoenixRM-v9.9.8.zip'
   check(update.readRelease(noAsset, REPO) == nil, 'a release without its own zip is refused')
+  for _, n in ipairs({ 'PhoenixRM-v9.9.9-hosted.zip', 'PhoenixRM-hosted.zip' }) do
+    local hosted = release()
+    hosted.assets[1].name = n
+    check(update.readRelease(hosted, REPO) == nil, n .. ' is never taken for the release')
+  end
+  local f = assert(io.open('.github/workflows/package.yml', 'r'))
+  local yml = f:read('a')
+  f:close()
+  check(yml:find('dist/PhoenixRM-${{ needs.package.outputs.tag }}.zip', 1, true),
+    'the workflow publishes the zip under the name the updater asks for')
   local noDigest = release()
   noDigest.assets[1].digest = nil
   check(select(2, update.readRelease(noDigest, REPO)):find('SHA%-256'), 'no SHA-256, no update')
@@ -395,7 +405,7 @@ end
 local function latestJson(version, zip, digest)
   return string.format('{"tag_name": "v%s", "name": "v%s - Faster pit stops", "draft": false, '
     .. '"prerelease": false, "body": "## Added\\n- A \\"quoted\\" thing", '
-    .. '"html_url": "https://github.com/x", "assets": [{"name": "RaceManager-v%s.zip", '
+    .. '"html_url": "https://github.com/x", "assets": [{"name": "PhoenixRM-v%s.zip", '
     .. '"size": %d, "digest": "sha256:%s", "browser_download_url": "https://evil.example/x.zip"}]}',
     version, version, version, #zip, digest or update.sha256(zip))
 end
@@ -530,8 +540,8 @@ spawned = {}
 RM_onUpdateStart(ADMIN, '{"version":"9.9.9"}')
 job = update.job
 check(update.state.phase == 'downloading' and update.state.method == 'relaunch',
-  'an admin starts it: downloading, to be restarted by Race Manager')
-check(job and job.url == 'https://github.com/' .. REPO .. '/releases/download/v9.9.9/RaceManager-v9.9.9.zip',
+  'an admin starts it: downloading, to be restarted by PhoenixRM')
+check(job and job.url == 'https://github.com/' .. REPO .. '/releases/download/v9.9.9/PhoenixRM-v9.9.9.zip',
   'from the github.com release, not the URL the reply carried')
 RM_onMapSwitch(ADMIN, '{"map":"gridmap_v2"}')
 check(maps.state.phase == 'idle', 'no map switch while an update is under way')
@@ -725,14 +735,14 @@ do
   check(exited == 0, 'still waiting a second before the grace runs out')
   tick()
   check(exited == 1 and spawned[#spawned]:find('relaunch', 1, true),
-    'nothing restarted it: Race Manager restarts it itself, as before')
+    'nothing restarted it: PhoenixRM restarts it itself, as before')
 
   -- No line to respell: restarted from here, said up front.
   reboot()
   newRelease('9.9.9', zip)
   RM_onUpdateStart(ADMIN, '{"version":"9.9.9"}')
   check(update.state.method == 'relaunch' and update.state.note:find('outside the Management Tool'),
-    'a config without UpdateReminderTime: Race Manager restarts it, and says so')
+    'a config without UpdateReminderTime: PhoenixRM restarts it, and says so')
   RM_onUpdateCancel(ADMIN)
 
   -- The config check is off: the same.
@@ -747,7 +757,7 @@ do
   newRelease('9.9.9', zip)
   RM_onUpdateStart(ADMIN, '{"version":"9.9.9"}')
   check(update.state.method == 'relaunch' and update.state.note:find('config check is off'),
-    'the tool\'s config check off: Race Manager restarts it, and says how to fix that')
+    'the tool\'s config check off: PhoenixRM restarts it, and says how to fix that')
   RM_onUpdateCancel(ADMIN)
   maps.probe = realProbe
 end
@@ -813,7 +823,7 @@ local function send(pid, data, opts)
     RM_onUpdateUpload(pid, string.format(
       '{"id":"%s","seq":%d,"total":%d,"size":%d,"name":"%s","data":"%s"}',
       id, i, opts.total or #parts, opts.size or #data,
-      opts.name or 'RaceManager-v10.0.0.zip', b64(parts[i])))
+      opts.name or 'PhoenixRM-v10.0.0.zip', b64(parts[i])))
   end
   return id, #parts
 end
@@ -911,7 +921,7 @@ freshUpload()
 send(ADMIN, string.rep('not a zip at all ', 40), { name = 'RaceManager.zip' })
 stopped('a file that is not a release is refused', 'not a zip')
 freshUpload()
-send(ADMIN, upZip, { name = 'RaceManager-v9.0.0.zip' })
+send(ADMIN, upZip, { name = 'PhoenixRM-v9.0.0.zip' })
 stopped('a file named for another version than it holds is refused', 'named v9.0.0')
 freshUpload()
 send(ADMIN, releaseZip(nil, UP_MAIN, zipOf({ { 'readme.txt', 'x' } })))
@@ -920,7 +930,7 @@ stopped('a release whose client zip lacks the mod is refused', 'has no')
 -- The same version as the server, or an older one: only when asked to.
 freshUpload()
 local sameMain = "-- same\nlocal RM_BUILD = '" .. CURRENT .. "'\nreturn 1\n"
-send(ADMIN, releaseZip(nil, sameMain), { name = 'RaceManager-v' .. CURRENT .. '.zip' })
+send(ADMIN, releaseZip(nil, sameMain), { name = 'PhoenixRM-v' .. CURRENT .. '.zip' })
 check(update.state.phase == 'ready' and update.state.target.version == CURRENT, 'the same version checks out')
 RM_onUpdateStart(ADMIN, '{"upload":true,"version":"' .. CURRENT .. '"}')
 check(update.state.phase == 'ready' and update.lastError:find('not newer', 1, true),

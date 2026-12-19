@@ -1,4 +1,4 @@
--- Race Manager: THE LEAGUE MANAGER LINK, an optional add-on that hands each
+-- PhoenixRM: THE LEAGUE MANAGER LINK, an optional add-on that hands each
 -- session's results to the league's Phoenix Racing League Manager (PRLM,
 -- phoenixrlm.com) as prm-results/1 JSON (docs/plans/PRLM-LINK.md).
 --
@@ -181,9 +181,9 @@ function M.link()
   elseif type(data.schema) ~= 'string' or not data.schema:match('^prlm%-link/%d+$') then
     why = 'Data/' .. M.FILE .. ' is not a link file from the League Manager'
   elseif data.schema ~= M.LINK_SCHEMA then
-    why = 'Data/' .. M.FILE .. ' is from a newer League Manager: update Race Manager'
+    why = 'Data/' .. M.FILE .. ' is from a newer League Manager: update PhoenixRM'
   elseif not M.checkSite(data.site) then
-    why = 'the site in Data/' .. M.FILE .. ' is not a web address Race Manager sends to'
+    why = 'the site in Data/' .. M.FILE .. ' is not a web address PhoenixRM sends to'
   elseif not M.checkKey(data.key) then
     why = 'the key in Data/' .. M.FILE .. ' is not a League Manager link key'
   elseif type(data.league) ~= 'table' or type(data.league.id) ~= 'string'
@@ -192,7 +192,7 @@ function M.link()
   end
   if why then
     cache.err = why
-    print('[RaceManager] League Manager: ' .. why .. '. Nothing is sent until it is replaced.')
+    print('[PhoenixRM] League Manager: ' .. why .. '. Nothing is sent until it is replaced.')
     return nil, why
   end
   cache.link = {
@@ -477,10 +477,10 @@ local function pinged(job, why, body)
   M.checked = { ok = why == nil, at = os.time(), error = why,
     league = league and clean(league, 80) or nil }
   if why then
-    print('[RaceManager] League Manager: the test failed: ' .. why)
+    print('[PhoenixRM] League Manager: the test failed: ' .. why)
     notice(job.notify, 'Test failed: ' .. why .. '.')
   else
-    print('[RaceManager] League Manager: the test reached ' .. tostring(M.checked.league))
+    print('[PhoenixRM] League Manager: the test reached ' .. tostring(M.checked.league))
     notice(job.notify, 'Linked to ' .. (M.checked.league or 'the League Manager') .. '.')
   end
   push()
@@ -524,7 +524,7 @@ local function loadedTonight(job, why, body)
         heats = race.heat_format == true or nil,
         entered = type(doc.entries) == 'table' and #doc.entries or 0,
       }
-      print('[RaceManager] League Manager: tonight is ' .. M.tonight.name
+      print('[PhoenixRM] League Manager: tonight is ' .. M.tonight.name
         .. (M.tonight.track and (' at ' .. M.tonight.track) or '')
         .. (M.tonight.date and (' (' .. M.tonight.date .. ')') or '')
         .. ', ' .. M.tonight.entered .. ' entered')
@@ -533,7 +533,7 @@ local function loadedTonight(job, why, body)
       return push()
     end
   end
-  print('[RaceManager] League Manager: could not load tonight\'s race: ' .. why)
+  print('[PhoenixRM] League Manager: could not load tonight\'s race: ' .. why)
   notice(job.notify, 'Could not load tonight\'s race: ' .. why .. '.')
   push()
 end
@@ -546,7 +546,7 @@ local function sent(job, why, again, never, body)
     M.tries[name] = nil
     local url = reviewUrl(body, link)
     M.last = { ok = true, what = job.what, at = os.time(), url = url }
-    tell('[RaceManager] ' .. job.what:gsub('^%l', string.upper) .. ' sent to '
+    tell('[PhoenixRM] ' .. job.what:gsub('^%l', string.upper) .. ' sent to '
       .. (link and link.league.name or 'the League Manager')
       .. (url and (': review them at ' .. url) or '.'))
     return push()
@@ -562,20 +562,20 @@ local function sent(job, why, again, never, body)
     os.remove(at(outboxDir() .. '/' .. name))
     M.tries[name] = nil
     M.last = { ok = false, what = job.what, at = os.time(), error = why }
-    tell('[RaceManager] League Manager: the ' .. job.what .. ' were not sent: ' .. why
+    tell('[PhoenixRM] League Manager: the ' .. job.what .. ' were not sent: ' .. why
       .. '. The file is kept in Data/prlm/refused for Smart Import.')
     return push()
   end
   if again and t.n < M.TRIES then
     local delay = M.WAIT[t.n] or 120
     t.notBefore = os.time() + delay
-    print('[RaceManager] League Manager: ' .. why .. '; trying the ' .. job.what .. ' again in '
+    print('[PhoenixRM] League Manager: ' .. why .. '; trying the ' .. job.what .. ' again in '
       .. delay .. 's')
     return push()
   end
   M.stalled = true
   M.last = { ok = false, what = job.what, at = os.time(), error = why }
-  tell('[RaceManager] League Manager: the ' .. job.what .. ' were not sent (' .. why
+  tell('[PhoenixRM] League Manager: the ' .. job.what .. ' were not sent (' .. why
     .. '). They wait on the server: Retry is on the Admin tab.')
   push()
 end
@@ -671,7 +671,7 @@ end
 local seq = 0
 function M.enqueue(name, text)
   if outboxCount() >= M.MAX_OUTBOX then
-    tell('[RaceManager] League Manager: ' .. M.MAX_OUTBOX .. ' results are already waiting to '
+    tell('[PhoenixRM] League Manager: ' .. M.MAX_OUTBOX .. ' results are already waiting to '
       .. 'send, so these are not queued. They are on the admins\' PCs if Save results is on.')
     return false
   end
@@ -680,7 +680,7 @@ function M.enqueue(name, text)
   seq = seq + 1
   local file = string.format('%d_%03d_%s', os.time(), seq % 1000, name)
   if not writeFile(at(outboxDir() .. '/' .. file), text) then
-    tell('[RaceManager] League Manager: could not write to ' .. outboxDir()
+    tell('[PhoenixRM] League Manager: could not write to ' .. outboxDir()
       .. ', so these results are not sent.')
     return false
   end
@@ -721,7 +721,7 @@ function M.session(kind, data)
   -- 3. To PRLM, from the outbox.
   if M.online() then
     if #text > M.MAX_BYTES then
-      tell('[RaceManager] League Manager: these results are too large to send (' .. #text
+      tell('[PhoenixRM] League Manager: these results are too large to send (' .. #text
         .. ' bytes). Import the .json file in Smart Import instead.')
     elseif M.enqueue(name, text) then
       kept = true
@@ -822,7 +822,7 @@ function M.warm()
   M.clearJob()
   local link, why = M.link()
   if not link then
-    if why then print('[RaceManager] League Manager: ' .. why) end
+    if why then print('[PhoenixRM] League Manager: ' .. why) end
     return
   end
   local old = os.time() - M.KEEP_DAYS * 86400
@@ -830,12 +830,12 @@ function M.warm()
     local made = tonumber(name:match('^(%d+)_'))
     if made and made < old then
       os.remove(at(outboxDir() .. '/' .. name))
-      print('[RaceManager] League Manager: dropped ' .. name .. ', unsent for '
+      print('[PhoenixRM] League Manager: dropped ' .. name .. ', unsent for '
         .. M.KEEP_DAYS .. ' days')
     end
   end
   local waiting = outboxCount()
-  print('[RaceManager] League Manager: linked to ' .. link.league.name
+  print('[PhoenixRM] League Manager: linked to ' .. link.league.name
     .. (link.label and (' (' .. link.label .. ')') or '') .. ', key ' .. M.hint(link.key)
     .. (M.online() and '' or '. This server does not go online by itself, so results go to '
       .. 'the admins\' PCs for the feed\'s League Manager page to send')

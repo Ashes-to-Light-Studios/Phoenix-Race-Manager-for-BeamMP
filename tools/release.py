@@ -42,7 +42,7 @@ STAMPS = [
     ('ui/modules/apps/RaceManagerRadar/app.json', r'"version": "([^"]*)",', '"version": "{v}",'),
     ('ui/modules/apps/RaceManagerMap/app.json', r'"version": "([^"]*)",', '"version": "{v}",'),
     ('ui/modules/apps/RaceManagerTires/app.json', r'"version": "([^"]*)",', '"version": "{v}",'),
-    ('tools/deploy.py', r"^RELEASE_NAME = 'RaceManager-v([^']*)\.zip'", "RELEASE_NAME = 'RaceManager-v{v}.zip'"),
+    ('tools/deploy.py', r"^RELEASE_NAME = 'PhoenixRM-v([^']*)\.zip'", "RELEASE_NAME = 'PhoenixRM-v{v}.zip'"),
 ]
 CHANGELOG = 'CHANGELOG.md'
 # One file per branch, so two branches never edit the same lines of
