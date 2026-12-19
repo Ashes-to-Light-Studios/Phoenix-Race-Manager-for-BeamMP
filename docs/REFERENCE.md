@@ -6226,7 +6226,7 @@ zip. So the new plugin, as it starts:
 
 The installers do the same before the server starts, so no restart is needed
 after them. **Update and restart** from the game cannot make this jump: the
-updater in 0.23.x and older does not know the new folders and refuses the
+updater in 0.24.0 and older does not know the new folders and refuses the
 release, changing nothing. Update by hand or with an installer once. On your own machine, `PRM-Setup.exe` (Windows) or
 `PRM-Install.sh` (Linux) does all of this and keeps the old files in `_attic/`.
 
@@ -6304,9 +6304,9 @@ GitHub allows 60 unsigned requests an hour from one address; the server asks at
 each start, when an admin presses **Check now**, and when an admin logs in to a
 server that has not looked for six hours. The first release with the updater is
 installed with `PRM-Setup.exe`, `PRM-Install.sh` or by hand; each release after
-it can be installed from the game. Servers on 0.36.1 or older do that once more,
-because the zip had another name then: use the installer,
-[Install from this PC](#installing-from-your-pc) or [by hand](#updating-by-hand).
+it can be installed from the game. Servers on 0.25.0 to 0.36.1 look for the zip
+under the name it had then, so each release carries a second copy of it under
+that name. It is the same file: for anything else, use the PhoenixRM one.
 
 **What it trusts.** The SHA-256 check proves the download is the file the repo
 published, not who published it. So an update only ever starts when an admin
