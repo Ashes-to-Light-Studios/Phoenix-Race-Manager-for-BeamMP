@@ -4,13 +4,13 @@ Pit stalls are boxes drivers stop in for fuel, tires and repair. They never touc
 
 **Place the stalls**
 1. Load your track and open Track on the menu bar.
-2. In the Pit group, click Stalls. Drive into each stall facing the way a car parks in it and press + Place Pit Stall Here. Stalls are amber, labelled PIT 1, PIT 2 and so on.
+2. In the Pit group, click Stalls. Drive into each stall facing the way a car parks in it and press + Place Pit Stall Here. Stalls are amber, labelled PIT 1, PIT 2...
 3. Stalls are 3.5 by 6 m by default. Click one in the list to resize it, and the next one you place takes the same size.
 4. Optional: on the In and Out tabs, drive through the pit entry and exit the way cars use them and press + Place Pit Entry Here and + Place Pit Exit Here. They mark the lane for the speed limit.
 5. In Track Layouts, select your track and press Overwrite.
 
 **Pit stops**
-A driver has to come to a stop inside the box. The car is held, serviced and released. Drivers pick Fuel, Tires and Repair with the PIT buttons in their driver bar, or with keys under Options, Controls, Bindings, Gameplay. All three are on to start. The stop lasts as long as its services: repair 5 s, a set of tires 6 s, fuel by how empty the tank is.
+Stop inside the box. The car is held, serviced and released. Drivers pick Fuel, Tires and Repair with the PIT buttons in their driver bar, or with keys under Options, Controls, Bindings, Gameplay. All are on to start. The button beside Fuel sets how full: 100, 75, 50 or 25%. The stop lasts as long as its services: repair 5 s, a set of tires 6 s, fuel by how much goes in.
 
 **Race rules**
 Open Race on the menu bar, then Pits:
