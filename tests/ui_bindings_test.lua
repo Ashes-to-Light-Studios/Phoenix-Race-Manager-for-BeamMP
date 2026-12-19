@@ -3188,7 +3188,7 @@ do
   local directive = tjson:match('"directive"%s*:%s*"([%w]+)"')
   expect(directive ~= nil and tjs:find(".directive('" .. directive .. "'", 1, true) ~= nil,
     'the Tires app.json names the directive its app.js registers')
-  expect(tjson:find('"name"%s*:%s*"Tires %(PRM%)"') ~= nil, 'it is named Tires (PRM)')
+  expect(tjson:find('"name"%s*:%s*"PRM %- Tires"') ~= nil, 'it is named PRM - Tires')
   expect(not thtml:find('{{', 1, true) and not thtml:find('%sng%-%a+='), 'the Tires template binds nothing')
   expect(not tjs:find('$evalAsync', 1, true) and not tjs:find('$apply', 1, true),
     'and the Tires app never starts a digest')

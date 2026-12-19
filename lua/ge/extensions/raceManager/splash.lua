@@ -128,11 +128,11 @@ local function body(im)
   im.TextWrapped('Qualifying, grids, race control, live timing and results all run '
     .. 'from its HUD apps. Add them to your screen to join in:')
   im.Spacing()
-  bullet(im, 'Phoenix Race Manager (PRM)', 'required: timing, race entry and results.')
-  bullet(im, 'Race Lights (PRM)', 'optional: start lights, flags and the drag tree.')
-  bullet(im, 'Radar (PRM)', 'optional: the cars around you and how close they are.')
-  bullet(im, 'Track Map (PRM)', 'optional: the track from above with every car on it.')
-  bullet(im, 'Tires (PRM)', 'optional: tread, temperature and grip of each tire, and what your next '
+  bullet(im, 'PRM - Phoenix Race Manager', 'required: timing, race entry and results.')
+  bullet(im, 'PRM - Race Lights', 'optional: start lights, flags and the drag tree.')
+  bullet(im, 'PRM - Radar', 'optional: the cars around you and how close they are.')
+  bullet(im, 'PRM - Track Map', 'optional: the track from above with every car on it.')
+  bullet(im, 'PRM - Tires', 'optional: tread, temperature and grip of each tire, and what your next '
     .. 'pit stop changes, when the server has tire wear or warm-up on.')
   im.Spacing()
   colored(im, MUTED, 'HUD Apps > Edit layout > Add app. The search is filled in for you.')

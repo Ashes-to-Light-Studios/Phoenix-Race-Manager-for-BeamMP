@@ -1,5 +1,5 @@
 {
-  "name": "Phoenix Race Manager (PRM)",
+  "name": "PRM - Phoenix Race Manager",
   "author": "Phoenix",
   "version": "0.37.0",
   "description": "Required. Multiplayer race control with league regulations: qualifying, grid generation, 3D checkpoint gates, rallycross joker laps, vehicle reset limits with forced spectating, a locked vehicle/setup garage list, and a minimalist resizable driver leaderboard.",

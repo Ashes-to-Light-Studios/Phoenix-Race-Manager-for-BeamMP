@@ -87,7 +87,7 @@ local function gripOf(wear, heat)
   return g
 end
 
--- The HUD (the panel's TIRES readout and the Tires (PRM) app): our driven
+-- The HUD (the panel's TIRES readout and the PRM - Tires app): our driven
 -- car's tires, front left first. heat: 0 cold, 1 at working heat. pit: the
 -- set the next stop changes, all of them with wear off, or nil.
 local function push(id)

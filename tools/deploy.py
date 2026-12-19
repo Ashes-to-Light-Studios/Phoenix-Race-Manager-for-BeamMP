@@ -58,6 +58,7 @@ CLIENT_TREES = [
     'ui/modules/apps/RaceManagerRadar',
     'ui/modules/apps/RaceManagerMap',
     'ui/modules/apps/RaceManagerTires',
+    'locales/translations',
 ]
 
 

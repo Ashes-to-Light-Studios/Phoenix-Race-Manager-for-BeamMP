@@ -96,7 +96,7 @@ because it starts from a standing grid (see [Step 5](#step-5--qualifying)).
 ### Step 1 - Open the app
 
 Join the BeamMP server, open the HUD Apps list (**Pause menu → System → HUD
-Apps**; *UI Apps* before BeamNG v0.39), and add **Phoenix Race Manager (PRM)** (it's required, and
+Apps**; *UI Apps* before BeamNG v0.39), and add **PRM - Phoenix Race Manager** (it's required, and
 listed under the *Racing* and *Info* categories). The header shows the
 current session phase (Waiting / Qualifying / Grid Locked / Countdown /
 Racing / Race Over), the race clock, and your checkpoint progress (`CP 2/5`)
@@ -104,10 +104,10 @@ while you're on track.
 
 Four optional apps sit beside it under *Racing*, each a box of its own to
 place and size, and none needed to race:
-[Race Lights (PRM)](#race-lights-prm) (start lights, flags and the drag tree),
-[Radar (PRM)](#radar-prm) (the cars around you),
-[Track Map (PRM)](#track-map-prm) (the track from above with every car on it) and
-[Tires (PRM)](#tires-prm) (your tires' tread, heat and grip).
+[PRM - Race Lights](#race-lights-prm) (start lights, flags and the drag tree),
+[PRM - Radar](#radar-prm) (the cars around you),
+[PRM - Track Map](#track-map-prm) (the track from above with every car on it) and
+[PRM - Tires](#tires-prm) (your tires' tread, heat and grip).
 Searching the list for *PRM* finds all five, and the welcome window that opens
 when you join names them and opens the list for you.
 
@@ -764,7 +764,7 @@ it rather than just over.
   speed, and is told **SLOW DOWN** until it gets there: the
   `SLOW DOWN · 55 MPH · LIMIT 40 MPH` badge, the HUD line
   *SLOW DOWN: the pit lane speed is 40 MPH (64 KM/H).* and the **SLOW DOWN**
-  light on Race Lights (PRM). Brake for the pit entry as you would for a
+  light on PRM - Race Lights. Brake for the pit entry as you would for a
   corner.
 - **Where the pit lane is.**
   - **With a Pit In and a Pit Out** (the [In and Out](#mandatory-pit-stops)
@@ -1892,7 +1892,7 @@ warning 1/2`, `... +5.0s`, `... lift 3.0s owed`, `Alice lift served`,
 `LIFT OFF THE THROTTLE: 3.0s - 22s to serve`, counting down while it is being
 served, with the green-flag running left to serve it in. It does not time out
 like the other HUD lines: it stays until the lift is served or turned into
-time. [Race Lights (PRM)](#race-lights-prm) shows the same as a meter.
+time. [PRM - Race Lights](#race-lights-prm) shows the same as a meter.
 
 - The countdown runs while the throttle is off (5% or less), the car is doing
   at least 5 m/s, the race is green, and the car is not held (a pit stop, the
@@ -2026,7 +2026,7 @@ Black flag button is off and says why, and an unserved lift is the seconds.
 **What the driver sees.** A black `BLACK FLAG` band saying what to do, by when
 and why, the same line on the HUD until the flag is served or withdrawn, a black
 flag in the header, `BLACK FLAG` in the driver bar, and black lamps in
-[Race Lights (PRM)](#race-lights-prm). The board shows `BLACK` beside the name,
+[PRM - Race Lights](#race-lights-prm). The board shows `BLACK` beside the name,
 and the [broadcast feed](#broadcast-feed) has `blackFlag`.
 
 ### Race control
@@ -2713,7 +2713,7 @@ as shipped.
   - **Freeze at the call**: every car on track at once.
 - **Over it, a car is told to SLOW DOWN** until it is back at the speed: a
   `SLOW DOWN · 68 MPH · LIMIT 50 MPH` badge on the driver bar, a blinking
-  **SLOW DOWN** light on Race Lights (PRM), and the HUD line. It comes on 2 MPH
+  **SLOW DOWN** light on PRM - Race Lights, and the HUD line. It comes on 2 MPH
   over, held for half a second, and goes off at the speed itself, so a car
   riding the number does not flicker.
 - **The limiter holds it.** With **Caution limiter** on (as shipped), every car
@@ -5451,7 +5451,7 @@ these were collapsed sections.
 | **Map** | drivers | Call a vote to switch maps, while voting is open |
 | **Admin** | admins | Master passwords, results housekeeping, the map switch, display names |
 | Gates (two posts) ▾ | everyone | Checkpoints, pit lane and joker gate, each on or off, on your screen only (see [Seeing the checkpoints](#seeing-the-checkpoints)) |
-| 🔊 | everyone | Start sounds on or off (see [Race Lights (PRM)](#race-lights-prm)) |
+| 🔊 | everyone | Start sounds on or off (see [PRM - Race Lights](#race-lights-prm)) |
 
 **Never behind the menu:** the header (phase, clock, flag), the READY banner, a
 map vote in progress, and the banners for spectating, the pit box, ghosting and
@@ -5555,11 +5555,13 @@ Practice and kept after **End Practice**.
   so there is something to time. Clearing the track, or deleting its layout,
   forgets it. Kept in `Data/practice.json` with the switch.
 
-## Race Lights (PRM)
+<a id="race-lights-prm"></a>
+
+## PRM - Race Lights
 
 An optional second app in the same mod: the start lights, the flags and the drag tree in a
-box of their own, so a driver can put them where they already look. Add **Race Lights
-(PRM)** from the game's HUD Apps list (UI Apps before v0.39), under
+box of their own, so a driver can put them where they already look. Add **PRM - Race
+Lights** from the game's HUD Apps list (UI Apps before v0.39), under
 **Racing**, and place and size it like any other app. It is invisible until it
 has something to show, and shows itself for six seconds when it loads so you
 can see where it went.
@@ -5635,10 +5637,12 @@ The lift meter is the exception, pushed up to ten times a second while a lift
 is being served and only when what it shows moved. It adds nothing to the work
 the main panel does on each timing update.
 
-## Radar (PRM)
+<a id="radar-prm"></a>
+
+## PRM - Radar
 
 An optional third app in the same mod: the cars around you and how close they are. Add
-**Radar (PRM)** from the game's HUD Apps list (under **Racing**) and place
+**PRM - Radar** from the game's HUD Apps list (under **Racing**) and place
 and size it like any other app. It fades away when nobody is within range and
 comes back the moment somebody is; it shows itself for six seconds when it loads
 so you can see where it went.
@@ -5670,10 +5674,12 @@ four times a second. With a car in range it sends a short list of the nearby
 cars twenty times a second, and the app moves a fixed set of shapes with no
 Angular bindings, so it adds nothing to the work the main panel does.
 
-## Track Map (PRM)
+<a id="track-map-prm"></a>
+
+## PRM - Track Map
 
 An optional fourth app in the same mod: the loaded track from above, north up,
-with every car on it. Add **Track Map (PRM)** from the game's HUD Apps list
+with every car on it. Add **PRM - Track Map** from the game's HUD Apps list
 (under **Racing**) and place and size it like any other app. Your car is
 orange; the others carry their team color, and their place while a session
 runs (their car number otherwise). The orange tick is the start/finish gate,
@@ -5738,11 +5744,13 @@ and stops a few seconds after they stop. Each push is a short list of
 positions, and the app moves a fixed set of markers with no Angular bindings.
 With the app closed and no map overlay open, nothing is read or sent at all.
 
-## Tires (PRM)
+<a id="tires-prm"></a>
+
+## PRM - Tires
 
 An optional fifth app in the same mod, for drivers who want more than the
 `TIRES` readout in the driver bar: your car from above, front up, with a tire
-at each corner. Add **Tires (PRM)** from the game's HUD Apps list (under
+at each corner. Add **PRM - Tires** from the game's HUD Apps list (under
 **Racing**) and place and size it like any other app; it is drawn to be read
 small, 200 by 150 as it comes. It shows while the server has
 [tire wear](#tire-wear) or [tire warm-up](#tire-warm-up) on, and is invisible

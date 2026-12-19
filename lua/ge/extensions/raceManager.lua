@@ -5734,7 +5734,7 @@ M.onTireWear  = pit.wear.onReport
 M.onTireHello = pit.wear.onHello
 -- The driver's own switch: tires off between events, where race control allows.
 M.setTiresOff = pit.wear.setMine
--- The Tires (PRM) HUD app, as it mounts.
+-- The PRM - Tires HUD app, as it mounts.
 M.tiresResend = pit.wear.refresh
 
 -- ---------------------------------------------------------------------------

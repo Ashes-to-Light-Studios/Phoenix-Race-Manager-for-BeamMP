@@ -1,7 +1,7 @@
 angular.module('beamng.apps')
 
 /**
- * Tires (PRM): this driver's own tires from above, a corner each: the tread
+ * PRM - Tires: this driver's own tires from above, a corner each: the tread
  * left, the heat and the grip, and which tires the next pit stop changes.
  *
  * NO ANGULAR BINDINGS. lua/ge/extensions/raceManager/tires.lua pushes
@@ -165,7 +165,7 @@ angular.module('beamng.apps')
         var pitSet = on && typeof data.pit === 'string' ? data.pit : null;
         ['fl', 'fr', 'rl', 'rr'].forEach(function (k) { drawCorner(k, best[k], count[k] || 0, data || {}, pitSet); });
         if (preview) {
-          caption.textContent = 'TIRES (PRM)';
+          caption.textContent = 'PRM - TIRES';
         } else {
           caption.textContent = pitSet ? 'NEXT STOP: ' + (SET_TEXT[pitSet] || 'TIRES') : '';
         }
