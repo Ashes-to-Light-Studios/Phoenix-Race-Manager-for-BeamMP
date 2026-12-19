@@ -363,8 +363,9 @@ angular.module('beamng.apps')
         repair: 5, tires: 1.5, tireSet: 6, fuel: 2, fuelTank: 15, fuelLimit: 0,
         allowFuel: true, allowTires: true, allowRepair: true, tireChange: 'single', lockPlan: false };
       // What this driver's next stop does (the client Lua owns it). tireSet:
-      // which tires, with tire wear on.
-      $scope.pitPlan = { fuel: true, repair: true, tires: true, tireSet: 'all' };
+      // which tires, with tire wear on. fuelTo: how full the fuel leaves the
+      // car, in percent.
+      $scope.pitPlan = { fuel: true, repair: true, tires: true, tireSet: 'all', fuelTo: 100 };
       // Tires and brake cooling, the server's rules: on every driver's own car.
       // optOut: drivers may switch all of it off for their own car between
       // events. flat: a tire worn to 0% goes flat. resetFresh: a reset in a
@@ -3330,7 +3331,8 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           if (data.pitPlan) {
             $scope.pitPlan = { fuel: data.pitPlan.fuel === true, repair: data.pitPlan.repair === true,
               tires: data.pitPlan.tires === true,
-              tireSet: typeof data.pitPlan.tireSet === 'string' ? data.pitPlan.tireSet : 'all' };
+              tireSet: typeof data.pitPlan.tireSet === 'string' ? data.pitPlan.tireSet : 'all',
+              fuelTo: typeof data.pitPlan.fuelTo === 'number' ? data.pitPlan.fuelTo : 100 };
           }
           if ($scope.pitActive) { $scope.pitEndsAt = Date.now() + $scope.pitLeft * 1000; }
           pitTickerOn($scope.pitActive);
@@ -7059,6 +7061,10 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       };
       $scope.pitPlanShown = function () {
         return $scope.pitRoute && $scope.pitRoute.length > 0 && !$scope.spectating;
+      };
+      // How full the next stop's fuel leaves the car: the next step.
+      $scope.cyclePitFuelTo = function () {
+        bngApi.engineLua('raceManager.setPitFuelTo()');
       };
       // The tires the next stop changes, with tire wear on: the next set.
       $scope.cyclePitTireSet = function () {

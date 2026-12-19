@@ -468,7 +468,9 @@ the Race Entry row of the full panel and in the driver bar (`PIT Fuel Tires
 Repair`), and three keys flip them (**Options → Controls → Bindings →
 Gameplay**: **PRM pit stop: fuel on/off**, **tires on/off** and **repair
 on/off**). Only the services race control allows are offered (see **What
-drivers may pit for** below). With [tire wear](#tire-wear) on, one more button
+drivers may pit for** below). A button beside Fuel, and a key (**PRM pit stop:
+fuel amount**), pick how full the stop leaves the tank (see **Fuel to** below).
+With [tire wear](#tire-wear) on, one more button
 and key (**PRM pit stop: tire set**) pick which tires a stop changes: all four,
 a pair (the fronts, the rears, the lefts or the rights) or one tire, as finely
 as race control allows. Picking a set turns Tires on. The plan is read as the
@@ -483,7 +485,7 @@ for the services it does, added together:
 |---|---|---|
 | **Repair** | BeamNG's reset: the whole car back to new. Without it the car keeps its damage | `pitRepairSeconds`, 5 s as shipped |
 | **Tires** | New tires: all of them with tire wear off, the chosen ones with it on | `pitTireSetSeconds` for all four (6 s as shipped), `pitTireSeconds` a tire for fewer (1.5 s) |
-| **Fuel** | Fills every fuel tank (and battery) to full, in place, or to race control's **Pit fuel limit**. Without it the car leaves with the fuel it came in with, reset or not | `pitFuelSeconds` once any fuel goes in (2 s), plus `pitFuelTankSeconds` for a whole tank (15 s), less for a part-full one |
+| **Fuel** | Fills every fuel tank (and battery) to full, in place, to the driver's **Fuel to** percent, or to race control's **Pit fuel limit**. Without it the car leaves with the fuel it came in with, reset or not | `pitFuelSeconds` once any fuel goes in (2 s), plus `pitFuelTankSeconds` for a whole tank (15 s), less for a part-full one |
 
 **A reset fixes everything, so a stop pays for what its reset fixed.** The
 only way BeamNG fixes a flat is the reset that repairs the whole car. A Repair
@@ -512,6 +514,17 @@ The driver is told what the stop does as it starts: `PIT STOP: REPAIR 5s + FUEL
 9.5s`, `PIT STOP: TANK FULL` or `PIT STOP: NO SERVICE`, with any wrong stall,
 penalty or black flag seconds after it.
 
+**Fuel to** is each driver's own: the button beside Fuel (`To 100%`) steps
+through 100, 75, 50 and 25% of what the car holds, 100% to begin with. Less
+fuel is a shorter stop and a lighter car. Picking one turns Fuel on, and it
+stays, stop after stop, until the driver changes it. Every fuel tank on the car
+counts together, and a battery charges to the same percent. The stop pays for
+what goes in: a tank at 25% filled to 50% takes 2 + 3.75 = 5.8 s as shipped
+(`PIT STOP: FUEL 5.8s (TO 50%)`). A car already holding more keeps it and pays
+no fuel time (`PIT STOP: NO FUEL NEEDED (TO 50%)`). With a **Pit fuel limit** as
+well, the lower of the two stops the fill. **Lock strategy** fills to 100%, or
+to the limit.
+
 **Pit fuel limit** (under **Race → Pits**, `pitFuelLimit`, off as shipped) is
 the most fuel a stop fills a car to, in liters, the unit the game sets fuel in.
 Every fuel tank on the car counts together: a car with room for 90 L, limited to
@@ -536,7 +549,7 @@ ALLOWED`, and no stop does it:
 - **All off:** a stop is a stop and go. It still counts for a mandatory stop and
   still serves penalty seconds.
 - **Lock strategy** (beside them): every stop gets every service turned on
-  there, all four tires included, whatever a driver picked. The drivers' pit
+  there, all four tires and a full tank included, whatever a driver picked. The drivers' pit
   buttons show the stop, greyed out, and their keys answer `PIT: STRATEGY
   LOCKED`. Unlocked, each driver's own plan is back as they left it.
 

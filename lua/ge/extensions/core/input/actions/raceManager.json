@@ -82,5 +82,11 @@
     "title": "PRM pit stop: tire set",
     "desc": "With tire wear on, which tires your next pit stop changes: the next of all four, a pair or one tire that race control allows",
     "onDown": "if raceManager and raceManager.setPitTireSet then raceManager.setPitTireSet() end"
+  },
+  "raceManager_pitFuelTo": {
+    "cat": "gameplay", "order": 3024, "ctx": "tlua",
+    "title": "PRM pit stop: fuel amount",
+    "desc": "How full your next pit stop leaves the tank: the next of 100, 75, 50 or 25 percent",
+    "onDown": "if raceManager and raceManager.setPitFuelTo then raceManager.setPitFuelTo() end"
   }
 }

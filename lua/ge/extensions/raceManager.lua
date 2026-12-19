@@ -896,7 +896,8 @@ local pit = {
   -- tireSet: the tires a stop changes with wear on ('all', 'front', 'rear',
   -- 'left', 'right', or one corner 'fl', 'fr', 'rl', 'rr'). With wear off
   -- every tire is alike, so all of them. pit.effective is what is done.
-  plan = { fuel = true, repair = true, tires = true, tireSet = 'all' },
+  -- fuelTo: how full the fuel leaves the car, in percent (pit.FUEL_STEPS).
+  plan = { fuel = true, repair = true, tires = true, tireSet = 'all', fuelTo = 100 },
   -- Each service's seconds: the server's (pitStopRule), TUNE until it says.
   -- tires: a tire; tireSet: a whole set at once.
   times = { repair = TUNE.PIT_HOLD_SEC, tires = TUNE.PIT_TIRE_SEC, tireSet = TUNE.PIT_TIRE_SET_SEC,
@@ -920,9 +921,10 @@ local pit = {
   -- nil). The target is sent again after the reset, which refills the tanks
   -- to the starting fuel whenever it lands. fuelAsked: no fresh read existed,
   -- one was asked for at the stop. fuelTo: the liters the fuel limit fills
-  -- the car to, when the limit and not the tanks is what stops the fill.
+  -- the car to, when the limit and not the tanks or the plan is what stops the
+  -- fill. fuelPct: the plan's fuelTo as the stop began.
   vehId = nil, reset = false, fuelWanted = false, fuelSec = 0, fuelTarget = nil, fuelAsked = false,
-  fuelTo = nil,
+  fuelTo = nil, fuelPct = 100,
   -- Why this stop charges the repair ('chosen', 'damaged') and the tires
   -- ('chosen', 'flat'), or nil: not charged. tireSet: the chosen set's wheels
   -- with wear on (nil: every tire), tireLabel its name; tireNames: the tires
@@ -5072,11 +5074,13 @@ function pit.stopText()
   if pit.tiresBy then svc[#svc + 1] = pit.tireText() end
   if pit.fuelSec > 0 then
     svc[#svc + 1] = string.format('FUEL %.1fs', pit.fuelSec)
-      .. (pit.fuelTo and string.format(' (TO %gL)', pit.fuelTo) or '')
+      .. (pit.fuelTo and string.format(' (TO %gL)', pit.fuelTo)
+        or pit.fuelPct < 100 and string.format(' (TO %d%%)', pit.fuelPct) or '')
   end
   if #svc == 0 then
     svc[1] = not pit.fuelWanted and 'NO SERVICE' or pit.fuelAsked and 'FUEL'
-      or pit.fuelTo and string.format('FUEL LIMIT %gL', pit.fuelTo) or 'TANK FULL'
+      or pit.fuelTo and string.format('FUEL LIMIT %gL', pit.fuelTo)
+      or pit.fuelPct < 100 and string.format('NO FUEL NEEDED (TO %d%%)', pit.fuelPct) or 'TANK FULL'
   end
   local t = 'PIT STOP: ' .. table.concat(svc, ' + ')
   if pit.wrong > 0 then
@@ -5181,6 +5185,7 @@ function pit.update(dt)
   local read   = pit.tanks
   if read and (read.veh ~= pit.vehId or localTime - read.at > TUNE.PIT_FUEL_STALE) then read = nil end
   pit.fuelWanted = plan.fuel == true
+  pit.fuelPct  = plan.fuelTo
   pit.repairBy = plan.repair == true and 'chosen' or nil
   pit.tiresBy  = plan.tires == true and 'chosen' or nil
   -- With wear on, tires are changed where the car stands, unless a flat needs
@@ -5210,11 +5215,11 @@ function pit.update(dt)
   pit.settleLeft = pit.reset and TUNE.PIT_SETTLE_SEC or 0
   pit.fuelDue  = 0
   -- No fresh read: asked for now (filled where it stands if nothing resets
-  -- and no fuel limit applies: with one, the read's answer sends the fill).
+  -- and the fill is to full: short of it, the read's answer sends the fill).
   -- Under a reset it may land after it, so only a fill is put back.
   if pit.fuelAsked then
     pcall(veh.queueLuaCommand, veh, string.format(pit.READ,
-      (pit.fuelWanted and not pit.reset and pit.fuelLimit <= 0) and 'true' or 'false'))
+      (pit.fuelWanted and not pit.reset and pit.fuelLimit <= 0 and pit.fuelPct >= 100) and 'true' or 'false'))
   elseif pit.fuelWanted and not pit.reset then
     pit.fuelSend()
   end
@@ -5338,21 +5343,23 @@ end
 
 -- The plan as race control allows it: a service it has off is not done, and
 -- a tire set finer than it allows is all of them. Locked, every allowed
--- service, all four tires, whatever the driver picked.
-pit.FULL = { fuel = true, repair = true, tires = true, tireSet = 'all' }
+-- service, all four tires, a full tank, whatever the driver picked.
+pit.FULL = { fuel = true, repair = true, tires = true, tireSet = 'all', fuelTo = 100 }
+-- How full a driver may have the fuel leave the car, and a key's order.
+pit.FUEL_STEPS = { 100, 75, 50, 25 }
 function pit.effective(plan)
   local a = pit.allow
   if a.lock then plan = pit.FULL end
   return { fuel = plan.fuel == true and a.fuel, repair = plan.repair == true and a.repair,
     tires = plan.tires == true and pit.tiresPossible(),
-    tireSet = pit.setAllowed(plan.tireSet) and plan.tireSet or 'all' }
+    tireSet = pit.setAllowed(plan.tireSet) and plan.tireSet or 'all', fuelTo = plan.fuelTo }
 end
 
--- 'FUEL + TIRES (FRONTS) + REPAIR', any part of it, or 'NO SERVICE'. The set
+-- 'FUEL (TO 50%) + TIRES (FRONTS) + REPAIR', any part of it, or 'NO SERVICE'. The set
 -- is shown with wear on only: without it a stop changes every tire.
 function pit.planText(plan)
   local t = {}
-  if plan.fuel then t[#t + 1] = 'FUEL' end
+  if plan.fuel then t[#t + 1] = plan.fuelTo < 100 and string.format('FUEL (TO %d%%)', plan.fuelTo) or 'FUEL' end
   if plan.tires then
     local set = pit.wear.rules.on and plan.tireSet ~= 'all' and pit.SET_TEXT[plan.tireSet]
     t[#t + 1] = set and ('TIRES (' .. set .. ')') or 'TIRES'
@@ -5440,11 +5447,12 @@ end
 -- This stop's fuel from a read of the tanks: the seconds it costs (fuel wanted
 -- and more than PIT_FUEL_MIN of a tank to put in) and what each tank is put
 -- at after it. Not wanted, each keeps what it had; nothing is sent unless the
--- reset would change it. With a fuel limit the fuel tanks together are filled
--- to that many liters, each by the same share of its room, and a car already
--- over it keeps what it has; batteries charge to full. `late`: the read may
--- have landed after the reset, so it is the starting fuel rather than the
--- car's: only a fill goes back, and under a limit the fill is to the limit
+-- reset would change it. The fuel tanks together are filled to the driver's
+-- percent of what they hold or to race control's limit in liters, the lower,
+-- each by the same share of its room, and a car already over it keeps what it
+-- has. A battery charges to the percent alone: the limit is liters. `late`: the
+-- read may have landed after the reset, so it is the starting fuel rather than
+-- the car's: only a fill goes back, and short of full the fill is to the target
 -- itself, the starting fuel being no measure of what the car came in with.
 function pit.fuelPlan(list, late)
   local tanks, cap, liters, litersCap = {}, 0, 0, 0
@@ -5460,18 +5468,19 @@ function pit.fuelPlan(list, late)
     end
   end
   -- scale: what each fuel tank keeps of its read; share: of its room filled.
-  local limit, scale, share = pit.fuelLimit or 0, 1, 1
-  if limit > 0 and litersCap > 0 then
-    if late and pit.fuelWanted and liters > limit then scale = limit / liters end
+  local limit, want, scale, share = pit.fuelLimit or 0, pit.fuelPct / 100, 1, 1
+  if litersCap > 0 then
+    local goal = litersCap * want
+    if limit > 0 and limit < goal then goal, pit.fuelTo = limit, limit end
+    if late and pit.fuelWanted and liters > goal then scale = goal / liters end
     local have = liters * scale
     local room = litersCap - have
-    share = room > 0 and math.max(math.min(limit, litersCap) - have, 0) / room or 0
-    if limit < litersCap then pit.fuelTo = limit end
+    share = room > 0 and math.max(goal - have, 0) / room or 0
   end
   local added, keep = 0, {}
   for _, t in ipairs(tanks) do
     local to = t.l and t.r * scale or t.r
-    if pit.fuelWanted then to = t.l and to + (1 - to) * share or 1 end
+    if pit.fuelWanted then to = t.l and to + (1 - to) * share or late and want or math.max(t.r, want) end
     added = added + math.max(to - t.r, 0) * t.c
     keep[t.name] = to
   end
@@ -5682,6 +5691,19 @@ function M.setPitService(name, on)
     pit.active and { sub = 'from your next stop' } or nil)
   pushRouteState()
   if name == 'tires' then pit.wear.refresh() end
+end
+
+-- How full a stop's fuel leaves the car: a percent from pit.FUEL_STEPS, or the
+-- next one (nil). Picking one puts fuel in the plan.
+function M.setPitFuelTo(pct)
+  if pit.locked() then return end
+  local to
+  for i, step in ipairs(pit.FUEL_STEPS) do
+    if step == pct then to = step; break end
+    if step == pit.plan.fuelTo then to = pit.FUEL_STEPS[i % #pit.FUEL_STEPS + 1] end
+  end
+  if pit.allow.fuel then pit.plan.fuelTo = to end
+  M.setPitService('fuel', true)
 end
 
 -- The tires a stop changes with wear on: a set from pit.SET_ORDER, or the
