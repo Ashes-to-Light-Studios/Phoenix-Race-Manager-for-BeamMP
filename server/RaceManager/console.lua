@@ -34,7 +34,7 @@ M.GROUPS = {
   { 'cuts',     'checkpoint skips' },
   { 'caution',  'cautions and restarts' },
   { 'pits',     'pit lane, stops and services' },
-  { 'tires',    'tire wear and warm-up' },
+  { 'tires',    'tire wear, tire heat and brake cooling' },
   { 'joker',    'rallycross joker lap' },
   { 'server',   'voting, results and names' },
 }
@@ -140,7 +140,13 @@ M.SETTINGS = {
     { 'tire-warmup',      'tireWarmup',      'cold tires grip less' },
     { 'tire-warmup-rate', 'tireWarmupRate',  'how fast they warm, 100 is normal' },
     { 'tire-cold-grip',   'tireColdGrip',    'percent grip of a cold tire' },
-    { 'tire-opt-out',     'tireOptOut',      'drivers may turn both off between sessions' },
+    { 'tire-reset-fresh', 'tireResetFresh',  'a reset in a session fits fresh tires too' },
+    { 'tire-brake-heat',  'tireBrakeHeat',   'hot brakes warm the tires, with warm-up on' },
+    { 'tire-heat-wear',   'tireHeatWear',    'hot tires wear faster, with wear and warm-up on' },
+    { 'tire-overheat',    'tireOverheat',    'overheated tires lose grip, with warm-up on' },
+    { 'tire-hot-grip',    'tireHotGrip',     'percent grip of an overheated tire' },
+    { 'brake-cooling',    'brakeCooling',    'drivers set their own brake cooling' },
+    { 'tire-opt-out',     'tireOptOut',      'drivers may turn all of it off between sessions' },
   },
   joker = {
     { 'joker',            'jokerEnabled',    'one joker lap each, on a track with a joker route' },

@@ -8,8 +8,8 @@
 -- flat; tires are charged per tire, tire_wear_test has the sets), and the fuel the car
 -- came in with goes back after the reset (or full, with Fuel). Fuel alone is
 -- done in place: no reset, no straightening (setPositionRotation is a reset
--- too). A fuel stop's time grows with the share of a tank put in, and race
--- control's fuel limit caps the liters a stop fills the car to.
+-- too). A fuel stop's time grows with the share of a tank put in. The driver
+-- picks the percent it fills to, and race control's fuel limit caps the liters.
 --
 -- The vehicle VM is simulated: queued commands run a frame later against a
 -- fake energyStorage, and what they queue for the game engine runs after.
@@ -205,7 +205,8 @@ end
 racing()
 frames(1.0)
 check(routeState.pitPlan and routeState.pitPlan.fuel == true and routeState.pitPlan.repair == true
-  and routeState.pitPlan.tires == true and routeState.pitPlan.tireSet == 'all',
+  and routeState.pitPlan.tires == true and routeState.pitPlan.tireSet == 'all'
+  and routeState.pitPlan.fuelTo == 100,
   'a driver pits for the full service unless they say otherwise')
 
 RM.setPitService('tires', false)
@@ -525,9 +526,147 @@ frame(0.1)
 check(near(level('mainTank'), 0.5), 'and filled to the limit')
 held()
 RULE.fuelLimit = 0
-tanks.mainTank.capacity = nil
 racing()
 frame(0.1)
+
+-- ===========================================================================
+-- 6e. Fuel to: how full the driver has a stop leave the car
+-- ===========================================================================
+-- The key: round the steps, and fuel in the plan.
+RM.setPitService('fuel', false)
+clearLog()
+local steps = {}
+for _ = 1, 4 do
+  RM.setPitFuelTo()
+  steps[#steps + 1] = tostring(routeState.pitPlan.fuelTo)
+end
+check(table.concat(steps, ' ') == '75 50 25 100', 'a key steps round 75, 50, 25 and 100 (' .. table.concat(steps, ' ') .. ')')
+check(routeState.pitPlan.fuel == true, 'and turns fuel on')
+check(noticeHas('PIT PLAN: FUEL (TO 50%)') ~= nil, 'the driver is told the percent')
+check(notices[#notices].msg == 'PIT PLAN: FUEL', 'and nothing extra for a full tank')
+RM.setPitFuelTo(50)
+check(routeState.pitPlan.fuelTo == 50, 'a step can be asked for by name')
+
+setLevel('mainTank', 0.25)   -- 60 L tank, 15 L in it
+intoStall()
+check(noticeHas('PIT STOP: FUEL 4.5s (TO 50%)') ~= nil, 'a quarter of the tank put in: 2 s + 10 s x 0.25')
+frame(0.1)
+check(near(level('mainTank'), 0.5), 'filled to half')
+-- Changed while held: this stop keeps its own.
+RM.setPitFuelTo(100)
+RM.setPitFuelTo(50)
+t = held()
+check(t > 4.4 and t < 4.9, 'held for the fuel put in (' .. t .. ' s)')
+check(near(level('mainTank'), 0.5), 'and left at half')
+
+-- More than that on board: kept, and nothing charged.
+setLevel('mainTank', 0.7)
+intoStall()
+check(noticeHas('PIT STOP: NO FUEL NEEDED (TO 50%)') ~= nil, 'a car over the percent is told so')
+frame(0.1)
+check(near(level('mainTank'), 0.7), 'and keeps what it came in with')
+t = held()
+check(t < 1.3, 'held only the shortest stop (' .. t .. ' s)')
+
+-- With a repair: not the reset's starting fuel (90%), over or under.
+RM.setPitService('repair', true)
+setLevel('mainTank', 0.25)
+intoStall()
+check(noticeHas('PIT STOP: REPAIR 5s + FUEL 4.5s (TO 50%)') ~= nil, 'the repair and the fuel to the percent')
+held()
+frames(1.0)
+check(near(level('mainTank'), 0.5), 'at half after the reset (' .. level('mainTank') .. ')')
+setLevel('mainTank', 0.7)
+intoStall()
+held()
+frames(1.0)
+check(near(level('mainTank'), 0.7), 'a car over it leaves with its own fuel (' .. level('mainTank') .. ')')
+RM.setPitService('repair', false)
+
+-- Race control's limit and the driver's percent: the lower one.
+RULE.fuelLimit = 24
+racing()
+frame(0.1)
+setLevel('mainTank', 0.2)
+intoStall()
+check(noticeHas('PIT STOP: FUEL 4.0s (TO 24L)') ~= nil, 'the limit under the percent stops the fill')
+frame(0.1)
+check(near(level('mainTank'), 0.4), 'at 24 L')
+held()
+RULE.fuelLimit = 45
+racing()
+frame(0.1)
+setLevel('mainTank', 0.2)
+intoStall()
+check(noticeHas('PIT STOP: FUEL 5.0s (TO 50%)') ~= nil, 'the percent under the limit does')
+frame(0.1)
+check(near(level('mainTank'), 0.5), 'at half, 30 L')
+held()
+RULE.fuelLimit = 0
+
+-- Two tanks count together, and a battery charges to the same percent.
+tanks.auxTank = storage('auxTank', 'fuelTank', 0)
+tanks.auxTank.energyCapacity, tanks.auxTank.capacity = 500, 30
+tanks.battery = storage('battery', 'electricBattery', 0.3)
+racing()
+frame(0.1)
+setLevel('mainTank', 0.25)   -- 15 L of 90: 30 L of the 75 L room to reach 45
+intoStall()
+check(noticeHas('PIT STOP: FUEL 4.8s (TO 50%)') ~= nil, '700 J of 2500 put in: 2 s + 10 s x 0.28')
+frame(0.1)
+check(near(level('mainTank'), 0.55) and near(level('auxTank'), 0.4), 'the tanks together at half: 33 L + 12 L')
+check(near(level('battery'), 0.5), 'the battery at half')
+held()
+setLevel('battery', 0.8)
+intoStall()
+held()
+check(near(level('battery'), 0.8), 'a battery over it keeps its charge')
+tanks.auxTank, tanks.battery = nil, nil
+
+-- No fresh read: the read does not fill the tank, its answer does, to half.
+-- Under a repair that read is the starting fuel: to half still.
+for _, repair in ipairs({ false, true }) do
+  RM.setPitService('repair', repair)
+  setLevel('mainTank', 0.25)
+  veh.x, veh.y = 0, 0
+  frames(9.0)
+  local mute3 = vmEnv.obj.queueGameEngineLua
+  vmEnv.obj.queueGameEngineLua = function () end
+  frames(3.0)
+  clearLog()
+  veh.x, veh.y = 50, 0
+  frame(0.1)
+  vmEnv.obj.queueGameEngineLua = mute3
+  frame(0.1)
+  check(not near(level('mainTank'), 1), 'the read itself does not fill the tank')
+  frame(0.1)
+  held()
+  frames(1.0)
+  check(near(level('mainTank'), 0.5), 'half, read late, repair ' .. tostring(repair) .. ' (' .. level('mainTank') .. ')')
+end
+RM.setPitService('repair', false)
+
+-- Race control: locked is a full tank, and with fuel off the percent stays.
+RULE.lockPlan = true
+racing()
+frame(0.1)
+check(routeState.pitPlan.fuelTo == 100, 'locked: a full tank, whatever was picked')
+clearLog()
+RM.setPitFuelTo()
+check(noticeHas('PIT: STRATEGY LOCKED') ~= nil, 'and the key says why it does nothing')
+RULE.lockPlan = false
+RULE.allowFuel = false
+racing()
+frame(0.1)
+clearLog()
+RM.setPitFuelTo()
+check(noticeHas('PIT: FUEL NOT ALLOWED') ~= nil and routeState.pitPlan.fuel ~= true, 'fuel off: refused')
+RULE.allowFuel = true
+racing()
+frame(0.1)
+check(routeState.pitPlan.fuelTo == 50, 'and the driver\'s percent is as they left it')
+RM.setPitFuelTo(100)
+tanks.mainTank.capacity = nil
 
 -- ===========================================================================
 -- 7. The keys
@@ -540,6 +679,7 @@ do
   check(text:find("raceManager.setPitService('repair')", 1, true) ~= nil, 'one flips repair')
   check(text:find("raceManager.setPitService('tires')", 1, true) ~= nil, 'and one flips tires')
   check(text:find("raceManager.setPitTireSet()", 1, true) ~= nil, 'and one picks the tire set')
+  check(text:find("raceManager.setPitFuelTo()", 1, true) ~= nil, 'and one picks how much fuel')
 end
 
 print(string.format('pit_service_test: %d checks, %d failures', checks, fails))

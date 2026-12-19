@@ -91,12 +91,12 @@ hold the field, count down, run, take finished cars off the track, give
 everybody their car back. The only things that differ are the lap target, how
 a lap is scored (best lap in qualifying, running order in the race), and the
 qualifying **out lap** - the first lap of a qualifying session is not timed,
-because it starts from a standing grid (see [Step 5](#step-5--qualifying)).
+because it starts from a standing grid (see [Step 5](#step-5---qualifying)).
 
 ### Step 1 - Open the app
 
 Join the BeamMP server, open the HUD Apps list (**Pause menu → System → HUD
-Apps**; *UI Apps* before BeamNG v0.39), and add **Phoenix Race Manager (PRM)** (it's required, and
+Apps**; *UI Apps* before BeamNG v0.39), and add **PRM - Phoenix Race Manager** (it's required, and
 listed under the *Racing* and *Info* categories). The header shows the
 current session phase (Waiting / Qualifying / Grid Locked / Countdown /
 Racing / Race Over), the race clock, and your checkpoint progress (`CP 2/5`)
@@ -104,10 +104,10 @@ while you're on track.
 
 Four optional apps sit beside it under *Racing*, each a box of its own to
 place and size, and none needed to race:
-[Race Lights (PRM)](#race-lights-prm) (start lights, flags and the drag tree),
-[Radar (PRM)](#radar-prm) (the cars around you),
-[Track Map (PRM)](#track-map-prm) (the track from above with every car on it) and
-[Tires (PRM)](#tires-prm) (your tires' tread, heat and grip).
+[PRM - Race Lights](#race-lights-prm) (start lights, flags and the drag tree),
+[PRM - Radar](#radar-prm) (the cars around you),
+[PRM - Track Map](#track-map-prm) (the track from above with every car on it) and
+[PRM - Tires](#tires-prm) (your tires' tread, heat and grip).
 Searching the list for *PRM* finds all five, and the welcome window that opens
 when you join names them and opens the list for you.
 
@@ -468,7 +468,9 @@ the Race Entry row of the full panel and in the driver bar (`PIT Fuel Tires
 Repair`), and three keys flip them (**Options → Controls → Bindings →
 Gameplay**: **PRM pit stop: fuel on/off**, **tires on/off** and **repair
 on/off**). Only the services race control allows are offered (see **What
-drivers may pit for** below). With [tire wear](#tire-wear) on, one more button
+drivers may pit for** below). A button beside Fuel, and a key (**PRM pit stop:
+fuel amount**), pick how full the stop leaves the tank (see **Fuel to** below).
+With [tire wear](#tire-wear) on, one more button
 and key (**PRM pit stop: tire set**) pick which tires a stop changes: all four,
 a pair (the fronts, the rears, the lefts or the rights) or one tire, as finely
 as race control allows. Picking a set turns Tires on. The plan is read as the
@@ -483,7 +485,7 @@ for the services it does, added together:
 |---|---|---|
 | **Repair** | BeamNG's reset: the whole car back to new. Without it the car keeps its damage | `pitRepairSeconds`, 5 s as shipped |
 | **Tires** | New tires: all of them with tire wear off, the chosen ones with it on | `pitTireSetSeconds` for all four (6 s as shipped), `pitTireSeconds` a tire for fewer (1.5 s) |
-| **Fuel** | Fills every fuel tank (and battery) to full, in place, or to race control's **Pit fuel limit**. Without it the car leaves with the fuel it came in with, reset or not | `pitFuelSeconds` once any fuel goes in (2 s), plus `pitFuelTankSeconds` for a whole tank (15 s), less for a part-full one |
+| **Fuel** | Fills every fuel tank (and battery) to full, in place, to the driver's **Fuel to** percent, or to race control's **Pit fuel limit**. Without it the car leaves with the fuel it came in with, reset or not | `pitFuelSeconds` once any fuel goes in (2 s), plus `pitFuelTankSeconds` for a whole tank (15 s), less for a part-full one |
 
 **A reset fixes everything, so a stop pays for what its reset fixed.** The
 only way BeamNG fixes a flat is the reset that repairs the whole car. A Repair
@@ -512,6 +514,17 @@ The driver is told what the stop does as it starts: `PIT STOP: REPAIR 5s + FUEL
 9.5s`, `PIT STOP: TANK FULL` or `PIT STOP: NO SERVICE`, with any wrong stall,
 penalty or black flag seconds after it.
 
+**Fuel to** is each driver's own: the button beside Fuel (`To 100%`) steps
+through 100, 75, 50 and 25% of what the car holds, 100% to begin with. Less
+fuel is a shorter stop and a lighter car. Picking one turns Fuel on, and it
+stays, stop after stop, until the driver changes it. Every fuel tank on the car
+counts together, and a battery charges to the same percent. The stop pays for
+what goes in: a tank at 25% filled to 50% takes 2 + 3.75 = 5.8 s as shipped
+(`PIT STOP: FUEL 5.8s (TO 50%)`). A car already holding more keeps it and pays
+no fuel time (`PIT STOP: NO FUEL NEEDED (TO 50%)`). With a **Pit fuel limit** as
+well, the lower of the two stops the fill. **Lock strategy** fills to 100%, or
+to the limit.
+
 **Pit fuel limit** (under **Race → Pits**, `pitFuelLimit`, off as shipped) is
 the most fuel a stop fills a car to, in liters, the unit the game sets fuel in.
 Every fuel tank on the car counts together: a car with room for 90 L, limited to
@@ -536,7 +549,7 @@ ALLOWED`, and no stop does it:
 - **All off:** a stop is a stop and go. It still counts for a mandatory stop and
   still serves penalty seconds.
 - **Lock strategy** (beside them): every stop gets every service turned on
-  there, all four tires included, whatever a driver picked. The drivers' pit
+  there, all four tires and a full tank included, whatever a driver picked. The drivers' pit
   buttons show the stop, greyed out, and their keys answer `PIT: STRATEGY
   LOCKED`. Unlocked, each driver's own plan is back as they left it.
 
@@ -578,14 +591,16 @@ not, free roam included.
 
 - **The readout.** The driver bar and the full panel's status line show `TIRES`
   with the tread left on each tire, front left first: green, amber under 50%,
-  red under 25% or flat. Hover a tire for its name and figures. BeamNG's own
-  damage app is not used: it lights a tire for any damage at all and clears
-  only on a reset, so it cannot show how worn a tire is.
+  red under 25%, flat, or gone with its wheel. Hover a tire for its name and
+  figures. BeamNG's own damage app is not used: it lights a tire for any damage at
+  all and clears only on a reset, so it cannot show how worn a tire is.
 - **Fresh tires** at the start of each session, at a pit stop with Tires (see
   [Pit services](#pit-services-fuel-tires-and-repair)), and on a reset outside a
-  session or practice, the same way a reset there repairs the car. In a session
-  or practice the wear stays through a reset and a vehicle reload (Ctrl+R, a
-  parts change), so neither is a free set of tires.
+  session or practice, the same way a reset there repairs the car. Auto practice
+  is outside a session here. In a session or a practice you started the wear
+  stays through a reset and a vehicle reload (Ctrl+R, a parts change), so
+  neither is a free set of tires, unless race control has
+  [resets fit fresh tires](#resets-and-tires).
 - **Rate** is how fast tires wear, 100% as shipped: 200% wears them twice as
   fast. How long a set lasts depends on the car and the driving, so try a few
   laps and set it to the length of your races.
@@ -593,17 +608,27 @@ not, free roam included.
   flat, deflated the way the game deflates a punctured tire, instead of running
   on at the worn grip. Only a reset fixes a flat, and in a session or practice
   the wear stays through one: a reset puts the tire back up and it goes flat
-  again at once. New tires at a pit stop fix it, and that stop's reset needs
+  again within a second. New tires at a pit stop fix it, and that stop's reset needs
   **Repair** allowed: with repairs off a flat stays flat. Outside a session a
   reset is a fresh set, as always.
+- **By zone.** The inner, center and outer tread wear apart, by the share of the
+  work each does: negative camber wears the inner third first. The tread shown for
+  a tire, its grip and its flats go by the three together.
+- **Heat changes wear**, off as shipped, needs [warm-up](#tire-warm-up) on too. An
+  overheated tire then wears faster, up to three times as fast 40 °C over its
+  window, and a cold one up to 15% faster.
 - **Only your own car.** Each driver's game wears their own car and nobody
   else's. Nothing about wear is sent between drivers or to the server, so it
   adds no network traffic and two games cannot disagree about it. A rival's car
   on your screen is worn by their game.
 
 Each tire's wear comes from its slip energy, the game's own measure of the
-work a sliding tire does, and grip is the friction of the tire's tread, scaled
-the way the game scales it for a flat. A flat tire is left as the game made it.
+work a sliding tire does. Dirt, sand, grass, gravel, mud and snow give way under
+the tire and take part of it, so the same slide wears a tire less there. Soft
+rubber wears faster than hard: a race slick 20% faster than a sport tire. Grip is
+the friction of the tire's tread, scaled the way the game scales it for a flat. A
+flat tire is left as the game made it. [TIRE_MODEL.md](TIRE_MODEL.md#wear) has the
+figures.
 
 Set under **Race → Tires and drafting**: **Tire wear** on or off, **Rate** (10-1000%),
 **Worn grip** (50-99%) and **Flat when worn out**. Locked while a session runs
@@ -613,36 +638,103 @@ and kept in [rulesets](#rulesets).
 
 Off as shipped, and separate from [tire wear](#tire-wear): either, both or
 neither. With it on, tires start cold and grip less, down to **Cold grip** (90%
-as shipped) when stone cold, until they are driven up to working heat. Sliding,
-wheelspin and hard braking warm a tire fastest, rolling under load slowly. A
-tire cools when the car stands, and faster at speed when it is not being
-worked. BeamNG's stock tires have no heat of their own, so this is the only
-heat on them.
+as shipped) when stone cold, until they are driven up to working heat: one to
+two laps at race pace. Sliding, wheelspin and hard braking warm a tire fastest,
+rolling under load slowly. A tire cools when the car stands, and faster at speed
+when it is not being worked. BeamNG's stock tires have no heat of their own, so
+this is the only heat on them.
+
+Each tire has four temperatures: the inner, center and outer thirds of the tread
+and the core under them. The tread moves in seconds, so a locked wheel spikes it
+and a straight cools it; the core takes a lap or more. Negative camber works the
+inner third, and a corner the outer third of the tires carrying the car. The
+working window goes by the tire's tread: 85 to 105 °C for a race slick, 68 to 88
+for a standard road tire, 64 to 84 for an off-road one. The whole model, with every
+constant, is in [TIRE_MODEL.md](TIRE_MODEL.md).
 
 - **Cold tires** at the start of each session, out of a pit stop with Tires
   (the new ones only), and on a reset outside a session or practice. In a
   session or practice the heat stays through a reset and a vehicle reload.
-- **The readout** adds each tire's temperature to `TIRES`: blue while cold,
-  amber warming, green at working heat (about 90°). The degrees are for show;
-  the grip follows the heat behind them.
-- **Rate** is how fast tires warm, 100% as shipped: 200% takes half the work.
+- **The readout** adds each tire's temperature in °C to `TIRES`, tread and core
+  together: blue while cold, amber warming, green in the window, red above it.
+- **The ground counts.** Sliding on dirt, sand, grass or snow heats a tire less
+  than the same slide on pavement.
+- **The air counts.** Fresh tires start at the map's temperature, and a hot day
+  warms them sooner.
+- **Rate** is how much heat sliding makes, 100% as shipped. 200% warms tires
+  about twice as fast, and also leaves them well over the window at race pace.
+- **Overheating** (off as shipped): a tire above its window loses grip, down to
+  **Hot grip** (85% as shipped) 40 °C over it, and gets it back as it cools. Off, a
+  hot tire keeps full grip and only shows red.
+- **Brake heat** (off as shipped) lets hot brakes warm the core, and the inner
+  third a little. A car without brake temperatures is not affected.
 - **With wear on too** the two multiply: a half-worn cold tire has both cuts.
 - **Only your own car**, as with wear: nothing is sent between drivers.
+- **Details and Log to file** are each driver's own, beside their pit plan while
+  wear or warm-up is on. Details turns the [Tires app](#tires-prm) into a table of
+  figures; the log writes a spreadsheet file to
+  `settings/raceManager/tirelogs/` in the BeamNG user folder until switched off.
 
 Set under **Race → Tires and drafting**: **Tire warm-up** on or off, **Rate** (25-400%) and
-**Cold grip** (50-99%). Locked while a session runs and kept in
-[rulesets](#rulesets).
+**Cold grip** (50-99%), and with it on **Brake heat**, **Overheating** with its **Hot
+grip** (50-99%) and, with wear on, **Heat changes wear**. Locked while a session runs
+and kept in [rulesets](#rulesets).
+
+#### Resets and tires
+
+**Reset in a session** (`tireResetFresh`), under **Race → Tires and drafting**
+while wear or warm-up is on, is what a driver's reset does to their tires in a
+session or a practice they started:
+
+- **Keep tires**, as shipped: wear and heat stay, so a reset is no free tire
+  change.
+- **Fresh tires**: every reset fits a new, cold set on all four corners, and so
+  does a vehicle reload. A flat is fixed with it.
+
+With Fresh tires only a driver's own reset counts. A reset refused because the
+[allowance](#vehicle-reset-limits) is used up changes nothing, nor does one while
+the car is held on the grid or in a stall. A pit stop changes the
+tires it was asked to: a Repair stop is BeamNG's reset too, and leaves the wear
+as it was.
+
+Outside a session a reset always fits fresh tires, whichever is set. Locked
+while a session runs and kept in [rulesets](#rulesets).
+
+#### Brake cooling
+
+Off as shipped, and separate from tire wear and warm-up. With **Brake cooling** set
+to **Drivers choose** under **Race → Tires and drafting**, each driver gets two
+sliders for their own car, front and rear, from 50 to 150% of the car's stock
+cooling, in steps of 5.
+
+- **Where.** In the Race Entry row beside the pit plan, and on the driver bar in the
+  small HUD. The degrees beside each are the discs at that end, live. **Stock** puts
+  both back to 100%.
+- **Between sessions only.** While a session runs the sliders give way to the
+  figures. Practice is not a session, so it is where to try a setting.
+- **Kept for each model of car**, on that PC, in
+  `settings/raceManager/brakecooling.json` in the BeamNG user folder. A setting stays
+  through resets and vehicle reloads.
+- **What it does.** Less cooling runs hotter brakes, and more runs colder ones. Road
+  pads fade as they get hot, and race pads grip less cold. With
+  [Brake heat](#tire-warm-up) on, hotter brakes also warm the tires.
+- **Cars without brake temperatures** say **not on this car**: BeamNG has nothing
+  there to cool.
+- **Only your own car**, as with tires: nothing is sent between drivers.
+
+Switched off, every car is on its stock cooling and saved settings wait. Kept in
+[rulesets](#rulesets). The figures are in [TIRE_MODEL.md](TIRE_MODEL.md#brake-cooling).
 
 #### Switching tires off between sessions
 
 Off as shipped. With **Drivers may switch off** set to **Between sessions**
-under **Race → Tires and drafting** (shown while wear or warm-up is on), each driver may
-switch tire wear and warm-up off for their own car, to test alone without
-wearing out a set or waiting for heat.
+under **Race → Tires and drafting** (shown while wear, warm-up or brake cooling is
+on), each driver may switch all three off for their own car, to test alone
+without wearing out a set or waiting for heat.
 
 - **The driver's switch** is in the Race Entry row, and on the driver bar in
-  the small HUD: **Tire wear ✓ On** or **Off** (it names warm-up too when that
-  is on). It shows only while the switch can work.
+  the small HUD: **Tire wear ✓ On** or **Off** (it names warm-up and brake
+  cooling too when they are on). It shows only while the switch can work.
 - **Between sessions only.** No session from the grid to the flag, and no
   started practice. Auto practice counts as between sessions, and a lap driven
   with tires switched off sets no [practice time](#practice-times). Any session or started practice runs
@@ -764,7 +856,7 @@ it rather than just over.
   speed, and is told **SLOW DOWN** until it gets there: the
   `SLOW DOWN · 55 MPH · LIMIT 40 MPH` badge, the HUD line
   *SLOW DOWN: the pit lane speed is 40 MPH (64 KM/H).* and the **SLOW DOWN**
-  light on Race Lights (PRM). Brake for the pit entry as you would for a
+  light on PRM - Race Lights. Brake for the pit entry as you would for a
   corner.
 - **Where the pit lane is.**
   - **With a Pit In and a Pit Out** (the [In and Out](#mandatory-pit-stops)
@@ -1819,9 +1911,15 @@ crossed, so it is not left stuck, and the skip costs a **warning**, then the
 | Worn grip | `tireWearGrip` | `85` | 50-99 %: the grip a worn-out tire keeps |
 | Flat when worn out | `tireWearFlat` | `false` | `true`: a tire worn to 0% goes flat (see [Tire wear](#tire-wear)) |
 | Tire warm-up | `tireWarmup` | `false` | `true`: tires start cold and grip less until warm (see [Tire warm-up](#tire-warm-up)) |
-| Rate | `tireWarmupRate` | `100` | 25-400 %: how fast tires warm, 200 twice as fast |
+| Rate | `tireWarmupRate` | `100` | 25-400 %: how much heat sliding makes, 200 twice as much |
 | Cold grip | `tireColdGrip` | `90` | 50-99 %: the grip of a stone-cold tire |
-| Drivers may switch off | `tireOptOut` | `false` | `true` lets each driver switch tire wear and warm-up off for their own car between sessions (see [Switching tires off between sessions](#switching-tires-off-between-sessions)) |
+| Brake heat | `tireBrakeHeat` | `false` | `true`: hot brakes warm the tires. Needs warm-up |
+| Overheating | `tireOverheat` | `false` | `true`: a tire above its working heat loses grip. Needs warm-up |
+| Hot grip | `tireHotGrip` | `85` | 50-99 %: the grip of a tire 40 °C or more over its working window |
+| Heat changes wear | `tireHeatWear` | `false` | `true`: overheated tires wear faster. Needs wear and warm-up |
+| Reset in a session | `tireResetFresh` | `false` | `true`: a driver's reset in a session or practice fits fresh, cold tires (see [Resets and tires](#resets-and-tires)) |
+| Brake cooling | `brakeCooling` | `false` | `true` lets each driver set the front and rear brake cooling of their own car between sessions (see [Brake cooling](#brake-cooling)) |
+| Drivers may switch off | `tireOptOut` | `false` | `true` lets each driver switch tire wear, warm-up and brake cooling off for their own car between sessions (see [Switching tires off between sessions](#switching-tires-off-between-sessions)) |
 | Extra joker | `jokerExtra` | `"time"` | `"time"` or `"dsq"`: what a second [joker](#rallycross-joker-laps) run costs |
 | + s each | `jokerExtraSeconds` | `30` | 0-300, in steps of 0.5, per extra run under `"time"`, 0 none |
 | Joker on lap 1 | `jokerLap1` | `false` | `true` opens racing lap 1 to the joker |
@@ -1892,7 +1990,7 @@ warning 1/2`, `... +5.0s`, `... lift 3.0s owed`, `Alice lift served`,
 `LIFT OFF THE THROTTLE: 3.0s - 22s to serve`, counting down while it is being
 served, with the green-flag running left to serve it in. It does not time out
 like the other HUD lines: it stays until the lift is served or turned into
-time. [Race Lights (PRM)](#race-lights-prm) shows the same as a meter.
+time. [PRM - Race Lights](#race-lights-prm) shows the same as a meter.
 
 - The countdown runs while the throttle is off (5% or less), the car is doing
   at least 5 m/s, the race is green, and the car is not held (a pit stop, the
@@ -2026,7 +2124,7 @@ Black flag button is off and says why, and an unserved lift is the seconds.
 **What the driver sees.** A black `BLACK FLAG` band saying what to do, by when
 and why, the same line on the HUD until the flag is served or withdrawn, a black
 flag in the header, `BLACK FLAG` in the driver bar, and black lamps in
-[Race Lights (PRM)](#race-lights-prm). The board shows `BLACK` beside the name,
+[PRM - Race Lights](#race-lights-prm). The board shows `BLACK` beside the name,
 and the [broadcast feed](#broadcast-feed) has `blackFlag`.
 
 ### Race control
@@ -2713,7 +2811,7 @@ as shipped.
   - **Freeze at the call**: every car on track at once.
 - **Over it, a car is told to SLOW DOWN** until it is back at the speed: a
   `SLOW DOWN · 68 MPH · LIMIT 50 MPH` badge on the driver bar, a blinking
-  **SLOW DOWN** light on Race Lights (PRM), and the HUD line. It comes on 2 MPH
+  **SLOW DOWN** light on PRM - Race Lights, and the HUD line. It comes on 2 MPH
   over, held for half a second, and goes off at the speed itself, so a car
   riding the number does not flicker.
 - **The limiter holds it.** With **Caution limiter** on (as shipped), every car
@@ -5333,7 +5431,7 @@ Everything except ending the cup:
 
 Cup state lives in `Resources/Server/PhoenixRM Server/cup.json`, written on every
 change. It is deliberately **not** in the `results/` folder, because
-[Clear Results Cache](#step-7--results) deletes everything there.
+[Clear Results Cache](#step-7---results) deletes everything there.
 
 ### Standings
 
@@ -5451,7 +5549,7 @@ these were collapsed sections.
 | **Map** | drivers | Call a vote to switch maps, while voting is open |
 | **Admin** | admins | Master passwords, results housekeeping, the map switch, display names |
 | Gates (two posts) ▾ | everyone | Checkpoints, pit lane and joker gate, each on or off, on your screen only (see [Seeing the checkpoints](#seeing-the-checkpoints)) |
-| 🔊 | everyone | Start sounds on or off (see [Race Lights (PRM)](#race-lights-prm)) |
+| 🔊 | everyone | Start sounds on or off (see [PRM - Race Lights](#race-lights-prm)) |
 
 **Never behind the menu:** the header (phase, clock, flag), the READY banner, a
 map vote in progress, and the banners for spectating, the pit box, ghosting and
@@ -5555,11 +5653,13 @@ Practice and kept after **End Practice**.
   so there is something to time. Clearing the track, or deleting its layout,
   forgets it. Kept in `Data/practice.json` with the switch.
 
-## Race Lights (PRM)
+<a id="race-lights-prm"></a>
+
+## PRM - Race Lights
 
 An optional second app in the same mod: the start lights, the flags and the drag tree in a
-box of their own, so a driver can put them where they already look. Add **Race Lights
-(PRM)** from the game's HUD Apps list (UI Apps before v0.39), under
+box of their own, so a driver can put them where they already look. Add **PRM - Race
+Lights** from the game's HUD Apps list (UI Apps before v0.39), under
 **Racing**, and place and size it like any other app. It is invisible until it
 has something to show, and shows itself for six seconds when it loads so you
 can see where it went.
@@ -5635,10 +5735,12 @@ The lift meter is the exception, pushed up to ten times a second while a lift
 is being served and only when what it shows moved. It adds nothing to the work
 the main panel does on each timing update.
 
-## Radar (PRM)
+<a id="radar-prm"></a>
+
+## PRM - Radar
 
 An optional third app in the same mod: the cars around you and how close they are. Add
-**Radar (PRM)** from the game's HUD Apps list (under **Racing**) and place
+**PRM - Radar** from the game's HUD Apps list (under **Racing**) and place
 and size it like any other app. It fades away when nobody is within range and
 comes back the moment somebody is; it shows itself for six seconds when it loads
 so you can see where it went.
@@ -5670,10 +5772,12 @@ four times a second. With a car in range it sends a short list of the nearby
 cars twenty times a second, and the app moves a fixed set of shapes with no
 Angular bindings, so it adds nothing to the work the main panel does.
 
-## Track Map (PRM)
+<a id="track-map-prm"></a>
+
+## PRM - Track Map
 
 An optional fourth app in the same mod: the loaded track from above, north up,
-with every car on it. Add **Track Map (PRM)** from the game's HUD Apps list
+with every car on it. Add **PRM - Track Map** from the game's HUD Apps list
 (under **Racing**) and place and size it like any other app. Your car is
 orange; the others carry their team color, and their place while a session
 runs (their car number otherwise). The orange tick is the start/finish gate,
@@ -5738,11 +5842,13 @@ and stops a few seconds after they stop. Each push is a short list of
 positions, and the app moves a fixed set of markers with no Angular bindings.
 With the app closed and no map overlay open, nothing is read or sent at all.
 
-## Tires (PRM)
+<a id="tires-prm"></a>
+
+## PRM - Tires
 
 An optional fifth app in the same mod, for drivers who want more than the
 `TIRES` readout in the driver bar: your car from above, front up, with a tire
-at each corner. Add **Tires (PRM)** from the game's HUD Apps list (under
+at each corner. Add **PRM - Tires** from the game's HUD Apps list (under
 **Racing**) and place and size it like any other app; it is drawn to be read
 small, 200 by 150 as it comes. It shows while the server has
 [tire wear](#tire-wear) or [tire warm-up](#tire-warm-up) on, and is invisible
@@ -5751,18 +5857,34 @@ it went.
 
 | On each tire | What it means |
 |---|---|
-| The rubber inside, filled from the bottom | Tread left, with wear on: green, amber under 50%, red under 25% |
-| The outline | Heat, with warm-up on: blue cold, amber warming, green at working heat |
-| The big figure | Tread left in percent (heat in degrees with wear off) |
-| The figure under it | Heat in degrees, with both on |
+| Three bands of rubber, filled from the bottom | Tread left on the inner, center and outer third, and with warm-up on the heat of each: blue cold, amber warming, green in the window, red over it |
+| The number on the tire | The core's temperature |
+| The outline | The whole tire's heat, in the same colors |
+| The big figure | Tread left in percent: green, amber under 50%, red under 25% (the tire's °C with wear off) |
+| The figure under it | The whole tire's °C, with both on |
+| Three small figures | The thirds' °C, in the order they sit on the car |
 | `GRIP` | The grip the tire has now against a new, warm one: wear and heat together |
 | `FLAT`, a dashed red outline | A flat. Only a repair fixes it |
+| `GONE`, a dotted gray outline | No tire there: the wheel broke off, or the tire tore off it |
 | A dashed white box | Your next pit stop changes this tire. The line under the car says which: `NEXT STOP: FRONTS` |
 
-With wear off the rubber is full and glows the heat color instead. A corner
-with more than one tire (duals, a second rear axle) shows its worst one, a flat
-first, then the least grip, with `x2` under it. The degrees are for show: heat
-0 is 20 degrees and working heat 90.
+The words on the car are what else race control has on: `BRAKES` (hot brakes
+warm the tires), `OVERHEAT` (too hot loses grip), `HOT WEAR` (too hot wears
+faster), `RESETS` (a reset in a session fits fresh tires) and `COOLING` (you may
+set your brake cooling).
+
+With wear off the bands are full. With warm-up off they take the big figure's
+color. A corner with more than one tire (duals, a second rear axle) shows its
+worst one, a lost tire first, then a flat, then the least grip, with `x2` under it.
+
+**Details**, a button beside your pit plan in the main panel, swaps the car for a
+card a tire, scaled to the app's box. At the size the app comes in they would be
+too small to read, so the app keeps the car and asks for a bigger box: make it
+about 400 by 320. Each card has the tread left, of the tire and of each third, what
+wear and heat leave of its grip, the ground it is on, its camber, load and brake
+temperature, its working window, and the watts each source of heat puts into or
+takes out of every zone. Only you see it, and it stays as you left it.
+[TIRE_MODEL.md](TIRE_MODEL.md) says what each row is.
 
 **Cost.** None of its own: it hears the same two updates a second that feed the
 driver bar's readout, and writes them into a fixed drawing with no Angular
@@ -6117,7 +6239,7 @@ zip. So the new plugin, as it starts:
 
 The installers do the same before the server starts, so no restart is needed
 after them. **Update and restart** from the game cannot make this jump: the
-updater in 0.23.x and older does not know the new folders and refuses the
+updater in 0.24.0 and older does not know the new folders and refuses the
 release, changing nothing. Update by hand or with an installer once. On your own machine, `PRM-Setup.exe` (Windows) or
 `PRM-Install.sh` (Linux) does all of this and keeps the old files in `_attic/`.
 
@@ -6195,9 +6317,9 @@ GitHub allows 60 unsigned requests an hour from one address; the server asks at
 each start, when an admin presses **Check now**, and when an admin logs in to a
 server that has not looked for six hours. The first release with the updater is
 installed with `PRM-Setup.exe`, `PRM-Install.sh` or by hand; each release after
-it can be installed from the game. Servers on 0.36.1 or older do that once more,
-because the zip had another name then: use the installer,
-[Install from this PC](#installing-from-your-pc) or [by hand](#updating-by-hand).
+it can be installed from the game. Servers on 0.25.0 to 0.36.1 look for the zip
+under the name it had then, so each release carries a second copy of it under
+that name. It is the same file: for anything else, use the PhoenixRM one.
 
 **What it trusts.** The SHA-256 check proves the download is the file the repo
 published, not who published it. So an update only ever starts when an admin

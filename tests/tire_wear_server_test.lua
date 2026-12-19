@@ -126,6 +126,53 @@ check(lastState.tireWear.optOut == true, 'a message without it leaves it')
 RM_onSetTireWear(ADMIN, '{"optOut":false}')
 check(lastState.tireWear.optOut == false, 'and takes it back')
 
+-- Each switch added beside them: { wire name, rule }. Off as shipped, the
+-- admin's alone, and left as it was by a message without it.
+local SWITCHES = { { 'resetFresh', 'tireResetFresh' }, { 'brakeHeat', 'tireBrakeHeat' },
+  { 'heatWear', 'tireHeatWear' }, { 'overheat', 'tireOverheat' }, { 'brakeCooling', 'brakeCooling' } }
+for _, s in ipairs(SWITCHES) do
+  local key, rule = s[1], s[2]
+  check(lastState.tireWear[key] == false, rule .. ': off as shipped')
+  RM_onSetTireWear(2, '{"' .. key .. '":true}')
+  check(lastState.tireWear[key] == false, rule .. ': a driver cannot switch it on')
+  RM_onSetTireWear(ADMIN, '{"' .. key .. '":true}')
+  check(lastState.tireWear[key] == true and lastState.tireWear.on == false and lastState.tireWear.warmup == false,
+    rule .. ': an admin can, the rest left as it was')
+  RM_onSetTireWear(ADMIN, '{"rate":120}')
+  check(lastState.tireWear[key] == true, rule .. ': a message without it leaves it')
+  RM_onSetTireWear(ADMIN, '{"' .. key .. '":false}')
+  check(lastState.tireWear[key] == false, rule .. ': and takes it off')
+end
+check(lastState.tireWear.hotGrip == 85, 'an overheated tire keeps 85% as shipped')
+RM_onSetTireWear(2, '{"hotGrip":70}')
+check(lastState.tireWear.hotGrip == 85, 'a driver cannot change it')
+RM_onSetTireWear(ADMIN, '{"hotGrip":70}')
+check(lastState.tireWear.hotGrip == 70, 'an admin can')
+RM_onSetTireWear(ADMIN, '{"hotGrip":10}')
+check(lastState.tireWear.hotGrip == 50, 'at least 50%')
+RM_onSetTireWear(ADMIN, '{"hotGrip":100}')
+check(lastState.tireWear.hotGrip == 99, 'at most 99%')
+RM_onSetTireWear(ADMIN, '{"hotGrip":79.6}')
+check(lastState.tireWear.hotGrip == 80, 'whole percents')
+RM_onSetTireWear(ADMIN, '{"rate":120}')
+check(lastState.tireWear.hotGrip == 80, 'a message without it leaves it')
+
+-- A ruleset brings them back.
+local NEW_ON = '{"resetFresh":true,"brakeHeat":true,"heatWear":true,"overheat":true,"brakeCooling":true,"hotGrip":72}'
+local NEW_OFF = '{"resetFresh":false,"brakeHeat":false,"heatWear":false,"overheat":false,"brakeCooling":false,"hotGrip":85}'
+local function allNew(want, hot)
+  local t = lastState.tireWear
+  for _, s in ipairs(SWITCHES) do if t[s[1]] ~= want then return false end end
+  return t.hotGrip == hot
+end
+RM_onSetTireWear(ADMIN, NEW_ON)
+RM_onRules(ADMIN, '{"op":"save","name":"Hot"}')
+RM_onSetTireWear(ADMIN, NEW_OFF)
+check(allNew(false, 85), 'all off again')
+RM_onRules(ADMIN, '{"op":"load","name":"Hot"}')
+check(allNew(true, 72), 'a ruleset brings every one of them back')
+RM_onSetTireWear(ADMIN, NEW_OFF)
+
 -- What drivers may pit for, how finely tires change, a set's time.
 local p = lastState.pitStopRule
 check(p.allowFuel == true and p.allowTires == true and p.allowRepair == true and p.tireChange == 'single'
@@ -162,6 +209,8 @@ end
 check(lastState.phase == 'racing', 'a race is running')
 RM_onSetTireWear(ADMIN, '{"on":true}')
 check(lastState.tireWear.on == false and chatTo(ADMIN, 'locked') ~= nil, 'locked while a session runs')
+RM_onSetTireWear(ADMIN, NEW_ON)
+check(allNew(false, 85), 'and so is every newer tire setting')
 
 -- A ruleset carries it.
 do
@@ -182,6 +231,45 @@ do
     and text:find("{ 'pitAllowRepair', 'bool' }", 1, true) ~= nil
     and text:find("{ 'pitTireChange',", 1, true) ~= nil, 'and the pit services allowed')
   check(text:find("{ 'pitLockPlan', 'bool' }", 1, true) ~= nil, 'and the strategy lock')
+end
+
+-- config.json: every setting written, read back, held to its range, and a file
+-- from before they existed still loads.
+do
+  local function config(text)
+    local fh = assert(io.open(DATA .. 'config.json', text and 'w' or 'r'))
+    local out = nil
+    if text then fh:write(text) else out = fh:read('*a') end
+    fh:close()
+    return out
+  end
+  local function boot()
+    os.remove(DATA .. 'rules.json')
+    dofile('server/RaceManager/main.lua')
+    onInit()
+    RM_onRequestState(ADMIN, '')
+  end
+  local shipped = config()
+  for _, s in ipairs(SWITCHES) do
+    check(shipped:find('"' .. s[2] .. '"%s*:%s*false') ~= nil, 'config.json carries ' .. s[2] .. ', off')
+  end
+  check(shipped:find('"tireHotGrip"%s*:%s*85') ~= nil, 'and tireHotGrip at 85')
+
+  local edited = shipped:gsub('"tireHotGrip"%s*:%s*85', '"tireHotGrip": 64')
+  for _, s in ipairs(SWITCHES) do edited = edited:gsub('("' .. s[2] .. '"%s*:%s*)false', '%1true') end
+  config(edited)
+  boot()
+  check(allNew(true, 64), 'edited in config.json they apply')
+  config((edited:gsub('"tireHotGrip"%s*:%s*64', '"tireHotGrip": 20')))
+  boot()
+  check(allNew(true, 85), 'a grip out of its range is refused for the shipped one')
+
+  config('{"tireWear": true, "tireWearRate": 140, "tireWarmup": true, "tireOptOut": true}')
+  boot()
+  local t = lastState.tireWear
+  check(t.on == true and t.rate == 140 and t.warmup == true and t.optOut == true, 'an older config.json still loads')
+  check(allNew(false, 85), 'with every newer setting off')
+  config(shipped)
 end
 
 print(string.format('tire_wear_server_test: %d checks, %d failures', checks, fails))

@@ -56,10 +56,39 @@ for _, name in ipairs(files) do
   end
 end
 
--- The release files.
+-- THE HUD APPS LIST: every app leads with "PRM - ", so they sort together.
+-- Edit Layout shows an app's internal id unless its name has a translation that
+-- differs from the name, so the locale file maps each one to itself plus a space.
+local function slurp(name)
+  local h = io.open(name, 'rb')
+  if not h then return '' end
+  local s = h:read('a')
+  h:close()
+  return s
+end
+local locale = slurp('locales/translations/en-US/phoenixRM.translation.json')
+local translated, apps = {}, 0
+for key, value in locale:gmatch('"([^"]+)"%s*:%s*"([^"]*)"') do translated[key] = value end
+for _, name in ipairs(files) do
+  if name:find('^ui/modules/apps/[^/]+/app%.json$') then
+    apps = apps + 1
+    local shown = slurp(name):match('"name"%s*:%s*"([^"]+)"') or ''
+    check(shown:find('^PRM %- %S') ~= nil, name .. ' is named "PRM - ...": ' .. shown)
+    check(translated[shown] == shown .. ' ', 'the locale file has "' .. shown .. '" plus a space')
+    translated[shown] = nil
+  end
+end
+check(apps == 5, 'five apps found (' .. apps .. ')')
+check(next(translated) == nil, 'the locale file names no app that is gone: ' .. tostring(next(translated)))
+check(slurp('tools/deploy.py'):find("'locales/translations'", 1, true) ~= nil, 'the client zip carries the locale file')
+
+-- The release files. One copy keeps the old name, for the updater in 0.36.1 and
+-- older (update_test checks it is there).
 local f = assert(io.open('.github/workflows/package.yml', 'rb'))
 local yml = f:read('a')
-check(not yml:find('RaceManager-', 1, true), 'no release file is named RaceManager')
+local rest = yml:gsub('RaceManager%-%${{ needs%.package%.outputs%.tag }}%.zip', '')
+  :gsub('RaceManager%-%$TAG%.zip', '')
+check(not rest:find('RaceManager-', 1, true), 'no other release file is named RaceManager')
 check(not yml:match('^[^\n]*'):find('RaceManager', 1, true), 'nor the workflow on the Actions page')
 f:close()
 

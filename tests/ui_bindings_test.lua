@@ -3188,21 +3188,39 @@ do
   local directive = tjson:match('"directive"%s*:%s*"([%w]+)"')
   expect(directive ~= nil and tjs:find(".directive('" .. directive .. "'", 1, true) ~= nil,
     'the Tires app.json names the directive its app.js registers')
-  expect(tjson:find('"name"%s*:%s*"Tires %(PRM%)"') ~= nil, 'it is named Tires (PRM)')
+  expect(tjson:find('"name"%s*:%s*"PRM %- Tires"') ~= nil, 'it is named PRM - Tires')
   expect(not thtml:find('{{', 1, true) and not thtml:find('%sng%-%a+='), 'the Tires template binds nothing')
   expect(not tjs:find('$evalAsync', 1, true) and not tjs:find('$apply', 1, true),
     'and the Tires app never starts a digest')
   expect(tjs:find("$scope.$on('RaceManagerTires'", 1, true) ~= nil, 'it listens for the event tires.lua pushes')
+  -- The game clips an app to its box: the details once hung under it, unseen.
+  expect(not thtml:find('%f[%a]top: 100%%') and not thtml:find('bottom: 100%%'), 'nothing in the Tires app hangs off its box')
+  expect(tjs:find('root.clientWidth', 1, true) ~= nil and tjs:find('scale(', 1, true) ~= nil,
+    'the details are scaled to the box')
   local lua = readFile('lua/ge/extensions/raceManager/tires.lua')
-  for _, key in ipairs({ 'wear', 'heat', 'grip', 'front', 'left', 'right', 'flat' }) do
+  for _, key in ipairs({ 'wear', 'zones', 'temp', 'grip', 'front', 'left', 'right', 'flat', 'gone', 'window', 'detail' }) do
     expect(tjs:find('w%.' .. key .. '[^%w]') ~= nil, 'the app reads wheel field ' .. key)
     expect(lua:find('[%s{,]' .. key .. ' = ') ~= nil, 'and tires.lua sends wheel field ' .. key)
   end
-  for _, key in ipairs({ 'on', 'wear', 'warm', 'pit', 'wheels' }) do
+  for _, key in ipairs({ 'on', 'wear', 'warm', 'pit', 'wheels', 'window', 'details' }) do
     expect(tjs:find('data%.' .. key .. '[^%w]') ~= nil, 'the app reads ' .. key)
     expect(lua:find('[%s{,]' .. key .. ' = ') ~= nil, 'and tires.lua sends ' .. key)
   end
-  for _, cls in ipairs({ 'cold', 'warming', 'hot', 'flat', 'ok', 'low', 'worn' }) do
+  -- Brake cooling: the panel's, in both rows, off with a session on.
+  local panel, pjs = readFile('ui/modules/apps/RaceManager/app.html'), readFile('ui/modules/apps/RaceManager/app.js')
+  for _, key in ipairs({ 'front', 'rear', 'frontC', 'rearC', 'locked', 'none' }) do
+    expect(panel:find('tires%.cooling%.' .. key .. '[^%w]') ~= nil, 'the panel reads brake cooling ' .. key)
+    expect(lua:find('[%s{,]' .. key .. ' = ') ~= nil, 'and tires.lua sends it')
+  end
+  local sliders = 0
+  for tag in panel:gmatch('<label class="rm%-cooling"[^>]*>') do
+    sliders = sliders + 1
+    expect(tag:find('!tires.cooling.locked', 1, true) ~= nil, 'a slider goes while a session runs')
+  end
+  expect(sliders == 4, 'front and rear, in the entry row and the driver bar')
+  expect(pjs:find('raceManager.setBrakeCooling(', 1, true) ~= nil
+    and readFile('lua/ge/extensions/raceManager.lua'):find('M.setBrakeCooling =', 1, true) ~= nil, 'and they reach Lua')
+  for _, cls in ipairs({ 'cold', 'warming', 'hot', 'over', 'flat', 'gone', 'ok', 'low', 'worn' }) do
     expect(thtml:find('%.rmt%-' .. cls .. '[%s,{]') ~= nil, 'class rmt-' .. cls .. ' has a rule')
     expect(thtml:find('%.rmt%-' .. cls .. '%-t[%s,{]') ~= nil, 'and its text color rmt-' .. cls .. '-t')
   end

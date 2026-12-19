@@ -53,6 +53,7 @@ local FILES = {
   'lua/ge/extensions/raceManager/tires.lua',
   'lua/ge/extensions/raceManager/draft.lua',
   'lua/vehicle/extensions/raceManager/tireWear.lua',
+  'lua/vehicle/extensions/raceManager/tireThermals.lua',
   'server/RaceManager/main.lua',
   'server/RaceManager/derby.lua',
   'server/RaceManager/maps.lua',
