@@ -244,6 +244,12 @@ do
   f:close()
   check(yml:find('dist/PhoenixRM-${{ needs.package.outputs.tag }}.zip', 1, true),
     'the workflow publishes the zip under the name the updater asks for')
+  -- 0.22.0 to 0.36.1 are installed and cannot be changed: they ask for this name.
+  local old = 'dist/RaceManager-${{ needs.package.outputs.tag }}.zip'
+  local copied = yml:find('cp "dist/PhoenixRM-${{ needs.package.outputs.tag }}.zip" "' .. old .. '"', 1, true)
+  local listed = yml:find('\n%s+' .. old:gsub('%p', '%%%0') .. '%s*\n')
+  check(copied and listed and copied < listed,
+    'and the same zip under the name servers on 0.36.1 and older ask for')
   local noDigest = release()
   noDigest.assets[1].digest = nil
   check(select(2, update.readRelease(noDigest, REPO)):find('SHA%-256'), 'no SHA-256, no update')

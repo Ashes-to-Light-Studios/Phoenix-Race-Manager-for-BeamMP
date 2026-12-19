@@ -354,6 +354,12 @@ jobs:
           name: windows-installer
           path: dist
 
+      # THE SAME ZIP UNDER ITS OLD NAME. Servers on 0.36.1 and older look for
+      # this name only, in the newest release only, so every release needs it:
+      # one without it stops their Update and restart.
+      - name: Copy the zip to the name older servers look for
+        run: cp "dist/PhoenixRM-${{ needs.package.outputs.tag }}.zip" "dist/RaceManager-${{ needs.package.outputs.tag }}.zip"
+
       - name: Create tag
         run: |
           tag="${{ needs.package.outputs.tag }}"
@@ -377,6 +383,20 @@ jobs:
             dist/PhoenixRM-${{ needs.package.outputs.tag }}.zip
             dist/PhoenixRM-${{ needs.package.outputs.tag }}-hosted.zip
             dist/PhoenixRM-hosted.zip
+            dist/RaceManager-${{ needs.package.outputs.tag }}.zip
+
+      # Shown on the release page in place of the file's name. The updater reads
+      # the name, which this leaves alone, so a failure here costs nothing.
+      - name: Label the old-name copy
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.package.outputs.tag }}
+        run: |
+          id=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG" \
+            --jq ".assets[] | select(.name == \"RaceManager-$TAG.zip\") | .id")
+          gh api --silent -X PATCH "repos/$GITHUB_REPOSITORY/releases/assets/$id" \
+            -f label="For in-game updates from 0.36.1 or older (same file as PhoenixRM-$TAG.zip)"
 
       # --- Tell the Discord channel ---
       #

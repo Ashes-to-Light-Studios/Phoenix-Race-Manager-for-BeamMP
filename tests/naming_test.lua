@@ -56,10 +56,13 @@ for _, name in ipairs(files) do
   end
 end
 
--- The release files.
+-- The release files. One copy keeps the old name, for the updater in 0.36.1 and
+-- older (update_test checks it is there).
 local f = assert(io.open('.github/workflows/package.yml', 'rb'))
 local yml = f:read('a')
-check(not yml:find('RaceManager-', 1, true), 'no release file is named RaceManager')
+local rest = yml:gsub('RaceManager%-%${{ needs%.package%.outputs%.tag }}%.zip', '')
+  :gsub('RaceManager%-%$TAG%.zip', '')
+check(not rest:find('RaceManager-', 1, true), 'no other release file is named RaceManager')
 check(not yml:match('^[^\n]*'):find('RaceManager', 1, true), 'nor the workflow on the Actions page')
 f:close()
 
