@@ -94,6 +94,16 @@ def server_files():
     found.sort(key=lambda f: (f != SERVER_PLUGIN, f))
     return found
 RELEASE_NAME = 'RaceManager-v0.36.1.zip'
+# THE HOSTED ZIP: the same release for a rented server. Some game hosts refuse a
+# plugin that can start other programs, so it leaves out every server file that
+# does (tests/hosted_test.lua fails any other file that starts one). The plugin
+# runs without them and says what is off.
+HOSTED_NAME = RELEASE_NAME.replace('.zip', '-hosted.zip')
+FULL_ONLY = ['hosttools.lua', 'update.lua', 'discord.lua']
+# Its README is for the host's staff, and a lock: an updater from before this zip
+# existed refuses a path it does not know, so it cannot install this one over a
+# full server and take its own update.lua away.
+HOSTED_README = 'installer/hosted/README.txt'
 # What the two halves are called on a server and in a release (0.24.0 on), so
 # an owner can see what is installed. The server half holds the LICENSE too.
 CLIENT_ZIP = 'PhoenixRM Client.zip'
@@ -168,6 +178,10 @@ def build(write=True, package=False):
             z.write('LICENSE', 'Server/' + SERVER_FOLDER + '/LICENSE')
         print('built %s (%d bytes) from %d client files'
               % (release, os.path.getsize(release), len(files)))
+        hosted = os.path.join('dist', HOSTED_NAME)
+        build_hosted(hosted, client, server_lua)
+        print('built %s (%d bytes), without %s'
+              % (hosted, os.path.getsize(hosted), ', '.join(FULL_ONLY)))
     else:
         print('would build %s from %d client files' % (release, len(files)))
     print('  client zip %s  %d bytes' % (sha(client), len(client)))
@@ -175,6 +189,22 @@ def build(write=True, package=False):
         print('  server lua %s  %8d bytes  %s'
               % (sha_file(f), os.path.getsize(f), os.path.basename(f)))
     return client
+
+
+def build_hosted(path, client, server_lua):
+    """The hosted zip: the release without FULL_ONLY, plus its README."""
+    names = [os.path.basename(f) for f in server_lua]
+    gone = [n for n in FULL_ONLY if n not in names]
+    if gone:
+        raise SystemExit('FULL_ONLY names files that do not exist: ' + ', '.join(gone))
+    inside = 'Server/' + SERVER_FOLDER + '/'
+    with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('Client/' + CLIENT_ZIP, client)
+        for f in server_lua:
+            if os.path.basename(f) not in FULL_ONLY:
+                z.write(f, inside + os.path.basename(f))
+        z.write('LICENSE', inside + 'LICENSE')
+        z.write(HOSTED_README, inside + 'README.txt')
 
 
 def find_server(explicit=None):

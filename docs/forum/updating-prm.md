@@ -4,7 +4,10 @@ An update never touches your tracks, arenas, settings, cup, roster, garage, lap 
 
 Pick the way that fits your server.
 
-**Hosting panel: from inside the game**
+**Hosted version** (the Updates row says which you have)
+By hand, below, with the zip ending in -hosted.zip.
+
+**Full version on a hosting panel: from inside the game**
 1. Download RaceManager-vX.Y.Z.zip from the release page.
 2. Log in with the admin password. On the Admin tab, in the Updates row, press Open folder, put the zip there and press Refresh.
 3. Press Send to server. Nobody is disconnected.

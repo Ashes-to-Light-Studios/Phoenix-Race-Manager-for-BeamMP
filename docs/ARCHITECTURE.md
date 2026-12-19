@@ -58,18 +58,18 @@ routine housekeeping can destroy is not persistent in any sense that matters.
 
 ## Modules inside the server plugin
 
-Twelve parts of the plugin are self-contained: **Demo Derby**, **drag racing**,
+Thirteen parts of the plugin are self-contained: **Demo Derby**, **drag racing**,
 **map switching**, **lap records**, **updates**, **Discord**, **teams and car
 numbers**, **race rules and rulesets**, **saved overlay looks**, **auto
-practice**, the **driver roster** and the **cup**.
+practice**, the **server console**, the **driver roster** and the **cup**.
 Each has its own state tables, its own `RM_*` event namespace and its own
 broadcast channel (teams and rules excepted: see below), and none of them is
 reachable from the racing state machine except through a handful of named
 functions declared at the top of the file.
 
-The first ten are separate FILES (`derby.lua`, `drag.lua`, `maps.lua`,
+The first eleven are separate FILES (`derby.lua`, `drag.lua`, `maps.lua`,
 `records.lua`, `update.lua`, `discord.lua`, `teams.lua`, `rules.lua`,
-`looks.lua`, `practice.lua`) required as siblings; the other two are `do ... end` blocks inside
+`looks.lua`, `practice.lua`, `console.lua`) required as siblings; the other two are `do ... end` blocks inside
 `main.lua`.
 Same isolation either way, reached two different ways for the same reason:
 Lua's 200-local ceiling.
@@ -83,6 +83,28 @@ win. `maps.lua`, `practice.lua`, `records.lua`, `rules.lua`, `teams.lua` and
 `RM_Update*` handlers are installed by `init()`, and each one's test checks that loading the file alone defines
 nothing. A new module must do the same unless its name sorts before `main`;
 `looks.lua` sorts before and does the same anyway (`RM_Looks` from `init()`).
+
+**One file starts other programs for the game server's own sake:
+`hosttools.lua`.** It holds the process probe, the restart helper, the zip moves
+and the League Manager's curl, and puts them onto `maps.lua` and `prlm.lua` when
+it loads. `update.lua` and `discord.lua` start their own. Those three are
+`FULL_ONLY` in `tools/deploy.py`, and the hosted zip is the release without them,
+for game hosts that refuse a plugin able to start programs. Nothing else may name
+a shell call, in a comment either: `tests/hosted_test.lua` reads every other
+server file for one, then runs a server on just those files with every process
+call rigged to fail. `race.hosted` is `hosttools.lua` not being there; `update.lua`
+and `discord.lua` are then not loaded, even if a full install left them behind. The hosted zip's `README.txt` is
+also a lock: updaters from before it refuse a path they do not know, and later
+ones refuse a release with no `update.lua`.
+
+**The server console is the Admin tab's handlers, called as the console.**
+`console.lua` runs the same `RM_on*` handlers the panel's events reach, as
+`auth.CONSOLE`, an id that passes the admin check only while a console command is
+running. What those handlers would send to that id is collected and printed. So a
+check added to a handler covers both, and a rule added to `rules.lua`'s `SPEC`
+fails `tests/console_test.lua` until it has a name in `SETTINGS`.
+**`onConsoleInput` returns a value only on BeamMP 3.9.3 or newer**: before that, a
+value returned from a Lua state with an event timer can crash the server.
 
 **Race rules are found changed, not reported.** They live in `race`, set by a
 dozen handlers, and every one of those ends in `broadcastState`, which calls
@@ -101,8 +123,9 @@ otherwise be restored.
 **Map switching is instant when the map is already loaded, and a restart
 otherwise.** BeamMP hands each joiner the map in its settings, and `MP.Set`
 changes that in the running server (`MP.Get` reads it back, 3.6+); but it lists
-and hashes `Resources/Client` only at startup. So `maps.lua` keeps what the
-process started with (`boot()`: the map and the zips in `Resources/Client`,
+and hashes `Resources/Client` only at startup, and on `reloadmods` from 3.9.0. That
+list is `Resources/Client/mods.json`, which `maps.lua` reads, with the size checked
+against the zip on disk. Before 3.9 it keeps what the process started with (`boot()`: the map and the zips in `Resources/Client`,
 taken once and kept on the module across hot reloads). A stock level or one of
 those zips is `MP.Set`, verified, then a kick, with `host.mapChanged` clearing
 the old map's track and arena. Anything else moves zips between `custom_maps/`
