@@ -229,7 +229,7 @@ do
 end
 
 -- ---------------------------------------------------------------------------
--- 1c. The Track Map app: five pushes a second while open, none while closed
+-- 1c. The Mini-Map app: five pushes a second while open, none while closed
 -- ---------------------------------------------------------------------------
 -- Its own throttle (trackmap.lua CARS_EVERY) and its own lease: the scan runs
 -- only while the app pings, so a driver without the app pays nothing.

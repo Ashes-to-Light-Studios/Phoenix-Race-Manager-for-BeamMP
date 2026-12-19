@@ -1149,7 +1149,7 @@ function RM_onDerbyFormUp(pid)
   end
   MP.SendChatMessage(-1, called
     and string.format('[PhoenixRM] Demo derby forming up: press Ready in '
-      .. 'Phoenix Race Manager (PRM) to take your slot (%d driver%s).', count, count == 1 and '' or 's')
+      .. 'the PhoenixRM App to take your slot (%d driver%s).', count, count == 1 and '' or 's')
     or string.format('[PhoenixRM] Demo derby forming up: %d driver%s held for the start.',
       count, count == 1 and '' or 's'))
   print('[PhoenixRM] Derby formed up by ' .. (MP.GetPlayerName(pid) or pid)

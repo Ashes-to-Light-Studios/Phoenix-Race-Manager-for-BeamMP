@@ -13,7 +13,7 @@ The user names the version. Never pick or suggest one; jumps are normal.
    python tools/release.py X.Y.Z "Short title" -m "What changed"
    ```
 
-   One commit: the staged work, the eight stamps, the changelog section
+   One commit: the staged work, the nine stamps, the changelog section
    (`## Unreleased` plus `changes/*.md`) and `package/`. The suite runs only if
    this tree has not already passed. It refuses unstaged or untracked files the
    tests would see. `--dry-run` previews.

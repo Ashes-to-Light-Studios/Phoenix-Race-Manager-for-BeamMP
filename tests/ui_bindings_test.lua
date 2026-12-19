@@ -1701,7 +1701,7 @@ do
 end
 
 -- NOTHING MOVES BEFORE THE GREEN. GET READY flashed the panel, blinked amber in
--- Race Lights, beeped, and wore a green badge, and drivers jumped the start on
+-- the Lights app, beeped, and wore a green badge, and drivers jumped the start on
 -- it. It is a statement now, everywhere, and the green flag is the first thing
 -- that flashes.
 do
@@ -1721,7 +1721,7 @@ do
   for name in ('ready readyRestart'):gmatch('%S+') do
     local def = lightsJs:match(name .. ':%s*({[^}]*})')
     expect(def ~= nil and def:find('blink', 1, true) == nil and def:find("'a", 1, true) == nil,
-      'Race Lights ' .. name .. ' neither blinks nor lights amber')
+      'the Lights app\'s ' .. name .. ' neither blinks nor lights amber')
   end
 end
 expect(js:find("color: color || st.color", 1, true) ~= nil,
@@ -3173,7 +3173,7 @@ do
 end
 
 -- ---------------------------------------------------------------------------
--- THE TIRES APP
+-- THE TIRE WEAR APP
 -- ---------------------------------------------------------------------------
 -- On the Radar's terms: all four files, its directive, no bindings. The wheel
 -- fields it reads are ones tires.lua sends, or a tire silently shows nothing.
@@ -3181,20 +3181,20 @@ do
   local dir = 'ui/modules/apps/RaceManagerTires/'
   for _, f in ipairs({ 'app.js', 'app.html', 'app.json', 'app.png' }) do
     local h = io.open(dir .. f, 'rb')
-    expect(h ~= nil, 'the Tires app has ' .. f)
+    expect(h ~= nil, 'the Tire Wear app has ' .. f)
     if h then h:close() end
   end
   local tjs, thtml, tjson = readFile(dir .. 'app.js'), readFile(dir .. 'app.html'), readFile(dir .. 'app.json')
   local directive = tjson:match('"directive"%s*:%s*"([%w]+)"')
   expect(directive ~= nil and tjs:find(".directive('" .. directive .. "'", 1, true) ~= nil,
-    'the Tires app.json names the directive its app.js registers')
-  expect(tjson:find('"name"%s*:%s*"PRM %- Tires"') ~= nil, 'it is named PRM - Tires')
+    'the Tire Wear app.json names the directive its app.js registers')
+  expect(tjson:find('"name"%s*:%s*"PhoenixRM Tire Wear"') ~= nil, 'it is named PhoenixRM Tire Wear')
   expect(not thtml:find('{{', 1, true) and not thtml:find('%sng%-%a+='), 'the Tires template binds nothing')
   expect(not tjs:find('$evalAsync', 1, true) and not tjs:find('$apply', 1, true),
-    'and the Tires app never starts a digest')
+    'and the Tire Wear app never starts a digest')
   expect(tjs:find("$scope.$on('RaceManagerTires'", 1, true) ~= nil, 'it listens for the event tires.lua pushes')
   -- The game clips an app to its box: the details once hung under it, unseen.
-  expect(not thtml:find('%f[%a]top: 100%%') and not thtml:find('bottom: 100%%'), 'nothing in the Tires app hangs off its box')
+  expect(not thtml:find('%f[%a]top: 100%%') and not thtml:find('bottom: 100%%'), 'nothing in the Tire Wear app hangs off its box')
   expect(tjs:find('root.clientWidth', 1, true) ~= nil and tjs:find('scale(', 1, true) ~= nil,
     'the details are scaled to the box')
   local lua = readFile('lua/ge/extensions/raceManager/tires.lua')
@@ -3286,13 +3286,13 @@ do
   if h then h:close() end
 end
 
--- THE TRACK MAP APP READS EVERY LIST THROUGH toArray. guihooks hands Lua's
+-- THE MINI-MAP APP READS EVERY LIST THROUGH toArray. guihooks hands Lua's
 -- empty table over as {}, and a `.forEach` or `.slice` on it throws, every
 -- push: an empty `paths` blanked the map in game. Every read of points, paths
 -- or cars sits inside a toArray(...) call.
 do
   local mapJs = readFile('ui/modules/apps/RaceManagerMap/app.js')
-  expect(mapJs:find('function toArray(', 1, true) ~= nil, 'the Track Map app has toArray')
+  expect(mapJs:find('function toArray(', 1, true) ~= nil, 'the Mini-Map app has toArray')
   local reads = 0
   for at, field in mapJs:gmatch('()[%w_]+%.(%a+)') do
     if field == 'points' or field == 'paths' or field == 'cars' then
@@ -3302,11 +3302,11 @@ do
       -- Comments name the fields too.
       if not line:find('//', 1, true) then
         expect(before:find('toArray(', 1, true) ~= nil,
-          'the Track Map app reads .' .. field .. ' through toArray (near: ' .. before .. field .. ')')
+          'the Mini-Map app reads .' .. field .. ' through toArray (near: ' .. before .. field .. ')')
       end
     end
   end
-  expect(reads >= 4, 'found the Track Map app\'s list reads (got ' .. reads .. ')')
+  expect(reads >= 4, 'found the Mini-Map app\'s list reads (got ' .. reads .. ')')
 end
 
 if fails == 0 then

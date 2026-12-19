@@ -1333,7 +1333,7 @@ local function stagePass(index)
   print(string.format('[PhoenixRM] Drag pass staged: %s pass %d (%s)',
     r.label, index, table.concat(names, ', ')))
   if called then
-    MP.SendChatMessage(-1, '[PhoenixRM] Drag: press Ready in Phoenix Race Manager (PRM) '
+    MP.SendChatMessage(-1, '[PhoenixRM] Drag: press Ready in the PhoenixRM App '
       .. 'to put your car on the strip.')
   end
   -- The tick runs through STAGING too under roll-up: something has to notice

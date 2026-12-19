@@ -1,7 +1,7 @@
 angular.module('beamng.apps')
 
 /**
- * PRM - Track Map: the loaded track from above, north up, with every car on it.
+ * PhoenixRM Mini-Map: the loaded track from above, north up, with every car on it.
  *
  * NO ANGULAR BINDINGS. lua/ge/extensions/raceManager/trackmap.lua pushes
  * RaceManagerTrackMap five times a second while this app is on screen: the cars

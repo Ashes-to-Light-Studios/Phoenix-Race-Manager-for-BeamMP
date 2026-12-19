@@ -170,7 +170,7 @@ local function gripOf(wear, heat, over)
   return g
 end
 
--- The HUD (the panel's TIRES readout and the PRM - Tires app): our driven
+-- The HUD (the panel's TIRES readout and the PhoenixRM Tire Wear app): our driven
 -- car's tires, front left first. zones: wear of the inner, center and outer
 -- tread, wear their mean; one can pass 1. heat: 0 at the air's temperature, 1 at the
 -- bottom of the window. temp: inner, center, outer, core and effective in C,

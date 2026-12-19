@@ -62,7 +62,7 @@
   "raceManager_pitFuel": {
     "cat": "gameplay", "order": 3020, "ctx": "tlua",
     "title": "PRM pit stop: fuel on/off",
-    "desc": "Whether your next pit stop fills the tank",
+    "desc": "Whether your next pit stop puts in fuel",
     "onDown": "if raceManager and raceManager.setPitService then raceManager.setPitService('fuel') end"
   },
   "raceManager_pitRepair": {

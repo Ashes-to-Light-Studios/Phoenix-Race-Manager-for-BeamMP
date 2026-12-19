@@ -203,8 +203,8 @@ shopt -u nullglob
   say ""
   say "Next:"
   say "  1. Start the server, or restart it if it is running."
-  say "  2. Players get PRM as they join. Each driver adds PRM - Phoenix Race Manager"
-  say "     once from HUD Apps (search PRM)."
+  say "  2. Players get PRM as they join. Each driver adds PhoenixRM App"
+  say "     once from HUD Apps (search PhoenixRM)."
   if [ -z "$old" ]; then
     say "  3. Log in on the app's admin bar with the password from the README, then set"
     say "     your own on the Admin tab."

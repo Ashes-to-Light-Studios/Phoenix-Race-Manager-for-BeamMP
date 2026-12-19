@@ -1,7 +1,7 @@
 angular.module('beamng.apps')
 
 /**
- * PRM - Race Lights: the start lights, the flags and the drag tree, in a box
+ * PhoenixRM Lights: the start lights, the flags and the drag tree, in a box
  * of their own so a driver can put them where they are already looking.
  *
  * NO ANGULAR BINDINGS. The light arrives on RaceManagerLights (pushed by
@@ -23,7 +23,7 @@ angular.module('beamng.apps')
       // changes only the words: blinking amber there was taken for the green,
       // and drivers jumped the start. The green is the first thing that moves.
       var RACE = {
-        idle:        { lamps: '-----', cap: 'RACE LIGHTS' },
+        idle:        { lamps: '-----', cap: 'LIGHTS' },
         grid:        { lamps: '-----', cap: 'ON THE GRID' },
         count3:      { lamps: 'r---r', cap: '3' },
         count2:      { lamps: 'rr-rr', cap: '2' },

@@ -37,7 +37,7 @@ and can be prepped days before an event:
 - The dropdown is **strictly filtered by map** - the server only lists
   layouts saved for the level it is currently hosting.
 - Selecting a layout draws a top-down **2D track preview** (checkpoints,
-  connecting lines, start/finish gate in green) scaled to fit the minimap.
+  connecting lines, start/finish gate in green) scaled to fit the preview.
 - Clicking a layout in the **Layouts** menu broadcasts the checkpoints to
   every connected client at once; everyone's gates rebuild instantly. Loading
   is locked during a countdown or an active race. A driver on a practice track
@@ -78,7 +78,7 @@ and closure tape. They are the game's own models, so every map has them.
 
 ## Tutorial: running a race night
 
-Everything below happens inside the **Phoenix Race Manager (PRM)** window in game. The
+Everything below happens inside the **PhoenixRM App** in game. The
 session flow is always the same:
 
 ```
@@ -96,7 +96,7 @@ because it starts from a standing grid (see [Step 5](#step-5---qualifying)).
 ### Step 1 - Open the app
 
 Join the BeamMP server, open the HUD Apps list (**Pause menu → System → HUD
-Apps**; *UI Apps* before BeamNG v0.39), and add **PRM - Phoenix Race Manager** (it's required, and
+Apps**; *UI Apps* before BeamNG v0.39), and add **PhoenixRM App** (it's required, and
 listed under the *Racing* and *Info* categories). The header shows the
 current session phase (Waiting / Qualifying / Grid Locked / Countdown /
 Racing / Race Over), the race clock, and your checkpoint progress (`CP 2/5`)
@@ -104,11 +104,11 @@ while you're on track.
 
 Four optional apps sit beside it under *Racing*, each a box of its own to
 place and size, and none needed to race:
-[PRM - Race Lights](#race-lights-prm) (start lights, flags and the drag tree),
-[PRM - Radar](#radar-prm) (the cars around you),
-[PRM - Track Map](#track-map-prm) (the track from above with every car on it) and
-[PRM - Tires](#tires-prm) (your tires' tread, heat and grip).
-Searching the list for *PRM* finds all five, and the welcome window that opens
+[PhoenixRM Lights](#race-lights-prm) (start lights, flags and the drag tree),
+[PhoenixRM Radar](#radar-prm) (the cars around you),
+[PhoenixRM Mini-Map](#track-map-prm) (the track from above with every car on it) and
+[PhoenixRM Tire Wear](#tires-prm) (your tires' tread, heat and grip).
+Searching the list for *PhoenixRM* finds all five, and the welcome window that opens
 when you join names them and opens the list for you.
 
 Everyone can watch the live timing, but the **editor and all race/derby
@@ -485,7 +485,7 @@ for the services it does, added together:
 |---|---|---|
 | **Repair** | BeamNG's reset: the whole car back to new. Without it the car keeps its damage | `pitRepairSeconds`, 5 s as shipped |
 | **Tires** | New tires: all of them with tire wear off, the chosen ones with it on | `pitTireSetSeconds` for all four (6 s as shipped), `pitTireSeconds` a tire for fewer (1.5 s) |
-| **Fuel** | Fills every fuel tank (and battery) to full, in place, to the driver's **Fuel to** percent, or to race control's **Pit fuel limit**. Without it the car leaves with the fuel it came in with, reset or not | `pitFuelSeconds` once any fuel goes in (2 s), plus `pitFuelTankSeconds` for a whole tank (15 s), less for a part-full one |
+| **Fuel** | Fills every fuel tank (and battery) in place, to the driver's **Fuel to** percent or race control's **Pit fuel limit**, whichever is lower. Without it the car leaves with the fuel it came in with, reset or not | `pitFuelSeconds` once any fuel goes in (2 s), plus `pitFuelTankSeconds` for a whole tank (15 s), less for a part-full one |
 
 **A reset fixes everything, so a stop pays for what its reset fixed.** The
 only way BeamNG fixes a flat is the reset that repairs the whole car. A Repair
@@ -533,7 +533,7 @@ holding more keeps what it has and pays no fuel time (`PIT STOP: FUEL LIMIT
 30L`); one with less pays for what goes in (`PIT STOP: FUEL 4.5s (TO 30L)`). A
 repair's reset puts the tanks back to the car's starting fuel, and the stop
 then sets them to the limit, so a repair is no way round it. Batteries are not
-fuel: they still charge to full. A limit at or over what the car holds fills
+fuel: they still charge to the driver's **Fuel to**. A limit at or over what the car holds fills
 every tank, as with none. It covers pit stops only: a reset outside the pits
 still refuels to the starting fuel unless **Refuel on reset** is off.
 
@@ -671,7 +671,7 @@ constant, is in [TIRE_MODEL.md](TIRE_MODEL.md).
 - **With wear on too** the two multiply: a half-worn cold tire has both cuts.
 - **Only your own car**, as with wear: nothing is sent between drivers.
 - **Details and Log to file** are each driver's own, beside their pit plan while
-  wear or warm-up is on. Details turns the [Tires app](#tires-prm) into a table of
+  wear or warm-up is on. Details turns the [Tire Wear app](#tires-prm) into a table of
   figures; the log writes a spreadsheet file to
   `settings/raceManager/tirelogs/` in the BeamNG user folder until switched off.
 
@@ -856,7 +856,7 @@ it rather than just over.
   speed, and is told **SLOW DOWN** until it gets there: the
   `SLOW DOWN · 55 MPH · LIMIT 40 MPH` badge, the HUD line
   *SLOW DOWN: the pit lane speed is 40 MPH (64 KM/H).* and the **SLOW DOWN**
-  light on PRM - Race Lights. Brake for the pit entry as you would for a
+  light on PhoenixRM Lights. Brake for the pit entry as you would for a
   corner.
 - **Where the pit lane is.**
   - **With a Pit In and a Pit Out** (the [In and Out](#mandatory-pit-stops)
@@ -1123,8 +1123,8 @@ changes, and timing and the leaderboard carry on as normal.
 
 - **Who still sees everyone.** Spectators, drivers whose own session is over,
   and anyone without a car. Their rivals come back the moment they stop driving.
-- **What else goes.** Switched-off cars are not on that driver's [Track
-  Map](#track-map-prm) or Radar, and Tab does not stop on them.
+- **What else goes.** Switched-off cars are not on that driver's [Mini-Map](#track-map-prm)
+  or Radar, and Tab does not stop on them.
 - **Coming back.** When qualifying ends every rival is switched back on,
   undamaged on your screen, where it was last seen, and BeamMP moves it to its
   real place. It is a see-through ghost for about two seconds and goes solid
@@ -1905,7 +1905,7 @@ crossed, so it is not left stuck, and the skip costs a **warning**, then the
 | Lock strategy | `pitLockPlan` | `false` | `true`: every stop gets every allowed service, all four tires, and drivers cannot change it |
 | Pit fuel | `pitFuelSeconds` | `2` | 0-60, in steps of 0.5: a stop's fuel, once any goes in |
 | + s a full tank | `pitFuelTankSeconds` | `15` | 0-300, in steps of 0.5: fuel for a whole tank, prorated |
-| Pit fuel limit | `pitFuelLimit` | `0` | 0-2000 liters: the most fuel a stop fills a car to, every fuel tank together (see [Pit services](#pit-services-fuel-tires-and-repair)), 0 fills every tank |
+| Pit fuel limit | `pitFuelLimit` | `0` | 0-2000 liters: the most fuel a stop fills a car to, every fuel tank together (see [Pit services](#pit-services-fuel-tires-and-repair)), 0 is no limit |
 | Tire wear | `tireWear` | `false` | `true` wears every driver's own tires, in and out of sessions (see [Tire wear](#tire-wear)) |
 | Rate | `tireWearRate` | `100` | 10-1000 %: how fast tires wear, 200 twice as fast |
 | Worn grip | `tireWearGrip` | `85` | 50-99 %: the grip a worn-out tire keeps |
@@ -1990,7 +1990,7 @@ warning 1/2`, `... +5.0s`, `... lift 3.0s owed`, `Alice lift served`,
 `LIFT OFF THE THROTTLE: 3.0s - 22s to serve`, counting down while it is being
 served, with the green-flag running left to serve it in. It does not time out
 like the other HUD lines: it stays until the lift is served or turned into
-time. [PRM - Race Lights](#race-lights-prm) shows the same as a meter.
+time. [PhoenixRM Lights](#race-lights-prm) shows the same as a meter.
 
 - The countdown runs while the throttle is off (5% or less), the car is doing
   at least 5 m/s, the race is green, and the car is not held (a pit stop, the
@@ -2124,7 +2124,7 @@ Black flag button is off and says why, and an unserved lift is the seconds.
 **What the driver sees.** A black `BLACK FLAG` band saying what to do, by when
 and why, the same line on the HUD until the flag is served or withdrawn, a black
 flag in the header, `BLACK FLAG` in the driver bar, and black lamps in
-[PRM - Race Lights](#race-lights-prm). The board shows `BLACK` beside the name,
+[PhoenixRM Lights](#race-lights-prm). The board shows `BLACK` beside the name,
 and the [broadcast feed](#broadcast-feed) has `blackFlag`.
 
 ### Race control
@@ -2811,7 +2811,7 @@ as shipped.
   - **Freeze at the call**: every car on track at once.
 - **Over it, a car is told to SLOW DOWN** until it is back at the speed: a
   `SLOW DOWN · 68 MPH · LIMIT 50 MPH` badge on the driver bar, a blinking
-  **SLOW DOWN** light on PRM - Race Lights, and the HUD line. It comes on 2 MPH
+  **SLOW DOWN** light on PhoenixRM Lights, and the HUD line. It comes on 2 MPH
   over, held for half a second, and goes off at the speed itself, so a car
   riding the number does not flicker.
 - **The limiter holds it.** With **Caution limiter** on (as shipped), every car
@@ -3091,10 +3091,16 @@ Resources/Server/PhoenixRM Server/
         cup.json                 the championship
         teams.json               teams and car numbers
         rules.json               the race rules in force, and saved rulesets
+        looks.json               overlay looks saved on the server
+        practice.json            the auto practice switch, and each map's last track
+        dragLadder.json          the drag tournament in progress
+        prlm.json                the League Manager link file, if you added one
         roster.json              display names
         garage.json              the allowed vehicles
         results/                 one .txt per session, while Save results is on the server
         mapSwitch.json           a map switch waiting for its restart; gone after it
+        mapPin.json              a map chosen in game, where a hosting panel sets its own
+        update/last.json         the last update from the game
 ```
 
 Everything under `Data/` belongs to the server: the tracks an admin built, the
@@ -3129,8 +3135,8 @@ order, and structure broken across lines:
 `config.json` gets special care, being the file most likely to be edited by
 hand: it is rewritten once, whenever what is on disk is not what the plugin would
 write, so it gains **every setting added since it was written** as well as the
-layout. A settings file listing eight of the twenty-two knobs cannot tell you
-what is tunable. A key the plugin does not recognise is dropped and named in the
+layout. A settings file listing only some of the knobs cannot tell you what is
+tunable. A key the plugin does not recognise is dropped and named in the
 log &mdash; it was already being ignored, so this only makes it visible.
 
 The root of a file never collapses to one line, however scalar it is. A
@@ -3409,9 +3415,9 @@ Details:
 - **Then it rests.** Once down, a car's flag is not lit again for
   `blueFlagRearm` seconds (8 as shipped, `config.json`), so two cars side by side
   swapping places on the road do not light it with every swap.
-- **Told once, shown throughout.** The notice, its HUD line and the Race Lights
+- **Told once, shown throughout.** The notice, its HUD line and the Lights app's
   moment come at most once every 30 seconds, and the backmarker heads-up as
-  seldom; the flag itself stays in the header and on Race Lights for as long as
+  seldom; the flag itself stays in the header and on the Lights app for as long as
   it is out.
 - **A caution outranks it.** Nobody is letting anybody by under a yellow, and a
   blue flag next to a yellow is two instructions that contradict each other. The
@@ -3558,7 +3564,7 @@ Press it and:
    **50 m** of the line. It is a **statement, not a signal**: the notice and the
    badge change to say *GET READY: hold position until the green flag falls*,
    in the yellow the field is still under. Nothing flashes, blinks or beeps, and
-   the Race Lights keep their pace lap lamps: drivers took the old amber flash
+   the Lights app keeps its pace lap lamps: drivers took the old amber flash
    for the green and jumped the start. No distance is shown.
 4. The **green flag falls automatically** at a **random point between 5 and
    15 m** before the line, drawn fresh for every pace lap so the field cannot
@@ -5259,7 +5265,7 @@ an image host, or give streamers the file to upload in their
 **Drivers and car numbers.** One row for each driver who is connected, saved in
 the cup roster, or already listed, and a box to add anyone else by name. A
 **color** of the driver's own (the swatch: the palette, a hex value, or **Team
-color** for none) is theirs on the overlay and the [Track Map](#track-map-prm),
+color** for none) is theirs on the overlay and the [Mini-Map](#track-map-prm),
 over their team's, so a league that only wants each driver in a color of their
 own needs no teams at all. A car
 number is 1 to 3 digits and belongs to one driver: `07` and `7` are different
@@ -5535,7 +5541,7 @@ these were collapsed sections.
 
 | Item | Who | What it opens |
 |---|---|---|
-| **Race** | admins | Every race rule, in groups that fold to a one-line summary: **Qualifying**, **Grid and heats**, **Distance**, **Resets and penalties**, **Start**, **Pits**, **Cautions and flags**, **Joker lap** |
+| **Race** | admins | Every race rule, in groups that fold to a one-line summary: **Qualifying**, **Grid and heats**, **Distance**, **Resets and penalties**, **Start**, **Pits**, **Tires and drafting**, **Cautions and flags**, **Joker lap** |
 | **Layouts ▾** | admins | Every saved track, strip and arena on this map; click one to load it (see [Picking a track or an arena](#picking-a-track-or-an-arena)) |
 | **Track** | admins | Saved layouts, the checkpoint editor, the starting-grid builder and practice approval |
 | **Garage** | everyone | Admins: the Garage List. Drivers: the cars they may run, with Take and + New |
@@ -5549,7 +5555,7 @@ these were collapsed sections.
 | **Map** | drivers | Call a vote to switch maps, while voting is open |
 | **Admin** | admins | Master passwords, results housekeeping, the map switch, display names |
 | Gates (two posts) ▾ | everyone | Checkpoints, pit lane and joker gate, each on or off, on your screen only (see [Seeing the checkpoints](#seeing-the-checkpoints)) |
-| 🔊 | everyone | Start sounds on or off (see [PRM - Race Lights](#race-lights-prm)) |
+| 🔊 | everyone | Start sounds on or off (see [PhoenixRM Lights](#race-lights-prm)) |
 
 **Never behind the menu:** the header (phase, clock, flag), the READY banner, a
 map vote in progress, and the banners for spectating, the pit box, ghosting and
@@ -5655,11 +5661,11 @@ Practice and kept after **End Practice**.
 
 <a id="race-lights-prm"></a>
 
-## PRM - Race Lights
+## PhoenixRM Lights
 
 An optional second app in the same mod: the start lights, the flags and the drag tree in a
-box of their own, so a driver can put them where they already look. Add **PRM - Race
-Lights** from the game's HUD Apps list (UI Apps before v0.39), under
+box of their own, so a driver can put them where they already look. Add
+**PhoenixRM Lights** from the game's HUD Apps list (UI Apps before v0.39), under
 **Racing**, and place and size it like any other app. It is invisible until it
 has something to show, and shows itself for six seconds when it loads so you
 can see where it went.
@@ -5720,7 +5726,7 @@ run it shows your RT, ET and speed until the slip expires.
 
 **Wide or tall.** Size the box wider than it is tall (the default) and the lamps
 run across it, the tree laid on its side. Size it taller than it is wide and
-they stand up: the race lights become a column and the tree stands as it does
+they stand up: the lights become a column and the tree stands as it does
 at a strip. It switches as you resize it in the HUD editor.
 
 **Sounds** play whether or not the Lights app is on screen: a beep for each
@@ -5737,10 +5743,10 @@ the main panel does on each timing update.
 
 <a id="radar-prm"></a>
 
-## PRM - Radar
+## PhoenixRM Radar
 
 An optional third app in the same mod: the cars around you and how close they are. Add
-**PRM - Radar** from the game's HUD Apps list (under **Racing**) and place
+**PhoenixRM Radar** from the game's HUD Apps list (under **Racing**) and place
 and size it like any other app. It fades away when nobody is within range and
 comes back the moment somebody is; it shows itself for six seconds when it loads
 so you can see where it went.
@@ -5774,10 +5780,10 @@ Angular bindings, so it adds nothing to the work the main panel does.
 
 <a id="track-map-prm"></a>
 
-## PRM - Track Map
+## PhoenixRM Mini-Map
 
 An optional fourth app in the same mod: the loaded track from above, north up,
-with every car on it. Add **PRM - Track Map** from the game's HUD Apps list
+with every car on it. Add **PhoenixRM Mini-Map** from the game's HUD Apps list
 (under **Racing**) and place and size it like any other app. Your car is
 orange; the others carry their team color, and their place while a session
 runs (their car number otherwise). The orange tick is the start/finish gate,
@@ -5844,11 +5850,11 @@ With the app closed and no map overlay open, nothing is read or sent at all.
 
 <a id="tires-prm"></a>
 
-## PRM - Tires
+## PhoenixRM Tire Wear
 
 An optional fifth app in the same mod, for drivers who want more than the
 `TIRES` readout in the driver bar: your car from above, front up, with a tire
-at each corner. Add **PRM - Tires** from the game's HUD Apps list (under
+at each corner. Add **PhoenixRM Tire Wear** from the game's HUD Apps list (under
 **Racing**) and place and size it like any other app; it is drawn to be read
 small, 200 by 150 as it comes. It shows while the server has
 [tire wear](#tire-wear) or [tire warm-up](#tire-warm-up) on, and is invisible
@@ -5897,8 +5903,8 @@ depends on whether the map is **already loaded**:
 
 **Already loaded: no restart.** A stock level, or a map whose zip was in
 `Resources/Client/` when the server started, is marked **no restart** in the map
-menus. BeamMP hands every joining player the map in its settings, and Race
-Manager changes that setting in the running server:
+menus. BeamMP hands every joining player the map in its settings, and PhoenixRM
+changes that setting in the running server:
 
 1. A 10 second countdown, shown to everyone. **Stop** cancels it.
 2. The server's map is set, then everyone is disconnected with a message to

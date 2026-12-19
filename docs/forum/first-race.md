@@ -6,7 +6,7 @@ From an empty server to a results file. Players install nothing: BeamMP sends th
 Windows: run PRM-Setup.exe from the latest release. It finds your BeamMP server and installs into it. Linux or a hosting panel: see the README. Then start or restart the server.
 
 **2. Open the app and log in**
-Join the server, open HUD Apps and add PRM - Phoenix Race Manager. Type the admin password in the Admin Login bar. Change it on the Admin panel before your first public night.
+Join the server, open HUD Apps and add PhoenixRM App. Type the admin password in the Admin Login bar. Change it on the Admin panel before your first public night.
 
 **3. Build a track**
 Open Track on the menu bar and drive the course. At each timing gate, drive through it the way the race goes and press + Checkpoint Here. The last gate you place is the start/finish line. Then on the Grid tab, drive to each grid slot facing down the track and press + Place Start Position Here. Slot 1 is pole.

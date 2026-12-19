@@ -303,7 +303,7 @@ Cold grip and 85% Hot grip, in % front then rear:
 ## Tuning it
 
 **Details** beside the driver's tire buttons in the main panel turns the
-[Tires app](REFERENCE.md#tires-prm) into a table of every flow above, live, in W. **Log
+[Tire Wear app](REFERENCE.md#tires-prm) into a table of every flow above, live, in W. **Log
 to file** writes a row a tire ten times a second to
 `settings/raceManager/tirelogs/` in the BeamNG user folder, as CSV. The W in it
 are means over the row: `slip_W` is the game's, `kept_W` the tire's part. `ground`,
