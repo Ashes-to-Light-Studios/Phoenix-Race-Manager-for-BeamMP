@@ -197,6 +197,10 @@ local TUNE = {
   -- gate is still out: turning the limiter off is never the dangerous mistake.
   -- Entering is read on the gate as placed.
   PIT_LANE_SLACK    = 10,
+  -- With one exit gate, leaving is read this many metres each side of it: a
+  -- car level with the exit out on the track has missed it, not stayed in. Not
+  -- with two or more: the lane may run on past the first.
+  PIT_LANE_PAST     = 60,
   -- A car this far from every pit gate and stall is not in the pit lane,
   -- whatever it crossed: the exit missed altogether.
   PIT_LANE_FAR      = 400,
@@ -887,8 +891,9 @@ local pit = {
   -- THE PIT LANE, for its speed (pit.laneUpdate). In from crossing a pit entry
   -- to crossing a pit exit; a layout without both is in within the stall
   -- radius instead. `known`: settled for this car and session (false re-reads
-  -- it); `prev`: last frame's position, nil after a jump (no crossing read).
-  lane = { inside = false, known = false, mode = nil, veh = nil, prev = nil },
+  -- it); `prev`: last frame's position, nil after a jump (no crossing read);
+  -- `gates`: route gates cleared since it last went in or out.
+  lane = { inside = false, known = false, mode = nil, veh = nil, prev = nil, gates = 0 },
   -- THE DRIVER'S PLAN: what a stop services, from the racer app or a key.
   -- The full service as shipped. Read as the car stops, so a change on the way
   -- down the pit lane counts; a stop already running keeps the plan it
@@ -2419,6 +2424,7 @@ local function checkGates()
         c.wp, c.x, c.y, c.z = wp, pos.x, pos.y, pos.z
       end
       session.gateCleared = true
+      pit.lane.gates = pit.lane.gates + 1 + skipped
       -- A skip moves the armed gate to the one crossed, and marks the lap.
       local skipFrom = session.armedWp
       if skipped > 0 then
@@ -5829,13 +5835,14 @@ local function anyWithin(list, pos, r2)
   return false
 end
 
--- Through `wp` this frame: (crossed, backwards). `wide`: the gate grown by
--- PIT_LANE_SLACK, for the crossings that take a car OUT of the lane.
-local function crossing(wp, prev, cur, wide)
+-- Through `wp` this frame: (crossed, backwards). `side`: metres the gate grows
+-- each side, for the crossings that take a car OUT of the lane; it grows by
+-- PIT_LANE_SLACK up and down then.
+local function crossing(wp, prev, cur, side)
   local w, h, d = gateDims(wp)
-  if wide then
+  if side then
     local k = TUNE.PIT_LANE_SLACK
-    w, h, d = w + 2 * k, h + k, d + k
+    w, h, d = w + 2 * side, h + k, d + k
   end
   return rectCrossesGate(wp, prev, cur, w, h, d)
 end
@@ -5845,15 +5852,16 @@ end
 -- entry is out; backwards through the exit is in.
 local function throughGates(prev, cur, inside)
   for _, wp in ipairs(track.pitEntry) do
-    local c, back = crossing(wp, prev, cur, false)
+    local c, back = crossing(wp, prev, cur)
     if c and not back then inside = true end
-    c, back = crossing(wp, prev, cur, true)
+    c, back = crossing(wp, prev, cur, TUNE.PIT_LANE_SLACK)
     if c and back then inside = false end
   end
+  local side = #track.pitExit == 1 and TUNE.PIT_LANE_PAST or TUNE.PIT_LANE_SLACK
   for _, wp in ipairs(track.pitExit) do
-    local c, back = crossing(wp, prev, cur, true)
+    local c, back = crossing(wp, prev, cur, side)
     if c and not back then inside = false end
-    c, back = crossing(wp, prev, cur, false)
+    c, back = crossing(wp, prev, cur)
     if c and back then inside = true end
   end
   return inside
@@ -5901,10 +5909,11 @@ function pit.laneUpdate()
       and pit.nearStall(pos, TUNE.PIT_LANE_SEED)) or false
   elseif lane.prev then
     lane.inside = throughGates(lane.prev, pos, was)
-    -- The exit missed altogether: nowhere near the pits is not in them.
+    -- The exit missed altogether: nowhere near the pits is not in them, nor is
+    -- a car a lap of gates on, where the whole track is near them.
     if lane.inside then
       local r2 = TUNE.PIT_LANE_FAR * TUNE.PIT_LANE_FAR
-      if not (anyWithin(track.pitEntry, pos, r2) or anyWithin(track.pitExit, pos, r2)
+      if lane.gates > #track.route or not (anyWithin(track.pitEntry, pos, r2) or anyWithin(track.pitExit, pos, r2)
           or anyWithin(track.pitRoute, pos, r2)) then
         lane.inside = false
       end
@@ -5912,7 +5921,7 @@ function pit.laneUpdate()
   end
   -- Told only on a change seen while driving, not on the first read. The server
   -- hears of it on the next report, sent this frame.
-  if lane.inside ~= was then progressLeft = 0 end
+  if lane.inside ~= was then progressLeft, lane.gates = 0, 0 end
   if lane.known and lane.inside ~= was then told(lane.inside) end
   lane.known = true
   -- In place, as checkGates does: a steady frame allocates nothing.

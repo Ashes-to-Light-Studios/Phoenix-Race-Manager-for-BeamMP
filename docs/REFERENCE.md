@@ -864,9 +864,10 @@ it rather than just over.
     crosses Pit Out. A lane with more than one way in or out works the same.
     Each gate is read the way it faces (the way it was driven through when it
     was placed), so backing out through Pit In is out of the pit lane again.
-    Leaving is read generously: a car that squeezes past the end of the Pit
-    Out gate is still out, and a car more than 400 m from every pit gate and
-    stall is out whatever it crossed.
+    Leaving is read generously: a car that goes by the end of the Pit Out gate,
+    up to 60 m to the side, is still out (10 m on a layout with more than one
+    Pit Out). So is a car more than 400 m from every pit gate and stall, or one
+    that has gone more than a lap of checkpoints since Pit In.
   - **Without both gates**, the pit lane is anywhere within a radius of a
     stall: 15 m as shipped, 5 to 100, set beside the speed. It goes on inside
     the radius and comes off 5 m outside it. **If the track runs past the
@@ -2789,8 +2790,15 @@ caution and to give the place back, so the car rejoined where it had stopped.
   place: out ahead of a car that was in front of it and stayed on the track, it
   is still behind that car, and is told to let it by. Cars on other laps are
   never compared (the board puts laps first), so a lapped car stays below the
-  lead lap whatever happens in the pits.
-- **Still in the pits at the green**, it is placed from the road then.
+  lead lap whatever happens in the pits. With [laps back](#laps-back) on, that
+  goes for cars owed laps too: one gains nothing on another.
+- **Sometimes a checkpoint later.** Who went by is read from the checkpoints,
+  not from distance, which is a straight line and wrong on a bend. If a car that
+  was behind it is between the same two checkpoints as it leaves, either could
+  be ahead, so it stays **IN PITS** until the next checkpoint, and rejoins in the
+  order they cross it.
+- **Still in the pits at the green**, it is placed from the road alone, since
+  there is no time left to give a place back.
 - **The driver is told**: `PITTED UNDER CAUTION` on the way in, and where they
   rejoined (`REJOINED behind Cara`). Race control is told both. The board shows
   **IN PITS** beside the name until the car rejoins.
@@ -2798,7 +2806,7 @@ caution and to give the place back, so the car rejoined where it had stopped.
   locks where it crosses, as ever.
 - **The results file lists each stop**: `Pitted under caution 2: Bob, lap 14,
   rejoined behind Cara`, or `Drove through the pits under caution 2` for a car
-  that did not stop.
+  that did not stop. A stop begun just before the caution is a stop.
 
 #### Caution speed
 

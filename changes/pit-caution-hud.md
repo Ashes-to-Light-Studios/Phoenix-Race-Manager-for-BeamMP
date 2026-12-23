@@ -12,9 +12,17 @@
 - **Under caution, cars in the pits can be passed from Pit In to Pit Out.** It
   used to start at the stop in the stall and end at the next checkpoint. Driving
   through without stopping now gives the place up too, and coming out ahead of a
-  car that stayed on the track gains nothing. A track without both gates works
-  as before. Works with the pit lane speed off. If your Pit In gate reaches over
+  car that stayed on the track gains nothing. If a car that was behind you is
+  between the same two checkpoints as you leave, your place is set at the next
+  one. A track without both gates works as before. Works with the pit lane speed off. If your Pit In gate reaches over
   the track, move it: cars driving by would count as in the pits. See
   [Pitting under caution](docs/REFERENCE.md#pitting-under-caution).
 - **A limiter switched on with a car already in the pit lane holds that car**,
   where the track has Pit In and Pit Out gates.
+- **Missing the Pit Out gate no longer leaves you in the pit lane.** Going by up
+  to 60 m to the side of it is out, on a track with one Pit Out. It was 10 m.
+
+#### Fixed
+
+- **With laps back on, pitting under caution no longer moves a lapped car ahead
+  of the other lapped cars in front of it.**
