@@ -94,7 +94,7 @@ def server_files():
     )
     found.sort(key=lambda f: (f != SERVER_PLUGIN, f))
     return found
-RELEASE_NAME = 'PhoenixRM-v0.38.0.zip'
+RELEASE_NAME = 'PhoenixRM-v0.38.1.zip'
 # THE HOSTED ZIP: the same release for a rented server. Some game hosts refuse a
 # plugin that can start other programs, so it leaves out every server file that
 # does (tests/hosted_test.lua fails any other file that starts one). The plugin

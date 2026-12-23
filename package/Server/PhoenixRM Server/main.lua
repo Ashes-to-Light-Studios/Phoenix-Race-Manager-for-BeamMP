@@ -1027,9 +1027,12 @@ local progress = {}
 
 -- Wipe a driver's telemetry when their lap state restarts. NOT the splits: this
 -- runs every lap, and the splits belong to the session (cleared at grid and GO).
-function progress.clear(rec)
+-- `crossing`: only the lap turned over. A pit lane can run through the line, so
+-- a car in it is still in it.
+function progress.clear(rec, crossing)
   rec.cpCleared = 0
   rec.distNext  = nil
+  if not crossing then rec.pitLane, rec.pitStopped = nil, nil end
 end
 
 -- Laps completed. A running car's currentLap is the lap it is ON; a classified
@@ -1826,7 +1829,7 @@ local RM_PROTOCOL = 2
 --   tools/deploy.py                      RELEASE_NAME
 --
 -- tests/wiring_test.lua fails if they disagree.
-local RM_BUILD = '0.38.0'
+local RM_BUILD = '0.38.1'
 
 -- The ghost roster on the wire: absolute END times on race.time, so a late
 -- client works out a shorter remainder, never a longer one.
@@ -2994,7 +2997,8 @@ local function buildResultsText(cupRound)
     end
     -- Stops under caution, and where each car rejoined.
     for _, c in ipairs(race.cautionPits) do
-      add(string.format('   Pitted under caution %d: %s, lap %d, rejoined %s', c.caution, c.name,
+      add(string.format('   %s under caution %d: %s, lap %d, rejoined %s',
+        c.drove and 'Drove through the pits' or 'Pitted', c.caution, c.name,
         c.lap, c.behind and ('behind ' .. c.behind)
           or c.behind == false and 'at the head of their lap' or 'not at all (session ended)'))
     end
@@ -4694,8 +4698,11 @@ function RM_onPitStop(pid, rawData)
   rec.pitStops = (rec.pitStops or 0) + 1
   race.pitStopBegan(rec)
   race.countRequiredStop(rec)
+  -- Stopped on this visit: a caution called after it is no drive through.
+  rec.pitStopped = true
   -- Under a caution the stop gives the car's frozen place up.
   race.pitUnderCaution(rec)
+  if rec.pitNote then rec.pitNote.drove = nil end
   print(string.format('[PhoenixRM] %s pitted (stall %s) on lap %s at race time %.1fs: stop #%d (%s)%s%s',
     rec.name, tostring(stall), tostring(rec.currentLap or '?'), race.time, rec.pitStops,
     #services > 0 and table.concat(services, ', ') or 'no service',
@@ -6265,18 +6272,24 @@ function race.checkTail(final)
   end
 end
 
--- PITTED UNDER CAUTION: a stop in a stall while the order is frozen gives the
+-- PITTED UNDER CAUTION: being in the pits while the order is frozen gives the
 -- car's place up, and it RESTARTS WHERE IT REJOINS THE FIELD: behind every car
--- of its lap that went by while it was stopped, ahead of those that had not
+-- of its lap that went by while it was in there, ahead of those that had not
 -- reached it, as a car coming out of the pits does under any caution. Without
 -- this the frozen board kept the car in its place, every car that drove by it
 -- in the pits was reported as passing under caution and told to give the place
 -- back, and it rejoined where it had stopped.
 --
--- From the stop until it rejoins it is out of the pass watch, both ways: a car
+-- IN THE PITS is from the pit entry gate to the pit exit gate, a drive through
+-- included: rec.pitLane, off the car's own progress reports, true or false on a
+-- layout with both gates (race.checkPitLane). With no such gates, or a client
+-- too old to say, it is nil: from a stop in a stall to the next gate cleared.
+--
+-- Until it rejoins it is out of the pass watch, both ways: a car
 -- going by a car in the pits passes nobody. Passes on it still owed are not
--- owed any more; its own are moot. It REJOINS at the first gate it clears after
--- the stop (race.checkPitRejoin), or at the green if that comes first. A car
+-- owed any more; its own are moot. It REJOINS as it leaves the pits, or a gate
+-- later when who went by cannot be told yet (race.pitPlaceKnown), or at the
+-- green if that comes first. A car
 -- still racing back to the line (its place not locked) has nothing to give up:
 -- its place locks where it crosses.
 function race.pitUnderCaution(rec)
@@ -6287,8 +6300,10 @@ function race.pitUnderCaution(rec)
   -- Sent to the tail after a reset: a stop does not undo that. Placed where it
   -- rejoined, a car out of the pits ahead of the field would be ahead of it.
   if rec.cautionTail then rec.resetTail, rec.resetTailDue = nil, true end
-  rec.pitFrom   = { laps = progress.lapsDone(rec), cp = rec.cpCleared or 0 }
-  rec.pitNote   = { caution = race.cautionCount, lap = rec.currentLap or 0, name = displayName(rec) }
+  rec.pitFrom   = { laps = progress.lapsDone(rec), cp = rec.cpCleared or 0, lane = rec.pitLane == true }
+  -- `drove`: no stop in a stall on this visit yet. RM_onPitStop takes it off.
+  rec.pitNote   = { caution = race.cautionCount, lap = rec.currentLap or 0, name = displayName(rec),
+    drove = (rec.pitLane == true and not rec.pitStopped) or nil }
   if #race.cautionPits < 200 then race.cautionPits[#race.cautionPits + 1] = rec.pitNote end
   rec.ucSeen, rec.ucPass, rec.ucPassed = nil, nil, nil
   for _, other in pairs(players) do
@@ -6308,33 +6323,123 @@ function race.pitUnderCaution(rec)
   MP.SendChatMessage(rec.id, rec.resetTailDue
     and '[PhoenixRM] PITTED UNDER CAUTION: you reset, so you still restart at the tail of your lap.'
     or  '[PhoenixRM] PITTED UNDER CAUTION: you restart where you rejoin the field, behind '
-      .. 'every car that went by while you were stopped.')
+      .. 'every car that goes by while you are in the pits.')
   race.tellRaceControl(string.format('[PhoenixRM] Race control: %s pitted under caution: %s.',
     displayName(rec), rec.resetTailDue and 'still to the tail of their lap' or 'restarts where they rejoin'))
   print(string.format('[PhoenixRM] %s pitted under caution #%d', rec.name, race.cautionCount))
 end
 
--- Back out of the pits: a gate cleared since the stop. `final` is the green:
--- every car still in the pits takes its place from the road now.
-function race.checkPitRejoin(final)
-  if not race.caution then return end
+-- Cars in the pit lane under a caution, stopped or not, and one that was in
+-- there as its place locked.
+function race.checkPitLane()
   for _, rec in pairs(players) do
-    if rec.pitRejoin and onTrack(rec) then
-      local from = rec.pitFrom or { laps = 0, cp = 0 }
-      local laps, cp = progress.lapsDone(rec), rec.cpCleared or 0
-      if final or laps > from.laps or (laps == from.laps and cp > from.cp) then
-        race.pitRejoinSlot(rec)
+    if rec.pitLane == true and onTrack(rec) then race.pitUnderCaution(rec) end
+  end
+end
+
+-- Laps done and laps owed: race distance as it is once the laps are credited.
+function progress.lapsWith(rec)
+  return progress.lapsDone(rec) + (rec.lapsOwed or 0)
+end
+
+-- Is `a` further round than `b` by the GATES cleared, and through the last one
+-- first where both have cleared the same? The second value: they have, so both
+-- are on the one leg. Never by the distance to the next gate: that is a
+-- straight line, and on a bend the car behind reads closer.
+function race.gateFirst(a, b)
+  local la, lb = progress.lapsWith(a), progress.lapsWith(b)
+  if la ~= lb then return la > lb, false end
+  local ca, cb = a.cpCleared or 0, b.cpCleared or 0
+  if ca ~= cb then return ca > cb, false end
+  return progress.gateStamp(a) < progress.gateStamp(b), true
+end
+
+-- Is `other`'s place on the road its place on the board, as a guide to where
+-- `rec` rejoins? Not one dropping to the tail for a reset, nor one owed laps,
+-- unless `rec` is owed laps too.
+function race.pitGuide(other, rec)
+  return not other.resetTail and (not other.lapsOwed or rec.lapsOwed ~= nil)
+end
+
+-- OUT OF THE PIT LANE: can its place be told? Not while a car behind it on the
+-- board shares its leg and came onto it later: that car may have gone by while
+-- it was in there, or be behind it still, and the next gate is what says.
+-- `low`, by id: the cars a gate or more behind it as it came out. They did not
+-- go by in the pits, so one that gets by before the place is set has passed it.
+function race.pitPlaceKnown(rec, from)
+  local laps, cp = progress.lapsWith(rec), rec.cpCleared or 0
+  local fresh = from.low == nil
+  if fresh then from.low, from.laps, from.cp = {}, laps, cp end
+  local known = true
+  for _, other in pairs(players) do
+    if other ~= rec and onTrack(other) and other.cautionPos and race.pitGuide(other, rec)
+        and (other.cautionDown or 0) == (rec.cautionDown or 0) then
+      local ahead, leg = race.gateFirst(other, rec)
+      if fresh and not ahead and not leg then from.low[other.id] = true end
+      -- Out of the lane too, and waiting on the same gate: the first through
+      -- it is placed first. One still in the lane is not compared.
+      local waiting = other.pitRejoin and other.pitLane == false and other.pitFrom and other.pitFrom.lane
+      if leg and not from.low[other.id] and (waiting
+          or (not other.pitRejoin and not ahead and other.cautionPos > rec.cautionPos)) then
+        known = false
       end
     end
+  end
+  return known or laps > from.laps or (laps == from.laps and cp > from.cp)
+end
+
+-- Back out of the pits: through the pit exit where the car says it is in the
+-- pit lane, else a gate cleared since the stop. `final` is the green: every
+-- car still in the pits takes its place from the road now. The car furthest
+-- round goes first, so two coming out together are placed in that order.
+function race.checkPitRejoin(final)
+  if not race.caution then return end
+  local back = nil
+  for _, rec in pairs(players) do
+    if rec.pitRejoin and onTrack(rec) then
+      back = back or {}
+      back[#back + 1] = { rec = rec, laps = progress.lapsWith(rec), cp = rec.cpCleared or 0,
+        at = progress.gateStamp(rec) }
+    end
+  end
+  if not back then return end
+  table.sort(back, function (a, b)
+    if a.laps ~= b.laps then return a.laps > b.laps end
+    if a.cp ~= b.cp then return a.cp > b.cp end
+    if a.at ~= b.at then return a.at < b.at end
+    return a.rec.id < b.rec.id
+  end)
+  for _, c in ipairs(back) do
+    local rec = c.rec
+    local from = rec.pitFrom or { laps = 0, cp = 0 }
+    local laps, cp = progress.lapsDone(rec), rec.cpCleared or 0
+    local out
+    if rec.pitLane == true then
+      -- A pit lane may have checkpoints in it, or the line: not out yet.
+      from.lane, from.low, out = true, nil, false
+    elseif from.lane then
+      out = final or race.pitPlaceKnown(rec, from)
+    else
+      out = laps > from.laps or (laps == from.laps and cp > from.cp)
+    end
+    if final or out then race.pitRejoinSlot(rec, final) end
   end
 end
 
 -- ITS PLACE: directly behind the lowest car on the board, of its own lap, that
--- is ahead of it on the road; at the head of its lap if none is. Cars a lap
--- apart are never compared (the board orders laps first), and cars still owed
--- laps or still in the pits are no guide: their road place is not their board
--- place. Every caution place is numbered again in the new order.
-function race.pitRejoinSlot(rec)
+-- is ahead of it on the road, or was ahead of it on the board and is not in the
+-- pits itself: a pit lane shorter than the track must not gain a place. At the
+-- head of its lap if there is none. Cars a lap
+-- apart are never compared (the board orders laps first), and cars still in the
+-- pits are no guide: their road place is not their board place. Every caution
+-- place is numbered again in the new order.
+--
+-- `final` is the green: from the road alone, distances and all. The board goes
+-- back to the road next, so a place kept from before the stop would only be a
+-- pass its driver has no time left to give back. A car owed laps keeps its
+-- board place even so: race.checkTail settles it.
+function race.pitRejoinSlot(rec, final)
+  local low = rec.pitFrom and rec.pitFrom.low or {}
   rec.pitRejoin, rec.pitFrom = nil, nil
   local down = rec.cautionDown or 0
   local anchor, first = nil, nil
@@ -6342,13 +6447,19 @@ function race.pitRejoinSlot(rec)
   for _, other in pairs(players) do
     if other ~= rec and other.cautionPos then
       locked[#locked + 1] = other
-      if onTrack(other) and (other.cautionDown or 0) == down and not other.lapsOwed
-          and not other.resetTail and not other.pitRejoin then
+      if onTrack(other) and (other.cautionDown or 0) == down and not other.pitRejoin then
         if not first or other.cautionPos < first.cautionPos then first = other end
-        if race.aheadOnRoad(other, rec, 0) == true
-            and (not anchor or other.cautionPos > anchor.cautionPos) then
-          anchor = other
+        local before = other.cautionPos < rec.cautionPos
+        local guide = race.pitGuide(other, rec)
+        local ahead
+        if final and not rec.lapsOwed then
+          ahead = guide and race.aheadOnRoad(other, rec, 0)
+          -- A distance not reported yet: the board has to do.
+          if ahead == nil then ahead = before end
+        else
+          ahead = before or (guide and not low[other.id] and (race.gateFirst(other, rec)))
         end
+        if ahead and (not anchor or other.cautionPos > anchor.cautionPos) then anchor = other end
       end
     end
   end
@@ -6693,10 +6804,13 @@ end
 -- laps (the free pass, or laps back) is left out: it is dropping to the tail,
 -- and race.checkTail watches it instead. Once credited it is at the tail, its
 -- race distance is its place, and a pass from there is a pass like any other.
-function race.checkCautionPasses()
+--
+-- `final` is the green: the cars in the pits have just been placed.
+function race.checkCautionPasses(final)
   if not race.caution then return end
   -- A car back out of the pits takes its place first, then owed laps: a car
   -- slotted or credited on this push is watched from here.
+  if not final then race.checkPitLane() end
   race.checkPitRejoin()
   race.checkTail()
   local PASS_LEAD = 0.5
@@ -6783,7 +6897,7 @@ local function restartRace(why)
   -- A pass still not given back is kept from here on, because the board goes
   -- back to the road. Nothing here can take it away (there are no penalties to
   -- give), so race control hears about every one before the order thaws.
-  race.checkCautionPasses()
+  race.checkCautionPasses(true)
   for _, p in ipairs(race.cautionPasses) do
     if not p.restored and not p.reported then
       p.reported = true
@@ -7170,6 +7284,12 @@ function RM_onProgress(pid, rawData)
   if dist and dist >= 0 and dist <= MAX_REPORT_DIST then
     rec.distNext = dist
   end
+
+  -- Between the pit entry and the pit exit, or not. Nil on a layout without
+  -- both gates, and from an older client (race.pitUnderCaution).
+  if type(data.pit) == 'boolean' then rec.pitLane = data.pit else rec.pitLane = nil end
+  -- Out of the pits: the next visit starts with no stop made.
+  if rec.pitLane == false then rec.pitStopped = nil end
 end
 
 -- A client crossed the S/F line after every checkpoint. ONE handler for both
@@ -7336,7 +7456,7 @@ function RM_onLap(pid, rawData)
   if ledThisLap and race.caution then race.gwcStretch(completed + 1) end
 
   -- New lap: the old lap's telemetry must not rank this driver.
-  progress.clear(rec)
+  progress.clear(rec, true)
 
   -- Is this crossing the driver's last? The lap target; a timed race's final lap
   -- NUMBER (everyone gets that whole lap); or, once finalLap is armed (qualifying's
@@ -8810,6 +8930,9 @@ function race.putIn(rec, by)
   rec.outReason, rec.dnfPos, rec.heldPos = nil, nil, nil
   rec.finishTime, rec.lapsDone, rec.atLine = nil, nil, nil
   rec.cautionPos, rec.cautionDown = nil, nil
+  -- Nor the pits it dropped out in under this caution: with no place there is
+  -- none to rejoin.
+  rec.pitRejoin, rec.pitFrom, rec.pitNote = nil, nil, nil
   rec.cutOnLap, rec.skipSeen = nil, nil
   rec.outLap = false
   rec.joinOut = true
