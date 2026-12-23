@@ -864,9 +864,10 @@ it rather than just over.
     crosses Pit Out. A lane with more than one way in or out works the same.
     Each gate is read the way it faces (the way it was driven through when it
     was placed), so backing out through Pit In is out of the pit lane again.
-    Leaving is read generously: a car that squeezes past the end of the Pit
-    Out gate is still out, and a car more than 400 m from every pit gate and
-    stall is out whatever it crossed.
+    Leaving is read generously: a car that goes by the end of the Pit Out gate,
+    up to 60 m to the side, is still out (10 m on a layout with more than one
+    Pit Out). So is a car more than 400 m from every pit gate and stall, or one
+    that has gone more than a lap of checkpoints since Pit In.
   - **Without both gates**, the pit lane is anywhere within a radius of a
     stall: 15 m as shipped, 5 to 100, set beside the speed. It goes on inside
     the radius and comes off 5 m outside it. **If the track runs past the
@@ -2728,8 +2729,10 @@ is make sure a pass gains nothing, and make sure everyone knows about it.
   not the moment it happens. Being nearer the next gate in a straight line is
   never a pass: on a bend that leads away from the gate the car behind can be
   nearer, and a caution pack used to log every car passing every other.
-- **The driver is told to give it back**: a **GIVE THE PLACE BACK** notice,
-  a line on the HUD that stays until they do, and a chat message.
+- **The driver is told who to let by**: **LET BOB PASS**, on the panel's flag
+  band, on [PhoenixRM Lights](#race-lights-prm) and as a line on the HUD, all
+  three up until the place is given back, and a chat message. Passed several
+  cars, it names each one still owed.
 - **Race control is told**: every logged-in admin and moderator gets a chat
   line naming who passed whom and on which lap. The board marks the passer
   **⚠ owes a place**, and a **Passed under caution** list under the race
@@ -2757,9 +2760,9 @@ a steward can rule on it afterwards.
 
 #### Pitting under caution
 
-A car that stops in a [pit stall](#pit-stalls) while the order is frozen gives
+A car that goes through the pits while the order is frozen gives
 its place up, and **restarts where it rejoins the field**: behind every car of
-its lap that went by while it was stopped, ahead of the ones that had not
+its lap that went by while it was in there, ahead of the ones that had not
 reached it. That is how the series run it. Under a caution in NASCAR or
 IndyCar, the cars that stay out keep the front and the cars that pit line up
 behind them in the order they leave the pits. Under a safety car a car simply
@@ -2767,26 +2770,43 @@ rejoins where it comes out. The frozen board used to keep a car that pitted in
 its place: every car that drove by it in the pits was told it had passed under
 caution and to give the place back, so the car rejoined where it had stopped.
 
-- **From the stop until it rejoins, it is out of the pass watch** both ways. A
+- **In the pits is from Pit In to Pit Out**, on a track with both gates (the
+  [In and Out](#mandatory-pit-stops) gates). Driving through without stopping
+  counts, and so does being in there already when the caution is called. The
+  pit lane speed does not have to be on. Place Pit In so that only cars
+  entering the pits cross it: a gate that reaches over the track puts every car
+  driving by in the pits.
+- **On a track without both gates** it is from a stop in a
+  [pit stall](#pit-stalls) to the first checkpoint cleared after it, and driving
+  down the pit lane without stopping is not a stop. The same goes for a driver
+  whose game still has an older version of the mod.
+- **Until it rejoins, it is out of the pass watch** both ways. A
   car going by a car in the pits passes nobody. A pass on it still owed is owed
   no more: the passer is told `No need to give the place back`, and the results
   file says `not owed: pitted`.
-- **It rejoins at the first checkpoint it clears after the stop.** It goes
+- **It takes its place as it leaves the pits.** It goes
   directly behind the lowest car on the board, of its own lap, that is ahead of
-  it on the road there. If none is, it heads its lap. Cars on other laps are
+  it on the road there. If none is, it heads its lap. The pits never gain a
+  place: out ahead of a car that was in front of it and stayed on the track, it
+  is still behind that car, and is told to let it by. Cars on other laps are
   never compared (the board puts laps first), so a lapped car stays below the
-  lead lap whatever happens in the pits.
-- **Still in the pits at the green**, it is placed from the road then.
-- **The driver is told**: `PITTED UNDER CAUTION` at the stop, and where they
+  lead lap whatever happens in the pits. With [laps back](#laps-back) on, that
+  goes for cars owed laps too: one gains nothing on another.
+- **Sometimes a checkpoint later.** Who went by is read from the checkpoints,
+  not from distance, which is a straight line and wrong on a bend. If a car that
+  was behind it is between the same two checkpoints as it leaves, either could
+  be ahead, so it stays **IN PITS** until the next checkpoint, and rejoins in the
+  order they cross it.
+- **Still in the pits at the green**, it is placed from the road alone, since
+  there is no time left to give a place back.
+- **The driver is told**: `PITTED UNDER CAUTION` on the way in, and where they
   rejoined (`REJOINED behind Cara`). Race control is told both. The board shows
   **IN PITS** beside the name until the car rejoins.
 - **A car still racing back to the line** has nothing to give up: its place
   locks where it crosses, as ever.
 - **The results file lists each stop**: `Pitted under caution 2: Bob, lap 14,
-  rejoined behind Cara`.
-
-A stop is a stop in a stall, as the server sees it. Driving down the pit lane
-without stopping in a stall is not a stop.
+  rejoined behind Cara`, or `Drove through the pits under caution 2` for a car
+  that did not stop. A stop begun just before the caution is a stop.
 
 #### Caution speed
 
@@ -5685,6 +5705,9 @@ drag tree, flag and status lights use the same colors.
 | Green | GREEN FLAG | The green falls: end of the pace lap, a restart, a red lifted |
 | Yellow, flashing | CAUTION · RACE BACK | A caution is called |
 | Yellow | CAUTION | The caution is official, positions frozen |
+| Yellow, flashing | LET BOB PASS | You passed Bob under the caution. Up until you give the place back |
+| The seconds left, in place of the lamps | PIT STOP | Your car is held in a pit stall |
+| GO! in green, in place of the lamps | PIT STOP DONE | The stop is over: drive |
 | Yellow, middle dark | RESTART THIS LAP | A restart is called |
 | Yellow, flashing | YELLOW FLAG | An advisory yellow (qualifying) |
 | Red | RED FLAG | A red flag |
@@ -5719,6 +5742,13 @@ hazard yellow) takes the box over from the meter and from a black flag, and the
 green that ends it shows, with its tone, before they come back. The HUD line
 keeps counting a lift down under a hazard yellow.
 
+**The pit stop countdown.** While your car is held in a stall the lamps give way
+to the seconds left, as big as the box: tenths in a wide box, whole seconds in a
+tall one. Penalty seconds in the stop are in the number, and the caption says
+how many (`PIT STOP · +5s PENALTY`). It shows over a caution, but not over a red
+flag, and in practice too. Make the box bigger in the HUD editor for a bigger
+number.
+
 **Drag racing.** During a pass the box becomes the tree: PRE and STAGE bulbs,
 three ambers, green and red. Unlit lenses keep a tint and a rim of their own
 color, so you can see which one is next, the staging bulbs included. After your
@@ -5737,8 +5767,9 @@ remembered.
 
 **Cost.** The app binds nothing: the client pushes one small event when the
 light changes, a handful of times a race, and the app sets classes on its lamps.
-The lift meter is the exception, pushed up to ten times a second while a lift
-is being served and only when what it shows moved. It adds nothing to the work
+The lift meter and the pit stop countdown are the exceptions, pushed up to ten
+times a second while a lift or a stop is being served and only when what they
+show moved. It adds nothing to the work
 the main panel does on each timing update.
 
 <a id="radar-prm"></a>

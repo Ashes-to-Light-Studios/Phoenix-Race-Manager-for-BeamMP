@@ -374,6 +374,64 @@ check(lastLight() and lastLight().moment == 'dsq' and lastLight().hold == 6,
   'a disqualification is a six second moment')
 
 -- ---------------------------------------------------------------------------
+-- Passed under caution: who to let by, until they are
+-- ---------------------------------------------------------------------------
+local function owing(names, t)
+  local s = { phase = 'racing', flag = 'yellow', caution = true,
+    drivers = { { id = 1, name = 'Me', status = 'racing', cautionDown = 0, ucPassed = names } } }
+  for k, v in pairs(t or {}) do s[k] = v end
+  serverState(s)
+end
+owing('Bob')
+check(lastLight().light == 'letby' and lastLight().letby == 'Bob', 'a pass under caution names who to let by')
+reset()
+owing('Bob')
+check(#lightPushes() == 0, 'pushed once, not on every broadcast')
+owing('Bob, Cara')
+check(#lightPushes() == 1 and lastLight().letby == 'Bob, Cara', 'and again when the names change')
+owing('Bob', { restartPending = true })
+check(lastLight().light == 'letby', 'a restart called does not take it down')
+owing('Bob', { flag = 'red' })
+check(lastLight().light == 'red', 'a red flag does')
+owing(nil)
+check(lastLight().light == 'caution', 'given back, the caution again')
+
+-- ---------------------------------------------------------------------------
+-- A pit stop: the countdown over everything but a red, then GO
+-- ---------------------------------------------------------------------------
+handlers['RM_ApplyLayout']({ name = 'pits', width = 20, height = 10,
+  checkpoints = { {x=0,y=500,z=0,hx=0,hy=1}, {x=0,y=900,z=0,hx=0,hy=1} },
+  pits = { {x=0,y=0,z=0,hx=0,hy=1} } })
+veh.x, veh.y, veh.speed = 0, 0, 0
+owing(nil)
+reset()
+frames(0.3)
+check(lastLight() and lastLight().light == 'pit', 'stopped in a stall under a caution, the light is the countdown')
+local first = lastLight() and lastLight().pit and lastLight().pit.left or 0
+check(first > 1, 'with the seconds left (got ' .. tostring(first) .. ')')
+reset()
+frames(1)
+local n = #lightPushes()
+check(n >= 5 and n <= 11, 'pushed at most ten times a second (got ' .. n .. ')')
+check(lastLight().pit.left < first, 'counting down')
+owing(nil, { flag = 'red' })
+check(lastLight().light == 'red', 'a red goes over it')
+owing(nil)
+check(lastLight().light == 'pit', 'and lifted, the countdown is back')
+reset()
+serverState({ phase = 'racing', flag = 'green' })
+check(lastSound() == 'event:UI_CountdownGo', 'a green during the stop still sounds')
+check(lastLight().light == 'pit', 'and the countdown stays up')
+owing(nil)
+reset()
+frames(60)
+local went = nil
+for _, p in ipairs(lightPushes()) do if p.moment == 'pitGo' then went = p end end
+check(went and went.light == 'caution' and went.hold == 2, 'released: GO, over the caution')
+check(lastLight().light == 'caution' and lastLight().pit == nil, 'and the countdown is gone')
+serverState({ phase = 'racing', flag = 'green' })
+
+-- ---------------------------------------------------------------------------
 -- Sound off, and a resend
 -- ---------------------------------------------------------------------------
 RM.lightsSetSound(false)

@@ -197,6 +197,10 @@ local TUNE = {
   -- gate is still out: turning the limiter off is never the dangerous mistake.
   -- Entering is read on the gate as placed.
   PIT_LANE_SLACK    = 10,
+  -- With one exit gate, leaving is read this many metres each side of it: a
+  -- car level with the exit out on the track has missed it, not stayed in. Not
+  -- with two or more: the lane may run on past the first.
+  PIT_LANE_PAST     = 60,
   -- A car this far from every pit gate and stall is not in the pit lane,
   -- whatever it crossed: the exit missed altogether.
   PIT_LANE_FAR      = 400,
@@ -311,7 +315,7 @@ local TUNE = {
 
 -- Build stamp, pushed to the UI. Must match the server plugin and app.js -- see
 -- the note in main.lua for why a mismatch is otherwise invisible.
-local RM_BUILD = '0.38.0'
+local RM_BUILD = '0.38.1'
 
 -- ---------------------------------------------------------------------------
 -- State
@@ -887,8 +891,9 @@ local pit = {
   -- THE PIT LANE, for its speed (pit.laneUpdate). In from crossing a pit entry
   -- to crossing a pit exit; a layout without both is in within the stall
   -- radius instead. `known`: settled for this car and session (false re-reads
-  -- it); `prev`: last frame's position, nil after a jump (no crossing read).
-  lane = { inside = false, known = false, mode = nil, veh = nil, prev = nil },
+  -- it); `prev`: last frame's position, nil after a jump (no crossing read);
+  -- `gates`: route gates cleared since it last went in or out.
+  lane = { inside = false, known = false, mode = nil, veh = nil, prev = nil, gates = 0 },
   -- THE DRIVER'S PLAN: what a stop services, from the racer app or a key.
   -- The full service as shipped. Read as the car stops, so a change on the way
   -- down the pit lane counts; a stop already running keeps the plan it
@@ -1758,6 +1763,16 @@ local sticky = {
   REFRESH = 2.0,
 }
 
+-- The cars we must let by, or nil: passed under the caution and still ahead.
+-- Not while we are dropping to the tail or in the pits: the server has our
+-- place in hand there. The Lights app and the panel's band read it too.
+function session.letBy()
+  if not (session.caution and session.ucPassed) then return nil end
+  if session.raceFlag == 'red' or session.spectatorLock or session.lapsOwed
+      or session.resetTail or session.pitRejoin or not sessionRunning() then return nil end
+  return session.ucPassed
+end
+
 -- What the HUD should hold now, or nil: the one a driver must act on first.
 local function stickyMessage()
   if not sessionRunning() or session.spectatorLock then return nil end
@@ -1779,6 +1794,12 @@ local function stickyMessage()
     end
     return 'pace', session.slow.paceLine
       or 'PACE LAP - hold position. GET READY comes before the green.'
+  end
+  -- A pass under yellow to undo: more urgent than holding station, and the
+  -- server keeps it on our row until the place is back.
+  local letBy = session.letBy()
+  if letBy then
+    return 'ucpass', 'LET ' .. letBy:upper() .. ' PASS: you passed them under caution, and it does not count.'
   end
   if session.restartPending then
     return 'restart', 'RESTART THIS LAP - hold position. GET READY comes before the green.'
@@ -1805,13 +1826,7 @@ local function stickyMessage()
   -- PITTED UNDER CAUTION, not back in the order yet.
   if session.caution and session.pitRejoin then
     return 'pitrejoin', 'PITTED UNDER CAUTION: you restart where you rejoin the field, '
-      .. 'behind every car that went by while you were stopped.'
-  end
-  -- A pass under yellow to undo: more urgent than holding station, and the
-  -- server keeps it on our row until the place is back.
-  if session.caution and session.ucPassed then
-    return 'ucpass', 'GIVE THE PLACE BACK to ' .. session.ucPassed
-      .. ': you passed under caution, and it does not count.'
+      .. 'behind every car that goes by while you are in the pits.'
   end
   -- Behind the safety car, not caught up yet.
   if session.slow.catchingUp() then
@@ -1872,7 +1887,13 @@ local function stickyUpdate(dt)
     hudMessage('flag', session.slow.line(), sticky.REFRESH + 2)
     return
   end
-  if sticky.left <= 0 or lapsShown > sticky.LAPS then return end
+  -- Nor does a place to give back: it lasts until the car is by. A new name on
+  -- the list is said at once.
+  if key == 'ucpass' then
+    if sticky.text ~= text then sticky.text, sticky.due = text, 0 end
+  elseif sticky.left <= 0 or lapsShown > sticky.LAPS then
+    return
+  end
   if sticky.due > 0 then return end
   sticky.due = sticky.REFRESH
   -- Outlives the refresh, so it never blinks out on a late frame.
@@ -2403,6 +2424,7 @@ local function checkGates()
         c.wp, c.x, c.y, c.z = wp, pos.x, pos.y, pos.z
       end
       session.gateCleared = true
+      pit.lane.gates = pit.lane.gates + 1 + skipped
       -- A skip moves the armed gate to the one crossed, and marks the lap.
       local skipFrom = session.armedWp
       if skipped > 0 then
@@ -2969,6 +2991,9 @@ local function reportProgress(dt)
     cp   = session.armedWp - 1,
     dist = math.sqrt(dx * dx + dy * dy + dz * dz),
   }
+  -- In the pit lane or not, where the layout has a pit entry and a pit exit:
+  -- under a caution the server lets cars by from one to the other.
+  if pit.lane.mode == 'gates' then payload.pit = pit.lane.inside end
   if inMultiplayer() then
     TriggerServerEvent('RM_Progress', jsonEncode(payload))
   end
@@ -5131,6 +5156,7 @@ function pit.update(dt)
         pushNotice('pit', 'BLACK FLAG SERVED - GO!')
         if M.lightsMoment then M.lightsMoment('blackServed') end
       else
+        if M.lightsMoment then M.lightsMoment('pitGo') end
         pushNotice('pit', served > 0 and string.format('PENALTY SERVED (%.1fs) - GO!', served) or 'GO!')
       end
     end
@@ -5809,13 +5835,14 @@ local function anyWithin(list, pos, r2)
   return false
 end
 
--- Through `wp` this frame: (crossed, backwards). `wide`: the gate grown by
--- PIT_LANE_SLACK, for the crossings that take a car OUT of the lane.
-local function crossing(wp, prev, cur, wide)
+-- Through `wp` this frame: (crossed, backwards). `side`: metres the gate grows
+-- each side, for the crossings that take a car OUT of the lane; it grows by
+-- PIT_LANE_SLACK up and down then.
+local function crossing(wp, prev, cur, side)
   local w, h, d = gateDims(wp)
-  if wide then
+  if side then
     local k = TUNE.PIT_LANE_SLACK
-    w, h, d = w + 2 * k, h + k, d + k
+    w, h, d = w + 2 * side, h + k, d + k
   end
   return rectCrossesGate(wp, prev, cur, w, h, d)
 end
@@ -5825,22 +5852,25 @@ end
 -- entry is out; backwards through the exit is in.
 local function throughGates(prev, cur, inside)
   for _, wp in ipairs(track.pitEntry) do
-    local c, back = crossing(wp, prev, cur, false)
+    local c, back = crossing(wp, prev, cur)
     if c and not back then inside = true end
-    c, back = crossing(wp, prev, cur, true)
+    c, back = crossing(wp, prev, cur, TUNE.PIT_LANE_SLACK)
     if c and back then inside = false end
   end
+  local side = #track.pitExit == 1 and TUNE.PIT_LANE_PAST or TUNE.PIT_LANE_SLACK
   for _, wp in ipairs(track.pitExit) do
-    local c, back = crossing(wp, prev, cur, true)
+    local c, back = crossing(wp, prev, cur, side)
     if c and not back then inside = false end
-    c, back = crossing(wp, prev, cur, false)
+    c, back = crossing(wp, prev, cur)
     if c and back then inside = true end
   end
   return inside
 end
 
 -- Told on the way in and out: the speed, and that the limiter holds it.
+-- Nothing with the pit lane speed off: the lane is only watched then.
 local function told(inside)
+  if not session.pitSpeed.limiter then return end
   local slow = session.slow
   if inside then
     pushNotice('pit', 'PIT LANE', { sub = 'limiter on, ' .. (slow.pitText or '') .. '. This stop: '
@@ -5851,12 +5881,14 @@ local function told(inside)
 end
 
 -- Every frame, before the warning and the limiter read it. Only where stalls
--- work (a session or practice), only with the pit lane speed on, and only on
--- a layout that has a pit lane; anywhere else it is out and forgotten.
+-- work (a session or practice), and only on a layout that has a pit lane;
+-- anywhere else it is out and forgotten. Gates are watched with the pit lane
+-- speed off too: the server is told who is in the pits (reportProgress). The
+-- stall radius is only for the speed.
 function pit.laneUpdate()
   local mode = pit.laneMode()
   local veh, pos = nil, nil
-  if mode and session.pitSpeed.limiter and pit.live() then veh, pos = sampledVehicle() end
+  if mode and (session.pitSpeed.limiter or mode == 'gates') and pit.live() then veh, pos = sampledVehicle() end
   if not pos then
     lane.inside, lane.known, lane.prev, lane.mode = false, false, nil, mode
     return
@@ -5877,16 +5909,19 @@ function pit.laneUpdate()
       and pit.nearStall(pos, TUNE.PIT_LANE_SEED)) or false
   elseif lane.prev then
     lane.inside = throughGates(lane.prev, pos, was)
-    -- The exit missed altogether: nowhere near the pits is not in them.
+    -- The exit missed altogether: nowhere near the pits is not in them, nor is
+    -- a car a lap of gates on, where the whole track is near them.
     if lane.inside then
       local r2 = TUNE.PIT_LANE_FAR * TUNE.PIT_LANE_FAR
-      if not (anyWithin(track.pitEntry, pos, r2) or anyWithin(track.pitExit, pos, r2)
+      if lane.gates > #track.route or not (anyWithin(track.pitEntry, pos, r2) or anyWithin(track.pitExit, pos, r2)
           or anyWithin(track.pitRoute, pos, r2)) then
         lane.inside = false
       end
     end
   end
-  -- Told only on a change seen while driving, not on the first read.
+  -- Told only on a change seen while driving, not on the first read. The server
+  -- hears of it on the next report, sent this frame.
+  if lane.inside ~= was then progressLeft, lane.gates = 0, 0 end
   if lane.known and lane.inside ~= was then told(lane.inside) end
   lane.known = true
   -- In place, as checkGates does: a steady frame allocates nothing.
@@ -8477,6 +8512,7 @@ do
   local lights = require('raceManager/lights')
   lights.init({
     session = session,
+    pit = pit,
     -- Behind the pace car GO is not a green. paceLap is the rule; the server
     -- arms it for a race only, and never on a point-to-point stage.
     pacedStart = function ()
@@ -11425,16 +11461,20 @@ local function onServerUpdate(rawData)
   -- in chat once we are back in the order.
   if session.pitRejoin and not wasPitRejoin and session.caution and sessionRunning() then
     pushNotice('flag', 'PITTED UNDER CAUTION', {
-      sub = 'You restart where you rejoin the field, behind every car that went by',
+      sub = 'You restart where you rejoin the field, behind every car that goes by',
       color = 'yellow' })
   end
   -- Passed under caution: told on the edge, and again for each new car. The
   -- sticky line holds it until the place is back.
   if session.ucPassed and session.ucPassed ~= wasPassed and sessionRunning() then
-    pushNotice('flag', 'GIVE THE PLACE BACK',
-      { sub = session.raceFlag == 'red'
-          and ('You passed ' .. session.ucPassed .. ' - give it back when the red is lifted')
-          or  ('You passed ' .. session.ucPassed .. ' under caution'), color = 'yellow' })
+    -- Under a red nobody moves: who, and when, but not LET THEM PASS yet.
+    if session.raceFlag == 'red' then
+      pushNotice('flag', 'GIVE THE PLACE BACK', { color = 'yellow',
+        sub = 'You passed ' .. session.ucPassed .. ' - give it back when the red is lifted' })
+    else
+      pushNotice('flag', 'LET ' .. session.ucPassed:upper() .. ' PASS',
+        { sub = 'You passed them under caution', color = 'yellow' })
+    end
   end
   -- The other half is a heads-up, not a flag: on the app's strip only (not the
   -- HUD), and as seldom as the flag.
@@ -11544,6 +11584,9 @@ local function onServerUpdate(rawData)
     data.myUnits      = sw.imperial == false and 'kmh' or (sw.imperial and 'mph' or nil)
     data.myRacingBack = sw.racingBack() or nil
     data.myCatchUp    = sw.catchingUp() or nil
+    -- The cars to let by, for the band that stays up until they are.
+    local letBy = session.letBy()
+    data.myLetBy      = letBy and letBy:upper() or nil
     data.myPaceFree   = (sw.paceLeaderOnly() and not session.inPack) or nil
     data.mySlow = sw.over and { speed = sw.speedText(sw.mps), limit = sw.short } or nil
     data.myPitSpeedText = sw.pitText

@@ -174,6 +174,50 @@ check(lastState.caution == false, 'the green falls with Cara still in the pits')
 check(chatTo(3, 'REJOINED behind Bob') ~= nil, 'she is placed behind Bob, who went by')
 check(driver(3).pitRejoin == nil, 'and nothing of it outlives the caution')
 
+-- ---------------------------------------------------------------------------
+-- 5. Pit entry to pit exit, where the cars say they are in the pit lane
+-- ---------------------------------------------------------------------------
+local function lane(pid, lapNum, cp, dist, inside)
+  RM_onProgress(pid, string.format('{"lap":%d,"cp":%d,"dist":%.1f,"pit":%s}', lapNum, cp, dist, tostring(inside)))
+end
+-- Alice, Bob, Cara one behind the other on the lead lap.
+lane(1, 3, 4, 100, false); lane(2, 3, 4, 200, false); lane(3, 3, 4, 300, false)
+seconds(1)
+RM_onCaution(0)
+check(order() == '1,2,3,4', 'frozen again (got ' .. order() .. ')')
+chatClear()
+lane(2, 3, 4, 150, true)
+seconds(0.5)
+check(driver(2).pitRejoin == true, 'through the pit entry, Bob is out of the order before he stops')
+lane(1, 3, 5, 50, false); seconds(0.5)
+lane(3, 3, 5, 100, false)
+seconds(1)
+check(driver(3).ucPassed == nil, 'Cara goes by him and owes nothing')
+lane(2, 3, 5, 200, true)
+seconds(0.5)
+check(driver(2).pitRejoin == true, 'a checkpoint inside the pit lane does not put him back')
+lane(2, 3, 5, 150, false)
+seconds(0.5)
+check(driver(2).pitRejoin == nil and order() == '1,3,2,4',
+  'the pit exit does: he drove through and lost the place (got ' .. order() .. ')')
+-- A short cut through the pits gains nothing.
+lane(2, 3, 5, 140, true); seconds(0.5)
+lane(2, 3, 6, 10, false); seconds(0.5)
+check(order() == '1,3,2,4', 'out ahead of cars that stayed out, he is still behind them (got ' .. order() .. ')')
+seconds(1)
+check(driver(2).ucPassed == 'Alice, Cara', 'and is told to let them by (got ' .. tostring(driver(2).ucPassed) .. ')')
+-- In the lane as the green falls: placed once, from the road.
+lane(1, 3, 6, 100, true)
+seconds(0.5)
+chatClear()
+RM_onSetFlag(0, '{"flag":"green"}')
+check(driver(1).pitRejoin == nil, 'in the pit lane at the green, placed then')
+local said = 0
+for _, m in ipairs(chatLog) do
+  if m.to == 1 and m.msg:find('PITTED UNDER CAUTION', 1, true) then said = said + 1 end
+end
+check(said == 0, 'and not sent back into the pits by it')
+
 RM_onEndRace(0)
 if lastState.phase ~= 'waiting' and lastState.phase ~= 'finished' then RM_onEndRace(0) end
 check(resultsText and resultsText:find('Pitted under caution 1: Bob, lap 3, rejoined behind Cara', 1, true) ~= nil,
@@ -183,6 +227,9 @@ check(resultsText and resultsText:find('rejoined at the head of their lap', 1, t
   'including a car that came out in front')
 check(resultsText and resultsText:find('Passed under caution: Cara on Bob, lap 3 (not owed: pitted)', 1, true) ~= nil,
   'and a pass on a car that pitted as not owed')
+
+check(resultsText and resultsText:find('Drove through the pits under caution 2: Bob, lap 3, rejoined behind Cara', 1, true) ~= nil,
+  'a drive through is listed as one')
 
 print(string.format('caution_pit_test: %d checks, %d failures', checks, fails))
 os.remove(RULES_FILE)

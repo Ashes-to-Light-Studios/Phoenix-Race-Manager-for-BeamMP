@@ -323,6 +323,55 @@ check(vc.active == false, 'a car far from every pit gate and stall is out')
 veh.x, veh.y = 0, 20
 frames(0.2)
 
+-- Cut back onto the track after the entry: out once level with the exit, and
+-- the server hears it, whose cautions put the car back in the order.
+local function toldPit()
+  for i = #sent, 1, -1 do
+    if sent[i].event == 'RM_Progress' then return sent[i].payload.pit end
+  end
+end
+veh.x, veh.y = -50, -30
+frames(0.1)
+drive(-50, 20)
+drive(0, 60)
+drive(0, 390, 30)
+check(vc.active == true and toldPit() == true, 'on the track before the exit, still counted in')
+drive(0, 410)
+check(vc.active == false, 'past the exit out on the track: out')
+frames(0.4)
+check(toldPit() == false, 'and the server is told')
+
+-- Two exits: past the first, well to the side of it, is on the way to the
+-- second. A car that leaves by neither is out a lap of gates later.
+local TWO = {}
+for k, v in pairs(GATED) do TWO[k] = v end
+TWO.pitExit = { {x=-50,y=400,z=0,hx=0,hy=1}, {x=-20,y=600,z=0,hx=0,hy=1} }
+handlers['RM_ApplyLayout'](TWO)
+veh.x, veh.y = -50, -30
+frames(0.2)
+drive(-50, 20)
+check(vc.active == true, '(in, on a layout with two exits)')
+drive(-20, 380, 20)
+drive(-20, 580, 20)
+check(vc.active == true, 'past the first exit on the way to the second: still in')
+drive(-20, 620)
+check(vc.active == false, 'through the second: out')
+veh.x, veh.y = -50, -30
+frames(0.1)
+drive(-50, 20)
+drive(0, 60)
+local function circuit()
+  drive(0, 320, 30)
+  drive(60, 320); drive(60, 60, 30); drive(0, 60)
+end
+circuit()
+check(vc.active == true, 'a lap on the track with neither exit crossed: still counted in')
+circuit()
+check(vc.active == false, 'but not for a second one')
+handlers['RM_ApplyLayout'](GATED)
+veh.x, veh.y = 0, 20
+frames(0.2)
+
 -- ---------------------------------------------------------------------------
 -- 6. THE CAUTION: the caution speed, once our place has locked
 -- ---------------------------------------------------------------------------
@@ -415,15 +464,24 @@ frames(0.1)
 -- ---------------------------------------------------------------------------
 local PIT_OFF = { v = 40, unit = 'mph', limiter = false, radius = 15 }
 update({ pitSpeed = PIT_OFF })
+notices = {}
 veh.x, veh.y = -50, -30
 frames(0.1)
 drive(-50, 20)
 check(vc.active == false, 'with the pit lane speed off, the pit lane holds nothing')
--- Switched on while the car is in the lane: it did not see the entry.
+check(noticed('PIT LANE') == nil, 'and says nothing of a limiter')
+local function lastReport()
+  for i = #sent, 1, -1 do
+    if sent[i].event == 'RM_Progress' then return sent[i].payload end
+  end
+end
+check(lastReport().pit == true, 'but the server is told we are in the pit lane')
+-- Switched on while the car is in the lane: held from there.
 update({})
 frames(0.1)
-check(vc.active == false, 'switched on mid-lane, a car that crossed the entry with it off is not held')
+check(vc.active == true, 'switched on mid-lane, a car already in the lane is held')
 drive(-50, 420)
+check(lastReport().pit == false, 'and through the exit, that we are out')
 veh.x, veh.y = 0, 20
 frames(0.1)
 

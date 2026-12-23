@@ -1,7 +1,7 @@
 {
   "name": "PhoenixRM Radar",
   "author": "Phoenix",
-  "version": "0.38.0",
+  "version": "0.38.1",
   "description": "Optional, for Phoenix Race Manager (PRM). The cars around you and how close they are. Fades away when nobody is near. Needs the mod on the server.",
   "directive": "raceManagerRadar",
   "domElement": "<race-manager-radar></race-manager-radar>",
