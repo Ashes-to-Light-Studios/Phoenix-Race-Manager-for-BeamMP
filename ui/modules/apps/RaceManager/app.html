@@ -7133,7 +7133,7 @@
               class="rm-ucpass rm-cp-pen" ng-if="caution && row.resetTail && row.tailBehind"
               title="Reset under caution: restarts at the tail of its lap, and must drop behind {{ row.tailBehind }}. Not there by the green, the reset penalty applies. Race control can place it by hand.">&#9888; reset: to the tail</span><span
               class="rm-ucpass rm-cp-lift" ng-if="caution && row.pitRejoin"
-              title="Pitted under caution: restarts where it rejoins the field, behind every car of its lap that went by while it was stopped. Its place is set at the first checkpoint after the stop.">IN PITS</span><span
+              title="Pitted under caution: restarts where it rejoins the field, behind every car of its lap that went by meanwhile. Its place is set at the pit exit (at the first checkpoint after the stop on a track with no pit entry and exit).">IN PITS</span><span
               class="rm-ucpass rm-pit-done" ng-if="caution && (row.cautionCredited || (row.lapsOwed && !row.tailBehind))"
               title="Laps back taken: at the tail of the lead lap, where the board has this car.">&#10003; in position</span><span
               class="rm-ucpass rm-cp-pen" ng-if="row.penaltySeconds || row.pitStopPenalty"

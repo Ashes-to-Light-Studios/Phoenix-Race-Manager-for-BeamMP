@@ -36,6 +36,8 @@ angular.module('beamng.apps')
         cautionBack: { lamps: 'yyyyy', cap: 'CAUTION · RACE BACK', blink: true },
         caution:     { lamps: 'yyyyy', cap: 'CAUTION' },
         // Over the caution speed. The caption adds the limit.
+        // Passed under the caution. The caption names who to let by.
+        letby:       { lamps: 'yyyyy', cap: 'LET THEM PASS', blink: true },
         slow:        { lamps: 'yyyyy', cap: 'SLOW DOWN', blink: true },
         restart:     { lamps: 'yy-yy', cap: 'RESTART THIS LAP' },
         yellow:      { lamps: '-yyy-', cap: 'YELLOW FLAG', blink: true },
@@ -48,6 +50,8 @@ angular.module('beamng.apps')
         lift:        { lamps: '-----', cap: 'LIFT OFF' },
         black:       { lamps: 'kkkkk', cap: 'BLACK FLAG · PIT' },
         liftServed:  { lamps: 'ggggg', cap: 'LIFT SERVED' },
+        // Out of a pit stop: drawn by drawPitGo, this is only the fallback.
+        pitGo:       { lamps: 'ggggg', cap: 'PIT STOP DONE' },
         blackServed: { lamps: 'ggggg', cap: 'SERVED · GO' },
         dsq:         { lamps: 'kkkkk', cap: 'DISQUALIFIED' }
       };
@@ -58,6 +62,8 @@ angular.module('beamng.apps')
       // red or a caution that arrives during one wins at once. Over a penalty
       // of the driver's own too: the green ending a caution must not be lost to
       // a lift meter, which comes back when the moment is over.
+      // GO out of a pit stop shows over a caution too: the car is free to leave.
+      var NOT_LEAVING = { red: true, tree: true, pit: true, grid: true, count1: true, count2: true, count3: true };
       var LOW = { off: true, grid: true, lift: true, black: true };
       var HINT = ['a', 'a', 'a', 'g', 'r'];
       var PREVIEW_MS = 6000;
@@ -73,6 +79,8 @@ angular.module('beamng.apps')
       var lift = null;
       var black = null;
       var slowLimit = null;
+      var pitStop = null;
+      var letBy = null;
       var moment = null;
       var momentUntil = 0;
       var momentTimer = null;
@@ -92,7 +100,8 @@ angular.module('beamng.apps')
           drag: svg ? svg.querySelectorAll('.rml-drag .rml-lamp') : [],
           pre: svg ? svg.querySelector('.rml-pre') : null,
           stage: svg ? svg.querySelector('.rml-stage') : null,
-          cap: svg ? svg.querySelector('.rml-cap') : null
+          cap: svg ? svg.querySelector('.rml-cap') : null,
+          big: svg ? svg.querySelector('.rml-big') : null
         };
       }
 
@@ -172,12 +181,41 @@ angular.module('beamng.apps')
         drawLamps(p.lamps, !!p.blink, false);
         var cap = p.cap;
         if (name === 'black' && black && black.by) { cap = 'BLACK FLAG · PIT BY LAP ' + black.by; }
+        if (name === 'letby' && letBy) { cap = 'LET ' + letBy + ' PASS'; }
         if (name === 'slow' && slowLimit) { cap = 'SLOW DOWN · ' + slowLimit; }
         setCaption(cap);
       }
 
       function secs(v) {
         return Math.max(Number(v) || 0, 0).toFixed(1) + 's';
+      }
+
+      // THE PIT STOP: the seconds left where the lamps were, as big as the box
+      // allows. Tenths when wide; whole seconds when tall, where they fit big.
+      function setBig(wide, tall, go) {
+        el().forEach(function (L) {
+          var text = L.key === 't' ? tall : wide;
+          if (L.big && written[L.key + 'big'] !== text) {
+            written[L.key + 'big'] = text;
+            L.big.textContent = text;
+          }
+          setClass(L.big, L.key + 'bigc', 'rml-big' + (go ? ' rml-big-go' : '')
+            + (text.length > (L.key === 't' ? 2 : 4) ? ' rml-big-long' : ''));
+        });
+      }
+
+      function drawPit() {
+        var t = pitStop || {};
+        // Up to the tenth, as the client counts it: never 0.0 while held.
+        var left = Math.ceil(Math.max(Number(t.left) || 0, 0) * 10 - 1e-6) / 10;
+        setBig(left.toFixed(1), String(Math.ceil(left)), false);
+        var extra = Number(t.extra) || 0;
+        setCaption('PIT STOP' + (extra > 0 ? ' · +' + (Math.round(extra * 10) / 10) + 's PENALTY' : ''));
+      }
+
+      function drawPitGo() {
+        setBig('GO!', 'GO', true);
+        setCaption('PIT STOP DONE');
       }
 
       // Served lamps green, the one filling blinks, the rest an empty meter.
@@ -244,14 +282,19 @@ angular.module('beamng.apps')
         orient();
         var show = standing;
         if (moment && Date.now() < momentUntil) {
-          if (LOW[show]) { show = moment; }
+          if (LOW[show] || (moment === 'pitGo' && !NOT_LEAVING[show])) { show = moment; }
         } else {
           moment = null;
         }
         var dragMode = show === 'tree' || (show === 'off' && !!slip);
         root.classList.toggle('rml-dragmode', dragMode);
+        root.classList.toggle('rml-bigmode', !dragMode && (show === 'pit' || show === 'pitGo'));
         if (dragMode) {
           drawTree();
+        } else if (show === 'pit') {
+          drawPit();
+        } else if (show === 'pitGo') {
+          drawPitGo();
         } else if (show === 'lift') {
           drawLift();
         } else {
@@ -266,6 +309,8 @@ angular.module('beamng.apps')
         tree = data.tree || null;
         lift = data.lift || null;
         black = data.black || null;
+        pitStop = data.pit || null;
+        letBy = typeof data.letby === 'string' ? data.letby : null;
         slowLimit = typeof data.slow === 'string' ? data.slow : null;
         if (data.moment) {
           moment = data.moment;

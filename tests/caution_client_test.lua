@@ -133,17 +133,17 @@ local function owe(names)
 end
 notices = {}
 owe('Bob')
-n = noticed('GIVE THE PLACE BACK')
-check(n and n.sub == 'You passed Bob under caution', 'the driver is told whom to let by')
+n = noticed('LET BOB PASS')
+check(n and n.sub == 'You passed them under caution', 'the driver is told whom to let by')
 notices = {}
 owe('Bob')
-check(noticed('GIVE THE PLACE BACK') == nil, 'once, not on every update')
+check(noticed('LET BOB PASS') == nil, 'once, not on every update')
 owe('Bob, Cara')
-check(noticed('GIVE THE PLACE BACK') ~= nil, 'and again when another car is owed')
+check(noticed('LET BOB, CARA PASS') ~= nil, 'and again when another car is owed')
 notices = {}
 owe(nil)
 owe('Bob')
-check(noticed('GIVE THE PLACE BACK') ~= nil, 'a new pass after giving one back is told afresh')
+check(noticed('LET BOB PASS') ~= nil, 'a new pass after giving one back is told afresh')
 
 -- Someone else's row is not ours.
 notices = {}
@@ -151,7 +151,7 @@ owe(nil)
 update({ flag = 'yellow', caution = true,
          drivers = { { id = 1, name = 'Me', status = 'racing' },
                      { id = 2, name = 'Bob', status = 'racing', ucPassed = 'Me' } } })
-check(noticed('GIVE THE PLACE BACK') == nil, 'another driver\'s pass is not ours to give back')
+check(noticed('LET BOB PASS') == nil, 'another driver\'s pass is not ours to give back')
 
 -- ---------------------------------------------------------------------------
 -- The red flag over a caution
@@ -174,8 +174,13 @@ check(hud() == 'RED FLAG - stop where you are and wait.',
   'nor restart, nor give a place back')
 update({ flag = 'yellow', caution = true,
          drivers = { { id = 1, name = 'Me', status = 'racing', cautionDown = 0, ucPassed = 'Bob' } } })
-check(hud() and hud():find('GIVE THE PLACE BACK to Bob', 1, true) ~= nil,
+check(hud() and hud():find('LET BOB PASS', 1, true) ~= nil,
   'the red lifted, the place to give back is the line again')
+for _ = 1, 4000 do RM.onUpdate(0.05) end
+check(hud() and hud():find('LET BOB PASS', 1, true) ~= nil, 'and it stays up until the place is back')
+update({ flag = 'yellow', caution = true, restartPending = true,
+         drivers = { { id = 1, name = 'Me', status = 'racing', cautionDown = 0, ucPassed = 'Bob' } } })
+check(hud() and hud():find('LET BOB PASS', 1, true) ~= nil, 'a restart called included')
 
 -- A caution CALLED under a red is announced as one, not as a race back.
 update({ flag = 'green' })

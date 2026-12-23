@@ -210,6 +210,9 @@ angular.module('beamng.apps')
       $scope.myCatchUp = false;
       // Leader only on the pace lap, and this car is not the leader.
       $scope.myPaceFree = false;
+      // The band naming the cars to let by, up until they are: null or a
+      // notice-shaped object, replaced only when the names change.
+      $scope.letByBand = null;
       $scope.cautionLucky = null;
       // How a caution freezes the order: 'line' (race back to it) or 'call'
       // (where the field is when it is called).
@@ -2983,6 +2986,11 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           $scope.myRacingBack = data.myRacingBack === true;
           $scope.myCatchUp = data.myCatchUp === true;
           $scope.myPaceFree = data.myPaceFree === true;
+          var letBy = typeof data.myLetBy === 'string' ? data.myLetBy : null;
+          if (letBy !== ($scope.letByBand && $scope.letByBand.names)) {
+            $scope.letByBand = letBy ? { kind: 'flag', color: 'yellow', names: letBy,
+              msg: 'LET ' + letBy + ' PASS', sub: 'You passed them under caution' } : null;
+          }
           if (data.cautionSpeed && typeof data.cautionSpeed.v === 'number') {
             var csp = data.cautionSpeed;
             $scope.cautionSpeed = { v: csp.v, unit: csp.unit === 'kmh' ? 'kmh' : 'mph', warn: csp.warn === true,
@@ -3935,7 +3943,8 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       $scope.band = null;
       $scope.bandOut = false;
       $scope.$watch(function () {
-        return $scope.notice && $scope.notice.flash ? $scope.notice : null;
+        // Under the flash, the one band that stays: a place to give back.
+        return $scope.notice && $scope.notice.flash ? $scope.notice : $scope.letByBand;
       }, bandHold(function (v, out) { $scope.band = v; $scope.bandOut = out; }));
       // The derby's warning band, from derbyWarning. A new object every frame
       // while it runs, which the hold takes as one band that is still up.

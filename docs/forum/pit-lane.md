@@ -6,7 +6,7 @@ Pit stalls are boxes drivers stop in for fuel, tires and repair. They never touc
 1. Load your track and open Track on the menu bar.
 2. In the Pit group, click Stalls. Drive into each stall facing the way a car parks in it and press + Place Pit Stall Here. Stalls are amber, labelled PIT 1, PIT 2...
 3. Stalls are 3.5 by 6 m by default. Click one in the list to resize it, and the next one you place takes the same size.
-4. Optional: on the In and Out tabs, drive through the pit entry and exit the way cars use them and press + Place Pit Entry Here and + Place Pit Exit Here. They mark the lane for the speed limit.
+4. Optional: on the In and Out tabs, drive through the pit entry and exit and press + Place Pit Entry Here and + Place Pit Exit Here. They mark the lane for the speed limit and passing under caution.
 5. In Track Layouts, select your track and press Overwrite.
 
 **Pit stops**

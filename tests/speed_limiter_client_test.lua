@@ -415,15 +415,24 @@ frames(0.1)
 -- ---------------------------------------------------------------------------
 local PIT_OFF = { v = 40, unit = 'mph', limiter = false, radius = 15 }
 update({ pitSpeed = PIT_OFF })
+notices = {}
 veh.x, veh.y = -50, -30
 frames(0.1)
 drive(-50, 20)
 check(vc.active == false, 'with the pit lane speed off, the pit lane holds nothing')
--- Switched on while the car is in the lane: it did not see the entry.
+check(noticed('PIT LANE') == nil, 'and says nothing of a limiter')
+local function lastReport()
+  for i = #sent, 1, -1 do
+    if sent[i].event == 'RM_Progress' then return sent[i].payload end
+  end
+end
+check(lastReport().pit == true, 'but the server is told we are in the pit lane')
+-- Switched on while the car is in the lane: held from there.
 update({})
 frames(0.1)
-check(vc.active == false, 'switched on mid-lane, a car that crossed the entry with it off is not held')
+check(vc.active == true, 'switched on mid-lane, a car already in the lane is held')
 drive(-50, 420)
+check(lastReport().pit == false, 'and through the exit, that we are out')
 veh.x, veh.y = 0, 20
 frames(0.1)
 
