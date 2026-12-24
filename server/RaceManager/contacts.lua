@@ -96,8 +96,9 @@ end
 -- ---------------------------------------------------------------------------
 local function csvFolder() return M.paths.data .. '/contacts' end
 
+-- Only while the log runs: detection for a scored session goes on after it stops.
 local function csvRow(fields)
-  if not M.file then return end
+  if M.on ~= 'log' or not M.file then return end
   local f = io.open(M.file, 'a')
   if not f then return end
   local out = {}
@@ -566,7 +567,7 @@ end
 local function fresh()
   M.stats = { reports = 0, confirmed = 0, unconfirmed = 0, folded = 0, dropped = 0,
     rejected = 0, ghosted = 0, unsupported = {} }
-  scored, recent, serial = {}, {}, 0
+  scored, recent, serial, M.file = {}, {}, 0, nil
   -- A session being scored has reports of its own waiting: a log started beside
   -- it must not drop them.
   if not M.scoring then M.pending, rate, confirmed, fates = {}, {}, {}, {} end
