@@ -7415,11 +7415,20 @@ function RM_onLap(pid, rawData)
   -- session resumes. It completes nothing: their lap starts here.
   if rec.joinOut then
     rec.joinOut = nil
+    -- The lap the field gave away counts as a crossing, and this car never drove
+    -- it: without it they are a lap behind the count, and owe one more than
+    -- everyone else. While the pace lap still runs, they are on it.
+    if not race.pacing then
+      rec.currentLap = math.max(rec.currentLap or 1, 1 + race.lapsGivenAway())
+    end
     progress.clear(rec)
     progress.record(rec, rec.currentLap or 1, 0)
+    local lap = race.boardLap(rec)
     MP.SendChatMessage(rec.id, quali and '[PhoenixRM] You are on a timed lap.'
-      or string.format('[PhoenixRM] You are racing: lap %d starts now.', rec.currentLap or 1))
-    print(string.format('[PhoenixRM] %s took the line: back in on lap %d', rec.name, rec.currentLap or 1))
+      or race.pacing and '[PhoenixRM] You are on the pace lap: lap 1 starts when you next take the line.'
+      or string.format('[PhoenixRM] You are racing: lap %d starts now.', lap))
+    print(string.format('[PhoenixRM] %s took the line: %s', rec.name,
+      race.pacing and 'on the pace lap' or ('back in on lap ' .. lap)))
     broadcastState()
     return
   end
@@ -7433,10 +7442,11 @@ function RM_onLap(pid, rawData)
   -- before the terminal check, so finalLap cannot stand a driver down on it). A
   -- RACE's first lap COUNTS but sets no TIME (a standing start is a different
   -- measurement), except in a one-lap race; behind the pace car there are two
-  -- crossings, so the formation lap is always the untimed one.
+  -- crossings, so the formation lap is always the untimed one. A driver put in
+  -- (midEntry) starts lap 1 at speed: timed, unless it is the formation lap.
   local paced = paceLapArmed()
   local untimedFirstLap = false
-  if not quali and (rec.currentLap or 0) <= 1 and not rec.midEntry
+  if not quali and (rec.currentLap or 0) <= 1 and (paced or not rec.midEntry)
       and ((race.totalLaps or 0) > 1 or paced) then
     rec.outLap = false
     untimedFirstLap = true
@@ -8639,7 +8649,7 @@ end
 function race.stewardNote(rec, what)
   local notes = race.stewardLog
   if #notes >= 200 then return end
-  notes[#notes + 1] = { lap = rec.currentLap or 0, name = displayName(rec), what = what }
+  notes[#notes + 1] = { lap = race.boardLap(rec), name = displayName(rec), what = what }
 end
 
 -- Race control's free text, safe for chat and a padded results file: ASCII,
@@ -9014,6 +9024,17 @@ function race.moveRecord(old, new)
   return old
 end
 
+-- The crossings a field makes before its first counted lap: the pace lap, or
+-- qualifying's out lap. currentLap has it in it.
+function race.lapsGivenAway()
+  return (paceLapArmed() or isQualiSession() and outLapOwed()) and 1 or 0
+end
+
+-- The lap a driver is on as the board numbers it, for a message.
+function race.boardLap(rec)
+  return math.max((rec.currentLap or 1) - race.lapsGivenAway(), 1)
+end
+
 -- PUT IN: race control puts a connected driver into the session under way. A
 -- driver who left it (a disconnect, a retirement, a DNF) goes back in with the
 -- laps they had: the same record if they kept their connection or came back on
@@ -9075,7 +9096,7 @@ function race.putIn(rec, by)
   end
   rememberIdentity(rec)
   local kind = isQualiSession() and 'session' or 'race'
-  local lap = rec.currentLap
+  local lap = race.boardLap(rec)
   MP.SendChatMessage(-1, string.format('[PhoenixRM] %s is %s the %s on lap %d.', name,
     fresh and 'joining' or 'back in', kind, lap))
   MP.SendChatMessage(rec.id, string.format('[PhoenixRM] Race control put you in the %s. Drive to the '
@@ -14863,7 +14884,7 @@ function RM_onPlayerJoin(pid)
       .. 'interfere with it.' .. (left and ' Race control can put you back in it.' or ''))
     if left then
       race.tellAdmins(string.format('%s is back (out on lap %d): Put in, under Race control, '
-        .. 'puts them back in the %s once they are in a car.', displayName(rec), left.currentLap or 0,
+        .. 'puts them back in the %s once they are in a car.', displayName(rec), race.boardLap(left),
         isQualiSession() and 'session' or 'race'))
     end
     print(string.format('[PhoenixRM] %s joined mid-session: bystander + ghosted%s',

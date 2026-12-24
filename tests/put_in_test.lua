@@ -14,6 +14,7 @@
 local connected = { [0] = 'Admin', [1] = 'Alice', [2] = 'Bob', [3] = 'Cara', [4] = 'Dan' }
 local cars = { [1] = true, [2] = true, [3] = true, [4] = true }
 local lastState = nil
+local results = ''
 local chatLog   = {}
 MP = {
   GetPlayerName = function (pid) return connected[pid] end,
@@ -29,6 +30,7 @@ MP = {
   end,
   TriggerClientEvent = function (target, event, payload)
     if event == 'RM_Update' then lastState = payload end
+    if event == 'RM_ResultsFile' then results = payload.text or '' end
   end,
   RegisterEvent = function () end,
   CreateEventTimer = function () end,
@@ -217,6 +219,156 @@ check(chatTo(0, 'Alice is already in the session') ~= nil, 'a car racing is alre
 chatClear()
 RM_onSteward(1, '{"pid":4,"action":"putin"}')
 check(driver(4).status == 'dnf', 'a driver cannot put anyone in')
+
+-- ---------------------------------------------------------------------------
+-- 7. BEHIND A PACE LAP: laps are counted in crossings, and the field's first
+--    ended the pace lap, which is no lap. A driver put in never drove it, and
+--    has the race's distance to go, not one lap more.
+-- ---------------------------------------------------------------------------
+RM_onEndRace(0)
+RM_onSetFinishRule(0, '{"after":0,"seconds":0}')
+RM_onSetResultsSave(0, '{"admins":true}')
+-- The field from here is Alice and Bob; Eve comes late.
+local function away(...)
+  for _, pid in ipairs({ ... }) do if connected[pid] then disconnect(pid) end end
+end
+local function late(pid, name)
+  connect(pid, name)
+  cars[pid] = true
+end
+-- A race of 3 laps behind the pace car, its pace lap under way.
+local function behindPace()
+  seconds(6)      -- the last race's hold at the flag
+  away(4, 5, 6)
+  RM_onSetPaceLap(0, '{"enabled":true}')
+  RM_onSetTotalLaps(0, '{"laps":3}')
+  RM_onGenerateGrid(0)
+  RM_onStartRace(0)
+  seconds(20)
+  chatClear()
+end
+local function green() RM_onSetFlag(0, '{"flag":"green"}'); seconds(1) end
+local function round(...)
+  seconds(60)
+  for _, pid in ipairs({ ... }) do lap(pid) end
+end
+local function home(pid) return driver(pid).status == 'finished' end
+
+behindPace()
+check(lastState.pacing == true, 'the pace lap is running')
+green()
+lap(1); lap(2)
+round(1, 2)
+late(6, 'Eve')
+putIn(6)
+check(chatTo(-1, 'Eve is joining the race on lap 1') ~= nil, 'put in after it, she joins on lap 1')
+seconds(10)
+chatClear()
+lap(6)
+check(driver(6).currentLap == 2, 'at the line she is where the field was at the green (crossing '
+  .. tostring(driver(6).currentLap) .. ')')
+check(chatTo(6, 'You are racing: lap 1 starts now') ~= nil, 'and told lap 1')
+round(1, 2, 6)
+check(driver(6).raceBest == 60, 'her first lap is timed (best ' .. tostring(driver(6).raceBest) .. ')')
+round(1, 2, 6)
+check(home(1) and home(2) and not home(6), 'the field has its 3 laps, and she has 2')
+round(6)
+check(home(6), 'three laps and she is home too')
+check(driver(6).lapsLed == 0, 'she led none of them (got ' .. tostring(driver(6).lapsLed) .. ')')
+
+-- Put in while the field is still pacing, and at the line with it at the green.
+behindPace()
+late(6, 'Eve')
+putIn(6)
+green()
+lap(1); lap(2); lap(6)
+check(driver(6).currentLap == driver(1).currentLap, 'put in on the pace lap, she starts lap 1 with the field')
+for _ = 1, 3 do round(1, 2, 6) end
+check(home(1) and home(6), 'and is home on the same lap')
+check(driver(6).lapsLed == 0, 'with no lap led (got ' .. tostring(driver(6).lapsLed) .. ')')
+
+-- At the line while it is still pacing: she drives the pace lap like the rest.
+behindPace()
+late(6, 'Eve')
+putIn(6)
+lap(6)
+check(driver(6).currentLap == 1, 'the line under the pace lap puts her on the pace lap')
+check(chatTo(6, 'You are on the pace lap') ~= nil and chatTo(6, 'You are racing') == nil, 'and she is told so')
+seconds(60)
+green()
+lap(1); lap(2); lap(6, 61)
+check(driver(6).currentLap == 2 and driver(6).lapsLed == 0 and driver(6).raceBest == nil,
+  'which is not a lap led, nor timed (led ' .. tostring(driver(6).lapsLed) .. ', best '
+  .. tostring(driver(6).raceBest) .. ')')
+for _ = 1, 3 do round(1, 2, 6) end
+check(home(1) and home(6), 'home on the same lap')
+
+-- Out on the pace lap, and put back in once the race is on.
+behindPace()
+RM_onRetire(2)
+green()
+lap(1)
+round(1)
+chatClear()
+putIn(2)
+check(chatTo(2, 'lap 1 starts as you cross it') ~= nil, 'out on the pace lap, he comes back on lap 1')
+lap(2)
+check(driver(2).currentLap == 2, 'the pace lap he left is not driven again')
+round(1, 2); round(1, 2)
+check(home(1) and not home(2), 'two laps done')
+round(2)
+check(home(2), 'and three is the race')
+
+-- Out with laps done: they stand, and every message has the lap the board does.
+behindPace()
+green()
+lap(1); lap(2)
+round(1, 2)
+check(driver(2).currentLap == 3, 'Bob is on lap 2 of the race')
+disconnect(2)
+chatClear()
+late(2, 'Bob')
+check(chatTo(0, 'Bob is back (out on lap 2)') ~= nil, 'race control is told the lap he left on')
+putIn(2)
+check(chatTo(-1, 'Bob is back in the race on lap 2') ~= nil, 'the field too')
+check(chatTo(2, 'lap 2 starts as you cross it') ~= nil, 'and Bob')
+check(chatTo(0, 'Bob put in the race on lap 2') ~= nil, 'and race control again')
+lap(2)
+check(driver(2).currentLap == 3 and chatTo(2, 'You are racing: lap 2 starts now') ~= nil, 'his laps stand')
+round(1, 2); round(1, 2)
+check(home(1) and home(2), 'and he is home on the same lap')
+seconds(6)
+check(results:find('Lap 2: Bob put back in the race on lap 2', 1, true) ~= nil, 'and so is the results file')
+
+-- ---------------------------------------------------------------------------
+-- 8. QUALIFYING: the field's first crossing ended its out lap, and hers was the
+--    drive to the line. The allowance is timed laps, the same for both.
+-- ---------------------------------------------------------------------------
+away(6)
+RM_onSetQualiLimits(0, '{"laps":2,"seconds":0}')
+RM_onStartQualifying(0)
+RM_onStartCountdown(0)
+RM_CountdownTick(); RM_CountdownTick(); RM_CountdownTick()
+check(lastState.phase == 'qualifying', 'qualifying is running')
+seconds(20)
+lap(1); lap(2)
+round(1, 2)
+disconnect(2)
+chatClear()
+late(2, 'Bob')
+late(6, 'Eve')
+putIn(6); putIn(2)
+check(chatTo(-1, 'Eve is joining the session on lap 1') ~= nil, 'Eve joins on lap 1')
+check(chatTo(-1, 'Bob is back in the session on lap 2') ~= nil, 'Bob is back on his second timed lap')
+lap(6); lap(2)
+check(driver(6).currentLap == 2 and driver(2).currentLap == 3, 'an out lap is not owed, nor one done lost')
+check(chatTo(6, 'You are on a timed lap') ~= nil, 'her first lap from the line is timed')
+round(2, 6)
+check(driver(2).status == 'finished' and driver(2).qualiLaps == 2, 'Bob has had his two')
+check(driver(6).status == 'qualifying' and driver(6).qualiLaps == 1, 'and she has one left')
+round(6)
+check((driver(6) or {}).status ~= 'qualifying' and driver(6).qualiLaps == 2,
+  'two timed laps and no third (got ' .. tostring(driver(6).qualiLaps) .. ')')
 
 print(string.format('put_in_test: %d checks, %d failures', checks, fails))
 if fails > 0 then os.exit(1) end
