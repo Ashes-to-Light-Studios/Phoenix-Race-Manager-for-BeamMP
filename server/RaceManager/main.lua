@@ -9796,13 +9796,23 @@ local function applyConfigTable(data)
       .. 'blueFlagWithin or the flag strobes; raised it to %.1fs',
       CFG.blueFlagClear))
   end
+  -- The rules only rules.lua lists (the hit rules).
+  for _, s in ipairs(race.rules and race.rules.OWN or {}) do
+    local key, lo, hi = s[1], s[3], s[4]
+    if s[2] == 'bool' then
+      bool(key)
+    else
+      num(key, lo, hi)
+      CFG[key] = s[2] == 'half' and race.halfStep(CFG[key], lo, hi) or math.floor(CFG[key] + 0.5)
+    end
+  end
   return applied
 end
 
 -- What config.json should say, defined once for the writer and the "already
 -- this?" test in loadConfigFromDisk (a mismatch would rewrite it every boot).
 local function configFileText()
-  return jsonStringify({
+  local t = {
     adminPassword  = CFG.adminPassword,
     -- Written even when empty, so the tier can be found.
     moderatorPassword = CFG.moderatorPassword,
@@ -9916,7 +9926,9 @@ local function configFileText()
     onlineFeatures  = CFG.onlineFeatures,
     updateCheck     = CFG.updateCheck,
     updateRepo      = CFG.updateRepo,
-  })
+  }
+  for _, s in ipairs(race.rules and race.rules.OWN or {}) do t[s[1]] = CFG[s[1]] end
+  return jsonStringify(t)
 end
 
 saveConfigToDisk = function (listsSet)
@@ -9937,6 +9949,7 @@ end
 -- Push config.json's values into `race`, which was built before the file was
 -- read.
 local function applyConfigToRace()
+  for _, s in ipairs(race.rules and race.rules.OWN or {}) do race[s[1]] = CFG[s[1]] end
   race.totalLaps      = CFG.totalLaps
   race.maxResets      = CFG.maxResets
   race.resetMode      = CFG.resetMode

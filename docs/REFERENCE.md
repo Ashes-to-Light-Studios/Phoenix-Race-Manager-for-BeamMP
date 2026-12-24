@@ -6669,7 +6669,8 @@ off no game watches for contacts.
 
 Either admin tier can set them, between sessions. They survive a restart, are
 kept in [rulesets](#rulesets), and are `prm settings hits` on the
-[server console](#the-server-console).
+[server console](#the-server-console). The `config.json` keys are `hitsDerby`,
+`hitDerbyWinner`, `hitsRace`, `hitCup` and `hitDoorFoul`, all `false` as shipped.
 
 > **Only a hit both cars' games saw scores.** See
 > [Contacts between cars](#contacts-between-cars-test-build) for how a hit is
@@ -6681,13 +6682,13 @@ kept in [rulesets](#rulesets), and are `prm settings hits` on the
 
 One set of numbers for derbies and races, all adjustable:
 
-| Event | Points | Setting |
-|---|---|---|
-| Light, medium, heavy hit, to the attacker | 1, 3, 5 | **Light**, **Medium**, **Heavy** |
-| Mutual hit | half each | **Mutual hit**, the percent each car gets |
-| Takedown (derby only) | 10 | **Takedown** |
-| Hitting a car already out | 0 | **Car already out** |
-| The same car hitting the same car again within 5 s | 0 | **Same car again** |
+| Event | Points | Setting | `config.json` |
+|---|---|---|---|
+| Light, medium, heavy hit, to the attacker | 1, 3, 5 | **Light**, **Medium**, **Heavy** | `hitLight`, `hitMedium`, `hitHeavy`, 0-100 in steps of 0.5 |
+| Mutual hit | half each | **Mutual hit**, the percent each car gets | `hitMutual`, 0-100 |
+| Takedown (derby only) | 10 | **Takedown** | `hitTakedown`, 0-100 in steps of 0.5 |
+| Hitting a car already out | 0 | **Car already out** | `hitOut`, 0-100 in steps of 0.5 |
+| The same car hitting the same car again within 5 s | 0 | **Same car again** | `hitRepeatSeconds`, 0-60 |
 
 A car that is out scores nothing itself, and *out* means at the moment of the
 touch. In a race nothing scores under a caution, a red flag or on the pace lap;
@@ -6697,7 +6698,8 @@ once it is decided.
 ### Takedowns
 
 **The last car to land a confirmed hit on a car that was still moving**, no more
-than 5 seconds (**Takedown within**) before it stopped for good. It counts back
+than 5 seconds (**Takedown within**, `hitTakedownSeconds`, 1-30) before it stopped
+for good. It counts back
 from when the car *stopped*, not from when it was counted out, which is 20
 seconds later as shipped.
 

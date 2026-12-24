@@ -551,8 +551,15 @@ function M.init(h)
   host, race, CFG = h, h.race, h.CFG
   loaded, dirty = false, false
   sets, written, active, atDefaults, wireCache = {}, {}, nil, false, nil
-  -- A rule main.lua's own table does not carry (the hit rules).
+  -- The hit rules, which main.lua's own tables do not carry: it reads and writes
+  -- them in config.json from this list. The other rules with a `default` are
+  -- not in config.json, and stay out of it.
+  M.OWN = {}
   for _, s in ipairs(SPEC) do
+    if s[1]:match('^hit') then
+      M.OWN[#M.OWN + 1] = s
+      if CFG[s[1]] == nil then CFG[s[1]] = s.default end
+    end
     if race[s[1]] == nil then race[s[1]] = s.default end
   end
   function RM_onRules(pid, raw) M.handle(pid, raw) end
