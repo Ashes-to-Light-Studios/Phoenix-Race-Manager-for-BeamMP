@@ -281,6 +281,31 @@ RM_onLogin(1, '{"password":"tuesday"}')
 check(last('RM_Incidents', 1).count == n + 1, 'and one who signs in later')
 RM_onLogout(1)
 
+-- What a driver's report on another is shown with (review.lua).
+do
+  local between = require('incidents').between
+  check(between(0, 1):find('^#%d+ in the contacts list: heavy, lap 1') and between(1, 0) == between(0, 1),
+    'the last contact between two drivers is found, whichever way round (got ' .. tostring(between(0, 1)) .. ')')
+  check(between(0, 1, 1) ~= nil and between(0, 1, 2) == nil, 'on the lap asked for, or none')
+  check(between(0, 9) == nil, 'and nothing for two who never touched')
+  -- Behind a pace lap a game counts one more than the board shows.
+  RM_onSetPaceLap(0, '{"enabled":true}')
+  RM_onSetTotalLaps(0, '{"laps":5}')
+  RM_onGenerateGrid(0)
+  RM_onStartRace(0)
+  go(20)
+  RM_onSetFlag(0, '{"flag":"green"}')
+  go(1)
+  for pid = 0, 3 do RM_onLap(pid, '{"lapTime":60}') end
+  go(2)
+  hit(0, 1, 60, { where = ',"lap":2,"cp":0,"dist":100.0' }); go(1)
+  local on = tostring(between(0, 1, 1))
+  check(on:find('heavy, lap 1', 1, true) and between(0, 1, 2) == nil,
+    'after a pace lap, by the lap the board showed (got ' .. on .. ')')
+  RM_onEndRace(0); go(6)
+  RM_onSetPaceLap(0, '{"enabled":false}')
+end
+
 -- ---------------------------------------------------------------------------
 -- 7. The rules, and beside hit scoring
 -- ---------------------------------------------------------------------------

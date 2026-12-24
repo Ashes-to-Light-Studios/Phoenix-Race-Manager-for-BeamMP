@@ -192,6 +192,20 @@ function M.push()
   end
 end
 
+-- For a report by one driver on another (review.lua): their last contact, or
+-- their last on lap `lap` of the board. A line of text, or nil.
+function M.between(a, b, lap)
+  for _, e in ipairs(L and L.list or {}) do
+    local c = e.c
+    if (e.a == a and e.b == b or e.a == b and e.b == a)
+        and (not lap or c.lapA == lap or c.lapB == lap) then
+      return string.format('#%d in the contacts list: %s%s%s', e.n, c.severity,
+        c.lapA and ', lap ' .. c.lapA or '', e.where and ', ' .. e.where or '')
+    end
+  end
+  return nil
+end
+
 function M.init(h)
   host, race, contacts = h, h.race, h.contacts
   S, L, dirty = nil, nil, false

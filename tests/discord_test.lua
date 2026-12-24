@@ -277,7 +277,7 @@ check(discord.job ~= nil and #commands == 1, 'the tick starts curl')
 local cmd = commands[1] or ''
 check(not cmd:find(TOKEN, 1, true), 'the token is not on the command line')
 local cfgText = read(JOB .. '/post.cfg') or ''
-check(cfgText == 'url = "' .. HOOK .. '"\n', 'curl reads the URL from its config file')
+check(cfgText == 'url = "' .. HOOK .. '?wait=true"\n', 'curl reads the URL from its config file')
 local script = read(JOB .. '/post.cmd') or read(JOB .. '/post.sh') or ''
 check(script:find('-K post.cfg', 1, true) and not script:find(TOKEN, 1, true),
   'the script names the config file, not the URL')
@@ -478,7 +478,111 @@ discord.build.race = realBuild
 check(ok and printed[#printed]:find('Discord post failed: ', 1, true), 'a builder fault is caught')
 
 -- ---------------------------------------------------------------------------
--- 10. A test message, and removing the webhook
+-- 10. Results that change after the race: its message is edited
+-- ---------------------------------------------------------------------------
+discord.queue, discord.failed = {}, nil
+RM_onDiscordSet(0, '{"post":{"race":true},"attach":true}')
+RM_onSetReviewRule(0, '{"key":"reviewMinutes","value":10}')
+local function steward(pid, action, extra)
+  RM_onSteward(0, string.format('{"pid":%d,"action":"%s"%s}', pid, action, extra or ''))
+end
+-- What the script on its way would send: curl's config and the message.
+local function going()
+  RM_DiscordTick()
+  body = host.jsonParse(read(JOB .. '/payload.json') or '{}')
+  local by = {}
+  for _, f in ipairs(body.embeds and body.embeds[1].fields or {}) do by[f.name] = f.value end
+  return read(JOB .. '/post.cfg') or '', body.embeds and body.embeds[1].title, by
+end
+runRace()
+local cfg, title, by = going()
+check(cfg == 'url = "' .. HOOK .. '?wait=true"\n', 'Discord is asked for the message it makes')
+check(title == 'Race results (provisional)' and by.Provisional:find('until <t:%d+:t>%.$'),
+  'which says the results are provisional, and until when')
+local ended = body.embeds[1].timestamp
+
+-- Two rulings while it is on its way are one edit after it.
+local realTime = os.time
+os.time = function (t) return t and realTime(t) or realTime() + 300 end
+steward(0, 'time', ',"seconds":30,"reason":"*Late* move"')
+steward(3, 'dq')
+os.time = realTime
+check(#discord.queue == 1, 'two rulings wait as one post')
+answer(0, '200', '{"type":0,"id":"998877665544332211","channel_id":"1"}')
+cfg, title, by = going()
+check(cfg == 'url = "' .. HOOK .. '/messages/998877665544332211"\nrequest = "PATCH"\n', 'the same message is edited')
+check((by['After the race'] or ''):gsub('\\', '') == 'Guest_A +30.0s time penalty (Late move)\nGuest_D disqualified: Race Control',
+  'with a line for each ruling (got ' .. tostring(by['After the race']) .. ')')
+check(body.username == nil and body.avatar_url == nil, 'and no name or picture, which an edit cannot change')
+check(#body.attachments == 1 and read(JOB .. '/' .. body.attachments[1].filename):find('After the race: Guest_A', 1, true),
+  'the new file takes the old one\'s place')
+check(body.allowed_mentions and #body.allowed_mentions.parse == 0, 'and still nobody is pinged')
+check(body.embeds[1].timestamp == ended, 'the time is when the race ended')
+answer(0, '200', '{"id":"998877665544332211"}')
+check(discord.last.ok and printed[#printed] == '[PhoenixRM] Discord: updated the race results', 'which the console says')
+check(#discord.queue == 0, 'and that is all of it')
+
+RM_onReviewOp(0, '{"op":"final"}')
+cfg, title, by = going()
+check(cfg:find('/messages/998877665544332211', 1, true) and title == 'Race results (final)' and by.Provisional == nil,
+  'final, it says so')
+
+-- Deleted there: posted again, and that one is edited from then on.
+answer(0, '404', '{"message": "Unknown Message", "code": 10008}')
+cfg, title = going()
+check(cfg == 'url = "' .. HOOK .. '?wait=true"\n' and body.username == 'Phoenix Race Manager',
+  'a message deleted on Discord is posted again')
+answer(0, '200', '{"id":"1234567890"}')
+steward(0, 'time', ',"seconds":-30')
+cfg, title = going()
+check(cfg:find('/messages/1234567890"', 1, true) and title == 'Race results (corrected)', 'and edited in its new place')
+
+-- One that fails is kept, unless a newer one has taken its place.
+for _ = 1, 3 do
+  answer(0, '500', '')
+  if discord.queue[1] then discord.queue[1].notBefore = 0 end
+  RM_DiscordTick()
+end
+check(discord.failed ~= nil and said('Discord: the race results were not updated', 0), 'an edit that fails is kept for Retry')
+steward(1, 'time', ',"seconds":5')
+check(discord.failed == nil and #discord.queue == 1, 'until there is a newer one')
+going()
+steward(1, 'time', ',"seconds":5')
+answer(0, '429', '{"retry_after": 20}')
+check(#discord.queue == 1 and discord.queue[1].notBefore - os.time() >= 20 and discord.queue[1].tries == 0,
+  'told to slow down, the newer one goes instead, when Discord asked')
+discord.queue[1].notBefore = 0
+
+-- A webhook changed since cannot edit it, so it posts.
+RM_onDiscordSet(0, '{"webhook":"' .. HOOK:gsub('1122', '1123') .. '?thread_id=42","attach":false}')
+cfg = going()
+check(cfg:find('/webhooks/112333445566778899/', 1, true) and cfg:find('?wait=true&thread_id=42"\n', 1, true)
+  and not cfg:find('PATCH', 1, true), 'through another webhook it is a new message, in its thread')
+answer(0, '200', '{"id":"777"}')
+steward(1, 'dq')
+cfg = going()
+check(cfg:find('/messages/777?thread_id=42"\nrequest = "PATCH"', 1, true), 'edited in that thread')
+check((read(JOB .. '/payload.json') or ''):find('"attachments": []', 1, true), 'and with no file attached, the old one goes')
+answer(0, '200', '{"id":"777"}')
+
+-- Only a race's post is one that changes.
+RM_onDiscordSet(0, '{"webhook":"' .. HOOK .. '","post":{"quali":true},"attach":true}')
+startQuali()
+lap(0, 70); lap(0, 85)
+RM_onEndRace(0)
+cfg = going()
+check(cfg == 'url = "' .. HOOK .. '"\n', 'qualifying\'s is posted as before')
+answer(0, '204', '')
+RM_onDiscordSet(0, '{"post":{"quali":false}}')
+RM_onSetReviewRule(0, '{"key":"reviewMinutes","value":0}')
+runRace()
+cfg, title, by = going()
+check(title == 'Race results' and by.Provisional == nil and by['After the race'] == nil,
+  'and with no review time a race\'s is the one it always was')
+answer(0, '200', '{"id":"1"}')
+
+-- ---------------------------------------------------------------------------
+-- 11. A test message, and removing the webhook
 -- ---------------------------------------------------------------------------
 RM_onDiscordTest(3)
 check(#discord.queue == 0, 'a moderator cannot send a test')
@@ -518,7 +622,7 @@ st = lastState(0).prmDiscord
 check(st.configured == false, 'the panel says it is off')
 
 -- ---------------------------------------------------------------------------
--- 11. A hand-edited file that does not parse
+-- 12. A hand-edited file that does not parse
 -- ---------------------------------------------------------------------------
 write(CFG_FILE, '{"webhook": "' .. HOOK .. '", oops')
 runRace()
@@ -534,7 +638,7 @@ discord.warm()
 check(read(JOB .. '/post.cfg') == nil, 'warm clears what a post left behind')
 
 -- ---------------------------------------------------------------------------
--- 12. The token never left the server
+-- 13. The token never left the server
 -- ---------------------------------------------------------------------------
 local leaks = 0
 for _, s in ipairs(sent) do

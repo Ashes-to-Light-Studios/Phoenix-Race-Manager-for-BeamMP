@@ -177,6 +177,9 @@
          they come and go mid-session, so with them in the run above they were
          what moved the corner controls around while you were reaching for one. -->
     <span class="rm-bar-break"></span>
+    <!-- After the race: provisional and how long for, then final or corrected. -->
+    <span class="rm-review-badge" ng-class="'rm-review-' + review.state" ng-if="reviewBadge()"
+          title="{{ reviewTitle() }}">{{ reviewBadge() }}</span>
     <span class="rm-ghost-badge" ng-if="phase === 'qualifying' && ghostQuali" title="{{ ghostQualiInvisible ? 'Rival cars are invisible ghosts this session' : 'Rival cars are ghosted this session' }}">GHOST</span>
     <!-- Only while THIS driver still owes theirs. It used to stand for the whole
          session, announcing a rule about a lap that was long gone -- which on a
@@ -475,6 +478,10 @@
       <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="retire(); retireUi.confirm = false">Yes, retire</button>
       <button class="rm-btn rm-btn-mini" ng-click="retireUi.confirm = false">Cancel</button>
     </span>
+    <span class="rm-entry-state" ng-if="reportCan()">
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': reportUi.open}" ng-click="reportToggle()"
+              title="Tell race control about another driver. Only they see it.">Report</button>
+    </span>
     <!-- THIS DRIVER'S NEXT PIT STOP: what it does. Keys too (Controls). -->
     <span class="rm-entry-state" ng-if="pitPlanShown()">
       Pit stop:
@@ -508,6 +515,31 @@
               title="Back to the car's own cooling, front and rear.">Stock</button>
     </span>
     <span class="rm-entry-count">{{ entrants }} racing</span>
+  </div>
+
+  <!-- A DRIVER'S REPORT to race control (server/RaceManager/review.lua). One form
+       for the panel and for the small bar, which it sits above as the login does. -->
+  <div class="rm-report" ng-if="reportUi.open && reportCan() && !broadcastMode()">
+    <span class="rm-steward-title">Report to race control</span>
+    <div class="rm-layout-dropdown rm-steward-pick" ng-class="{'rm-layout-dropdown-open': reportUi.menu}">
+      <button type="button" class="rm-layout-trigger" ng-class="{'rm-layout-trigger-empty': !reportRow()}"
+              ng-click="reportUi.menu = !reportUi.menu">
+        <span class="rm-layout-trigger-label">{{ reportRow() ? driverName(reportRow()) : 'Pick a driver…' }}</span>
+        <span class="rm-layout-caret">&#9662;</span>
+      </button>
+      <div class="rm-layout-menu" ng-if="reportUi.menu">
+        <div class="rm-layout-option" ng-repeat="d in reportDrivers() track by d.id"
+             ng-class="{'rm-layout-option-active': d.id === reportUi.pid}" ng-click="reportPick(d)">{{ driverName(d) }}</div>
+      </div>
+    </div>
+    <input type="number" class="rm-width-num" min="1" max="9999" step="1" ng-model="reportUi.lap"
+           ng-if="phase === 'finished'" placeholder="Lap" title="The lap it happened on, if you know it">
+    <input type="text" class="rm-report-note" maxlength="80" ng-model="reportUi.note"
+           ng-keydown="$event.keyCode === 13 && reportSend()"
+           placeholder="What happened (optional)" title="Only race control reads it">
+    <button class="rm-btn rm-btn-mini rm-btn-start" ng-click="reportSend()" ng-disabled="!reportRow()"
+            title="{{ phase === 'finished' ? 'Send it to race control' : 'Send it to race control, with the lap you are on' }}">Send</button>
+    <button class="rm-btn rm-btn-mini" ng-click="reportToggle()">Cancel</button>
   </div>
 
   <!-- NOT IN THE FIELD (admins): who the board leaves out for want of a car,
@@ -1329,6 +1361,90 @@
       <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="steward('dq')">Yes, disqualify</button>
       <button class="rm-btn rm-btn-mini" ng-click="stewardUi.confirm = false">Cancel</button>
     </span>
+    <span class="rm-report-for" ng-if="reportPicked()">{{ reportPicked() }}
+      <button class="rm-btn rm-btn-mini" ng-click="revUi.report = null"
+              title="Rule without settling this report">&#10005;</button></span>
+  </div>
+  <!-- AFTER THE RACE: the same rulings on the race as it closed, until the next
+       grid. DQ asks nothing here, unlike above: every one of these has an Undo. -->
+  <div class="rm-steward" ng-if="revShown()">
+    <span class="rm-steward-title">After the race</span>
+    <span ng-if="rev.state === 'provisional' && !revUi.final">
+      <button class="rm-btn rm-btn-mini" ng-click="revOp('more')"
+              title="Five more minutes before the results are final">+5 min</button>
+      <button class="rm-btn rm-btn-mini" ng-click="revUi.final = true"
+              title="End the review now. The next grid, qualifying or Reset does the same.">Make final</button>
+    </span>
+    <span class="rm-race-pending" ng-if="revUi.final">
+      Make these results final?
+      <button class="rm-btn rm-btn-mini rm-btn-start" ng-click="revOp('final')">Yes, final</button>
+      <button class="rm-btn rm-btn-mini" ng-click="revUi.final = false">Cancel</button>
+    </span>
+    <div class="rm-layout-dropdown rm-steward-pick" ng-class="{'rm-layout-dropdown-open': revUi.menu}">
+      <button type="button" class="rm-layout-trigger" ng-class="{'rm-layout-trigger-empty': !revRow()}"
+              ng-click="revUi.menu = !revUi.menu">
+        <span class="rm-layout-trigger-label">{{ revRow() ? revLabel(revRow()) : 'Pick a driver…' }}</span>
+        <span class="rm-layout-caret">&#9662;</span>
+      </button>
+      <div class="rm-layout-menu" ng-if="revUi.menu">
+        <div class="rm-layout-option" ng-repeat="d in rev.drivers track by d.pid"
+             ng-class="{'rm-layout-option-active': d.pid === revUi.pid}" ng-click="revPick(d)">{{ revLabel(d) }}</div>
+      </div>
+    </div>
+    <input type="text" class="rm-steward-reason" maxlength="40" ng-model="revUi.reason"
+           placeholder="Reason (optional)" title="Told to everyone and written in the results">
+    <input type="number" class="rm-width-num" min="0.5" max="600" step="0.5" ng-model="revUi.seconds"
+           placeholder="5" title="Seconds for Add time or Remove time. Empty: 5.">
+    <button class="rm-btn rm-btn-mini" ng-click="revTime(1)" ng-disabled="!revCan('time')"
+            title="Add these seconds to this driver's race time. For a driver who finished.">Add time</button>
+    <button class="rm-btn rm-btn-mini" ng-click="revTime(-1)" ng-disabled="!revCan('untime')"
+            title="Take these seconds off this driver's time penalties (never below none)">Remove time</button>
+    <button class="rm-btn rm-btn-mini" ng-click="revLap(1)" ng-disabled="!revCan('lapup')" ng-if="rev.most !== null"
+            title="Give this driver a lap, up to the most anyone ran">Give lap</button>
+    <button class="rm-btn rm-btn-mini" ng-click="revLap(-1)" ng-disabled="!revCan('lapdown')" ng-if="rev.most !== null"
+            title="Take a lap off this driver">Take lap</button>
+    <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="revRule('dq')" ng-if="!revCan('reinstate')"
+            ng-disabled="!revCan('dq')"
+            title="Disqualify this driver from the finished race. Their lap record from it goes too.">Disqualify</button>
+    <button class="rm-btn rm-btn-mini" ng-click="revRule('reinstate')" ng-if="revCan('reinstate')"
+            title="Take back a disqualification, one from during the race included. A driver sent off the track by it did not finish.">Reinstate</button>
+    <span class="rm-report-for" ng-if="reportPicked()">{{ reportPicked() }}
+      <button class="rm-btn rm-btn-mini" ng-click="revUi.report = null"
+              title="Rule without settling this report">&#10005;</button></span>
+    <div class="rm-rulings" ng-if="rev.rulings.length">
+      <span class="rm-ruling" ng-repeat="r in rev.rulings track by r.n">{{ r.name }} {{ r.what }}, by {{ r.by }}
+        <button class="rm-btn rm-btn-mini" ng-click="revOp('undo', r.n)"
+                title="Take this ruling back, as if it had never been made">Undo</button></span>
+    </div>
+  </div>
+  <!-- REPORTS from drivers, newest first: race control's alone. -->
+  <div class="rm-incidents" ng-if="reportsShown()">
+    <div class="rm-incidents-head">
+      <span class="rm-steward-title">Reports</span>
+      <span>{{ reportsSum() }}</span>
+      <button class="rm-btn rm-btn-mini" ng-if="rev.list.length" ng-click="reportsFold()">{{ revUi.open ? 'Hide' : 'Show' }}</button>
+    </div>
+    <div class="rm-incidents-list" ng-if="revUi.open && rev.list.length">
+    <table class="rm-table">
+      <thead><tr><th></th><th>Lap</th><th>Report</th><th>Contact</th><th>Outcome</th></tr></thead>
+      <tbody>
+        <tr ng-repeat="e in rev.list track by e.n" ng-class="{'rm-incident': e.state === 'open', 'rm-report-done': e.state !== 'open'}">
+          <td class="rm-report-act">
+            <button class="rm-btn rm-btn-mini" ng-click="reportWatch(e)" ng-disabled="!incidentCanWatch()"
+                    title="{{ incidentCanWatch() ? 'Put your camera on ' + e.name : 'Not while you are racing: the camera would leave your car' }}">Watch</button>
+            <button class="rm-btn rm-btn-mini" ng-if="e.state === 'open'" ng-click="reportRuleOn(e)"
+                    ng-class="{'rm-flag-on': revUi.report === e.n}"
+                    title="Pick {{ e.name }} above. The ruling you make there settles this report, and {{ e.by }} is told.">Rule on</button>
+            <button class="rm-btn rm-btn-mini" ng-if="e.state === 'open'" ng-click="revOp('dismiss', e.n)"
+                    title="Settle this report with no ruling. {{ e.by }} is told.">No action</button></td>
+          <td>{{ e.lap || '-' }}</td>
+          <td>{{ e.by }} reports {{ e.name }}<span ng-if="e.after">, after the race</span><div class="rm-incident-why" ng-if="e.note">{{ e.note }}</div></td>
+          <td>{{ e.contact || '-' }}</td>
+          <td>{{ reportOutcome(e) }}</td>
+        </tr>
+      </tbody>
+    </table>
+    </div>
   </div>
   <!-- CONTACTS: every contact between two cars this race, newest first, and which
        of them look like incidents (server/RaceManager/incidents.lua). It only
@@ -2804,6 +2920,30 @@
              ng-model-options="{ debounce: { default: 500, blur: 0 } }"
              ng-change="hitApply(f.key)" ng-disabled="!canSetRules() || derbyActive()">
       <span class="rm-setting-unit">{{ f.unit }}</span>
+    </span>
+      </div>
+    </div>
+    <!-- AFTER THE RACE: how long results stay open, and drivers' reports. At any
+         time: a review can be set before the flag of a race under way. -->
+    <div class="rm-fold" ng-if="rev">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('after')">
+        <span class="rm-fold-caret">{{ foldOpen('after') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">After the race</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('after')">{{ foldSummary('after') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('after')">
+    <span class="rm-setting" title="Results stay open this long after a race: race control can rule on them, and only then are they final. The League Manager gets them once they are. 0: final at the flag, as a race always was. You can still correct a mistake until the next grid.">
+      <label>Results provisional for</label>
+      <input type="number" class="rm-width-num" min="0" max="120" step="1" ng-model="settingsUi.reviewMinutes"
+             ng-model-options="{ debounce: { default: 500, blur: 0 } }" ng-change="applyReviewMinutes()">
+      <span class="rm-setting-unit">min</span>
+      <span class="rm-setting-val">{{ rev.minutes > 0 ? 'Then final, or at the next grid' : 'Final at the flag' }}</span>
+    </span>
+    <span class="rm-setting" title="Drivers in a race get a Report button, during it and until its results are final. Race control sees each report, and nobody else.">
+      <label>Driver reports</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': rev.reports}"
+              ng-click="toggleDriverReports()">{{ rev.reports ? '&#10003; On' : 'Off' }}</button>
+      <span class="rm-setting-val">Listed for race control. You decide every penalty</span>
     </span>
       </div>
     </div>
@@ -6610,6 +6750,10 @@
       <button class="rm-driverbar-btn rm-driverbar-retire" ng-click="retire(); retireUi.confirm = false">Yes</button>
       <button class="rm-driverbar-btn" ng-click="retireUi.confirm = false">No</button>
     </span>
+    <span class="rm-driverbar-act" ng-if="reportCan()">
+      <button class="rm-driverbar-btn" ng-class="{'rm-flag-on': reportUi.open}" ng-click="reportToggle()"
+              title="Tell race control about another driver. Only they see it.">Report</button>
+    </span>
     <span class="rm-driverbar-act" ng-if="!sessionUnderWay()">
       <!-- The same absolute pair as the full panel: see the Race Entry row. -->
       <button class="rm-driverbar-btn" ng-class="{'rm-flag-on': !spectating}"
@@ -6688,6 +6832,8 @@
     <div class="rm-bc-bar">
       <span class="rm-phase rm-bc-phase" ng-class="'rm-phase-' + phase"
             ng-if="raceOnBoard()">{{ phaseLabel() }}</span>
+      <span class="rm-review-badge" ng-class="'rm-review-' + review.state" ng-if="raceOnBoard() && reviewBadge()"
+            title="{{ reviewTitle() }}">{{ reviewBadge() }}</span>
       <span class="rm-phase rm-bc-phase" ng-if="bcDerbyOnBoard()"
             ng-class="derby.phase === 'finished' ? 'rm-phase-finished' : 'rm-phase-racing'">{{ derbyPhaseLabel() }}</span>
       <span class="rm-phase rm-bc-phase" ng-if="dragOnBoard()"
@@ -9194,6 +9340,35 @@
   .rm-incident-why { color: #fdd663; }
   .rm-incident-unsure { opacity: 0.6; }
   .rm-steward-pick { min-width: 140px; max-width: 180px; }
+  /* After the race: its state, the rulings on their own line, the reports. */
+  .rm-review-badge {
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    font-variant-numeric: tabular-nums;
+    background: rgba(255, 255, 255, 0.14);
+    color: #e8eaed;
+  }
+  .rm-review-provisional { background: rgba(251, 188, 5, 0.2); color: #fdd663; }
+  .rm-review-final { background: rgba(52, 168, 83, 0.22); color: #7ee2a8; }
+  .rm-rulings { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 12px; max-height: 64px; overflow-y: auto; }
+  .rm-report-for { color: #fdd663; }
+  .rm-report-done td { opacity: 0.6; }
+  .rm-incidents-list .rm-table td.rm-report-act { white-space: nowrap; }
+  .rm-report {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    padding: 4px 10px;
+    font-size: 11px;
+    box-sizing: border-box;
+    background: var(--rm-panel-bg);
+    border-top: 1px solid rgba(255, 255, 255, 0.3);
+  }
+  .rm-report-note { flex: 1 1 140px; min-width: 120px; }
   .rm-steward-reason { width: 150px; }
   .rm-btn-black { background: #000000; border-color: #ffffff; color: #ffffff; font-weight: 700; }
   .rm-uc-pass { color: #ff8a65; }
@@ -10055,7 +10230,8 @@
   .rm-minimal .rm-spectator-bar,
   .rm-minimal .rm-vehicle-error,
   .rm-minimal .rm-pit,
-  .rm-minimal .rm-ghost {
+  .rm-minimal .rm-ghost,
+  .rm-minimal .rm-report {
     width: var(--rm-lb-width, auto);
     max-width: 100%;
     box-sizing: border-box;

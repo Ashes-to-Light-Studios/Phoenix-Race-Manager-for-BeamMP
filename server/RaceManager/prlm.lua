@@ -21,6 +21,12 @@
 -- PRLM files it in the league's review inbox. Nothing is scored until staff
 -- press Save there, or the league turned on auto-save.
 --
+-- EVERY SEND IS A NEW ENTRY in that inbox: nothing replaces the last one. So a
+-- race whose results are provisional waits in prlm/held until they are final
+-- (review.lua), and one ruled on after that goes once more, named as corrected,
+-- a while after the last ruling. The admins' PCs get no .json before then
+-- either: the feed's page can send a new file by itself.
+--
 -- NOTHING GLOBAL AT FILE SCOPE: BeamMP runs every .lua in the plugin folder on
 -- its own too, so the RM_Prlm* handlers are installed by init().
 --
@@ -97,6 +103,7 @@ local function baseDir() return M.paths.data .. '/prlm' end
 local function jobDir() return baseDir() .. '/job' end
 local function outboxDir() return baseDir() .. '/outbox' end
 local function refusedDir() return baseDir() .. '/refused' end
+local function heldDir() return baseDir() .. '/held' end
 
 local function listed(dir)
   local ok, names = pcall(host.listDirectory, at(dir))
@@ -355,6 +362,11 @@ function M.build.race(data)
     aw.best_wrecker = { driver = driver(bw), hit_points = bw.hit.p, hits = bw.hit.n }
   end
 
+  -- The inbox shows this name, so it is where a correction says it is one.
+  if data.corrected then
+    name = name .. ' (corrected' .. (data.corrected > 1 and ' ' .. data.corrected or '') .. ')'
+  end
+
   local race = { kind = kind, name = name, heat = kind == 'heat' and r.heatCurrent or nil,
     distance = distance, laps_run = leaderLaps, ended = data.reason and clean(data.reason, 120) or nil,
     restart = data.restart == true or nil, cautions = (r.cautionCount or 0) > 0 and r.cautionCount or nil,
@@ -425,6 +437,15 @@ function M.build.drag(data)
     ended = data.reason and clean(data.reason, 120) or nil, rows = rows } }
 end
 
+-- tonightId, as it was when the race was run: `data.post` is one table per race
+-- (review.lua), and the next one may be loaded before this one is final.
+local function raceId(data)
+  local post = data.post
+  if not post then return M.tonightId() end
+  if post.prlmRace == nil then post.prlmRace = M.tonightId() or false end
+  return post.prlmRace or nil
+end
+
 -- The whole file for one closed session: `sessions` from a builder.
 function M.document(sessions, data)
   local map = host.getCurrentMap()
@@ -438,10 +459,13 @@ function M.document(sessions, data)
     map_name = type(map) == 'string' and clean(host.mapLabel(map), 60) or nil,
     layout = track and { name = clean(track, 60), point_to_point = host.race.pointToPoint == true }
       or nil,
-    ended_at = iso(),
+    -- closedAt: when the race ended, for one sent once it is final.
+    ended_at = iso(host.race.closedAt),
     results_file = type(data.name) == 'string' and data.name or nil,
+    provisional = data.hold and not data.corrected or nil,
+    corrected = data.corrected,
     -- Phase 4: the PRLM race this session was loaded from, so it arrives attached.
-    prlm_race_id = M.tonightId(),
+    prlm_race_id = raceId(data),
     sessions = sessions,
   }
 end
@@ -666,6 +690,7 @@ local function nextFile()
 end
 
 local function whatOf(name)
+  if name:find('corrected_', 1, true) then return 'corrected race results' end
   if name:find('derby', 1, true) then return 'derby results' end
   if name:find('drag', 1, true) then return 'drag results' end
   return 'race results'
@@ -746,8 +771,17 @@ end
 -- race, derby or drag; `data` what that kind's builder reads, plus `name`
 -- (the text results' name) and `file` (its path on the server, if saved
 -- there). True when the results were kept somewhere by this: on the server,
--- on an admin's PC, or on their way to PRLM.
+-- on an admin's PC, or on their way to PRLM. A race also brings `hold` while it
+-- may still change, `corrected`, the number of the correction, and `post`.
 -- ---------------------------------------------------------------------------
+-- The file this race left in held/: a newer version replaces it. One from
+-- before a restart is not touched (M.warm).
+local held = nil
+local function release()
+  if held then os.remove(at(heldDir() .. '/' .. held)) end
+  held = nil
+end
+
 function M.session(kind, data)
   local link = M.link()
   if not link or not M.build[kind] then return false end
@@ -760,11 +794,22 @@ function M.session(kind, data)
   local brief = short and host.jsonStringify(short)
   local base = type(data.name) == 'string' and data.name:gsub('%.txt$', '')
     or os.date((kind == 'race' and '' or (kind .. '_')) .. 'results_%Y-%m-%d_%H-%M-%S')
+  -- A name of its own: the feed's page keeps track of what it sent by name.
+  if data.corrected then
+    base = 'corrected_' .. base .. (data.corrected > 1 and '_' .. data.corrected or '')
+  end
   local name = base .. '.json'
   local kept = false
   -- 1. Beside the text file on the server.
   if type(data.file) == 'string' and data.file:match('%.txt$') then
     if writeFile(data.file:gsub('%.txt$', '.json'), text) then kept = true end
+  end
+  if kind == 'race' then release() end
+  if data.hold then
+    host.makeDirectory(at(baseDir()))
+    host.makeDirectory(at(heldDir()))
+    held = name
+    return writeFile(at(heldDir() .. '/' .. name), text) or kept
   end
   -- 2. The admins' PCs: with the text copy, and always while the server
   -- cannot send it itself (the feed's League Manager page sends it from there).
@@ -887,6 +932,18 @@ function M.warm()
       os.remove(at(outboxDir() .. '/' .. name))
       print('[PhoenixRM] League Manager: dropped ' .. name .. ', unsent for '
         .. M.KEEP_DAYS .. ' days')
+    end
+  end
+  -- Results that were still provisional when the server went down stand as they
+  -- were. With nobody here yet to hand them to, a server that does not send
+  -- leaves them where they are.
+  for _, name in ipairs(listed(heldDir())) do
+    if M.online() then
+      local text = readFile(at(heldDir() .. '/' .. name))
+      if text and M.enqueue(name, text) then os.remove(at(heldDir() .. '/' .. name)) end
+    else
+      print('[PhoenixRM] League Manager: ' .. name .. ' was not sent before the restart. It is in '
+        .. heldDir() .. ' for Smart Import.')
     end
   end
   local waiting = outboxCount()

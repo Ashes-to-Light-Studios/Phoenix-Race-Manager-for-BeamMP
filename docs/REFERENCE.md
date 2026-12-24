@@ -1361,6 +1361,9 @@ finish countdown ran out`, `Restarted from the grid by <admin>`).
 Reset during a race ends and saves it first, and a cup that fails to score
 cannot stop the file being written.
 
+**Race control can still change the results** until the next grid, and can keep them
+provisional for a while first: see [After the race](#after-the-race).
+
 #### Restart from grid
 
 **Restart from grid** (beside End Session, admin only, asks first) stops a race
@@ -2174,10 +2177,11 @@ session controls: pick a driver, then
 
 - **Black flag** raises one, with the seconds typed beside it (empty: the rule's).
 - **Clear** withdraws one. The driver is told `Black flag withdrawn`.
-- **Disqualify**, then **Yes, disqualify**: nothing undoes it. A car on track is
-  ruled out and goes to spectate, told `DISQUALIFIED` rather than shown the
-  checkered flag. A car already home is ruled out where it stands. The last car
-  on track out ends the race.
+- **Disqualify**, then **Yes, disqualify**: nothing undoes it until the race is
+  over ([Reinstate](#late-rulings)). A car on track is ruled out and goes to
+  spectate, told `DISQUALIFIED` rather than shown the checkered flag. A car
+  already home is ruled out where it stands. The last car on track out ends the
+  race.
 - **Put in** puts a driver in mid-session (races and qualifying): one who
   disconnected and came back, one who retired, or one who joined after the
   start. See [Putting a driver in](#putting-a-driver-in).
@@ -2190,6 +2194,11 @@ session controls: pick a driver, then
   [Placing a car under caution](#placing-a-car-under-caution).
 - **Contacts**, under the strip, lists who touched whom. See
   [Contacts and incidents](#contacts-and-incidents).
+- **Reports**, under it, lists what drivers sent you. See
+  [Driver reports](#driver-reports).
+
+Once the race is over, the strip rules on the finished race: see
+[After the race](#after-the-race).
 
 #### Contacts and incidents
 
@@ -2298,8 +2307,8 @@ seconds; in the panel, steps of half a second.
   [mandatory stop](#mandatory-pit-stops)'s, never below none: it is never a
   time bonus. **Remove time** is off for a driver with no penalty on.
 - **A driver already home can be penalised** while the race runs, and the board
-  places them again on their new time. Once the race is over, it is too late:
-  the results and the cup are written at the end of the session.
+  places them again on their new time. Once the race is over, use
+  [After the race](#late-rulings).
 
 The field is told (`TIME PENALTY for Bob: +10.0s (Unsafe rejoin)`), the driver
 gets a penalty notice, race control hears the total, and the results file lists
@@ -2369,6 +2378,106 @@ A disqualified driver is classified `DSQ`, scores nothing in the cup, sets no la
 record and never transfers from a heat, as any other disqualification. The
 server checks every ruling again, and a refusal (no stalls, a driver not on
 track) is answered in chat.
+
+### After the race
+
+Race control can still rule on a race once it is over. Results can also stay
+**provisional** for a while, and drivers can **report** each other to race
+control. This is for races, heats and the feature. Qualifying, derbies and drag
+are final as they end, and a race stopped with
+[Restart from grid](#restart-from-grid) is left to its rerun.
+
+As shipped, results are final at the flag and drivers cannot report. Ruling on a
+finished race needs neither setting. Both are on the Race tab, under **After the
+race**:
+
+| Setting | `config.json` | |
+|---|---|---|
+| **Results provisional for** | `reviewMinutes`, 0-120 | Minutes until a race's results are final. `0` as shipped: final at the flag |
+| **Driver reports** | `driverReports` | Off as shipped |
+
+Either admin tier can change them at any time, during a race too. They are kept
+in [rulesets](#rulesets), and are `review-minutes` and `driver-reports` on the
+[server console](#the-server-console) (`prm settings race`).
+
+#### Late rulings
+
+When a race ends, the **Race control** strip becomes **After the race**. It stays
+until the next grid, qualifying or **Reset**. Pick a driver (one who has left
+too), type a reason if you like, then:
+
+| Button | |
+|---|---|
+| **Add time**, **Remove time** | The seconds typed beside it, onto a finisher's race time or off their penalty seconds, never below none |
+| **Give lap**, **Take lap** | One lap, for a finisher. Never more than the most laps anyone ran, and not on a point-to-point stage |
+| **Disqualify** | Does not ask first, because **Undo** takes it back |
+| **Reinstate** | Takes back any disqualification, one from during the race too. A driver it sent off the track is a DNF, not a finisher |
+| **Undo** | Beside each ruling: takes it back, as if it had never been made |
+
+Chat tells everyone where it leaves the driver (`After the race: Alice +10.0s time
+penalty (Contact). Now P4, was P1.`), the driver gets a notice, and the results
+file lists it with race control's other rulings.
+
+**Whatever took the first result gets the new one:**
+
+- **The board and the [results file](#where-results-go).** The file is written
+  again under its own name, on the server and on admins' PCs. If somebody edited
+  the server's copy by hand, that one is left alone and the new one gets a name of
+  its own.
+- **The [cup](#cup-points).** The round is scored again, on the points tables it
+  was scored on. If the cup was ended or the round dropped since, its points stay
+  as they are and race control is told.
+- **A heat's transfers**, so the feature's grid is right. Chat says who moved in
+  or out.
+- **[Lap records](#lap-records).** A disqualified driver's record from that race
+  comes off, and the one it beat goes back.
+- **[Lap history](#lap-history).** The drivers' order follows. The laps stay as they
+  were driven.
+- **[Discord](#posting-results-to-discord).** The race's post is edited.
+- **The [League Manager](#sending-results-to-the-league-manager)** gets a
+  corrected copy: see
+  [Provisional and corrected results](#provisional-and-corrected-results).
+
+With **Results provisional for** at 0, the header then says `RESULTS CORRECTED`.
+
+#### Provisional results
+
+With minutes set, a race's results stay provisional that long:
+
+- Every panel counts it down (`PROVISIONAL · FINAL IN 9:46`). Chat, the results
+  file, the Discord post and the [overlay](#the-overlay) say provisional too.
+- **They are final** when the time runs out, when you press **Make final**, or as
+  soon as the next grid or qualifying is called, the session is reset, or a map
+  switch or an update starts. A derby or a drag pass does not end it.
+- **+5 min** gives race control longer, up to 120 minutes.
+- The cup, the lap records and Discord take the results at the flag, and are put
+  right by each ruling. Only the League Manager waits until they are final.
+- Once final, they can still be corrected until the next grid.
+
+**If the server stops first**, the results stand as they were, and the file and the
+Discord post still say provisional.
+
+#### Driver reports
+
+With **Driver reports** on, everyone in the race gets a **Report** button, in the
+Race Entry row and in the small bar, until the results are final (until the next
+grid, with no minutes set). Pick a driver, say what happened if you like (80
+characters), then **Send**. During the race it goes with the lap you are on. After
+it, you can type the lap.
+
+**Only race control sees a report**: in chat, and in the **Reports** list under the
+strip, with the lap, both drivers, what was written and, while
+[List contacts](#contacts-and-incidents) is on, the last contact between them. The
+driver reported is not told, and it is not in the results. For each one:
+
+- **Watch** puts your camera on the driver reported.
+- **Rule on** picks that driver in the strip. The ruling you make there settles the
+  report.
+- **No action** settles it without one.
+
+Whoever reported is told what came of it (`YOUR REPORT ON Alice: race control ruled
++5.0s time penalty (Contact).`). Taking a late ruling back with **Undo** opens the
+report again. A driver can send 5 reports a race, 10 seconds apart.
 
 ### Fastest lap
 
@@ -4647,6 +4756,8 @@ the same way:
 | Caution | **Caution**, then **Restart** or **Cancel restart**, and **Green now** to go green at once |
 | End | **End Session**, **Restart from grid** and **Reset**, each a second tap to confirm |
 | Steward | During a race: pick a driver, then **Black flag** (with the stop's seconds and a reason), **Clear**, **Disqualify** (a second tap), **Give lap** or **Take lap**, and **Add time** or **Remove time** (with the seconds). Under a caution, **Up**, **Down** and **Move to P** |
+| After the race | In the same place once a race is over: the time left with **+5 min** and **Make final** (a second tap), **Add time**, **Remove time**, **Give lap**, **Take lap**, **Disqualify** (a second tap), **Reinstate**, and **Undo** on each ruling. See [After the race](#after-the-race) |
+| Reports | What drivers reported: **Watch**, **Rule on**, **No action** |
 | Passed under caution | The passes still owed; **Show** lists the ones given back |
 | Field | Place, name, lap and gap. **Watch** puts your game's camera on that driver, as clicking a name on the broadcast board does. On the grid, **Place** puts a called driver on their slot; **Remove** takes back an Add |
 | Not in the field | Drivers left off a grid or with no car: **Place** (has a car, on the grid), **Add** or **Remove** |
@@ -4740,7 +4851,7 @@ falls back to polling `/live.json`. Pick what it shows with the address:
 | `?view=tower` | The running order: position, name, gap, and badges for the fastest lap (**FL**), the joker (**J**, **J×2**), pit stops (**PIT**, **PIT×2**) and penalties. With [mandatory pit stops](#mandatory-pit-stops) every car carries **PIT 1/2**, outlined until all its stops are made. Rows flash green or red when they move. Add last lap, best lap, places gained and more: see [tower columns](#tower-columns). |
 | `?view=grid` | The starting grid, two by two. Before a grid is called, the provisional grid from qualifying. |
 | `?view=banner` | One line: flag, session, lap, clock or time left, fastest lap. Or what you choose, a page at a time: see [the banner](#the-banner). |
-| `?view=results` | The classification: gap, best lap and places gained. |
+| `?view=results` | The classification: gap, best lap and places gained. Titled *Provisional result* while the results are [provisional](#provisional-results), as the tower is. |
 | `?view=ticker` | What just happened, a few lines at a time: laps, the joker, pit stops, flags, the lead. |
 | `?view=map` | The track from above with every car on it, each in its bar color with its place. The car this PC's camera is on is ringed in the accent color. Size the source to the shape you want: the map fills it. See [the track map](#the-track-map). |
 | `?view=bracket` | The drag ladder, round by round: see [derby and drag](#derby-and-drag-on-the-overlay). |
@@ -5016,8 +5127,8 @@ refused, named in the answer, and keeps its old value.
 And every word the overlay shows, 24 characters each: `labels.leader`
 (LEADER), `labels.lap` (LAP), `labels.noTime` (NO TIME), `labels.race` (Race,
 when the layout has no name), `labels.qualifying`, `labels.qualiResult`,
-`labels.result`, `labels.standings`, `labels.startingGrid`,
-`labels.provisionalGrid`, `labels.noGrid`, the banner's `labels.session`,
+`labels.result`, `labels.provisional` (Provisional result), `labels.standings`,
+`labels.startingGrid`, `labels.provisionalGrid`, `labels.noGrid`, the banner's `labels.session`,
 `labels.timeLeft`, `labels.time`, `labels.start`, `labels.fastestLap`,
 `labels.track` (Track), `labels.toGo` (To go), `labels.margin` (Margin),
 `labels.order` (Running order), `labels.onBoard` (On board), `labels.heat`
@@ -5105,6 +5216,7 @@ not seen. `show` is what the broadcast is about now: `race`, `derby` or `drag`
 | `fastestLap` | The session's fastest lap: the driver's `id` and `name`, the `time` and its `text`; or `null`. |
 | `entrants`, `spectators` | Drivers in the session, and players watching (counted, never listed). |
 | `gridSource` | `locked` once the grid is called, `quali` for a provisional grid from qualifying times, otherwise `null`. |
+| `results` | [After a race](#after-the-race): `provisional`, `final` or `corrected`. `null` before that, and for results that were final at the flag and never changed. |
 
 **`drivers`**, in running order (qualifying: by best lap). Spectators are left
 out, and so is anyone not in the field for want of a car
@@ -5663,7 +5775,9 @@ fact. Press **±** on any standings row to open that driver's adjustment panel.
 Adjustments are keyed to the driver's **cup entry**, not to their connection, so
 they survive a reconnect and a server restart like everything else.
 
-> **To fix a race that was scored wrongly**, drop that round and run it again
+> **To fix a race that was scored wrongly**, rule on it before the next grid
+> ([After the race](#after-the-race)) and the round is scored again. Later than
+> that, drop that round and run it again
 > rather than posting a compensating adjustment - the breakdown should describe
 > what actually happened. The cup's round count is deliberately left alone;
 > renumbering later rounds to close the gap would hide the correction.
@@ -6559,7 +6673,8 @@ faster lap replaces it; a slower one is ignored. One row per driver.
 
 - **Only timed laps.** A qualifying out lap and a race's standing first lap
   never set a time, so they never set a record either.
-- **A disqualified driver sets nothing** (the joker ruling, for example).
+- **A disqualified driver sets nothing** (the joker ruling, for example). One
+  disqualified [after the race](#after-the-race) loses what they set in it.
 - **A saved layout only.** A route built in the editor and raced without saving
   has no name to keep records under.
 - **As saved.** A circuit run point to point, or a sprint run as a circuit,
@@ -6752,6 +6867,12 @@ stopped with **Restart from grid** posts nothing, and its rerun posts with both
 races in its file. Driver names cannot ping anybody: a driver called
 `@everyone` is shown as text.
 
+**A race's post is edited, not posted again**, when race control
+[rules on the race afterwards](#after-the-race) or its results become final. The
+title says `(provisional)`, `(final)` or `(corrected)`, and the late rulings are
+listed under the results. If the post was deleted, or never got there, the next
+version is posted as a new one.
+
 **Who can change it.** Setting, changing or removing the webhook, the toggles
 and **Send test** are the admin tier's. A moderator sees the row and can
 **Retry** a post that failed. The URL is typed into a password field and the
@@ -6852,6 +6973,24 @@ kept in `Data/prlm/refused` for Smart Import.
 
 **What it needs** on a self-hosted server: `curl` and outbound HTTPS to the
 League Manager, as for [Discord](#posting-results-to-discord).
+
+#### Provisional and corrected results
+
+The inbox keeps every send as an entry of its own and never replaces one, so each
+race is sent as few times as it can be:
+
+- **[Provisional results](#provisional-results) wait on the server** and go once,
+  when they are final. No JSON file goes to admins' PCs before then either.
+- **A ruling on results already sent** sends one more, with `(corrected)` after the
+  race's name in the inbox. It goes two minutes after the last ruling, or when the
+  next grid is called, so several rulings make one entry. Save that one and discard
+  the first.
+- **With saving automatically on, set a review time.** Once a race has results
+  there, a correction to it waits in the inbox for staff.
+
+If the server stops while results are provisional, their file stays in
+`Data/prlm/held`. A server that sends by itself sends it at the next start. On a
+rented one the console says it is there: use Smart Import.
 
 ## Hits and takedowns
 

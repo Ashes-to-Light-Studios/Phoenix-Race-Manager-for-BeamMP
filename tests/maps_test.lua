@@ -303,7 +303,15 @@ underWay(false)
 -- 6. A moderator switches, and stops it
 -- ---------------------------------------------------------------------------
 maps.sys.exit = nil  -- manual: stage it and stop there
+-- The last race's results are made final as it starts (review.lua).
+local finals, leaving = 0, maps.host.leaving
+check(type(leaving) == 'function', 'the switch can make a race\'s results final')
+maps.host.leaving = function () finals = finals + 1 end
+RM_onMapSwitch(MOD, '{"map":"no_such_map"}')
+check(finals == 0, 'which a refused switch does not')
 RM_onMapSwitch(MOD, '{"map":"crandon"}')
+check(finals == 1, 'and one that starts does, once')
+maps.host.leaving = leaving
 check(maps.state.phase == 'countdown' and maps.state.left == maps.COUNTDOWN,
   'a moderator starts the countdown: running the night is their job')
 check(maps.state.method == 'manual', 'with no exit() the switch can only be staged')

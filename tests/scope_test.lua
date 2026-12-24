@@ -70,6 +70,7 @@ local FILES = {
   'server/RaceManager/contacts.lua',
   'server/RaceManager/hits.lua',
   'server/RaceManager/incidents.lua',
+  'server/RaceManager/review.lua',
 }
 
 -- Each host file, and the modules split out of it. Used by the orphan check
@@ -111,6 +112,7 @@ local HOSTS = {
       'server/RaceManager/contacts.lua',
       'server/RaceManager/hits.lua',
       'server/RaceManager/incidents.lua',
+      'server/RaceManager/review.lua',
     } },
 }
 

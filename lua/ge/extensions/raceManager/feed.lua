@@ -226,7 +226,7 @@ local SESSION_KEYS = {
   'flag', 'flagText', 'caution', 'cautionPending', 'cautionLaps', 'pacing',
   'restartPending', 'greenReady', 'finalLap', 'raceExpired', 'finishCloseIn',
   'countdown', 'jokerEnabled', 'pitStopsRequired', 'heat', 'fastestLap', 'entrants', 'spectators',
-  'gridSource',
+  'gridSource', 'results',
 }
 local DRIVER_KEYS = {
   'id', 'name', 'account', 'position', 'posText', 'class', 'classPos',
@@ -648,6 +648,9 @@ local function buildModel(data, teams, cameraPid)
   local s = keyedObject(SESSION_KEYS)
   s.phase = phase
   s.phaseText = (quali and QUALI_PHASE_TEXT[phase]) or PHASE_TEXT[phase] or phase
+  -- After the race: 'provisional', 'final' or 'corrected' (the server's review.lua).
+  local standing = phase == 'finished' and type(data.review) == 'table' and data.review.state or nil
+  s.results = (standing == 'provisional' or standing == 'final' or standing == 'corrected') and standing or nil
   s.kind = quali and 'quali' or 'race'
   s.mode = (not quali and type(data.raceMode) == 'string') and data.raceMode or nil
   s.pointToPoint = p2p
@@ -1664,6 +1667,7 @@ local CONTROL_BADKEY = 'The race control key is missing or wrong: copy the link 
 Ctl.FLAGS = { green = true, yellow = true, red = true }
 Ctl.ON = { 'on', 'bool' }
 Ctl.PID = { 'id', 'pid' }
+Ctl.REPORT = { 'report', 'int', 1, 100000, true }
 Ctl.ACTIONS = {
   startQualifying = { fn = 'startQualifying', admin = true },
   generateGrid    = { fn = 'generateGrid', admin = true },
@@ -1684,15 +1688,21 @@ Ctl.ACTIONS = {
   addDriver       = { fn = 'addDriver', admin = true, args = { Ctl.PID, Ctl.ON } },
   gridSlot        = { fn = 'setDriverGridSlot', admin = true,
     args = { Ctl.PID, { 'slot', 'int', 1, 200 } } },
+  -- `report`: the driver's report the ruling settles.
   steward         = { fn = 'steward', admin = true, args = { Ctl.PID,
-    { 'what', 'enum', { black = true, clear = true, dq = true } },
-    { 'seconds', 'int', 0, 120, true }, { 'reason', 'text', 40 } } },
+    { 'what', 'enum', { black = true, clear = true, dq = true, reinstate = true } },
+    { 'seconds', 'int', 0, 120, true }, { 'reason', 'text', 40 }, Ctl.REPORT } },
   -- Race control's lap on one driver (+1 gives, -1 takes) and time penalty
   -- (+s adds, -s takes off). The server refuses 0 and says why.
   stewardLap      = { fn = 'stewardLap', admin = true, args = { Ctl.PID,
-    { 'laps', 'int', -10, 10 }, { 'reason', 'text', 40 } } },
+    { 'laps', 'int', -10, 10 }, { 'reason', 'text', 40 }, Ctl.REPORT } },
   stewardTime     = { fn = 'stewardTime', admin = true, args = { Ctl.PID,
-    { 'seconds', 'int', -600, 600 }, { 'reason', 'text', 40 } } },
+    { 'seconds', 'int', -600, 600 }, { 'reason', 'text', 40 }, Ctl.REPORT } },
+  -- After the race: final, five minutes more, a ruling (`n`) taken back, or a
+  -- report (`n`) settled with no action.
+  review          = { fn = 'reviewOp', admin = true, args = {
+    { 'op', 'enum', { final = true, more = true, undo = true, dismiss = true } },
+    { 'n', 'int', 1, 100000, true } } },
   -- Under a caution: the driver to P`pos` of the frozen order, on their lap.
   stewardPlace    = { fn = 'stewardPlace', admin = true, args = { Ctl.PID,
     { 'pos', 'int', 1, 200 }, { 'reason', 'text', 40 } } },
@@ -1834,6 +1844,40 @@ function Ctl.driver(r)
   }
 end
 
+-- Race control's view of the finished race and of the drivers' reports, off the
+-- last RM_Review. nil with neither.
+Ctl.REVIEW_KEYS = { 'state', 'left', 'most', 'drivers', 'rulings', 'reports' }
+Ctl.REVIEW_LISTS = {
+  drivers = { 'id', 'name', 'status', 'place', 'penaltySeconds', 'laps' },
+  rulings = { 'n', 'name', 'what', 'by' },
+  reports = { 'n', 'by', 'id', 'name', 'lap', 'after', 'note', 'state', 'outcome', 'contact' },
+}
+function Ctl.review()
+  local r = S.review
+  if type(r) ~= 'table' then return nil end
+  local function list(raw, keys)
+    local out = {}
+    for _, e in ipairs(type(raw) == 'table' and raw or {}) do
+      if type(e) == 'table' then
+        local o = { _k = keys }
+        for _, k in ipairs(keys) do
+          local v = e[k]
+          if type(v) == 'string' or type(v) == 'number' or type(v) == 'boolean' then o[k] = v end
+        end
+        if o.id == nil then o.id = tonumber(e.pid) end
+        if o.penaltySeconds == nil then o.penaltySeconds = tonumber(e.pen) end
+        out[#out + 1] = o
+      end
+    end
+    return out
+  end
+  local out = { _k = Ctl.REVIEW_KEYS, state = type(r.state) == 'string' and r.state or nil,
+    left = S.reviewEnds and math.max(S.reviewEnds - os.time(), 0) or nil, most = tonumber(r.most),
+    drivers = list(r.drivers, Ctl.REVIEW_LISTS.drivers), rulings = list(r.rulings, Ctl.REVIEW_LISTS.rulings),
+    reports = list(r.list, Ctl.REVIEW_LISTS.reports) }
+  return (#out.drivers > 0 or #out.reports > 0) and out or nil
+end
+
 -- The rules between sessions, as the update carries them.
 function Ctl.rules(d)
   local num, bf = Ctl.num, type(d.bf) == 'table' and d.bf or {}
@@ -1890,7 +1934,7 @@ function Ctl.state()
   }
   if not admin then return encode(out) end
   local keys = out._k
-  for _, k in ipairs({ 'drivers', 'passes', 'rules', 'layout', 'layouts' }) do keys[#keys + 1] = k end
+  for _, k in ipairs({ 'drivers', 'passes', 'rules', 'layout', 'layouts', 'review' }) do keys[#keys + 1] = k end
   local list = {}
   for _, r in ipairs(rows) do
     if type(r) == 'table' and tonumber(r.id) then list[#list + 1] = Ctl.driver(r) end
@@ -1909,6 +1953,7 @@ function Ctl.state()
   out.layout = type(d.layoutName) == 'string' and d.layoutName or ''
   -- nil until the game has been sent a list: the page hides the track picker.
   out.layouts = S.layouts
+  out.review = Ctl.review()
   return encode(out)
 end
 
@@ -2370,6 +2415,13 @@ function D.feedLayouts(data)
   S.layouts = names
 end
 
+-- Every RM_Review, which only an admin's game is sent. The time left is kept as
+-- an end: the server says it once, not every second.
+function D.feedReview(data)
+  if type(data) ~= 'table' then return end
+  S.review, S.reviewEnds = data, tonumber(data.left) and os.time() + tonumber(data.left) or nil
+end
+
 -- The track map (trackmap.lua). Asked every frame: a reader on /stream?map=1,
 -- or a /cars.json poll in the last few seconds.
 function D.feedWantsCars()
@@ -2454,6 +2506,7 @@ end
 function D.feedOffline()
   S.derbyRaw, S.dragRaw, S.derbyCountdown, S.dragLights, S.show = nil, nil, nil, 'off', nil
   S.last, S.connected, S.countdown, S.teams, S.layouts = nil, false, nil, nil, nil
+  S.review, S.reviewEnds = nil, nil
   Looks.state.list, Looks.state.broken = nil, nil
   if S.running then refreshSafely() end
 end

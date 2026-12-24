@@ -206,6 +206,35 @@ records.onSession('race')
 check(board('Club').laps[1].driver == 'Guest_C' and board('Club').laps[1].time == 80.0,
   'the same lap, classified and run as saved, counts')
 
+-- Ruled on after the race (review.lua): `held` is what the session did.
+do
+  local function order() local out = {} for _, l in ipairs(board('Club').laps) do out[#out + 1] = l.driver end return table.concat(out, ' ') end
+  local before = board('Club')
+  host.players[0].raceBest, host.players[1].raceBest, host.players[2].raceBest = 79.0, 90.0, 78.0
+  host.players[1].status = 'dsq'
+  local held = records.onSession('race')
+  check(order() == 'Guest_C Guest_A Guest_B', 'two bests are beaten, and a disqualified one is not on (got ' .. order() .. ')')
+  chat, pushes = {}, {}
+  records.rule(held, { [0] = true, [1] = false, [2] = true })
+  check(#pushes == 0, 'a ruling that moves no lap changes nothing')
+  records.rule(held, { [0] = true, [1] = false, [2] = false })
+  check(row(board('Club'), 'Guest_C').time == 80.0 and board('Club').laps[1].driver == 'Guest_A',
+    'a disqualified driver\'s lap comes off, and the one it beat goes back')
+  check(said('The lap record on "Club" is now Guest_A 1:19.000', -1) and #pushes == 1, 'the new record holder is named')
+  chat = {}
+  records.rule(held, { [0] = true, [1] = true, [2] = true })
+  check(board('Club').laps[1].driver == 'Guest_C' and board('Club').laps[1].time == 78.0, 'reinstated, it is on again')
+  check(row(board('Club'), 'Guest_B').time == 83.5, 'one that was no best of theirs still is not')
+  -- A faster one since is not this race's to take off.
+  host.players[2].raceBest = 77.0
+  records.onSession('race')
+  records.rule(held, { [0] = true, [1] = true, [2] = false })
+  check(row(board('Club'), 'Guest_C').time == 77.0, 'a faster lap set since stays')
+  check(records.write('gridmap_v2', { club = before }), 'the board is put back for the checks below')
+  host.players[0].raceBest, host.players[1].raceBest, host.players[2].raceBest = 84.2, 83.5, 80.0
+  host.players[1].status = 'finished'
+end
+
 -- ---------------------------------------------------------------------------
 -- 6. Anyone may look
 -- ---------------------------------------------------------------------------

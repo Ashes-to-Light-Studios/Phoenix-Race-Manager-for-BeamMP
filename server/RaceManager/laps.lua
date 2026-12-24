@@ -199,21 +199,27 @@ function M.moved(rec, laps)
   end
 end
 
--- As the session closes, after its rulings: the order it was classified in.
+-- The order a race is classified in now: at its end, and after each late ruling
+-- (review.lua).
+function M.places()
+  if not (S and S.kind == 'race') then return end
+  -- Counted here: a heat's classification has the other heats' cars in it too.
+  local place = 0
+  for _, rec in ipairs(host.raceClassification()) do
+    local car = S.byRec[rec]
+    if car then
+      place = place + 1
+      car.place, car.out = place, OUT[rec.status]
+    end
+  end
+  M.rev = M.rev + 1
+end
+
+-- As the session closes, after its rulings.
 function M.finish()
   if not (S and S.live) then return end
   S.live, S.from, S.stopped = false, {}, race.voided and true or nil
-  if S.kind == 'race' then
-    -- Counted here: a heat's classification has the other heats' cars in it too.
-    local place = 0
-    for _, rec in ipairs(host.raceClassification()) do
-      local car = S.byRec[rec]
-      if car then
-        place = place + 1
-        car.place = place
-      end
-    end
-  end
+  M.places()
   for rec, car in pairs(S.byRec) do
     car.name, car.pits = host.displayName(rec), rec.pitStops or 0
     car.out = S.kind == 'race' and OUT[rec.status] or nil
@@ -324,14 +330,15 @@ local function longest(s)
 end
 
 -- The lines for the race just closed, and for the qualifying before it in the
--- first file after it: every heat's would repeat it otherwise. `quali` and
--- `final` are the two classifications. Nothing for a session of one lap, which
--- has it in the tables already.
+-- first file after it, a corrected copy of that one too (review.lua): every
+-- heat's would repeat it otherwise. `quali` and `final` are the two
+-- classifications. Nothing for a session of one lap, which has it in the tables
+-- already.
 function M.results(quali, final)
   local lines = {}
   local function put(...) lines[#lines + 1] = string.format(...) end
   local q = latest('quali')
-  if q and not q.live and not q.filed and longest(q) > 1 then
+  if q and not q.live and (not q.filed or q.filed == S) and longest(q) > 1 then
     local order, known = ordered(q, quali)
     -- None of them known: that qualifying went with a Reset.
     if known > 0 then
@@ -342,7 +349,7 @@ function M.results(quali, final)
         return a.k < b.k
       end)
       section(put, order, 'QUALIFYING LAPS')
-      q.filed = true
+      q.filed = S or true
     end
   end
   if S and S.kind == 'race' and longest(S) > 1 then

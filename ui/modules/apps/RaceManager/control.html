@@ -85,7 +85,11 @@
   .list li { display: flex; align-items: center; gap: 6px; padding: 6px 0; border-top: 1px solid var(--edge); }
   .list li:first-child { border-top: 0; }
   .list li .who { flex: 1; font-weight: 600; overflow-wrap: anywhere; }
+  .list li .who small { display: block; font-weight: 400; color: var(--muted); }
   .list li.done { color: var(--muted); }
+  /* Three buttons: on a phone they go under the text. */
+  #reports li { flex-wrap: wrap; }
+  #reports .who { flex: 1 1 220px; }
   .group { padding: 10px 0; border-top: 1px solid var(--edge); }
   .group:first-of-type { border-top: 0; padding-top: 0; }
   .line { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
@@ -126,12 +130,18 @@
 
 <!-- The steward strip: one driver at a time, as under the panel's session controls. -->
 <section id="stewardCard" class="card" hidden>
-  <h2>Steward</h2>
+  <h2 id="stewardTitle">Steward</h2>
+  <!-- After the race the same card rules on the finished one, until the next grid. -->
+  <div class="line" id="reviewLine" hidden>
+    <span id="reviewNow" class="what"></span>
+    <button id="reviewMore" class="mini" title="Five more minutes before the results are final">+5 min</button>
+    <button id="reviewFinal" class="mini" title="End the review now. The next grid, qualifying or Reset does the same.">Make final</button>
+  </div>
   <div class="line">
     <select id="stewardPick" aria-label="Driver"></select>
   </div>
   <div class="line">
-    <label>Stop (s) <input id="stewardSecs" type="number" min="0" max="120" step="1" inputmode="numeric"></label>
+    <label id="stewardStop">Stop (s) <input id="stewardSecs" type="number" min="0" max="120" step="1" inputmode="numeric"></label>
     <input id="stewardWhy" type="text" maxlength="40" placeholder="Reason (optional)" aria-label="Reason">
   </div>
   <div class="line">
@@ -155,6 +165,13 @@
     <button id="stewardTimeOff" class="mini">Remove time</button>
   </div>
   <p id="stewardNote" class="note"></p>
+  <ul id="rulings" class="list"></ul>
+</section>
+
+<!-- Drivers' reports on each other. Rule on picks the driver above. -->
+<section id="reportCard" class="card" hidden>
+  <h2>Reports</h2>
+  <ul id="reports" class="list"></ul>
 </section>
 
 <section id="passCard" class="card" hidden>
@@ -645,18 +662,89 @@
   function mins(secs) { return Math.round((secs || 0) / 60); }
   function plural(n, one) { return n + ' ' + one + (n === 1 ? '' : 's'); }
 
+  // ---- After the race -----------------------------------------------------
+  // The finished race while race control can still rule on it, or null.
+  function review() {
+    var v = admin() && ctl.review;
+    return v && v.drivers.length ? v : null;
+  }
+  var forReport = null;   // the report the next ruling settles
+  function reports() { return (admin() && ctl.review && ctl.review.reports) || []; }
+  function openReport() {
+    return reports().filter(function (e) { return e.n === forReport && e.state === 'open'; })[0] || null;
+  }
+  // A list rebuilt only when it changes, or a tap lands on a button just replaced.
+  function relist(id, items, one) {
+    var box = $(id), sig = JSON.stringify(items) + forReport;
+    if (box.getAttribute('data-sig') === sig) { return; }
+    box.setAttribute('data-sig', sig);
+    box.textContent = '';
+    items.forEach(function (it) { var li = el('li'); one(li, it); box.appendChild(li); });
+  }
+  function reviewCan(what, r) {
+    var most = review().most;
+    if (what === 'dq') { return r.status !== 'dsq'; }
+    if (r.status !== 'finished') { return false; }
+    if (what === 'untime') { return penaltyOn(r) > 0; }
+    if (what === 'lapup') { return most !== null && r.laps < most; }
+    if (what === 'lapdown') { return most !== null && r.laps > 0; }
+    return what === 'time';
+  }
+  function syncReview() {
+    var v = review();
+    var left = v && v.left !== null ? v.left : 0;
+    $('stewardTitle').textContent = v ? 'After the race' : 'Steward';
+    $('reviewLine').hidden = !v || v.state !== 'provisional';
+    $('reviewNow').textContent = 'Provisional, final in ' + Math.floor(left / 60) + ':' + ('0' + left % 60).slice(-2);
+    var sure = armed === 'review-final';
+    $('reviewFinal').textContent = sure ? 'Tap again: make final' : 'Make final';
+    $('reviewFinal').className = 'mini' + (sure ? ' armed' : '');
+    relist('rulings', v ? v.rulings : [], function (li, r) {
+      li.appendChild(el('span', 'who', r.name + ' ' + r.what + ', by ' + r.by));
+      mini(li, 'Undo', 'mini', function () { send('review', { op: 'undo', n: r.n }, 'ruling withdrawn for ' + r.name); });
+    });
+    $('reportCard').hidden = reports().length === 0;
+    relist('reports', reports(), function (li, e) {
+      var open = e.state === 'open';
+      li.className = open ? '' : 'done';
+      var who = el('span', 'who', (e.lap ? 'Lap ' + e.lap + ': ' : '') + e.by + ' reports ' + e.name
+        + (e.after ? ', after the race' : ''));
+      [e.note, e.contact, open ? '' : 'Outcome: ' + e.outcome].forEach(function (t) {
+        if (t) { who.appendChild(el('small', null, t)); }
+      });
+      li.appendChild(who);
+      mini(li, 'Watch', 'mini', function () { send('watch', { id: e.id }, 'camera on ' + e.name); });
+      if (!open) { return; }
+      mini(li, 'Rule on', 'mini' + (forReport === e.n ? ' on' : ''), function () {
+        forReport = e.n;
+        if (review()) { $('stewardWhy').value = ''; }
+        $('stewardPick').value = String(e.id);
+        render(true);
+      });
+      mini(li, 'No action', 'mini', function () { send('review', { op: 'dismiss', n: e.n }, 'no action on report ' + e.n); });
+    });
+  }
+  function reviewFinal() {
+    if (armed !== 'review-final') { arm('review-final'); return; }
+    disarm();
+    send('review', { op: 'final' }, 'results final');
+  }
+
   // ---- The steward strip --------------------------------------------------
   function stewardShown() {
-    return admin() && ctl.kind === 'race' && ctl.phase === 'racing';
+    return admin() && ((ctl.kind === 'race' && ctl.phase === 'racing') || !!review());
   }
   function stewardRow() {
     var v = $('stewardPick').value;
-    return v === '' ? null : driverById(Number(v));
+    if (v === '') { return null; }
+    if (review()) { return review().drivers.filter(function (d) { return d.id === Number(v); })[0] || null; }
+    return driverById(Number(v));
   }
   function stewardCan(what) {
     var r = stewardRow();
     var bf = rules();
     if (!r) { return false; }
+    if (review()) { return reviewCan(what, r); }
     if (what === 'black') { return r.status === 'racing' && !!bf && bf.bfStalls > 0; }
     if (what === 'clear') { return r.blackFlag !== null && r.blackFlag !== undefined; }
     // A lap, as in the panel: a car racing on a circuit, past the pace lap and
@@ -695,16 +783,21 @@
   }
   function syncSteward() {
     var shown = stewardShown();
+    var after = review();
     $('stewardCard').hidden = !shown;
     if (!shown) { return; }
-    var items = drivers().filter(function (d) {
+    var items = (after ? after.drivers : drivers().filter(function (d) {
       return d.status === 'racing' || d.status === 'finished';
-    }).map(function (d) {
-      return { value: d.id, label: d.name + (d.status === 'finished' ? ' (home)' : '')
+    })).map(function (d) {
+      var home = d.status === 'finished';
+      return { value: d.id, label: (after && home ? 'P' + d.place + ' ' : '') + d.name
+        + (after ? (d.status === 'dsq' ? ' (disqualified)' : (home ? '' : ' (did not finish)')) : (home ? ' (home)' : ''))
         + (d.blackFlag !== null && d.blackFlag !== undefined ? ' · black flag' : '')
         + (penaltyOn(d) > 0 ? ' · +' + penaltyOn(d).toFixed(1) + 's' : '') };
     });
     options('stewardPick', items, 'Pick a driver…');
+    $('stewardStop').hidden = $('stewardBlack').hidden = $('stewardClear').hidden = !!after;
+    $('stewardLapUp').parentNode.hidden = !!after && after.most === null;
     var r = stewardRow();
     var bf = rules();
     $('stewardSecs').placeholder = bf ? String(bf.bfSeconds) : '';
@@ -715,7 +808,7 @@
     $('stewardLapDown').disabled = !stewardCan('lapdown');
     $('stewardTimeAdd').disabled = !stewardCan('time');
     $('stewardTimeOff').disabled = !stewardCan('untime');
-    $('stewardPlaceLine').hidden = !ctl.caution;
+    $('stewardPlaceLine').hidden = !ctl.caution || !!after;
     $('stewardPlaceUp').disabled = !placeStepOk(r, -1);
     $('stewardPlaceDown').disabled = !placeStepOk(r, 1);
     $('stewardPlaceTo').disabled = !placeOk(r);
@@ -724,11 +817,15 @@
       : 'Give a lap back: it counts at once';
     $('stewardLapDown').title = ctl.caution ? 'A lap is taken under green: take it after the restart'
       : 'Take a lap off this driver';
-    var dqArmed = armed === 'steward-dq' && r;
-    $('stewardDq').textContent = dqArmed ? 'Tap again: disqualify ' + r.name : 'Disqualify';
-    $('stewardDq').className = 'red mini' + (dqArmed ? ' armed' : '');
-    var note = '';
-    if (bf && !bf.bfStalls) { note = 'Black flags need pit stalls: the loaded layout has none.'; }
+    var back = !!after && !!r && r.status === 'dsq';
+    var dqArmed = armed === 'steward-dq' && r && !back;
+    $('stewardDq').textContent = back ? 'Reinstate' : (dqArmed ? 'Tap again: disqualify ' + r.name : 'Disqualify');
+    $('stewardDq').className = (back ? '' : 'red ') + 'mini' + (dqArmed ? ' armed' : '');
+    if (back) { $('stewardDq').disabled = false; }
+    var note = '', e = openReport();
+    if (e) { note = 'Your ruling settles report ' + e.n + ': ' + e.by + ' on ' + e.name + '.'; }
+    else if (after) { note = 'You can rule on this race until the next grid. Undo takes a ruling back.'; }
+    else if (bf && !bf.bfStalls) { note = 'Black flags need pit stalls: the loaded layout has none.'; }
     else if (r && r.blackFlag !== null && r.blackFlag !== undefined) {
       note = r.name + ' has a black flag out' + (r.blackWhy ? ': ' + r.blackWhy : '') + '.';
     } else if (bf) {
@@ -739,16 +836,19 @@
   }
   function steward(what) {
     var r = stewardRow();
-    if (!r || !stewardCan(what)) { return; }
+    if (r && what === 'dq' && review() && r.status === 'dsq') { what = 'reinstate'; }
+    else if (!r || !stewardCan(what)) { return; }
     if (what === 'dq' && armed !== 'steward-dq') { arm('steward-dq'); return; }
     disarm();
     var secs = whole('stewardSecs', 0, 120, 'Stop');
     if (secs === undefined) { return; }
     var extra = { id: r.id, what: what };
+    if (openReport()) { extra.report = forReport; }
     if (secs !== null && what === 'black') { extra.seconds = secs; }
     var why = $('stewardWhy').value.replace(/[\u0000-\u001f]/g, '').slice(0, 40);
     if (why) { extra.reason = why; }
-    var said = { black: 'black flag for ', clear: 'black flag cleared for ', dq: 'disqualify ' }[what];
+    var said = { black: 'black flag for ', clear: 'black flag cleared for ', dq: 'disqualify ',
+      reinstate: 'reinstate ' }[what];
     send('steward', extra, said + r.name);
     $('stewardWhy').value = '';
     $('stewardSecs').value = '';
@@ -781,6 +881,7 @@
     var why = $('stewardWhy').value.replace(/[\u0000-\u001f]/g, '').slice(0, 40);
     var extra = { id: r.id };
     if (why) { extra.reason = why; }
+    if (openReport()) { extra.report = forReport; }
     if (what === 'lapup' || what === 'lapdown') {
       extra.laps = sign;
       send('stewardLap', extra, (sign > 0 ? 'lap given to ' : 'lap taken from ') + r.name);
@@ -951,7 +1052,15 @@
     ['raceLaps', 'raceMins', 'qualiLaps', 'qualiMins', 'bfSecs', 'bfLaps'].forEach(function (id) {
       $(id).addEventListener('input', function () { this.setAttribute('data-dirty', '1'); });
     });
-    $('stewardPick').addEventListener('change', function () { disarm(); render(true); });
+    $('stewardPick').addEventListener('change', function () {
+      forReport = null;
+      // The last driver's reason must not go into the results against this one.
+      if (review()) { $('stewardWhy').value = ''; }
+      disarm();
+      render(true);
+    });
+    $('reviewMore').addEventListener('click', function () { send('review', { op: 'more' }, 'five minutes more'); });
+    $('reviewFinal').addEventListener('click', reviewFinal);
     $('stewardBlack').addEventListener('click', function () { steward('black'); });
     $('stewardClear').addEventListener('click', function () { steward('clear'); });
     $('stewardDq').addEventListener('click', function () { steward('dq'); });
@@ -1016,6 +1125,7 @@
     renderOut();
     renderPasses();
     syncSteward();
+    syncReview();
     syncCaution();
     syncRules();
   }

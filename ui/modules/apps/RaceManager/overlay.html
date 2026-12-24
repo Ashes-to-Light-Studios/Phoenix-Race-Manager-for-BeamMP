@@ -489,7 +489,7 @@
     banner: 'logo,flag,session,lap,time,countdown,fastest,sponsor', bannerCycle: 8,
     labels: {
       leader: 'LEADER', lap: 'LAP', noTime: 'NO TIME', race: 'Race', qualifying: 'Qualifying',
-      qualiResult: 'Qualifying result', result: 'Result', standings: 'Standings',
+      qualiResult: 'Qualifying result', result: 'Result', provisional: 'Provisional result', standings: 'Standings',
       startingGrid: 'Starting grid', provisionalGrid: 'Provisional grid', noGrid: 'No grid yet',
       session: 'Session', timeLeft: 'Time left', time: 'Time', start: 'Start',
       fastestLap: 'Fastest lap', track: 'Track', toGo: 'To go', margin: 'Margin',
@@ -940,6 +940,8 @@
   }
 
   // --------------------------------------------------------------- the views
+  // Race control may still change these.
+  function resultWord(s) { return s.results === 'provisional' ? L.provisional : L.result; }
   var lastPos = {};      // id -> position, for the moved flash
   function tower(doc) {
     var mode = showing(doc);
@@ -947,7 +949,7 @@
     if (mode === 'drag') { return dragTower(doc); }
     var s = doc.session;
     var p = panel('tower');
-    var title = s.kind === 'quali' ? L.qualifying : (s.phase === 'finished' ? L.result : (s.layout || L.race));
+    var title = s.kind === 'quali' ? L.qualifying : (s.phase === 'finished' ? resultWord(s) : (s.layout || L.race));
     p.appendChild(header(title, sessionMeta(s), s.flag));
     if (s.flagText && s.flag !== 'green') { p.appendChild(el('div', 'flagtext ' + s.flag, s.flagText)); }
     var cols = (COLS !== null && towerColumns(COLS, false)) || towerColumns(ST.towerColumns, true)
@@ -1350,7 +1352,7 @@
     var s = doc.session;
     var p = panel('results');
     var over = s.phase === 'finished';
-    var title = s.kind === 'quali' ? (over ? L.qualiResult : L.qualifying) : (over ? L.result : L.standings);
+    var title = s.kind === 'quali' ? (over ? L.qualiResult : L.qualifying) : (over ? resultWord(s) : L.standings);
     p.appendChild(header(title, s.layout || '', s.flag));
     var t = el('table', 'results');
     doc.drivers.filter(inClass).slice(0, ROWS).forEach(function (d, i) {

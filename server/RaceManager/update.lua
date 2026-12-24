@@ -1022,6 +1022,7 @@ local function startCountdown(s)
     s.note = (s.note and (s.note .. ' ') or '') .. 'Waiting until the server has run long '
       .. 'enough: a game panel does not restart a server that stopped again so soon.'
   end
+  if host.leaving then host.leaving('the server is updating') end
   s.phase, s.left = 'countdown', left
   MP.SendChatMessage(-1, string.format('[PhoenixRM] Updating Phoenix Race Manager to v%s (%s). '
     .. 'Everyone is disconnected in %d seconds and the server restarts.', s.target.version, s.by, left))
