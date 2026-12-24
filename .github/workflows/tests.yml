@@ -1,0 +1,51 @@
+name: Tests
+
+# The Lua suite on every pull request, and on main after each merge. It ran only
+# where a person ran it (tools/tests.py, through release.py and deploy.py), so a
+# branch could merge broken. No build: package.yml makes and publishes that.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# A newer push to the same branch replaces the run it made pointless.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lua:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      # 5.3 is what the BeamMP server runs; LuaJIT is what the game runs.
+      - name: Install Lua
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq lua5.3 luajit
+
+      # The suite loads the client files with Lua 5.3, which takes syntax LuaJIT
+      # refuses and allows a function more upvalues (255, LuaJIT 60). A client
+      # file that does not compile takes the mod out of the game with nothing on
+      # screen to say so.
+      - name: Client files compile under LuaJIT
+        run: |
+          luajit - $(find lua scripts -name '*.lua' | sort) <<'LUA'
+          local bad = 0
+          for i = 1, #arg do
+            local ok, err = loadfile(arg[i])
+            if not ok then bad = bad + 1; print('::error::' .. err) end
+          end
+          print(#arg .. ' files, ' .. bad .. ' do not compile')
+          os.exit(bad == 0 and #arg > 0 and 0 or 1)
+          LUA
+
+      - name: Run the tests
+        run: python3 tools/tests.py --force

@@ -131,6 +131,7 @@ they are performing.
 | Race, quali, reset and garage settings | ✅ | ✅ |
 | Build, save and load track layouts | ✅ | ✅ |
 | Cup, derby and drag ladder | ✅ | ✅ |
+| **End** a cup that has points in it | ✅ | ❌ |
 | Clear **your own** copies of the results | ✅ | ✅ |
 | Change either password | ✅ | ❌ |
 | **Clear Results Cache** (the server's files) | ✅ | ❌ |
@@ -138,8 +139,8 @@ they are performing.
 | **Clear** a lap records board, or take a time off it | ✅ | ❌ |
 | Choose where results are saved (**Save results**) | ✅ | ❌ |
 
-The first four an admin keeps are the four that **cannot be undone**, and the
-last decides whether a night is on record at all. A moderator
+What an admin keeps is what **cannot be undone from the game**, and what decides
+whether a night is on record at all. A moderator
 who presses one anyway is refused by the server, told why, and **stays logged
 in** - a refusal on the tier is not a refusal on the login.
 
@@ -248,7 +249,24 @@ retiring, above.
 > moderator password** (both at the top of `server/RaceManager/main.lua`).
 > **Change the admin one before your first public session:** log in, then use
 > the **Admin password** bar in the **Admin** panel - it takes effect immediately and
-> is written to `config.json`, so it survives a restart.
+> is written to `config.json`, so it survives a restart. Until you do, the server
+> console says so at every start, and every full admin is told in chat and at the
+> top of the panel between sessions. Drivers and moderators are never told.
+
+#### Wrong passwords
+
+**Five wrong passwords lock the login for that player for a minute.** The next
+five lock it for two, then four, and so on up to 15 minutes. While it is locked
+the right password is refused too, and the login box says how long is left.
+Everyone logged in is told in chat who was locked out.
+
+- Reconnecting does not get round it. A player signed in to BeamMP is remembered
+  by account, a guest by address. An address is kept in memory only: it is never
+  shown, printed or saved.
+- Logging in, or half an hour without a wrong password, clears it. So does
+  restarting the server.
+- Locked out yourself? An account on the [admins list](#signed-in-by-beammp-account)
+  needs no password, and `prm admin add NAME` on the server console adds one.
 
 ### Step 2 - Build a track
 
@@ -1535,6 +1553,22 @@ so that the same input always produces the same result.
 A gap is never shown as negative. If the order has changed since a driver's last
 checkpoint - they were ahead when they passed it and have been overtaken between
 there and here - it reads `+0.0`, which is what "too close to call" looks like.
+
+### Lap times and the server's clock
+
+A lap time is measured in the driver's own game, to the thousandth, and sent to
+the server. The server also times every lap itself, line to line, to about a
+tenth. **A lap time more than 5 seconds quicker than the server measured is not
+counted**: it sets no best lap, qualifying time or lap record. The lap still
+counts toward the distance, the driver is told both times, and so is race
+control.
+
+- The 5 seconds are for lag as a car crosses the line and for a game that
+  stutters, both of which make an honest lap look short to the server. Change
+  them with `lapTimeSlack` in `config.json` (0 to 60, `0` turns the check off).
+- It catches a time that was not driven. It does **not** catch one shaved by a
+  second or two, and it does not check practice times.
+- Finishing order never depended on it: that is the server's clock alone.
 
 ### What it costs
 
@@ -3109,6 +3143,7 @@ Resources/Server/PhoenixRM Server/
         config.json              server settings
         discord.json             the Discord webhook and what it posts
         cup.json                 the championship
+        cups/                    championships that were ended, one file each
         teams.json               teams and car numbers
         rules.json               the race rules in force, and saved rulesets
         looks.json               overlay looks saved on the server
@@ -5326,8 +5361,9 @@ behave exactly as they do without the feature. Everything below lives on the
 3. Press **Start New Cup**, optionally naming it.
 4. Run races and derbies as normal. Each finished event banks a **round**.
 5. Watch the standings on the same tab.
-6. **End Cup** deletes every point in it. It asks twice, because nothing else
-   in the app throws away a season.
+6. **End Cup** clears every point in it. It asks twice, needs the **admin**
+   password once anything has been scored, and [keeps a copy](#cups-that-were-ended)
+   first. **Start New Cup** over a paused cup ends that one the same way.
 
 **Pause without losing anything** with the Scoring toggle: a race finished while
 it is off scores nothing, and the standings are untouched.
@@ -5453,11 +5489,20 @@ Everything except ending the cup:
 | A countdown / phase change | ✅ |
 | **Reset** (session reset) | ✅ |
 | Server restart | ✅ |
-| **End Cup** | ❌ - this is the only thing that clears them |
+| **End Cup**, or **Start New Cup** over a paused one | ❌ - but a copy is kept |
 
-Cup state lives in `Resources/Server/PhoenixRM Server/cup.json`, written on every
+Cup state lives in `Resources/Server/PhoenixRM Server/Data/cup.json`, written on every
 change. It is deliberately **not** in the `results/` folder, because
 [Clear Results Cache](#step-7---results) deletes everything there.
+
+#### Cups that were ended
+
+Ending a cup first writes it to a file of its own, `Data/cups/<date>_<time>_<name>.json`:
+every driver, round and adjustment, and the scoring. Chat tells the admin where.
+If the file cannot be written, the cup is **not** ended. Nothing in the game
+deletes these files.
+
+To put one back: stop the server, copy the file over `Data/cup.json`, and start it.
 
 ### Standings
 

@@ -44,6 +44,7 @@ one so the headless tests exercise the real file format).
 | `garage.json` | Approved vehicles/setups and the enforcement switch | Clear Garage |
 | `roster.json` | Saved drivers: the display names an admin has assigned | Deleting a driver |
 | `cup.json` | Cup scoring rules, standings, per-round breakdown, adjustments | End Cup |
+| `cups/*.json` | Each cup that was ended, as `cup.json` had it | Nothing |
 | `teams.json` | Teams, and each driver's team, car number and color | Deleting a team or an entry |
 | `looks.json` | Overlay looks saved on the server | Deleting a look |
 | `results/*.txt` | One results file per finished session, while Save results is on for the server (`saveResultsOnServer` in `config.json`, off as shipped) | Clear Results Cache |

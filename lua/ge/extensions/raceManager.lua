@@ -12292,8 +12292,11 @@ local function onLoginResult(rawData)
   session.role = session.isAdmin and (data.role or 'admin') or nil
   -- `lapsed`: a command was refused because the login expired. Said out loud,
   -- or it looks like the mod stopped working.
+  -- `wait`: too many wrong passwords, and the seconds until the server looks at
+  -- another.
   guihooks.trigger('RaceManagerAuth', {
     success = session.isAdmin, role = session.role, lapsed = data.lapsed == true,
+    wait = tonumber(data.wait),
   })
   if data.lapsed == true then
     pushNotice('server', 'Admin session expired: log in again to run the session')
