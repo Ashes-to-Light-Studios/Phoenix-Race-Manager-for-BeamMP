@@ -420,9 +420,13 @@ end
 -- ---------------------------------------------------------------------------
 local function wallClock(at) return os.date('!%H:%M:%S', os.time() - math.floor(M.now() - at + 0.5)) end
 
-local function lapOf(pid)
+-- The board's lap: a game's own count, like the server's, has the pace lap in it.
+-- 0 is no session under way.
+local function lapOf(pid, lap)
   local rec = host.players[pid]
-  return rec and rec.currentLap or ''
+  lap = lap or rec and rec.currentLap
+  if not lap or lap < 1 or not host.boardLap then return lap or '' end
+  return host.boardLap(lap)
 end
 
 local function settled(c, p, q)
@@ -556,7 +560,7 @@ function M.report(pid, raw)
   end
   M.stats.reports = M.stats.reports + 1
   rep.at = now - rep.ago
-  rep.name, rep.otherName, rep.lap = nameOf(pid), nameOf(to), rep.lap or lapOf(pid)
+  rep.name, rep.otherName, rep.lap = nameOf(pid), nameOf(to), lapOf(pid, rep.lap)
   M.sweep(now)
   pairUp(rep)
 end

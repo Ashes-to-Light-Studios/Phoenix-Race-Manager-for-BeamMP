@@ -571,7 +571,7 @@ veh.x, veh.y = 0, 0
 -- and `cpen` the skip rule's.
 local function state(t)
   local s = { rmProtocol = 2, raceTime = 0, phase = 'racing', sessionKind = 'race',
-    maxResets = -1, totalLaps = 5, caution = t.caution,
+    maxResets = -1, totalLaps = 5, caution = t.caution, paceLap = t.paced,
     cpSkip = { enabled = t.cut == true, warnings = 0, type = 'time', penaltySec = 5, liftSec = 3,
       liftWindow = 30, maxGates = 2, pitServe = t.cutMode or 'off', pitMode = t.cutMode or 'off',
       pitLaps = 3, pitStalls = 1 },
@@ -640,6 +640,8 @@ state({ pen = 10, rpen = 5, cpen = 5, owed = 5, by = 3, cut = true })
 check(noticeHas('Checkpoint skipped: +5.0s penalty') ~= nil, 'a skip after it still is')
 check(lastUpdate.myCpSkip and lastUpdate.myCpSkip.resetBy == 3 and lastUpdate.myCpSkip.resetOwed == 5,
   'the HUD readout gets the reset\'s window')
+state({ pen = 10, rpen = 5, cpen = 5, owed = 5, by = 4, cut = true, paced = true })
+check(lastUpdate.myCpSkip and lastUpdate.myCpSkip.resetBy == 3, 'after a pace lap, as the board counts')
 
 -- Under caution, sent to the tail: the HUD line says where to go.
 local hud = {}

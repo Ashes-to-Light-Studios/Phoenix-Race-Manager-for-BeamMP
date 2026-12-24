@@ -464,6 +464,9 @@ state({ pen = 5, mode = 'required', serveBy = 4 })
 check(noticeHas('serve it in the pits within 3 laps') ~= nil, 'required: and gives the window')
 check(lastUpdate.myCpSkip and lastUpdate.myCpSkip.serveBy == 4
   and lastUpdate.myCpSkip.pitMode == 'required', 'the HUD readout gets the window')
+state({ pen = 5, mode = 'required', serveBy = 5, extra = { paceLap = true } })
+check(lastUpdate.myCpSkip and lastUpdate.myCpSkip.serveBy == 4, 'after a pace lap, as the board counts')
+state({ pen = 5, mode = 'required', serveBy = 4 })
 notices = {}
 state({ pen = 5, mode = 'required', missed = true })
 check(noticeHas('PENALTY NOT SERVED IN THE PITS') ~= nil, 'a missed window is told once')

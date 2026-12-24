@@ -338,6 +338,14 @@ do
     'the racing lap number is its own helper, not repeated arithmetic')
   expect(js:find('$scope.pacedRace = function', 1, true) ~= nil,
     'and it asks one question about whether a lap was given away')
+  -- A row counts crossings: a lap shown or tested has the pace lap taken off.
+  expect(js:find('racingLap(row.blackBy)', 1, true) ~= nil,
+    'the black flag badge says the lap the board does')
+  expect(js:find("action === 'lapdown') { return !$scope.caution && $scope.raceLapNumber(r) > 1", 1, true) ~= nil,
+    'Take lap is off on lap 1 after a pace lap')
+  expect(readFile('ui/modules/apps/RaceManager/control.html')
+    :find('(r.currentLap || 1) - (ctl.paceLap ? 1 : 0) > 1', 1, true) ~= nil,
+    'and on the race control page')
   local target = js:match('%$scope%.raceLapTarget = function %(%)(.-)\n      };')
   expect(target ~= nil, 'the lap target is a function')
   expect(target ~= nil and target:find('pacedRace', 1, true) ~= nil,
