@@ -1415,14 +1415,16 @@ finish are not eligible - there is no finishing position to have gained to - and
 if nobody gained a place the line is left out rather than given to whoever lost
 the fewest.
 
-**If a cup is running**, the file ends with the championship round this race
-just banked - see [Cup points in the results file](#cup-points-in-the-results-file).
+**If a cup is running**, the championship round this race just banked comes next:
+see [Cup points in the results file](#cup-points-in-the-results-file). The file
+ends with **every driver's laps and the lap chart**: see
+[Laps in the results file](#laps-in-the-results-file).
 
 #### Where results go
 
-The **Save results** row on the **Admin** panel has two switches, lit when on.
-They apply to every race, heat, feature, demo derby and drag tournament as it
-closes:
+The **Save results** row on the **Admin** panel has two switches for where, lit
+when on. They apply to every race, heat, feature, demo derby and drag tournament
+as it closes:
 
 | Switch | Default | Keeps |
 |---|---|---|
@@ -1430,7 +1432,9 @@ closes:
 | **On admins' PCs** | off | A copy to every admin and moderator logged in, saved in `settings/raceManager/results/` in their BeamNG user folder. **My Results** opens it |
 
 [Posting to Discord](#posting-results-to-discord) is its own row, and attaches
-the results file whether or not either switch is on.
+the results file whether or not either switch is on. The third button on the row,
+**With every lap**, is about what a race's file holds: see
+[Laps in the results file](#laps-in-the-results-file).
 
 **Both are off until an admin turns them on**, so each server keeps what it
 wants where it wants it. A session whose results went nowhere (both switches
@@ -1444,7 +1448,8 @@ They are saved in `config.json` as `saveResultsOnServer` and
 
 **An admin's copy** keeps the server's file name and nothing else: any other
 name is replaced by a dated one, so nothing but a results file lands in that
-folder. A file over 60 KB is not sent, and chat says so.
+folder. A file over 60 KB goes without its lap times; one that is still too big is
+not sent, and chat says so.
 
 > **Upgrading from 0.23.0 or earlier?** Those versions saved every race's
 > results in both places, always. After the update both switches are off: turn
@@ -5588,8 +5593,8 @@ discipline it never ran.
 
 ### Cup points in the results file
 
-When a cup is running, every results file ends with the round that event
-banked - so the standings leave the game with the result, instead of being
+When a cup is running, every results file has the round that event banked under
+its results - so the standings leave the game with the result, instead of being
 retyped off a screenshot by whoever compiles them. **Derby results files carry
 the same section**, in the same layout: a league reading two files from one
 evening should not have to learn two formats, or find the championship in only
@@ -5683,6 +5688,7 @@ these were collapsed sections.
 | **Drag** | admins | The drag tournament: format, lanes, the tree, dial-ins and the bracket |
 | **Practice** | everyone | Timed laps on your own, on an approved track (see [Free practice](#free-practice)) |
 | **Records** | everyone | The lap records and practice board for each layout on this map |
+| **Laps** | everyone | Every lap of the last eight sessions: the lap chart, each driver's pace, and laps side by side (see [Lap history](#lap-history)) |
 | **Feed** | everyone | The broadcast feed: race data for your stream's overlay, served on this PC (see [Broadcast feed](#broadcast-feed)) |
 | **Map** | drivers | Call a vote to switch maps, while voting is open |
 | **Admin** | admins | Master passwords, results housekeeping, the map switch, display names |
@@ -6628,6 +6634,89 @@ and the loaded one.
 The boards live in `Data/Lap Records/Practice/<map>.json`, in the same format as
 the sessions' file, with `"session": "practice"` on every row.
 
+## Lap history
+
+Every lap of qualifying and of each race, written down by the server as it is
+driven: its time, the place at the end of it, and what was on it.
+
+**Open Laps on the menu.** Anyone can, between sessions; an admin with **Keep
+open** on can follow a race on it. The menu at the top of the panel has the last
+eight sessions, each heat on its own.
+
+- **The lap chart** (races) is each car's place at the end of every lap, starting
+  from the grid. Shaded laps were under a caution or a flag, a dot on a picked
+  driver's line is a lap through the pits, and a line that stops is a car that
+  went out. Hover over it for the places and times on a lap, and click a line to
+  pick its driver.
+- **The drivers**, in finishing order (qualifying: by best lap), with their laps,
+  best lap, average, spread and pit stops. Click one to pick them, up to three at
+  once. Your own car is picked to start with, or the leader if you were not in it.
+- **The picked drivers' laps**, side by side, each with the place and what was on
+  it.
+
+**Average** and **spread** are of the *clean* laps: timed, with nothing from the
+table below on them. The spread is how far one of those laps was from the average,
+on average, so a small one is a steady driver. It needs three clean laps.
+
+| On a lap | In the results file | It means |
+|---|---|---|
+| first lap | `s` | The first lap off a standing grid, which sets no lap time |
+| checkpoint skipped | `x` | [A track cut](#checkpoint-skips-track-cuts), so the lap set no time |
+| time not accepted | `?` | The driver's game sent a time [far quicker than the server measured](#lap-times-and-the-servers-clock) |
+| caution | `c` | A yellow or red flag was out for some of it |
+| pit lane | `p` | Some of it was in the pit lane, or there was a pit stop on it |
+| reset | `r` | The driver reset their car |
+| lap given | `g` | A free pass, laps back or race control gave it: it was not driven |
+
+A lap that set no time shows the server's own measure of it, to a tenth. A lap
+race control took away is gone, and the one driven instead stands. An out lap and
+a pace lap are not laps, here as in the results, and practice laps are not kept.
+
+**The panel's laps are kept until the server restarts.** The results file keeps
+them for good.
+
+### Laps in the results file
+
+A race's results file ends with every driver's laps and the lap chart. The first
+one after a qualifying has the qualifying laps too. A race of one lap adds
+nothing.
+
+```
+--- LAP TIMES ---
+ Average and spread are of clean laps: timed, and with none of the marks below.
+ The spread is how far a clean lap was from the average, on average.
+Driver                 Laps  Clean  Best       Average    Spread
+Dan                    7     5      1:01.774   1:01.867   0.046
+Alice                  7     5      1:00.871   1:00.992   0.101
+Cara                   7     5      1:00.655   1:00.975   0.198
+
+ Marks: s first lap, p pit lane, r reset.
+ A time to a tenth is from the server's clock: that lap set no lap time.
+Dan
+  1:   1:04.9 s    1:01.774    1:02.301 r  1:01.905    1:01.880    1:01.932    1:01.846
+Alice
+  1:   1:03.4 s    1:00.912    1:01.204    1:00.871    1:24.310 p  1:01.033    1:00.940
+Cara
+  1:   1:02.8 s    1:01.140    1:00.655    1:01.093    1:01.187    1:25.220 p  1:00.802
+
+--- LAP CHART ---
+ Each driver's place over the line at the end of each lap.
+Lap                    Grid    1   2   3   4   5   6   7
+Dan                    P3      3   3   3   3   2   1   1
+Alice                  P1      2   2   2   2   3   2   2
+Cara                   P2      1   1   1   1   1   3   3
+```
+
+**With every lap**, on the **Save results** row of the Admin panel, leaves them out
+when it is off. It is on as shipped, saved in `config.json` as `lapsInResults`,
+and is `results-laps` on the [server console](#the-server-console). The panel has
+the laps either way.
+
+An admin's copy that the laps would push over 60 KB is sent without them, and says
+so; the server's file always has them. A server linked to the
+[League Manager](#sending-results-to-the-league-manager) sends each driver's laps
+with the results, whatever the switch says.
+
 ## Posting results to Discord
 
 An optional add-on: as each session closes, the server posts its results to a
@@ -6729,8 +6818,10 @@ revoke the link in League Setup.
 **What is sent.** The session as `prm-results/1` JSON (the format is in
 `docs/plans/PRLM-LINK.md`): the finishing order with each driver's racing name,
 BeamMP name and account id, start, laps, laps led, best lap, time, gap in laps,
-penalties, resets, joker and pit stops, team, number, class and car; the awards;
-the track. Qualifying rides with the race it set the grid for. A race stopped
+penalties, resets, joker and pit stops, team, number, class and car; every lap,
+with its place and [what was on it](#lap-history), unless the laps make the file
+too large to send; the awards; the track.
+Qualifying rides with the race it set the grid for. A race stopped
 with **Restart from grid** sends nothing; its rerun is marked as a restart. No
 IP address is ever sent. When results are saved on the server, the same JSON is
 written beside the `.txt`, and Smart Import in the League Manager takes that

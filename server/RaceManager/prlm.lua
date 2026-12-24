@@ -251,6 +251,13 @@ local function hitFields(row, kind, rec)
   if last.rules.door then row.door_fouls = h.f or 0 end
 end
 
+-- Every lap (laps.lua).
+local function lapFields(row, rec, kind)
+  local laps = host.race.lapsLeague and host.race.lapsLeague(rec, kind)
+  for k, v in pairs(laps or {}) do row[k] = v end
+  return row
+end
+
 -- Qualifying by best lap (not the grid: until Generate Grid, gridPos is the
 -- slot a car started qualifying from).
 local function qualiSession()
@@ -268,8 +275,8 @@ local function qualiSession()
   end)
   local rows = {}
   for i, rec in ipairs(list) do
-    rows[i] = entry(rec, { pos = i, status = rec.qualiBest and 'finished' or 'dns',
-      driver = driver(rec), best_lap_ms = ms(rec.qualiBest), laps = rec.qualiLaps or 0 })
+    rows[i] = lapFields(entry(rec, { pos = i, status = rec.qualiBest and 'finished' or 'dns',
+      driver = driver(rec), best_lap_ms = ms(rec.qualiBest), laps = rec.qualiLaps or 0 }), rec, 'quali')
   end
   return { kind = 'qualifying', name = 'Qualifying', rows = rows }
 end
@@ -308,7 +315,7 @@ function M.build.race(data)
     hitFields(row, 'race', rec)
     local pits = type(r.pitStopRun) == 'table' and r.pitStopRun.required or 0
     if pits > 0 then row.pit_stops = { made = rec.pitCounted or 0, required = pits } end
-    rows[i] = entry(rec, row)
+    rows[i] = lapFields(entry(rec, row), rec, 'race')
   end
 
   local kind, name = 'race', 'Race'
@@ -437,6 +444,18 @@ function M.document(sessions, data)
     prlm_race_id = M.tonightId(),
     sessions = sessions,
   }
+end
+
+-- The document without its laps, for a copy they make too big, or nil when it
+-- has none. Takes them out of `doc`.
+function M.trimmed(doc)
+  for _, session in ipairs(doc.sessions) do
+    for _, row in ipairs(session.rows or {}) do
+      if row.lap_times_ms then doc.laps_trimmed = true end
+      row.lap_times_ms, row.lap_marks, row.lap_places = nil, nil, nil
+    end
+  end
+  return doc.laps_trimmed and doc or nil
 end
 
 -- ---------------------------------------------------------------------------
@@ -735,7 +754,10 @@ function M.session(kind, data)
   data = data or {}
   local sessions = M.build[kind](data)
   if not sessions or #sessions == 0 then return false end
-  local text = host.jsonStringify(M.document(sessions, data))
+  local doc = M.document(sessions, data)
+  local text = host.jsonStringify(doc)
+  local short = M.trimmed(doc)
+  local brief = short and host.jsonStringify(short)
   local base = type(data.name) == 'string' and data.name:gsub('%.txt$', '')
     or os.date((kind == 'race' and '' or (kind .. '_')) .. 'results_%Y-%m-%d_%H-%M-%S')
   local name = base .. '.json'
@@ -747,11 +769,12 @@ function M.session(kind, data)
   -- 2. The admins' PCs: with the text copy, and always while the server
   -- cannot send it itself (the feed's League Manager page sends it from there).
   if host.CFG.copyResultsToAdmins or not M.online() then
-    local n = host.sendToAdmins and host.sendToAdmins(name, text) or 0
+    local n = host.sendToAdmins and host.sendToAdmins(name, text, brief) or 0
     if (n or 0) > 0 then kept = true end
   end
   -- 3. To PRLM, from the outbox.
   if M.online() then
+    if #text > M.MAX_BYTES and brief then text = brief end
     if #text > M.MAX_BYTES then
       tell('[PhoenixRM] League Manager: these results are too large to send (' .. #text
         .. ' bytes). Import the .json file in Smart Import instead.')
