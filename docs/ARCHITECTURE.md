@@ -64,19 +64,21 @@ routine housekeeping can destroy is not persistent in any sense that matters.
 
 ## Modules inside the server plugin
 
-Sixteen parts of the plugin are self-contained: **Demo Derby**, **drag racing**,
+Seventeen parts of the plugin are self-contained: **Demo Derby**, **drag racing**,
 **map switching**, **lap records**, **updates**, **Discord**, **teams and car
 numbers**, **race rules and rulesets**, **saved overlay looks**, **auto
 practice**, the **server console**, the **League Manager link**, **contacts
-between cars**, **hits and takedowns**, the **driver roster** and the **cup**.
+between cars**, **hits and takedowns**, **race control's contacts list**, the
+**driver roster** and the **cup**.
 Each has its own state tables, its own `RM_*` event namespace and its own
 broadcast channel (teams and rules excepted: see below), and none of them is
 reachable from the racing state machine except through a handful of named
 functions declared at the top of the file.
 
-The first fourteen are separate FILES (`derby.lua`, `drag.lua`, `maps.lua`,
+The first fifteen are separate FILES (`derby.lua`, `drag.lua`, `maps.lua`,
 `records.lua`, `update.lua`, `discord.lua`, `teams.lua`, `rules.lua`,
-`looks.lua`, `practice.lua`, `console.lua`, `prlm.lua`, `contacts.lua`, `hits.lua`) required as siblings; the other two are `do ... end` blocks inside
+`looks.lua`, `practice.lua`, `console.lua`, `prlm.lua`, `contacts.lua`, `hits.lua`,
+`incidents.lua`) required as siblings; the other two are `do ... end` blocks inside
 `main.lua`.
 Same isolation either way, reached two different ways for the same reason:
 Lua's 200-local ceiling.
@@ -90,7 +92,8 @@ win. `maps.lua`, `practice.lua`, `prlm.lua`, `records.lua`, `rules.lua`, `teams.
 `RM_Update*` handlers are installed by `init()`, and each one's test checks that loading the file alone defines
 nothing. A new module must do the same unless its name sorts before `main`;
 `looks.lua`, `contacts.lua` and `hits.lua` sort before and do the same anyway
-(`RM_Looks`, `RM_Contact*`, `RM_SetHitRule` from `init()`).
+(`RM_Looks`, `RM_Contact*`, `RM_SetHitRule` from `init()`). `incidents.lua` has no
+handler at all.
 
 **A contact is measured in the game and judged on the server.** Each game sends
 one `RM_Contact` for each car its own car touches (`raceManager/contacts.lua`:
@@ -105,14 +108,25 @@ both files: the driving in one, what each should give in the other, and
 frame and no timer.
 
 **`hits.lua` scores a session from those contacts** and never talks to a game.
-`contacts.score(true)` at the green runs detection for it, beside the log or
-without it, and each settled contact comes to `hits.contact`. The score sits on
+`contacts.score(true, 'hits')` at the green runs detection for it, beside the log
+or without it, and each settled contact comes to `hits.contact`. The score sits on
 the driver's record (`rec.hit`), so it follows a driver who drops and rejoins.
 A contact is judged up to `contacts.EXPIRE` seconds after the touch, so
-everything is asked *as of the touch*: `hits.sync` in `broadcastState` notes when
-a car went out and when a caution fell. A takedown waits that long too, and is
+everything is asked *as of the touch*: `contacts.roll`, synced from
+`broadcastState`, notes when a car went out and when a caution fell. A takedown
+waits that long too, and is
 worked out from when the car stopped (`ago` on `RM_DerbyDemolished` and
 `RM_DerbyDisqualified`, `still` on `RM_Contact`), never from the elimination.
+
+**`incidents.lua` lists a race's contacts for race control**, from the same
+settled contacts and the same `contacts.roll`, and can run beside `hits.lua`:
+detection stays on until neither wants it. What became of a car after a touch
+comes from its own game as `aft` on the `RM_Progress` it sends anyway (in the lab,
+`RM_ContactLab`), and `contacts.followed` matches it to the contact by time. A lost
+place is the server's own: `assignPositions` hands `incidents.place` every car, and
+a changed place is noted with its time. The list goes to signed-in admins alone, on
+`RM_Incidents`, at most twice a second and only when it changed. It must never
+write to a driver's record: it lists, and a person decides.
 
 **One file starts other programs for the game server's own sake:
 `hosttools.lua`.** It holds the process probe, the restart helper, the zip moves

@@ -6152,6 +6152,13 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           return $scope.labCar(p.car) + ' +' + p.n + (p.why === 'door' ? ' (door foul)' : '');
         }).join(', ') + (c.again ? ' (again too soon)' : '');
       };
+      // The same contact as race control's list would have it.
+      $scope.labVerdict = function (c) {
+        if (!c.ok) { return 'not judged'; }
+        var said = { spin: 'spun', off: 'left the track', stop: 'stopped', reset: 'reset' };
+        return (c.inc ? 'Incident. ' : 'Contact. ') + (c.by ? $scope.labCar(c.by) + ': ' : '') + (c.cause || '')
+          + toArray(c.after).map(function (f) { return '. ' + $scope.labCar(f.car) + ' ' + said[f.what]; }).join('');
+      };
       $scope.prlmTest = function () { bngApi.engineLua('raceManager.prlmTest()'); };
       $scope.prlmRetry = function () { bngApi.engineLua('raceManager.prlmRetry()'); };
       // Tonight's race (Load tonight's race): results the server sends arrive
@@ -7107,16 +7114,20 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         bngApi.engineLua('raceManager.setDrafting(' + (!$scope.drafting) + ')');
       };
       // Hit scoring. One list for both the race's fold and the derby's settings:
-      // `derby` marks what only a derby has.
+      // `derby` marks what only a derby has, `list` what the contacts list uses
+      // and `only` what nothing else does.
       $scope.hitFields = [
-        { key: 'hitLight', label: 'Light', unit: 'pts', max: 100, step: 0.5, tip: 'Points for a light hit: closing under 20 km/h' },
-        { key: 'hitMedium', label: 'Medium', unit: 'pts', max: 100, step: 0.5, tip: 'Points for a medium hit: closing at 20 km/h or more' },
-        { key: 'hitHeavy', label: 'Heavy', unit: 'pts', max: 100, step: 0.5, tip: 'Points for a heavy hit: closing at 45 km/h or more' },
+        { key: 'hitLight', label: 'Light', unit: 'pts', max: 100, step: 0.5, tip: 'Points for a light hit: closing slower than a medium one' },
+        { key: 'hitMedium', label: 'Medium', unit: 'pts', max: 100, step: 0.5, tip: 'Points for a medium hit' },
+        { key: 'hitHeavy', label: 'Heavy', unit: 'pts', max: 100, step: 0.5, tip: 'Points for a heavy hit' },
         { key: 'hitMutual', label: 'Mutual hit', unit: '% each', max: 100, step: 5, tip: 'When neither car clearly hit the other, each gets this much of the points' },
         { key: 'hitTakedown', label: 'Takedown', unit: 'pts', max: 100, step: 0.5, derby: true, tip: 'Points for putting a car out, or for costing it a life' },
         { key: 'hitTakedownSeconds', label: 'Takedown within', unit: 's', min: 1, max: 30, step: 1, derby: true, tip: 'How long before the car stopped for good, or left the arena, the hit may have been' },
         { key: 'hitOut', label: 'Car already out', unit: 'pts', max: 100, step: 0.5, tip: 'Points for hitting a car that is already out' },
-        { key: 'hitRepeatSeconds', label: 'Same car again', unit: 's', max: 60, step: 1, tip: 'Hitting the same car again scores nothing until this long after it last did' }
+        { key: 'hitRepeatSeconds', label: 'Same car again', unit: 's', max: 60, step: 1, tip: 'Hitting the same car again scores nothing until this long after it last did' },
+        { key: 'hitMediumKph', label: 'Medium from', unit: 'km/h', min: 1, max: 300, step: 1, list: true, tip: 'The closing speed that makes a contact medium. The hit scores and the contacts list share it' },
+        { key: 'hitHeavyKph', label: 'Heavy from', unit: 'km/h', min: 1, max: 300, step: 1, list: true, tip: 'The closing speed that makes a contact heavy. The hit scores and the contacts list share it' },
+        { key: 'incidentSeconds', label: 'Incident within', unit: 's', min: 1, max: 15, step: 1, list: true, only: true, tip: 'A light contact becomes an incident when a car in it spins, leaves the track, stops, resets or loses a place this soon after' }
       ];
       // A box keeps what is being typed: it follows the server only while it
       // still holds what the server last said.
@@ -7139,6 +7150,64 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // One figure off a row's score: n hits, p points, t takedowns.
       $scope.hitNum = function (row, key) {
         return row && row.hit && row.hit[key] ? Math.round(row.hit[key] * 10) / 10 : 0;
+      };
+      // Race control's contacts list (RM_Incidents, admins only). `rows` is built
+      // as the list arrives: ng-repeat over a fresh array never settles.
+      $scope.incidents = { on: false, count: 0, incidents: 0, list: [] };
+      $scope.incUi = { open: loadPref('incidentsOpen', true) !== false, only: loadPref('incidentsOnly', false) === true, rows: [] };
+      function incidentRows() {
+        $scope.incUi.rows = $scope.incidents.list.filter(function (r) { return r.inc || !$scope.incUi.only; });
+      }
+      $scope.$on('RaceManagerIncidents', function (event, data) {
+        $scope.$evalAsync(function () {
+          if (!data || typeof data !== 'object') { return; }
+          var list = toArray(data.list);
+          list.forEach(function (r) { r.why = toArray(r.why); });
+          $scope.incidents = { on: data.on === true, count: data.count || 0, incidents: data.incidents || 0, list: list };
+          incidentRows();
+        });
+      });
+      $scope.incidentsShown = function () {
+        return $scope.isAdmin && $scope.isMode('race') && $scope.incidents.on;
+      };
+      $scope.incidentsSum = function () {
+        var c = $scope.incidents;
+        if (!c.count) { return 'None yet'; }
+        return c.count + (c.count === 1 ? ' contact, ' : ' contacts, ') + c.incidents + (c.incidents === 1 ? ' incident' : ' incidents');
+      };
+      $scope.incidentsOnly = function () {
+        $scope.incUi.only = !$scope.incUi.only;
+        savePref('incidentsOnly', $scope.incUi.only);
+        incidentRows();
+      };
+      $scope.incidentsFold = function () {
+        $scope.incUi.open = !$scope.incUi.open;
+        savePref('incidentsOpen', $scope.incUi.open);
+      };
+      // Each driver's own lap when they were not on the same one.
+      $scope.incidentLap = function (r) {
+        if (!r.lapA || !r.lapB || r.lapA === r.lapB) { return r.lapA || r.lapB || ''; }
+        return r.lapA + ' / ' + r.lapB;
+      };
+      // `by` is a player id, and the first player's is 0.
+      function hasCause(r) { return r.by !== undefined && r.by !== null; }
+      $scope.incidentCause = function (r) {
+        if (!r.ok) { return 'Not judged: one game alone saw it'; }
+        if (!r.cause) { return ''; }
+        if (!hasCause(r)) { return r.cause.charAt(0).toUpperCase() + r.cause.slice(1); }
+        return (r.by === r.a ? r.nameA : r.nameB) + ': ' + r.cause;
+      };
+      // The camera leaves an admin's own car to watch, so not from one that is
+      // racing. The likely cause first; pressed again, the other car.
+      $scope.incidentCanWatch = function () { return $scope.myStatus !== 'racing' || $scope.spectatorView(); };
+      function incidentNext(r) {
+        var first = hasCause(r) ? r.by : r.a;
+        return $scope.isWatching({ id: first }) ? (first === r.a ? r.b : r.a) : first;
+      }
+      $scope.incidentWatch = function (r) { $scope.watchDriver({ id: incidentNext(r) }); };
+      $scope.incidentWatchTitle = function (r) {
+        if (!$scope.incidentCanWatch()) { return 'Not while you are racing: the camera would leave your car'; }
+        return 'Put your camera on ' + (incidentNext(r) === r.a ? r.nameA : r.nameB) + '. Press again for the other car';
       };
       // Mandatory pit stops and the pit services. A blank box is mid-edit:
       // nothing is sent. `o` overrides: { missed, allow: {fuel,tires,repair}, change }.
@@ -7501,7 +7570,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // sums it up. Which are open is remembered. A folded group still shows
       // what needs attention inside it (foldWarn), which the fold would hide.
       var FOLDS = { quali: true, grid: true, distance: true, penalties: true, start: true, pits: true,
-                    tires: true, caution: true, joker: true, hits: true, access: true, map: true, online: true, results: true,
+                    tires: true, caution: true, joker: true, hits: true, incidents: true, access: true, map: true, online: true, results: true,
                     contacts: true, drivers: true };
       var foldsOpen = loadPref('folds', null);
       if (!foldsOpen || typeof foldsOpen !== 'object') { foldsOpen = { grid: true, distance: true, drivers: true }; }
@@ -7604,6 +7673,12 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             p.push('Light ' + hr.hitLight + ', medium ' + hr.hitMedium + ', heavy ' + hr.hitHeavy);
             p.push(hr.hitCup ? 'counts in the cup' : 'not in the cup');
             if (hr.hitDoorFoul) { p.push('driver\'s door is a foul'); }
+            break;
+          case 'incidents':
+            var ir = s.hitRules;
+            if (!ir || !ir.incidentList) { p.push('Not listed'); break; }
+            p.push('Listed for admins');
+            p.push('an incident from ' + ir.hitMediumKph + ' km/h, or within ' + ir.incidentSeconds + 's of a spin or a stop');
             break;
           case 'access':
             if (!s.isFullAdmin()) { p.push('Passwords, clearing results and deleting layouts need the admin password'); break; }

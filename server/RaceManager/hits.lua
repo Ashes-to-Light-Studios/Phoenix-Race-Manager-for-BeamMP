@@ -22,7 +22,6 @@ local host, race, contacts
 
 M.STOOD = 1.0     -- a car that stood this long was standing, not turning round
 M.SHOVE = 2.0     -- and one hit while standing is still that car this long after
-M.JITTER = 0.3    -- seconds the two reports of one moment may disagree by
 M.AGREE = 80      -- under this percent seen by both games, the admins are told
 
 local S = nil     -- the session being scored
@@ -48,6 +47,7 @@ function M.rules()
     light = rule('hitLight', D.light), medium = rule('hitMedium', D.medium), heavy = rule('hitHeavy', D.heavy),
     mutual = rule('hitMutual', D.mutual), out = rule('hitOut', D.out), again = rule('hitRepeatSeconds', D.again),
     door = rule('hitDoorFoul', D.door), takedown = rule('hitTakedown', 10), window = rule('hitTakedownSeconds', 5),
+    mediumKph = rule('hitMediumKph', contacts.GRADES.mediumKph), heavyKph = rule('hitHeavyKph', contacts.GRADES.heavyKph),
   }
 end
 
@@ -55,49 +55,10 @@ local function pidOf(car) return tonumber(car:match('^(%d+)%-')) end
 
 local function rivalOf(c, car) return car == c.a and c.b or c.a end
 
--- ---------------------------------------------------------------------------
--- Who was in it, and when it counted, at the moment of a touch
--- ---------------------------------------------------------------------------
--- A contact is judged up to EXPIRE seconds after it happened, so what counts is
--- how things stood then: the crash that brings the caution out still scores.
-local IN = {
-  race = function (rec) return rec.status == 'racing' and not rec.joinOut end,
-  derby = function (rec) return rec.status == 'alive' or rec.status == 'winner' end,
-}
-
--- From every broadcast: a few comparisons, and none while nothing is scored.
+-- From every broadcast: who is in, and whether a hit counts now (contacts.roll).
+-- Nothing while nothing is scored.
 function M.sync()
-  if not S then return end
-  local live = host.live(S.kind)
-  if live == nil then return M.finish() end
-  local now = contacts.now()
-  if not live then
-    S.quietFrom = S.quietFrom or now
-  elseif S.quietFrom then
-    S.quiet[#S.quiet + 1] = { S.quietFrom, now }
-    S.quietFrom = nil
-  end
-  for pid, rec in pairs(host.field(S.kind)) do
-    if IN[S.kind](rec) then
-      S.since[pid], S.out[pid] = S.since[pid] or now, nil
-    elseif S.since[pid] and not S.out[pid] then
-      S.out[pid] = now
-    end
-  end
-end
-
--- 'in', 'out', or nil for a car that was not part of it yet, or at all.
-local function was(pid, at)
-  if not S.since[pid] or at < S.since[pid] then return nil end
-  return S.out[pid] and at >= S.out[pid] and 'out' or 'in'
-end
-
-local function quiet(at)
-  if S.quietFrom and at >= S.quietFrom then return true end
-  for _, q in ipairs(S.quiet) do
-    if at >= q[1] and at < q[2] then return true end
-  end
-  return false
+  if S and not S.roll.sync() then M.finish() end
 end
 
 local function board(pid)
@@ -117,7 +78,7 @@ local function tally(h, key, n) h[key] = tidy((h[key] or 0) + n) end
 local function remember(c, car, still, counts)
   if not still then return end
   local pid, from = pidOf(car), rivalOf(c, car)
-  local by = counts and (c.by == nil or c.by == from) and was(pidOf(from), c.at) == 'in'
+  local by = counts and (c.by == nil or c.by == from) and S.roll.was(pidOf(from), c.at) == 'in'
     and c.kph >= contacts.GRADES.still * 3.6 and pidOf(from) or nil
   local door = car == c.a and c.doorA or car == c.b and c.doorB
   local list = S.hits[pid] or {}
@@ -132,10 +93,10 @@ function M.contact(c)
   M.sync()
   if not S then return end
   local a, b = pidOf(c.a), pidOf(c.b)
-  local stateA, stateB = was(a, c.at), was(b, c.at)
+  local stateA, stateB = S.roll.was(a, c.at), S.roll.was(b, c.at)
   if not (stateA and stateB) then return end
   if c.confirmed then S.both = S.both + 1 else S.one = S.one + 1 end
-  local counts = c.confirmed and not quiet(c.at)
+  local counts = c.confirmed and not S.roll.quiet(c.at)
   if S.kind == 'derby' then
     remember(c, c.a, c.stillA, counts)
     remember(c, c.b, c.stillB, counts)
@@ -179,7 +140,7 @@ function M.creditFor(list, stop, window)
     return false
   end
   for i, h in ipairs(hits) do
-    if h.at > stop + M.JITTER or (h.still > 0 and h.at - h.still > stop - M.JITTER) then
+    if h.at > stop + contacts.SLACK or (h.still > 0 and h.at - h.still > stop - contacts.SLACK) then
       -- After the stop, on a car it did not move.
     elseif h.still >= M.STOOD then
       stop = h.at - h.still
@@ -229,7 +190,7 @@ function M.tick()
   if not S then return end
   local now, keep = contacts.now(), {}
   for _, q in ipairs(S.downs) do
-    if now >= q.at + contacts.EXPIRE + M.JITTER then judge(q) else keep[#keep + 1] = q end
+    if now >= q.at + contacts.EXPIRE + contacts.SLACK then judge(q) else keep[#keep + 1] = q end
   end
   S.downs = keep
   M.sync()
@@ -244,10 +205,10 @@ function M.start(kind)
   if S then M.finish() end
   M.last = nil
   if race[kind == 'derby' and 'hitsDerby' or 'hitsRace'] ~= true then return false end
-  S = { kind = kind, rules = M.rules(), since = {}, out = {}, quiet = {}, hits = {}, memo = {}, downs = {},
+  S = { kind = kind, rules = M.rules(), roll = contacts.roll(kind), hits = {}, memo = {}, downs = {},
     takedowns = {}, both = 0, one = 0 }
   for _, rec in pairs(host.field(kind)) do rec.hit, rec.takenBy = nil, nil end
-  contacts.score(true)
+  contacts.score(true, 'hits')
   M.sync()
   print('[PhoenixRM] Hits: scoring this ' .. kind)
   return true
@@ -266,7 +227,7 @@ function M.finish()
   for _, q in ipairs(S.downs) do judge(q) end
   local L = { kind = S.kind, rules = S.rules, takedowns = S.takedowns, both = S.both, one = S.one }
   S, M.last = nil, L
-  contacts.score(false)
+  contacts.score(false, 'hits')
   local text, pct = agreement(L)
   local low = pct and pct < M.AGREE
   text = text .. (low and string.format('. Under %d%%: many real hits went unscored.', M.AGREE) or '.')
@@ -325,6 +286,7 @@ function M.results(kind, list)
   put('--- %s ---', derby and 'HITS AND TAKEDOWNS' or 'HITS')
   put(' Light %s, medium %s, heavy %s, mutual %d%% each%s. The same car again within %ds: 0', show(R.light),
     show(R.medium), show(R.heavy), R.mutual, derby and ', takedown ' .. show(R.takedown) or '', R.again)
+  put(' Medium from %d km/h closing speed, heavy from %d', R.mediumKph, R.heavyKph)
   local rows = {}
   for i, rec in ipairs(list) do rows[i] = { rec = rec, h = rec.hit or {}, i = i } end
   table.sort(rows, function (x, y)
@@ -389,6 +351,7 @@ function M.wire(targetPid, isAdmin)
 end
 
 -- RM_SetHitRule: { key, value }, from either admin tier, as every race rule is.
+-- The contacts list's two rules come this way too (incidents.lua).
 function M.setRule(pid, raw)
   if not host.requireAuth(pid) then return end
   if type(raw) ~= 'string' or #raw > 200 then return end
@@ -407,7 +370,7 @@ function M.setRule(pid, raw)
       tostring(MP.GetPlayerName(pid) or pid)))
     return
   end
-  MP.TriggerClientEvent(pid, 'RM_Notice', Util.JsonEncode({ kind = 'session', msg = 'Hit scoring', sub = why }))
+  MP.TriggerClientEvent(pid, 'RM_Notice', Util.JsonEncode({ kind = 'session', msg = 'Contact rules', sub = why }))
 end
 
 function M.init(h)
@@ -415,7 +378,7 @@ function M.init(h)
   S, M.last, M.KEYS, sent = nil, nil, {}, {}
   if race.rules then
     for _, s in ipairs(race.rules.SPEC) do
-      if s[1]:match('^hit') then M.KEYS[#M.KEYS + 1] = s[1] end
+      if race.rules.aboutContacts(s[1]) then M.KEYS[#M.KEYS + 1] = s[1] end
     end
   end
   function RM_onSetHitRule(pid, raw) M.setRule(pid, raw) end

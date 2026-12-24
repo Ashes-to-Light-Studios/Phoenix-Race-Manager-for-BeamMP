@@ -36,7 +36,7 @@ M.GROUPS = {
   { 'pits',     'pit lane, stops and services' },
   { 'tires',    'tire wear, tire heat and brake cooling' },
   { 'joker',    'rallycross joker lap' },
-  { 'hits',     'hits and takedowns, in derbies and banger races' },
+  { 'hits',     'hits and takedowns, and race control\'s contacts list' },
   { 'server',   'voting, results and names' },
 }
 
@@ -55,6 +55,10 @@ M.SETTINGS = {
     { 'derby-on-points',  'hitDerbyWinner',  'the most points win a derby, not the last car standing' },
     { 'hits-in-cup',      'hitCup',          'race hit points count toward the cup' },
     { 'door-foul',        'hitDoorFoul',     'a hit on the driver\'s door scores nothing and is flagged' },
+    { 'medium-from',      'hitMediumKph',    'closing speed, in km/h, that makes a contact medium' },
+    { 'heavy-from',       'hitHeavyKph',     'closing speed, in km/h, that makes a contact heavy' },
+    { 'contacts-list',    'incidentList',    'list each race\'s contacts for race control' },
+    { 'incident-time',    'incidentSeconds', 'seconds after a contact that a spin makes it an incident' },
   },
   race = {
     { 'laps',             'totalLaps',       'laps in a race' },

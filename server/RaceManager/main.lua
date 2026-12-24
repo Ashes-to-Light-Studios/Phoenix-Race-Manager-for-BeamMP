@@ -1607,6 +1607,7 @@ local function assignPositions(list)
   end
   for i, rec in ipairs(list) do
     rec.position = i
+    if race.incidentsPlace then race.incidentsPlace(rec) end
     rec.classPos = nil
     if seen and rec.class then
       -- DNFs and DSQs keep a class place, like an overall one.
@@ -1925,8 +1926,9 @@ local function broadcastState(targetPid)
   -- The safety car's pack, on the reports this push carries. Here, not on the
   -- tick: the leader's lock pushes at once and must hold it at once.
   if race.packWatch then race.packWatch() end
-  -- Who is in, and whether hits count right now (hits.lua).
+  -- Who is in, and whether contacts count right now (hits.lua, incidents.lua).
   if race.hitsSync then race.hitsSync() end
+  if race.incidentsSync then race.incidentsSync() end
   -- The Garage List goes out on RM_Garage when it changes. KEPT, OFF:
   -- race.garageOnUpdate = true puts it on every push for a pre-RM_Garage client.
   local garageInfo = race.garageOnUpdate and garageSnapshot and garageSnapshot() or {}
@@ -2407,6 +2409,7 @@ function auth.welcome(pid, role)
   MP.TriggerClientEvent(pid, 'RM_LoginResult', Util.JsonEncode({
     success = true, role = role,
   }))
+  if race.incidentsSend then race.incidentsSend(pid) end
   -- An older install found beside this one at boot: until a restart, two
   -- copies are running, and the admin is the one who can restart.
   if race.oldInstallNote then MP.SendChatMessage(pid, race.oldInstallNote) end
@@ -5748,6 +5751,7 @@ local function releaseField(pacing)
     seconds  = race.pitStopPenaltySeconds,
   }
   if race.hitsStart and not isQualiSession() then race.hitsStart('race') end
+  if race.incidentsStart and not isQualiSession() then race.incidentsStart() end
   broadcastState()
   if race.pitStopRun.required > 0 then
     MP.SendChatMessage(-1, '[PhoenixRM] ' .. race.pitStopRuleText() .. '.')
@@ -7276,6 +7280,8 @@ function RM_onProgress(pid, rawData)
   if type(rawData) ~= 'string' or rawData == '' then return end
   local ok, data = pcall(Util.JsonDecode, rawData)
   if not ok or type(data) ~= 'table' then return end
+  -- What became of the car after a contact, whichever lap it was on.
+  if data.aft and race.contacts then race.contacts.fate(pid, data.aft) end
 
   -- A report from another lap than the server's is dropped (positions would
   -- flicker at every crossing).
@@ -9200,6 +9206,7 @@ function RM_onRequestState(pid, rawData)
   auth.signInAccount(pid)
   broadcastState(pid)
   if race.contactsJoined then race.contactsJoined(pid) end
+  if race.incidentsSend and isAuthenticated(pid) then race.incidentsSend(pid) end
   -- ...and the track, so a late arrival gets the gates. Not to a client that
   -- has one: a UI reload asks again, and the public track would replace its
   -- practice or private editor track.
@@ -12566,10 +12573,25 @@ end)()
   race.contacts = mod
   mod.init({
     players = players, requireFull = auth.requireFull, isFull = auth.isFull, makeDirectory = makeDirectory,
-    -- Filled in by hits.lua's block below, when it loads.
+    -- Filled in by the blocks of hits.lua and incidents.lua below, when they load.
     hitRules = function () return race.hitsRules and race.hitsRules() end,
-    onContact = function (c) if race.hitsContact then race.hitsContact(c) end end,
-    onTick = function () if race.hitsTick then race.hitsTick() end end,
+    onContact = function (c)
+      if race.hitsContact then race.hitsContact(c) end
+      if race.incidentsContact then race.incidentsContact(c) end
+    end,
+    onTick = function ()
+      if race.hitsTick then race.hitsTick() end
+      if race.incidentsTick then race.incidentsTick() end
+    end,
+    gradeKph = function () return race.hitMediumKph, race.hitHeavyKph end,
+    -- For those two (contacts.roll). live is nil once that session is over, and
+    -- false while it is under way but no contact counts.
+    field = function (kind) return kind == 'derby' and derbyMod.field() or players end,
+    live = function (kind)
+      if kind == 'derby' then return derbyMod.live() end
+      if race.phase ~= 'racing' then return nil end
+      return not (race.pacing or race.caution or race.cautionPending or race.restartPending or race.flag == 'red')
+    end,
     pushAdmins = function ()
       for pid in pairs(authenticatedPlayers) do broadcastState(pid) end
     end,
@@ -12660,19 +12682,29 @@ end)()
         MP.TriggerClientEvent(pid, 'RM_Notice', Util.JsonEncode({ kind = 'session', msg = title, sub = text }))
       end
     end,
-    field = function (kind) return kind == 'derby' and derbyMod.field() or players end,
-    -- nil: that session is over. false: under way, but no hit counts now.
-    live = function (kind)
-      if kind == 'derby' then return derbyMod.live() end
-      if race.phase ~= 'racing' then return nil end
-      return not (race.pacing or race.caution or race.cautionPending or race.restartPending or race.flag == 'red')
-    end,
+    field = race.contacts.host.field,
   })
   race.hitsRules, race.hitsContact, race.hitsTick = mod.rules, mod.contact, mod.tick
   race.hitsStart, race.hitsFinish, race.hitsSync = mod.start, mod.finish, mod.sync
   race.hitsDown, race.hitsBoard, race.hitsWire = mod.down, mod.board, mod.wire
   race.hitsBest, race.hitsAnnounce, race.hitsResults = mod.best, mod.announce, mod.results
   race.hitsLast = function () return mod.last end
+end)()
+
+-- ===========================================================================
+-- RACE CONTROL'S CONTACTS LIST (incidents.lua): a race's contacts, and which of
+-- them look like incidents. It decides nothing and penalizes nobody. Without
+-- it, or without contacts.lua, there is no list.
+-- ===========================================================================
+;(function ()
+  local mod = race.contacts and race.optional('incidents', 'there is no contacts list for race control')
+  if not mod then return end
+  mod.init({
+    race = race, contacts = race.contacts, displayName = displayName, players = players,
+    admins = function () return authenticatedPlayers end,
+  })
+  race.incidentsStart, race.incidentsSync, race.incidentsTick = mod.start, mod.sync, mod.tick
+  race.incidentsContact, race.incidentsPlace, race.incidentsSend = mod.contact, mod.place, mod.send
 end)()
 
 -- ===========================================================================

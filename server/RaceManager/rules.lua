@@ -153,8 +153,19 @@ local SPEC = {
   { 'hitDerbyWinner', 'bool', default = false },
   { 'hitCup', 'bool', default = false },
   { 'hitDoorFoul', 'bool', default = false },
+  -- The closing speed, in km/h, that makes a contact medium and heavy: for the
+  -- scores and for race control's list.
+  { 'hitMediumKph', 'int', 1, 300, default = 20 },
+  { 'hitHeavyKph', 'int', 1, 300, default = 45 },
+  -- Race control's list of contacts, and how long after one a spin, a stop or a
+  -- lost place makes it an incident (incidents.lua).
+  { 'incidentList', 'bool', default = false },
+  { 'incidentSeconds', 'int', 1, 15, default = 5 },
 }
 M.SPEC = SPEC
+
+-- The rules about contacts: set from the panel by key, and in config.json.
+function M.aboutContacts(key) return key:match('^hit') ~= nil or key:match('^incident') ~= nil end
 
 local function rulesFile() return host.DATA_DIR .. '/rules.json' end
 
@@ -551,12 +562,12 @@ function M.init(h)
   host, race, CFG = h, h.race, h.CFG
   loaded, dirty = false, false
   sets, written, active, atDefaults, wireCache = {}, {}, nil, false, nil
-  -- The hit rules, which main.lua's own tables do not carry: it reads and writes
+  -- The contact rules, which main.lua's own tables do not carry: it reads and writes
   -- them in config.json from this list. The other rules with a `default` are
   -- not in config.json, and stay out of it.
   M.OWN = {}
   for _, s in ipairs(SPEC) do
-    if s[1]:match('^hit') then
+    if M.aboutContacts(s[1]) then
       M.OWN[#M.OWN + 1] = s
       if CFG[s[1]] == nil then CFG[s[1]] = s.default end
     end

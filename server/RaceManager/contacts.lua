@@ -12,9 +12,9 @@
 --   lab  the Contact Lab (contactlab.lua): one admin's own cars against each
 --        other, alone on the server, on the scoreboard kept here and nowhere
 --        else. Never results, the cup, Discord or the League Manager.
--- Neither changes anything about a race. hits.lua is the third: it runs the
--- same detection through a derby or a race that scores hits (M.score), beside
--- the log or without it.
+-- Neither changes anything about a race. hits.lua and incidents.lua run the same
+-- detection through a session that scores hits or lists its contacts (M.score),
+-- beside the log or without it.
 --
 -- Loaded with pcall(require) and installed through M.init, like prlm.lua: the
 -- RM_* globals are defined there, not at file scope.
@@ -32,7 +32,8 @@ M.RECENT = 12         -- contacts the panel lists
 -- HOW A HIT IS GRADED, all of it. The speeds and damage are starting values, to
 -- be set from what the lab measures.
 M.GRADES = {
-  mediumKph = 20, heavyKph = 45,          -- closing speed at the touch
+  mediumKph = 20, heavyKph = 45,          -- closing speed at the touch, unless the
+                                          -- rules say otherwise (hitMediumKph)
   mediumDamage = 5000, heavyDamage = 30000, -- the worse car's, in the game's figure
   attacker = 0.65,                        -- share of the closing speed that makes an attacker
   still = 0.5,                            -- m/s: closing slower than this is nobody's hit
@@ -57,7 +58,9 @@ M.SCENARIOS = {
 local ZONES = { front = true, rear = true, left = true, right = true }
 
 M.on = nil            -- nil | 'log' | 'lab'
-M.scoring = false     -- hits.lua is scoring a session on these contacts
+M.scoring = false     -- a session is running on these contacts (M.score)
+M.FOLLOW = 5          -- seconds after a contact, in the lab, that a car's fate counts
+M.SLACK = 0.3         -- seconds two reports of one moment may disagree by
 M.file = nil          -- the CSV this log writes
 M.pending = {}        -- reports waiting for the other side
 M.stats = nil
@@ -67,6 +70,8 @@ local rate = {}       -- pid -> { at, n }
 local confirmed = {}  -- pair key -> touch times of its confirmed contacts
 local scored = {}     -- "<attacker>><victim>" -> when that last scored
 local recent = {}     -- newest first
+local users = {}      -- who runs a session on them: 'hits', 'incidents'
+local fates = {}      -- car -> what became of it after a touch: { what, at }
 local serial = 0
 local dirty = false
 
@@ -149,6 +154,55 @@ local function round(v, n)
 end
 
 -- ---------------------------------------------------------------------------
+-- Who was in a session, and when a contact in it counted
+-- ---------------------------------------------------------------------------
+-- A contact is judged up to EXPIRE seconds after it happened, so what counts is
+-- how things stood then: the crash that brings the caution out still counts.
+local IN = {
+  race = function (rec) return rec.status == 'racing' and not rec.joinOut end,
+  derby = function (rec) return rec.status == 'alive' or rec.status == 'winner' end,
+}
+
+function M.roll(kind)
+  local R = {}
+  local since, out, quiet, quietFrom = {}, {}, {}, nil
+  -- From every broadcast. False once that session is over.
+  function R.sync()
+    local live = host.live(kind)
+    if live == nil then return false end
+    local now = M.now()
+    if not live then
+      quietFrom = quietFrom or now
+    elseif quietFrom then
+      quiet[#quiet + 1] = { quietFrom, now }
+      quietFrom = nil
+    end
+    for pid, rec in pairs(host.field(kind)) do
+      if IN[kind](rec) then
+        since[pid], out[pid] = since[pid] or now, nil
+      elseif since[pid] and not out[pid] then
+        out[pid] = now
+      end
+    end
+    return true
+  end
+  -- 'in', 'out', or nil for a car that was not part of it yet, or at all.
+  function R.was(pid, at)
+    if not since[pid] or at < since[pid] then return nil end
+    return out[pid] and at >= out[pid] and 'out' or 'in'
+  end
+  -- Under a caution, a red flag or on the pace lap.
+  function R.quiet(at)
+    if quietFrom and at >= quietFrom then return true end
+    for _, q in ipairs(quiet) do
+      if at >= q[1] and at < q[2] then return true end
+    end
+    return false
+  end
+  return R
+end
+
+-- ---------------------------------------------------------------------------
 -- Judging one contact
 -- ---------------------------------------------------------------------------
 -- p and q: the two games' reports of it (q nil: one game's alone). Each car's
@@ -165,6 +219,8 @@ function M.judge(p, q)
   -- driver sits.
   c.stillA, c.stillB = p.still, q and q.still or nil
   c.doorA, c.doorB = p.door, q and q.door or false
+  c.lapA, c.lapB = tonumber(p.lap), q and tonumber(q.lap) or nil
+  c.cp, c.dist = p.cp, p.dist
   local G = M.GRADES
   c.share = closing > 0 and round(math.min(math.max(aIn / closing, 0), 1), 2) or 0.5
   if closing >= G.still then
@@ -172,11 +228,69 @@ function M.judge(p, q)
     elseif bIn / closing >= G.attacker then c.by = c.b end
   end
   -- The speed grades it; damage well past that grade lifts it one step.
-  local bySpeed = c.kph >= G.heavyKph and 3 or c.kph >= G.mediumKph and 2 or 1
+  local medium, heavy = G.mediumKph, G.heavyKph
+  if host and host.gradeKph then
+    local m, h = host.gradeKph()
+    medium, heavy = m or medium, h or heavy
+  end
+  local bySpeed = c.kph >= heavy and 3 or c.kph >= medium and 2 or 1
   local dmg = math.max(c.dmgA or 0, c.dmgB or 0)
   local byDamage = dmg >= G.heavyDamage and 3 or dmg >= G.mediumDamage and 2 or 1
   c.severity = ({ 'light', 'medium', 'heavy' })[byDamage > bySpeed and bySpeed + 1 or bySpeed]
   return c
+end
+
+-- Why it was that car, in words, for a person to decide by: "closing 25 km/h
+-- faster, front into rear". nil when one game alone saw the contact: nothing is
+-- held against anyone on that.
+local SIDE = { front = 'front', rear = 'rear', left = 'left side', right = 'right side' }
+function M.cause(c)
+  if not c.confirmed then return nil end
+  local first = c.by ~= c.b
+  local zones = first and SIDE[c.zoneA] .. ' into ' .. SIDE[c.zoneB] or SIDE[c.zoneB] .. ' into ' .. SIDE[c.zoneA]
+  if not c.by then return string.format('both cars, closing at %.0f km/h, %s', c.kph, zones) end
+  local share = first and c.share or 1 - c.share
+  local still = first and c.stillB or not first and c.stillA or 0
+  if still >= 1 then return string.format('hit a standing car at %.0f km/h, %s', c.kph, zones) end
+  if share >= 0.995 then return string.format('closing %.0f km/h faster, %s', c.kph, zones) end
+  return string.format('%.0f%% of the %.0f km/h they closed at, %s', share * 100, c.kph, zones)
+end
+
+-- ---------------------------------------------------------------------------
+-- What became of a car after a touch
+-- ---------------------------------------------------------------------------
+-- { car, spin = seconds ago, off, stop, reset }, from that car's own game: on
+-- its RM_Progress in a race, on RM_ContactLab in the lab.
+M.FATES = { 'spin', 'off', 'stop', 'reset' }
+function M.fate(pid, d)
+  if not (M.scoring or M.on == 'lab') or type(d) ~= 'table' then return end
+  if carOf(d.car) ~= tonumber(pid) then return end
+  local now, list = M.now(), {}
+  for _, e in ipairs(fates[d.car] or {}) do
+    if now - e.at < 30 then list[#list + 1] = e end
+  end
+  for _, what in ipairs(M.FATES) do
+    local ago = within(d[what], 10)
+    if ago and ago >= 0 and #list < 20 then list[#list + 1] = { what = what, at = now - ago } end
+  end
+  fates[d.car] = list
+  dirty = dirty or M.on == 'lab'
+end
+
+-- What became of either car within `seconds` of a contact: { car, what }, each
+-- thing once.
+function M.followed(c, seconds)
+  local out, seen = {}, {}
+  for _, car in ipairs({ c.a, c.b }) do
+    for _, e in ipairs(fates[car] or {}) do
+      local key = car .. e.what
+      if not seen[key] and e.at >= c.at - M.SLACK and e.at <= c.at + seconds + M.SLACK then
+        seen[key] = true
+        out[#out + 1] = { car = car, what = e.what }
+      end
+    end
+  end
+  return out
 end
 
 -- What a contact is worth: { [car] = points }, and { [car] = why } for each
@@ -388,6 +502,11 @@ local function read(pid, data)
     zone = ZONES[data.zone] and data.zone, ozone = ZONES[data.ozone] and data.ozone, inf = data.inf == true,
     still = data.still == nil and 0 or within(data.still, 1e5), door = data.door == true,
   }
+  -- Where it was, for race control. Left out when it is not a place.
+  local lap, cp, dist = within(data.lap, 1e4), within(data.cp, 500), within(data.dist, 1e6)
+  if lap and lap >= 0 then r.lap = math.floor(lap) end
+  if cp and cp >= 0 then r.cp = math.floor(cp) end
+  if dist and dist >= 0 then r.dist = dist end
   if not (r.own and r.oth) then return nil, 'a speed no car reaches' end
   if not r.dmg or r.dmg < 0 then return nil, 'a damage figure that cannot be' end
   if not r.ago or r.ago < 0 or not r.still or r.still < 0 then return nil, 'a time that cannot be' end
@@ -436,7 +555,7 @@ function M.report(pid, raw)
   end
   M.stats.reports = M.stats.reports + 1
   rep.at = now - rep.ago
-  rep.name, rep.otherName, rep.lap = nameOf(pid), nameOf(to), lapOf(pid)
+  rep.name, rep.otherName, rep.lap = nameOf(pid), nameOf(to), rep.lap or lapOf(pid)
   M.sweep(now)
   pairUp(rep)
 end
@@ -450,7 +569,7 @@ local function fresh()
   scored, recent, serial = {}, {}, 0
   -- A session being scored has reports of its own waiting: a log started beside
   -- it must not drop them.
-  if not M.scoring then M.pending, rate, confirmed = {}, {}, {} end
+  if not M.scoring then M.pending, rate, confirmed, fates = {}, {}, {}, {} end
 end
 
 local function ticking(want)
@@ -475,9 +594,12 @@ local function stop(why)
   push()
 end
 
--- Detection for a session that scores hits (hits.lua), beside the log or alone.
+-- Detection for a session that scores its hits (`who`: 'hits') or lists its
+-- contacts ('incidents'), beside the log or alone. On until neither wants it.
 -- To the games it is the same 'on'.
-function M.score(want)
+function M.score(want, who)
+  users[who] = want or nil
+  want = next(users) ~= nil
   if want == M.scoring then return end
   if want then
     if M.on == 'lab' then stop('a session is starting') end
@@ -566,6 +688,7 @@ function M.labEvent(pid, raw)
     lab.score, lab.results, lab.last, scored, recent = {}, {}, nil, {}, {}
     return push()
   end
+  if data.what == 'after' then return M.fate(pid, data) end
   local id = within(data.run, 1e6)
   if data.what == 'run' then
     local s = scenario(data.scenario)
@@ -622,9 +745,12 @@ local function row(c)
     if c.why and c.why[car] == 'again' then again = true end
   end
   table.sort(points, function (x, y) return x.car < y.car end)
+  -- What race control's list would make of it (incidents.lua).
+  local after = c.confirmed and M.followed(c, M.FOLLOW) or {}
   return { n = c.n, t = c.time, a = c.a, b = c.b, by = c.by, za = c.zoneA, zb = c.zoneB, kph = c.kph, share = c.share,
     da = c.dmgA, db = c.dmgB, sev = c.severity, ok = c.confirmed, inf = c.inferred or nil,
-    pts = points, again = again or nil,
+    pts = points, again = again or nil, cause = M.cause(c), after = after,
+    inc = c.confirmed and (c.severity ~= 'light' or #after > 0) or nil,
     door = (c.doorA and c.a or c.doorB and c.b) or nil }
 end
 

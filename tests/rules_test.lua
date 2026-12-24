@@ -235,10 +235,12 @@ do
   -- The hit rules, which only rules.lua lists, are in the file like the rest.
   check(cfg:find('"hitsDerby":%s*false') and cfg:find('"hitTakedown":%s*10'), 'config.json is written with the hit rules')
   write(CONFIG, (cfg:gsub('"hitsDerby":%s*false', '"hitsDerby": true'):gsub('"hitLight":%s*[%d%.]+', '"hitLight": 2.4')
-    :gsub('"hitHeavy":%s*[%d%.]+', '"hitHeavy": 5000')))
+    :gsub('"hitHeavy":%s*[%d%.]+', '"hitHeavy": 5000')
+    :gsub('"incidentList":%s*false', '"incidentList": true'):gsub('"hitMediumKph":%s*%d+', '"hitMediumKph": 25')))
   reboot()
   s = state()
   check(s.hitRules.hitsDerby == true and s.hitRules.hitLight == 2.5, 'set there, they are the rules, to the half point')
+  check(s.hitRules.incidentList == true and s.hitRules.hitMediumKph == 25, 'the contacts list and its grades too')
   check(s.hitRules.hitHeavy == 5 and s.maxResets == 3, 'one out of range keeps its default, and no other rule moves')
   write(CONFIG, cfg)
   reboot()
