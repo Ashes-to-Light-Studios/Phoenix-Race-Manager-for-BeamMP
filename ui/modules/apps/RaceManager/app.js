@@ -2838,7 +2838,8 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             if (typeof data.dragStrip === 'boolean') { $scope.dragStrip = data.dragStrip; }
           }
           if (typeof data.layoutName === 'string') { $scope.loadedLayout = data.layoutName; }
-          var rows = data.drivers || [];
+          // {} offline, where Lua sends no drivers.
+          var rows = toArray(data.drivers);
           $scope.everyDriver = rows;
           $scope.drivers = rows.filter(function (d) { return !d.unlisted; });
           $scope.notInField = rows.filter(function (d) { return !!d.unlisted; });
@@ -3327,8 +3328,8 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       $scope.$on('RaceManagerRoute', function (event, data) {
         if (!data) { return; }
         $scope.$evalAsync(function () {
-          $scope.routeWaypoints = data.waypoints || [];
           // Through toArray, not `|| []`: an empty Lua table arrives as {}.
+          $scope.routeWaypoints = toArray(data.waypoints);
           $scope.pitRoute = toArray(data.pitRoute);
           // The lane's mouth and its exit. Both optional signs: the stalls are
           // drawn by distance from the car, not by which gate it crossed.
@@ -5902,7 +5903,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       $scope.$on('RaceManagerUpload', function (event, data) {
         $scope.$evalAsync(function () {
           if (!data || typeof data !== 'object') { return; }
-          if (!data.files) { data.files = []; }
+          data.files = toArray(data.files);
           $scope.uploadUi.local = data;
         });
       });
