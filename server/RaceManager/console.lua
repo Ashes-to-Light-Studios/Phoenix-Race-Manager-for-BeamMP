@@ -36,10 +36,26 @@ M.GROUPS = {
   { 'pits',     'pit lane, stops and services' },
   { 'tires',    'tire wear, tire heat and brake cooling' },
   { 'joker',    'rallycross joker lap' },
+  { 'hits',     'hits and takedowns, in derbies and banger races' },
   { 'server',   'voting, results and names' },
 }
 
 M.SETTINGS = {
+  hits = {
+    { 'derby-hits',       'hitsDerby',       'score hits and takedowns in a derby' },
+    { 'race-hits',        'hitsRace',        'score hits in a race' },
+    { 'hit-light',        'hitLight',        'points for a light hit' },
+    { 'hit-medium',       'hitMedium',       'points for a medium hit' },
+    { 'hit-heavy',        'hitHeavy',        'points for a heavy hit' },
+    { 'hit-mutual',       'hitMutual',       'percent of those each car gets for a mutual hit' },
+    { 'hit-takedown',     'hitTakedown',     'points for a takedown' },
+    { 'hit-out',          'hitOut',          'points for hitting a car already out' },
+    { 'hit-repeat',       'hitRepeatSeconds', 'seconds before the same car scores on the same car again' },
+    { 'takedown-time',    'hitTakedownSeconds', 'seconds before a car stopped that a hit still took it down' },
+    { 'derby-on-points',  'hitDerbyWinner',  'the most points win a derby, not the last car standing' },
+    { 'hits-in-cup',      'hitCup',          'race hit points count toward the cup' },
+    { 'door-foul',        'hitDoorFoul',     'a hit on the driver\'s door scores nothing and is flagged' },
+  },
   race = {
     { 'laps',             'totalLaps',       'laps in a race' },
     { 'race-time',        'raceTimeLimit',   'race clock, 0 for a race to laps', 'time' },

@@ -137,8 +137,15 @@ update.
 - `status`: `finished`, `dnf`, `dsq`, `dns`. The text file's reason
   ("Disconnected (was P3)") goes in `reason`.
 - `derby` sessions add `eliminated_order` and how each car went out. PRLM's
-  derby scoring wants **takedowns** (who wrecked whom); PRM does not credit
-  those today. See **Contacts** below.
+  derby scoring wants **takedowns** (who wrecked whom). A derby that scored hits
+  sends them: `takedowns` on each row, and a session list of
+  `{ driver, victim, at_ms, how }`, `how` being `demolished` or `out of bounds`.
+  See **Contacts** below.
+- A session that scored hits adds `hits`, `hit_points` and, with the door foul
+  on, `door_fouls` to each row, and `awards.most_lethal` (derby) or
+  `awards.best_wrecker` (race). `decided_on: "points"` marks a derby won on
+  points: `result` is then still `winner` for the first row, which may have an
+  `out_at_ms`. None of these fields is there when hits were not scored.
 - `contacts` (once Contacts exists): per session, each contact's time, lap,
   place on the track, the two drivers, how hard, and whether both games saw
   it; per row, a contact count.
@@ -260,8 +267,8 @@ counted twice per game.
   confirmed or not) with **Watch** for each, and the count beside each driver.
 - In the results: a contact count per driver, filling PRLM's **Inc** column.
 - In a Demo Derby: **takedowns**, credited to the last car to make a confirmed
-  contact with a car in the few seconds before it was eliminated. That fills
-  PRLM's Takedowns column and Most Lethal bonus.
+  hit on a car in the few seconds before it stopped for good, or left the arena.
+  That fills PRLM's Takedowns column and Most Lethal bonus.
 - In PRLM: each confirmed contact as a **draft incident** for the stewards.
 
 **Phase 1 is built**: detection, who hit whom, how hard, and a way to test it
@@ -272,9 +279,14 @@ build)* in the reference). It reads the game map's per-car collision list
 on 0.41: one player's lab run passed all six scenarios (2026-12-23). A game that
 lacks them reports *unsupported* and falls back to outlines and damage.
 
-Next, in order: scoring in derbies and banger races (phase 2), and the log below
-with two or more players, which is the only thing that can show two games agree;
-then incidents in race control (phase 3).
+**Phase 2 is built**, all of it off by default: hits and takedowns in a derby, a
+hit score beside a race, the awards, a derby won on points and hit points in the
+cup (`server/RaceManager/hits.lua`; *Hits and takedowns* in the reference). It
+has run in the headless tests only. Every scored session prints how many contacts
+both games saw, which is what a session with two or more players has to show:
+under about 80%, the scores are not to be trusted.
+
+Next: that session, then incidents in race control (phase 3).
 
 **The spike.** Two or three games on a BeamMP server with a test build that only
 logs: does each game see its own contacts with remote cars, how often do the

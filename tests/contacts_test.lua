@@ -347,7 +347,7 @@ check(r.lab and #r.lab.score == 2 and r.lab.score[1].car == '0-0', 'the scoreboa
 check(#r.lab.recent == 7 and r.lab.recent[1].ok == false and r.lab.recent[2].by == nil and r.lab.recent[2].ok,
   'the contacts are too, newest first')
 check(r.lab.recent[1].da == 500 and r.lab.recent[1].db == nil, 'an unconfirmed one has one car\'s damage')
-check(r.labBy == 'Guest_A' and #r.lab.scenarios == 6, 'with the scenarios')
+check(r.labBy == 'Guest_A' and #r.lab.scenarios == 7, 'with the scenarios')
 
 -- Another full admin sees that it is open, not the board, and may close it.
 RM_onLogin(2, '{"password":"phoenix"}')

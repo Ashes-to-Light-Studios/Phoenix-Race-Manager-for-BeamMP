@@ -148,6 +148,15 @@ check(sitStillUntilReported('RM_DerbyDemolished'),
 check(countSent('RM_DerbyDemolished') == 1,
   'exactly once (got ' .. countSent('RM_DerbyDemolished') .. ')')
 
+-- When it stopped, for whose takedown it is: since it came to rest, start grace
+-- and all, so never less than the ten seconds of the timer.
+local function agoOf(event)
+  for i = #sent, 1, -1 do
+    if sent[i].event == event then return tonumber(tostring(sent[i].payload):match('^{"ago":(%d+%.%d+)}$')) end
+  end
+end
+check((agoOf('RM_DerbyDemolished') or 0) > 10, 'and says how long ago it stopped (' .. tostring(agoOf('RM_DerbyDemolished')) .. ')')
+
 -- ...and NOT AGAIN while the ruling is outstanding. The round trip takes time
 -- and the car is still stopped throughout it; without a hold-off the same timer
 -- would spend every life the driver had in the space of a second.
@@ -191,6 +200,8 @@ derbyState('running', 'alive', {
 check(sitStillUntilReported('RM_DerbyDisqualified', 20),
   'the out-of-bounds timer works after a life too -- it is policed by the same '
     .. 'loop behind the same latch, so it died the same death')
+check(math.abs((agoOf('RM_DerbyDisqualified') or 0) - 5) < 0.2, 'and says how long ago it left the arena ('
+  .. tostring(agoOf('RM_DerbyDisqualified')) .. ')')
 
 -- ---------------------------------------------------------------------------
 -- THE RULING IS AN ELIMINATION: policing stops, and stays stopped
@@ -220,6 +231,18 @@ check(countSent('RM_DerbyDemolished') == n,
   'the grace is re-armed when the broadcast is what resumes policing, so the '
     .. 'next life is not spent in the same second (got '
     .. (countSent('RM_DerbyDemolished') - n) .. ' extra)')
+
+-- A shove restarts it: the time given is since the car last came to rest (20 s:
+-- the ten nobody sees, then the countdown), not the 32 since it first did.
+derbyState('idle', 'alive')
+derbyState('running', 'alive')
+own.vx, own.vy, own.vz = 0, 0, 0
+frames(12.0)
+own.vx = 5
+frames(0.5)
+check(sitStillUntilReported('RM_DerbyDemolished'), 'stopped again after a shove')
+check(agoOf('RM_DerbyDemolished') > 19.5 and agoOf('RM_DerbyDemolished') < 21, 'counted from the shove, not the first stop ('
+  .. tostring(agoOf('RM_DerbyDemolished')) .. ')')
 
 -- ---------------------------------------------------------------------------
 -- The respawn ghost reaches EVERY client

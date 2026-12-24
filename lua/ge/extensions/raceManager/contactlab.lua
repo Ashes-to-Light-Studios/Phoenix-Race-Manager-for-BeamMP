@@ -266,6 +266,11 @@ M.SCENARIOS = {
   tbone = function (a, b)
     return { { f = 0, hf = 1, v = 12 }, { f = a.hl + b.hw, hr = 1, v = 4 } }
   end,
+  -- The same from its driver's side, the nose at the seat.
+  door = function (a, b, _, seat)
+    local hr = seat.side == 'right' and 1 or -1
+    return { { f = 0, hf = 1, v = 12 }, { f = a.hl + b.hw, r = -hr * seat.along, hr = hr, v = 2 } }
+  end,
   -- Side by side; car 1 leans over. Car 2 a little ahead, so car 1's front
   -- corner meets its side and not the other way about.
   rub = function (a, b)
@@ -345,9 +350,14 @@ local function start(id)
   for i = 1, need do
     if not pose(list[i]) then return say('Car ' .. i .. ' could not be read. Try again.') end
   end
+  local seat = {}
+  if id == 'door' then
+    seat.along, seat.side = host.contacts.seat(list[2].car, pose(list[2]))
+    if not seat.along then return say('The game does not say where car 2\'s driver sits. Try another car.') end
+  end
   setAct(nil)
   if not stage and not setStage() then return end
-  local plan = build(list[1].car, list[2].car, list[3] and list[3].car)
+  local plan = build(list[1].car, list[2].car, list[3] and list[3].car, seat)
   local back = plan.rub and 0 or T.RUNUP
   for _, p in ipairs(plan) do
     p.hf, p.hr, p.r = p.hf or 0, p.hr or 0, p.r or 0
@@ -510,7 +520,11 @@ local function save(verdict)
     'lags=' .. table.concat(run.lags, ','),
   }
   for i, c in ipairs(run.cars) do
+    local s = pose(c)
+    local along, side = nil, nil
+    if s then along, side = host.contacts.seat(c.car, s) end
     out[#out + 1] = string.format('car=%d %s %s %.3f %.3f', i, c.sid, c.name:gsub('%s', '_'), c.car.hl, c.car.hw)
+      .. (along and string.format(' %.3f %s', along, side) or '')
   end
   out[#out + 1] = 'frames=' .. #run.frames
   for _, f in ipairs(run.frames) do out[#out + 1] = f end

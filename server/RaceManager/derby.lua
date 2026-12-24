@@ -134,6 +134,11 @@ local derby = {
   wallDepth  = 1.5,                 -- how far it drops below the boundary plane
   startPositions = {},  -- derby starting grid { x, y, z, hx, hy }, slot 1 first
   winner    = nil,      -- winner's name once decided
+  -- This derby is decided on hit points (hits.lua), fixed at GO; who was last
+  -- standing in it; and its Most Lethal, for the board.
+  byPoints  = false,
+  survivor  = nil,
+  lethal    = nil,
   -- The saved arena on screen, for the Layouts menu's LOADED tag. Every edit to
   -- the boundary, the grid or the wall clears it: it is no saved arena then.
   arena     = nil,
@@ -281,6 +286,10 @@ local function derbyClassification()
     list[#list + 1] = rec
   end
   table.sort(list, function (a, b)
+    if derby.byPoints then
+      local pa, pb = a.hit and a.hit.p or 0, b.hit and b.hit.p or 0
+      if pa ~= pb then return pa > pb end
+    end
     local rank = { winner = 0, alive = 1, eliminated = 2 }
     local ra, rb = rank[a.status] or 3, rank[b.status] or 3
     if ra ~= rb then return ra < rb end
@@ -291,6 +300,7 @@ local function derbyClassification()
 end
 
 local function broadcastDerbyState(targetPid)
+  if race.hitsSync then race.hitsSync() end
   MP.TriggerClientEvent(targetPid or -1, 'RM_DerbyUpdate', Util.JsonEncode({
     rmProtocol = RM_PROTOCOL,
     derbyPhase = derby.phase,
@@ -314,6 +324,10 @@ local function broadcastDerbyState(targetPid)
     startPositions = derby.startPositions,
     winner     = derby.winner,
     arena      = derby.arena,
+    -- A hit score to show, whether it decides the winner, and Most Lethal.
+    hitsOn     = race.hitsBoard and race.hitsBoard('derby', derby.phase == 'finished') or nil,
+    byPoints   = derby.byPoints or nil,
+    lethal     = derby.lethal,
     players    = derbyClassification(),
   }))
 end
@@ -343,6 +357,7 @@ local function buildDerbyResultsText(cupRound)
   add(' ' .. os.date('%Y-%m-%d %H:%M:%S'))
   add(string.format(' Duration: %s | Drivers: %d | OOB limit: %gs | Stop limit: %gs',
     derbyFmtTime(derby.time), #list, derby.oobLimit, derby.demoLimit))
+  if derby.byPoints then add(' Winner: the most hit points') end
   add('==================================================')
   add('')
   -- The resets column only appears when the derby actually limited them.
@@ -351,19 +366,22 @@ local function buildDerbyResultsText(cupRound)
   for i, rec in ipairs(list) do
     local result, elimAt
     if rec.status == 'winner' then
-      result, elimAt = 'WINNER', 'survived'
+      -- On points, a car that went out can win.
+      result, elimAt = 'WINNER', rec.elimTime and derbyFmtTime(rec.elimTime) or 'survived'
     elseif rec.status == 'alive' then
-      result, elimAt = 'Still running', '-'
+      result, elimAt = rec.id == derby.survivor and 'Last standing' or 'Still running', '-'
     else
       result, elimAt = rec.reason or 'Eliminated', derbyFmtTime(rec.elimTime)
     end
     local resetVal = derby.maxResets >= 0
       and string.format(' %-6s', (rec.resets or 0) .. '/' .. derby.maxResets) or ''
-    local tag = rec.status == 'winner' and '  << LAST MAN STANDING' or ''
+    local tag = rec.status ~= 'winner' and '' or derby.byPoints and rec.id ~= derby.survivor
+      and '  << WINNER ON POINTS' or '  << LAST MAN STANDING'
     add(string.format('P%-4d %-22s %-14s %-13s%s%s%s',
       i, displayName(rec), result, elimAt, resetVal, aliasNote(rec), tag))
   end
   if #list == 0 then add('(no drivers)') end
+  for _, l in ipairs(race.hitsResults and race.hitsResults('derby', list) or {}) do add(l) end
   -- The cup section, as a race's results file has.
   local cupLines = cupResultsLines and cupResultsLines(cupRound) or nil
   for _, l in ipairs(cupLines or {}) do add(l) end
@@ -404,8 +422,27 @@ function derby.armEnd(reason)
   broadcastDerbyState()
 end
 
+-- The winner of a derby decided on points, once the last takedown is in. Equal
+-- points go to whoever lasted longer; with no points at all, to the last car
+-- standing, as ever.
+function derby.decide()
+  local alive, last = 0, nil
+  for _, r in pairs(derbyPlayers) do
+    if r.status == 'alive' then alive, last = alive + 1, r end
+  end
+  derby.survivor = alive == 1 and last.id or nil
+  local top = derbyClassification()[1]
+  if not (top and top.hit and (top.hit.p or 0) > 0) then top = alive == 1 and last or nil end
+  if not top then return end
+  top.status = 'winner'
+  derby.winner = displayName(top)
+end
+
 local function finishDerby(reason)
   derby.phase = 'finished'
+  if race.hitsFinish then race.hitsFinish() end
+  if derby.byPoints then derby.decide() end
+  derby.lethal = race.hitsAnnounce and race.hitsAnnounce('derby', derbyClassification()) or nil
   -- Cleared HERE, where every ending funnels: an endsAt left set by ending
   -- during the cool-down made the NEXT derby born over (every car stood down,
   -- then demolished by the stopped timer).
@@ -420,7 +457,9 @@ local function finishDerby(reason)
   -- to the results file: at the round cap, "the current round" is the last one.
   local cupRound = nil
   if cupOnDerbyComplete then
-    cupRound = cupOnDerbyComplete(derbyClassification(), { duration = derby.time })
+    local standing = nil
+    if derby.byPoints then standing = derby.survivor or false end
+    cupRound = cupOnDerbyComplete(derbyClassification(), { duration = derby.time, lastStanding = standing })
   end
   local ok, out = pcall(writeDerbyResults, cupRound)
   if not ok then
@@ -445,7 +484,7 @@ local function finishDerby(reason)
   if race.prlmSession then
     posted = race.prlmSession('derby', { list = derbyClassification(), duration = derby.time,
       arena = derby.arena, reason = reason, file = out and out.path,
-      name = out and out.name }) or posted
+      byPoints = derby.byPoints, name = out and out.name }) or posted
   end
   noteResultsUnsaved(out, posted)
 end
@@ -456,6 +495,9 @@ local function derbyEliminate(pid, reason)
   if derby.phase ~= 'running' then return end
   local rec = derbyPlayers[pid]
   if not rec or rec.status ~= 'alive' then return end  -- duplicate reports are no-ops
+  -- Decided on points, the survivor stays 'alive' through the cool-down: a
+  -- stopped timer running out in it must not put them out.
+  if derby.byPoints and derby.endsAt then return end
   rec.status   = 'eliminated'
   rec.reason   = reason
   rec.elimTime = derby.time
@@ -468,7 +510,9 @@ local function derbyEliminate(pid, reason)
   for _, r in pairs(derbyPlayers) do
     if r.status == 'alive' then alive = alive + 1; lastAlive = r end
   end
-  if alive == 1 then
+  if alive == 1 and derby.byPoints then
+    derby.armEnd('last man standing: ' .. displayName(lastAlive) .. ', points decide the winner')
+  elseif alive == 1 then
     lastAlive.status = 'winner'
     derby.winner = displayName(lastAlive)
     derby.armEnd('last man standing: ' .. displayName(lastAlive))
@@ -1086,6 +1130,7 @@ function RM_onDerbyFormUp(pid)
   end
   derbyPlayers = {}
   derby.winner = nil
+  derby.byPoints, derby.survivor, derby.lethal = false, nil, nil
   derby.time   = 0
   -- Belt and braces on the leak above: a derby being formed is not a derby that
   -- has been decided, whatever the last one left behind.
@@ -1217,6 +1262,8 @@ function RM_DerbyCountdownTick()
   broadcastDerbyCountdown(0)
   derby.phase = 'running'
   derby.time  = 0
+  derby.survivor, derby.lethal = nil, nil
+  derby.byPoints = race.hitsStart ~= nil and race.hitsStart('derby') and race.hitDerbyWinner == true
   MP.CreateEventTimer('RM_DerbyTick', DERBY_TICK_MS)
   broadcastDerbyState()
   local count = 0
@@ -1260,6 +1307,7 @@ function RM_onDerbyEnd(pid)
     if derby.phase == 'finished' then
       derby.phase = 'idle'
       derby.winner = nil
+      derby.byPoints, derby.survivor, derby.lethal = false, nil, nil
       derby.time = 0
       derbyPlayers = {}
       broadcastDerbyState()
@@ -1271,25 +1319,42 @@ function RM_onDerbyEnd(pid)
   for _, r in pairs(derbyPlayers) do
     if r.status == 'alive' then alive = alive + 1; lastAlive = r end
   end
-  if alive == 1 then
+  if alive == 1 and not derby.byPoints then
     lastAlive.status = 'winner'
     derby.winner = displayName(lastAlive)
   end
   finishDerby('ended by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
+-- A car's own game says it stopped, or left the arena, `ago` seconds back: what
+-- a takedown is measured from (hits.lua). Never less than the timer it had to
+-- run out; without a figure, that timer.
+function derby.wentDown(pid, raw, least, usual, how)
+  local rec = derbyPlayers[pid]
+  if derby.phase ~= 'running' or derby.endsAt or not race.hitsDown then return end
+  if not rec or rec.status ~= 'alive' then return end
+  local ok, d = pcall(Util.JsonDecode, type(raw) == 'string' and #raw < 100 and raw ~= '' and raw or '{}')
+  local ago = ok and type(d) == 'table' and tonumber(d.ago) or nil
+  if not ago or ago ~= ago then ago = usual end
+  race.hitsDown(pid, math.max(math.min(ago, derby.time + 1), least), how, derby.time)
+end
+
 -- Client self-reports: out-of-bounds timer expired.
-function RM_onDerbyDisqualified(pid)
+function RM_onDerbyDisqualified(pid, raw)
+  derby.wentDown(pid, raw, derby.oobLimit, derby.oobLimit, 'out of bounds')
   derbyEliminate(pid, 'Disqualified')
 end
 
 -- The stopped timer expired: spend a life if there is one, else eliminate. Not
 -- in derbyEliminate (also the boundary, admin and disconnect paths): a life
 -- belongs to this route alone.
-function RM_onDerbyDemolished(pid)
+function RM_onDerbyDemolished(pid, raw)
   if derby.phase ~= 'running' then return end
   local rec = derbyPlayers[pid]
   if not rec or rec.status ~= 'alive' then return end
+  if derby.byPoints and derby.endsAt then return end
+  -- The game waits 10 s before its stopped timer starts (derby.lua there).
+  derby.wentDown(pid, raw, derby.demoLimit, derby.demoLimit + 10, 'demolished')
   local left = (rec.lives or 1) - 1
   if left <= 0 then
     rec.lives = 0
@@ -1463,5 +1528,12 @@ D.getDerbyLayouts  = getDerbyLayouts
 D.entryListChanged = derbyEntryListChanged
 D.underWay         = derbyUnderWay
 D.lateEntry        = lateEntry
+-- For hits.lua: who is in it, and whether a hit counts right now (nil once it
+-- is over, false while a decided one cools down).
+function D.field() return derbyPlayers end
+function D.live()
+  if derby.phase ~= 'running' then return nil end
+  return derby.endsAt == nil
+end
 
 return D

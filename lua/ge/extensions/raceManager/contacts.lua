@@ -32,6 +32,9 @@ M.TUNE = {
   FLATS = 1,          -- between reads of our car's flat tires
   FLATS_HIT = 0.15,   -- the same while a hit is settling
   FLAT_DAMAGE = 1000, -- what the game adds to the damage figure for each flat
+  STAND = 0.7,        -- slower than this a car is standing (the derby's own figure)
+  DOOR = 0.55,        -- the driver's door reaches this far either side of the seat
+  NOSE = 0.4,         -- corners of the other car this near its closest one touch too
 }
 local T = M.TUNE
 
@@ -106,6 +109,11 @@ local function readCar(car, s)
   car.hl, car.hw = hl, hw
   s.x, s.y, s.vx, s.vy, s.hx, s.hy = x, y, v.x, v.y, d.x / n, d.y / n
   s.dmg = o and tonumber(o.damage) or 0
+  -- When it last moved, kept with the sample: by the frame a hit is seen, the
+  -- hit has moved the car.
+  if v.x * v.x + v.y * v.y >= T.STAND * T.STAND then car.movedAt = clock end
+  s.moved = car.movedAt or clock
+  car.movedAt = s.moved
 end
 
 function M.read(car, s)
@@ -202,6 +210,49 @@ local function zoneOf(s, nx, ny)
   return r >= 0 and 'right' or 'left'
 end
 
+-- Where a car's driver sits: meters ahead of its middle, and on which side.
+-- From the game's own driver camera, so a right-hand-drive car says right. nil
+-- for a car that has none.
+local function readSeat(car, a)
+  local node, _, rightDoor = core_camera.getDriverData(car.veh)
+  if not node then return nil end
+  local p, n = car.veh:getPosition(), car.veh:getNodePosition(node)
+  local dx, dy = p.x + n.x - a.x, p.y + n.y - a.y
+  local side = dx * a.hy - dy * a.hx
+  -- A seat in the middle: the side its driver climbs in on.
+  local door = rightDoor and 'right' or 'left'
+  if math.abs(side) > 0.1 then door = side > 0 and 'right' or 'left' end
+  return dx * a.hx + dy * a.hy, door
+end
+function M.seat(car, s)
+  local ok, along, door = pcall(readSeat, car, s)
+  if ok and along then return along, door end
+end
+
+-- Is it our driver's door? The seat against the corners of the other car that
+-- are nearest our side. Only a nose or a tail: two cars side by side rub all
+-- along the door, and that is not a hit on it.
+local function driverDoor(car, other, k, zone, ozone)
+  if (zone ~= 'left' and zone ~= 'right') or (ozone ~= 'front' and ozone ~= 'rear') then return false end
+  local a, b = sample(car, k), sample(other, k)
+  if not (a and b) then return false end
+  local seat, door = M.seat(car, a)
+  if zone ~= door then return false end
+  local near, lo, hi = math.huge, math.huge, -math.huge
+  local out = zone == 'right' and 1 or -1
+  local pts = {}
+  for i = 1, 4 do
+    local f, r = i < 3 and other.hl or -other.hl, i % 2 == 0 and other.hw or -other.hw
+    local x, y = b.x + b.hx * f + b.hy * r - a.x, b.y + b.hy * f - b.hx * r - a.y
+    pts[i] = { along = x * a.hx + y * a.hy, off = (x * a.hy - y * a.hx) * out }
+    near = math.min(near, pts[i].off)
+  end
+  for _, q in ipairs(pts) do
+    if q.off <= near + T.NOSE then lo, hi = math.min(lo, q.along), math.max(hi, q.along) end
+  end
+  return lo <= seat + T.DOOR and hi >= seat - T.DOOR
+end
+
 local function ghosted(car, other)
   return host.isGhost(car.id) or host.isGhost(other.id)
 end
@@ -215,6 +266,8 @@ local function begin(car, other, from, at, inferred)
     c.oth = -(b.vx * nx + b.vy * ny)
     c.zone, c.ozone = zoneOf(a, nx, ny), zoneOf(b, -nx, -ny)
     c.base = a.dmg
+    c.still = math.max(a.t - a.moved, 0)
+    c.door = driverDoor(car, other, from, c.zone, c.ozone)
   else
     -- Touching from the first frame we saw either: no speeds to give.
     c.own, c.oth, c.zone, c.ozone = 0, 0, 'front', 'front'
@@ -234,6 +287,7 @@ local function finish(c)
     car = c.car.sid, other = c.other.sid, ago = round(clock - c.at, 3),
     own = round(c.own, 2), oth = round(c.oth, 2), zone = c.zone, ozone = c.ozone,
     dmg = math.max(round(c.peak - flats * T.FLAT_DAMAGE), 0), inf = c.inferred or nil,
+    still = (c.still or 0) > 0 and round(c.still, 2) or nil, door = c.door or nil,
   })
 end
 
@@ -359,7 +413,7 @@ function M.onReset(id)
   for key in pairs(over) do
     if key:match('^' .. id .. '>') or key:match('>' .. id .. '$') then over[key] = nil end
   end
-  car.ring, car.flats, car.freshAt = {}, 0, clock + T.FRESH
+  car.ring, car.flats, car.freshAt, car.movedAt = {}, 0, clock + T.FRESH, nil
 end
 
 function M.forget(id)
