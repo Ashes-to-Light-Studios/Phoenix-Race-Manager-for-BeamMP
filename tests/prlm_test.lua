@@ -286,6 +286,55 @@ check(#copies == 4 - 2 and copies[1].payload.name:match('^results_[%d_%-]+%.json
 check(#ls(OUTBOX) == 0 and #commands == 0, 'and the server sends nothing itself')
 
 -- ---------------------------------------------------------------------------
+-- 5b. Every lap (laps.lua), and a file they make too big
+-- ---------------------------------------------------------------------------
+check(q.rows[1] and #q.rows[1].lap_times_ms == 1 and q.rows[1].lap_times_ms[1] == 59500
+  and q.rows[1].lap_marks[1] == '' and q.rows[1].lap_places == nil,
+  'qualifying has its timed laps, and no places')
+local function drive(seconds) for _ = 1, seconds * 10 do RM_Tick() end end
+local function lapsOf(text, name)
+  local d = text and host.jsonParse(text) or {}
+  local s = d.sessions and d.sessions[#d.sessions] or { rows = {} }
+  for _, row in ipairs(s.rows) do if row.driver.name == name then return row, d end end
+  return {}, d
+end
+startRace()
+drive(61); lap(0, 60); lap(1, 61); lap(2, 61)
+drive(60); lap(1, 60); lap(0, 60)
+drive(62); lap(2, 62)
+RM_onEndRace(0)
+beside = read((host.race.lastResults.path:gsub('%.txt$', '.json')))
+local b = lapsOf(beside, 'Guest_B')
+check(#b.lap_times_ms == 2 and b.lap_times_ms[1] == 61000 and b.lap_times_ms[2] == 60000,
+  'each lap in milliseconds, the first with the time the server measured')
+check(b.lap_marks[1] == 's' and b.lap_marks[2] == '', 'what was on it')
+check(b.lap_places[1] == 2 and b.lap_places[2] == 1, 'the place at the end of it')
+check(b.clean_laps == 1 and b.avg_lap_ms == 60000 and b.spread_ms == nil, 'and what the clean ones come to')
+check(lapsOf(beside, 'Guest_D').lap_times_ms == nil, 'a driver with no lap has no list')
+
+-- 40,000 laps: over what an admin's copy may be, and what PRLM takes.
+local real = host.race.lapsLeague
+host.race.lapsLeague = function ()
+  local t = {}
+  for i = 1, 40000 do t[i] = 60000 end
+  return { lap_times_ms = t, lap_marks = {}, clean_laps = 5 }
+end
+sent = {}
+runRace()
+local whole, all = lapsOf(read((host.race.lastResults.path:gsub('%.txt$', '.json'))), 'Guest_A')
+check(#whole.lap_times_ms == 40000 and all.laps_trimmed == nil, 'too many laps: the server\'s file has them')
+local short, cut = lapsOf(jsonCopies()[1] and jsonCopies()[1].payload.text, 'Guest_A')
+check(short.lap_times_ms == nil and short.pos == 1 and short.clean_laps == 5 and cut.laps_trimmed == true,
+  'an admin\'s copy goes without, and says so')
+host.CFG.onlineFeatures = true
+runRace()
+short, cut = lapsOf(read(OUTBOX .. '/' .. (ls(OUTBOX)[1] or '')), 'Guest_A')
+check(short.lap_times_ms == nil and short.pos == 1 and cut.laps_trimmed == true, 'and so does the one that is sent')
+host.race.lapsLeague = real
+host.CFG.onlineFeatures = false
+emptyDir(OUTBOX)
+
+-- ---------------------------------------------------------------------------
 -- 6. Linked and online: the outbox, and what PRLM answers
 -- ---------------------------------------------------------------------------
 host.CFG.onlineFeatures = true
@@ -427,6 +476,7 @@ local files = ls(OUTBOX)
 local rerun = files[1] and host.jsonParse(read(OUTBOX .. '/' .. files[1]) or '{}') or {}
 local last = rerun.sessions and rerun.sessions[#rerun.sessions] or {}
 check(#files == 1 and last.restart == true, 'the rerun goes once, marked as a restart')
+check(last.rows and #last.rows[1].lap_times_ms == 2, 'with its own laps, not the stopped race\'s')
 check(rerun.prlm_race_id == 'race_77', 'and names tonight\'s race')
 RM_onPrlmTonightClear(3)
 check(prlm.tonight ~= nil, 'a moderator cannot clear it')

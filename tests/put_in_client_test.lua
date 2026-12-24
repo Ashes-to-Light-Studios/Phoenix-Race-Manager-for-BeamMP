@@ -197,5 +197,144 @@ serverState({ phase = 'finished', drivers = row({ joinOut = true }) })
 check(said('YOU ARE IN') == nil, 'a finished session puts nobody in')
 serverState({ phase = 'waiting', drivers = {} })
 
+-- ---------------------------------------------------------------------------
+-- 6. BEHIND A PACE LAP: the server counts crossings, and the field's first
+--    ended the pace lap. Its row after ours has the lap that started, one on
+--    from our own count, and we take it. Drivers are told the lap the board has.
+-- ---------------------------------------------------------------------------
+local function paced(r, t)
+  t = t or {}
+  t.phase, t.sessionKind, t.totalLaps, t.drivers = 'racing', 'race', 3, row(r)
+  t.paceLap, t.qualiOutLap = true, true
+  serverState(t)
+end
+-- Not in the session `push` shows, parked a little short of the line.
+local function parked(push, t)
+  serverState({ phase = 'waiting', drivers = {} })
+  veh.y = 1550
+  push({ status = 'waiting', bystander = true, currentLap = 0 }, t)
+  frames(200)
+  notices, sent, lapsDone = {}, {}, {}
+end
+-- To the line, no sooner than a crossing counts.
+local function takeLine()
+  frames(200)
+  drive(1650)
+end
+-- Round again from the start, with the last report sent on the way.
+local function reported()
+  veh.y = 1050
+  RM.onUpdate(0.016)
+  sent = {}
+  frames(200)
+  for i = #sent, 1, -1 do
+    if sent[i].event == 'RM_Progress' then return sent[i].payload end
+  end
+  return {}
+end
+
+parked(paced)
+paced({ joinOut = true, currentLap = 1 })
+inNotice = said('YOU ARE IN')
+check(inNotice and tostring(inNotice.sub):find('lap 1 starts', 1, true) ~= nil, 'a newcomer is told lap 1')
+takeLine()
+check(said('RACING: LAP 1') ~= nil, 'and at the line that it has started')
+paced({ currentLap = 2 })
+local p = reported()
+check(p.lap == 2, 'our reports carry the server\'s lap, or it drops them (got ' .. tostring(p.lap) .. ')')
+check(p.dist and p.dist < 200, 'and the distance to the next gate, not to the line as on an out lap (got '
+  .. tostring(p.dist) .. ')')
+lapsDone = {}
+takeLine()
+check(#lapsDone == 1 and lapsDone[1].outLap ~= true and lapsDone[1].lapTime ~= nil,
+  'our first racing lap is a lap, with a time')
+check(lapsDone[1] and lapsDone[1].lap == 1, 'shown as lap 1 (got '
+  .. tostring(lapsDone[1] and lapsDone[1].lap) .. ')')
+
+parked(paced)
+paced({ joinOut = true, currentLap = 4 })
+inNotice = said('YOU ARE IN')
+check(inNotice and tostring(inNotice.sub):find('lap 3 starts', 1, true) ~= nil,
+  'back in on the fourth crossing, that is lap 3')
+takeLine()
+check(said('RACING: LAP 3') ~= nil, 'at the line too')
+paced({ currentLap = 4 })
+check(reported().lap == 4, 'and our count is still the server\'s')
+notices = {}
+handlers['RM_LapCredit']({ lap = 5, laps = 1, reason = 'racecontrol' })
+local given = said('LAP GIVEN BACK')
+check(given and given.sub == 'You are on lap 4', 'a lap from race control: told the board\'s lap (got '
+  .. tostring(given and given.sub) .. ')')
+check(reported().lap == 5, 'and counting on from the server\'s')
+paced({ currentLap = 5 }, { lastLapNum = 6 })
+check(said('FINAL LAP: finish lap 5') ~= nil, 'and a timed race\'s last lap')
+
+parked(paced, { pacing = true })
+paced({ joinOut = true, currentLap = 1 }, { pacing = true })
+takeLine()
+check(said('YOU ARE ON THE PACE LAP') ~= nil and said('RACING') == nil,
+  'at the line under the pace lap, that is what we are on')
+paced({ currentLap = 1 }, { pacing = true })
+p = reported()
+check(p.lap == 1 and p.dist and p.dist > 400, 'and we report as the rest of the field does, to the line')
+
+-- ---------------------------------------------------------------------------
+-- 7. QUALIFYING: the drive to the line was our out lap
+-- ---------------------------------------------------------------------------
+local function qualifying(r)
+  r.status = r.status or 'qualifying'
+  serverState({ phase = 'qualifying', sessionKind = 'quali', qualiOutLap = true, qualiLapLimit = 2,
+    drivers = row(r) })
+end
+parked(qualifying)
+qualifying({ joinOut = true, currentLap = 1 })
+takeLine()
+check(said('YOU ARE ON A TIMED LAP') ~= nil, 'at the line we are on a timed lap')
+qualifying({ currentLap = 2 })
+check(reported().lap == 2, 'the server\'s second crossing')
+lapsDone, notices = {}, {}
+takeLine()
+check(#lapsDone == 1 and lapsDone[1].outLap ~= true and lapsDone[1].lapTime ~= nil, 'and it is timed')
+check(said('OUT LAP COMPLETE') == nil, 'not called an out lap')
+parked(qualifying)
+qualifying({ joinOut = true, currentLap = 3 })
+inNotice = said('YOU ARE IN')
+check(inNotice and tostring(inNotice.sub):find('lap 2 starts', 1, true) ~= nil,
+  'back in after one timed lap, the next is the second')
+
+-- ---------------------------------------------------------------------------
+-- 8. THE FLAGS: the drive to the line ends no lap, so it is not the approach to
+--    the last one, nor to the finish; and a retirement's flag is not this run's.
+-- ---------------------------------------------------------------------------
+local function threeLaps(r)
+  serverState({ phase = 'racing', sessionKind = 'race', totalLaps = 3, drivers = row(r) })
+end
+parked(threeLaps)
+threeLaps({ currentLap = 2 })
+handlers['RM_ForceSpectate']({ source = 'race', reason = 'You retired from the session' })
+threeLaps({ status = 'dnf', currentLap = 2 })
+notices = {}
+threeLaps({ joinOut = true, currentLap = 2 })
+takeLine()
+check(said('RACING: LAP 2') ~= nil and said('WHITE FLAG') == nil, 'back in on lap 2 of 3, no white flag at the line')
+threeLaps({ currentLap = 2 })
+notices = {}
+reported()
+drive(1650)
+check(said('WHITE FLAG') ~= nil, 'it comes a lap later, for the last lap')
+threeLaps({ currentLap = 3 })
+notices = {}
+reported()
+drive(1650)
+check(said('CHECKERED FLAG') ~= nil, 'then the checkered flag')
+handlers['RM_ForceSpectate']({ source = 'race', reason = 'You finished the race', place = 2 })
+check(said('You placed 2nd') ~= nil, 'and our place, though we were out once')
+parked(threeLaps)
+threeLaps({ joinOut = true, currentLap = 3 })
+takeLine()
+check(said('RACING: LAP 3') ~= nil and said('CHECKERED FLAG') == nil,
+  'back in on the last lap, the line that starts it is not the finish')
+serverState({ phase = 'waiting', drivers = {} })
+
 print(string.format('put_in_client_test: %d checks, %d failures', checks, fails))
 if fails > 0 then os.exit(1) end

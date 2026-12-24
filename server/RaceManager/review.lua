@@ -183,6 +183,7 @@ local function workOut()
       d.now, d.place, d.name = fieldsOf(d.rec), nil, host.displayName(d.rec)
     end
     for i, rec in ipairs(host.classification()) do S.byId[rec.id].place = i end
+    if race.lapsPlaces then race.lapsPlaces() end
   end)
 end
 

@@ -299,6 +299,8 @@ local CFG = {
   -- Discord is its own setting, in Data/discord.json.
   saveResultsOnServer = false,
   copyResultsToAdmins = false,
+  -- Every lap and a lap chart, at the end of each race's results file (laps.lua).
+  lapsInResults       = true,
 
   -- Map switching and voting. See maps.lua.
   mapRestart      = 'auto',  -- auto | watch | relaunch | exit | manual
@@ -1985,6 +1987,7 @@ local function broadcastState(targetPid)
   -- Who is in, and whether contacts count right now (hits.lua, incidents.lua).
   if race.hitsSync then race.hitsSync() end
   if race.incidentsSync then race.incidentsSync() end
+  if race.lapsSync then race.lapsSync() end
   -- The Garage List goes out on RM_Garage when it changes. KEPT, OFF:
   -- race.garageOnUpdate = true puts it on every push for a pre-RM_Garage client.
   local garageInfo = race.garageOnUpdate and garageSnapshot and garageSnapshot() or {}
@@ -2241,7 +2244,7 @@ local function broadcastState(targetPid)
     defaultPassword = selfRole == auth.ADMIN and { on = auth.adminPw == auth.DEFAULT } or nil,
     -- Admin sends only: where a closing session's results go (Save results).
     resultsSave  = selfAdmin and { server = CFG.saveResultsOnServer == true,
-      admins = CFG.copyResultsToAdmins == true } or nil,
+      admins = CFG.copyResultsToAdmins == true, laps = CFG.lapsInResults == true } or nil,
     -- Admin sends only: does the server go online by itself (Online features).
     -- Not on the hosted version, which has nothing to go online with.
     onlineFeatures = selfAdmin and not race.hosted and { on = CFG.onlineFeatures == true } or nil,
@@ -2986,6 +2989,7 @@ local function raceLengthLabel(laps)
   return laps .. (laps == 1 and ' lap' or ' laps')
 end
 
+-- The text, and the same without its laps when it has them (laps.lua).
 local function buildResultsText(cupRound, banked)
   local quali = qualiClassification()
   local final = raceClassification()
@@ -3308,16 +3312,23 @@ local function buildResultsText(cupRound, banked)
   local cupLines = cupResultsLines and cupResultsLines(cupRound, banked) or nil
   for _, l in ipairs(cupLines or {}) do add(l) end
   add('')
-  return table.concat(lines, '\n') .. '\n'
+  local text = table.concat(lines, '\n') .. '\n'
+  -- Last, so whatever reads the tables above finds them where they were.
+  local laps = CFG.lapsInResults and race.lapsResults and race.lapsResults(quali, final) or {}
+  if #laps == 0 then return text end
+  return text .. table.concat(laps, '\n') .. '\n',
+    text .. ' The lap times are left out of this copy: it was too large to send with them.\n\n'
 end
 
 -- A copy to every logged-in admin, written into their own BeamNG folder (race
 -- admins often have no access to the box). Capped: one BeamMP event must carry
--- it; over the cap they are told so. Returns how many it went to.
+-- it; over the cap `brief` goes instead, and without one they are told so.
+-- Returns how many it went to.
 local MAX_RESULTS_PUSH = 60000
 
-local function sendResultsToAdmins(name, text)
+local function sendResultsToAdmins(name, text, brief)
   if type(text) ~= 'string' or text == '' then return 0 end
+  if #text > MAX_RESULTS_PUSH and brief then text = brief end
   local n = 0
   for pid in pairs(authenticatedPlayers) do n = n + 1 end
   if n == 0 then return 0 end
@@ -3362,8 +3373,9 @@ end
 -- the file (results, derby_results, drag_results). Returns what became of
 -- them, for the chat line and for Discord, which attaches `text`:
 -- { name, text, path = the server's file or nil, sent = admin copies, err }.
--- `rerun` is the stopped race a restart's results go under.
-function resultsOut.save(prefix, text, rerun)
+-- `rerun` is the stopped race a restart's results go under; `brief` the text for
+-- an admin's copy that cannot be sent whole.
+function resultsOut.save(prefix, text, rerun, brief)
   local out = { text = text, sent = 0 }
   if CFG.saveResultsOnServer then
     out.path, out.err = resultsOut.writeFile(prefix, text, rerun and rerun.path,
@@ -3373,7 +3385,7 @@ function resultsOut.save(prefix, text, rerun)
   -- admin's copy of that race is replaced by the one holding both.
   out.name = out.path and resultsOut.fileName(prefix, out.path)
     or (rerun and rerun.name) or resultsOut.fileName(prefix)
-  if CFG.copyResultsToAdmins then out.sent = sendResultsToAdmins(out.name, text) end
+  if CFG.copyResultsToAdmins then out.sent = sendResultsToAdmins(out.name, text, brief) end
   return out
 end
 
@@ -3400,8 +3412,11 @@ resultsOut.RESTART_BANNER = '\n#################################################
 -- the race's cup round (cupScoreRace), or nil.
 function resultsOut.again(out, banked)
   out = out or {}
-  local new = { above = out.above, appended = out.appended, path = out.path, name = out.name, sent = 0 }
-  new.text = (out.above or '') .. buildResultsText(banked and banked.round, banked)
+  local new = { above = out.above, aboveBrief = out.aboveBrief, appended = out.appended, path = out.path,
+    name = out.name, sent = 0 }
+  local own, brief = buildResultsText(banked and banked.round, banked)
+  new.text = (out.above or '') .. own
+  if brief or out.aboveBrief then new.brief = (out.aboveBrief or out.above or '') .. (brief or own) end
   if new.path or CFG.saveResultsOnServer then
     local f = new.path and io.open(new.path, 'r')
     local there = f and f:read('a')
@@ -3421,12 +3436,12 @@ function resultsOut.again(out, banked)
     end
   end
   new.name = new.name or resultsOut.fileName('results')
-  if CFG.copyResultsToAdmins then new.sent = sendResultsToAdmins(new.name, new.text) end
+  if CFG.copyResultsToAdmins then new.sent = sendResultsToAdmins(new.name, new.text, new.brief) end
   return new
 end
 
 local function writeResults(cupRound)
-  local own = buildResultsText(cupRound)
+  local own, brief = buildResultsText(cupRound)
   -- A RERUN GOES UNDER THE RACE IT REPLACES, so a restart can never leave one
   -- of the two unaccounted for. The stopped race's results ride in memory
   -- (race.appendTo), so every copy holds both: the server's file has the rerun
@@ -3435,10 +3450,14 @@ local function writeResults(cupRound)
   race.appendTo = nil
   local banner = resultsOut.RESTART_BANNER
   local text = prior and (prior.text .. banner .. own) or own
+  if prior and (prior.brief or brief) then
+    brief = (prior.brief or prior.text) .. banner .. (brief or own)
+  end
   local out = resultsOut.save('results', text, prior and {
-    path = prior.path, name = prior.name, appendText = banner .. own })
-  out.appended = prior ~= nil
+    path = prior.path, name = prior.name, appendText = banner .. own }, brief)
+  out.appended, out.brief = prior ~= nil, brief
   out.above = prior and prior.text .. banner or nil
+  out.aboveBrief = prior and prior.brief and prior.brief .. banner or nil
   race.lastResults = out
   return out
 end
@@ -3736,6 +3755,7 @@ local function finishSession(reason)
   -- No reset ghost outlives the session; the respawn has its own placement ghost.
   clearAllGhosts('session ended: ' .. tostring(reason))
   if isQualiSession() then
+    if race.lapsFinish then race.lapsFinish() end
     -- Qualifying drops back to waiting: Generate Grid comes next, ordered by these
     -- times.
     race.phase = 'waiting'
@@ -3763,6 +3783,7 @@ local function finishSession(reason)
   race.pitStopRuling()
   race.phase = 'finished'
   race.closedAt = os.time()
+  if race.lapsFinish then race.lapsFinish() end
   -- Before the cup, which may count the hit points.
   if race.hitsFinish then race.hitsFinish() end
   -- The heat result, recorded once final (after the joker ruling, so an excluded
@@ -4223,10 +4244,11 @@ local function armRaceFinalLap(fromLap, why)
   end
   race.lastLapNum = fromLap
   broadcastState()
+  local shown = race.boardLap(nil, fromLap)
   notifyField('flag', 'FINAL LAP', 'The leader has taken the line. '
-    .. 'Everyone still running finishes at the end of lap ' .. fromLap .. '.', 'white')
+    .. 'Everyone still running finishes at the end of lap ' .. shown .. '.', 'white')
   print(string.format('[PhoenixRM] Timed race: final lap is lap %d (%s), %d driver(s) out',
-    fromLap, why or 'leader crossed after the clock expired', driversOnTrack()))
+    shown, why or 'leader crossed after the clock expired', driversOnTrack()))
 end
 
 -- Shuffle for the random grid draw, seeded from os.time once.
@@ -4868,7 +4890,7 @@ function RM_onPitStop(pid, rawData)
   race.pitUnderCaution(rec)
   if rec.pitNote then rec.pitNote.drove = nil end
   print(string.format('[PhoenixRM] %s pitted (stall %s) on lap %s at race time %.1fs: stop #%d (%s)%s%s',
-    rec.name, tostring(stall), tostring(rec.currentLap or '?'), race.time, rec.pitStops,
+    rec.name, tostring(stall), tostring(race.boardLap(rec)), race.time, rec.pitStops,
     #services > 0 and table.concat(services, ', ') or 'no service',
     rec.pitServing and string.format(', serving %.1fs', rec.pitServing) or '',
     wrong > 0 and string.format(', not their stall (PIT %s): +%gs', tostring(race.stallOf(rec) or '?'),
@@ -5206,7 +5228,7 @@ function RM_onGhostStart(pid, rawData)
   print(string.format(
     '[PhoenixRM] %s GHOSTED %.1fs at race time %.1fs: P%s, lap %s, %s to next gate%s (ghost #%d this session)',
     rec.name, requested, race.time,
-    tostring(rec.position or '?'), tostring(rec.currentLap or '?'),
+    tostring(rec.position or '?'), tostring(onTrack(rec) and race.boardLap(rec) or rec.currentLap or '?'),
     rec.distNext and string.format('%.0fm', rec.distNext) or 'distance unknown',
     repeated and ', TIMER RESTARTED' or '', rec.ghosts))
   broadcastState()
@@ -5502,7 +5524,8 @@ function race.cautionLapNotCounted(completed)
   local distance = raceDistance()
   MP.SendChatMessage(-1, string.format('[PhoenixRM] Caution lap not counted (last %d laps): '
     .. 'the race is now %d laps.', n, distance))
-  print(string.format('[PhoenixRM] Caution lap on lap %d not counted: distance now %d laps', completed, distance))
+  print(string.format('[PhoenixRM] Caution lap on lap %d not counted: distance now %d laps',
+    race.boardLap(nil, completed), distance))
 end
 
 -- Green-white-checkered is on with a restart left.
@@ -5535,7 +5558,7 @@ function race.gwcStretch(lap)
     .. 'After the restart: a green lap, the white flag, the checkered (attempt %d of %d).',
     distance, race.gwcTried + 1, race.gwcAttempts))
   print(string.format('[PhoenixRM] Green-white-checkered: leader on lap %d under caution, distance now %d laps',
-    lap, distance))
+    race.boardLap(nil, lap), distance))
 end
 
 -- A green that leaves only a green lap and the white flag lap, in a race the
@@ -5900,6 +5923,7 @@ local function releaseField(pacing)
   }
   if race.hitsStart and not isQualiSession() then race.hitsStart('race') end
   if race.incidentsStart and not isQualiSession() then race.incidentsStart() end
+  if race.lapsStart then race.lapsStart(isQualiSession() and 'quali' or 'race') end
   broadcastState()
   if race.pitStopRun.required > 0 then
     MP.SendChatMessage(-1, '[PhoenixRM] ' .. race.pitStopRuleText() .. '.')
@@ -6311,6 +6335,7 @@ end
 -- server's, and every report after it would be dropped. Credits run off the
 -- push now, not the crossing, so this is a guard rather than the common path.
 function race.creditCautionLaps(rec, laps, reason)
+  if race.lapsMoved then race.lapsMoved(rec, laps) end
   rec.currentLap      = (rec.currentLap or 0) + laps
   rec.cautionCredited = (rec.cautionCredited or 0) + laps
   local crossing = race.crossing
@@ -6469,7 +6494,7 @@ function race.pitUnderCaution(rec)
   if rec.cautionTail then rec.resetTail, rec.resetTailDue = nil, true end
   rec.pitFrom   = { laps = progress.lapsDone(rec), cp = rec.cpCleared or 0, lane = rec.pitLane == true }
   -- `drove`: no stop in a stall on this visit yet. RM_onPitStop takes it off.
-  rec.pitNote   = { caution = race.cautionCount, lap = rec.currentLap or 0, name = displayName(rec),
+  rec.pitNote   = { caution = race.cautionCount, lap = race.boardLap(rec), name = displayName(rec),
     drove = (rec.pitLane == true and not rec.pitStopped) or nil }
   if #race.cautionPits < 200 then race.cautionPits[#race.cautionPits + 1] = rec.pitNote end
   rec.ucSeen, rec.ucPass, rec.ucPassed = nil, nil, nil
@@ -7026,7 +7051,7 @@ function race.checkCautionPasses(final)
         -- Cleared, so it times the give-back from here.
         a.ucSeen[b.id] = nil
         local entry = {
-          lap = a.currentLap or 0, at = race.time,
+          lap = race.boardLap(a), at = race.time,
           passer = displayName(a), passerId = a.id,
           passed = displayName(b), passedId = b.id, restored = false,
         }
@@ -7463,6 +7488,7 @@ function RM_onProgress(pid, rawData)
   -- Between the pit entry and the pit exit, or not. Nil on a layout without
   -- both gates, and from an older client (race.pitUnderCaution).
   if type(data.pit) == 'boolean' then rec.pitLane = data.pit else rec.pitLane = nil end
+  if rec.pitLane then rec.pitSeen = true end
   -- Out of the pits: the next visit starts with no stop made.
   if rec.pitLane == false then rec.pitStopped = nil end
 end
@@ -7478,16 +7504,27 @@ function RM_onLap(pid, rawData)
   -- Every crossing starts the next lap's clock, one that scores nothing too.
   local measured = race.time - (rec.lineAt or race.greenAt)
   rec.lineAt = race.time
+  -- What was on the lap, for the lap history (laps.lua).
+  local note = race.lapsLine and race.lapsLine(rec, measured) or {}
 
   -- PUT IN MID-SESSION (race.putIn): this crossing is where the driver's
   -- session resumes. It completes nothing: their lap starts here.
   if rec.joinOut then
     rec.joinOut = nil
+    -- The lap the field gave away counts as a crossing, and this car never drove
+    -- it: without it they are a lap behind the count, and owe one more than
+    -- everyone else. While the pace lap still runs, they are on it.
+    if not race.pacing then
+      rec.currentLap = math.max(rec.currentLap or 1, 1 + race.lapsGivenAway())
+    end
     progress.clear(rec)
     progress.record(rec, rec.currentLap or 1, 0)
+    local lap = race.boardLap(rec)
     MP.SendChatMessage(rec.id, quali and '[PhoenixRM] You are on a timed lap.'
-      or string.format('[PhoenixRM] You are racing: lap %d starts now.', rec.currentLap or 1))
-    print(string.format('[PhoenixRM] %s took the line: back in on lap %d', rec.name, rec.currentLap or 1))
+      or race.pacing and '[PhoenixRM] You are on the pace lap: lap 1 starts when you next take the line.'
+      or string.format('[PhoenixRM] You are racing: lap %d starts now.', lap))
+    print(string.format('[PhoenixRM] %s took the line: %s', rec.name,
+      race.pacing and 'on the pace lap' or ('back in on lap ' .. lap)))
     broadcastState()
     return
   end
@@ -7501,10 +7538,11 @@ function RM_onLap(pid, rawData)
   -- before the terminal check, so finalLap cannot stand a driver down on it). A
   -- RACE's first lap COUNTS but sets no TIME (a standing start is a different
   -- measurement), except in a one-lap race; behind the pace car there are two
-  -- crossings, so the formation lap is always the untimed one.
+  -- crossings, so the formation lap is always the untimed one. A driver put in
+  -- (midEntry) starts lap 1 at speed: timed, unless it is the formation lap.
   local paced = paceLapArmed()
   local untimedFirstLap = false
-  if not quali and (rec.currentLap or 0) <= 1 and not rec.midEntry
+  if not quali and (rec.currentLap or 0) <= 1 and (paced or not rec.midEntry)
       and ((race.totalLaps or 0) > 1 or paced) then
     rec.outLap = false
     untimedFirstLap = true
@@ -7530,12 +7568,12 @@ function RM_onLap(pid, rawData)
   local lapTime = decodeNumber(rawData, 'lapTime')
   -- The launch is not a lap time; the crossing still counts.
   if untimedFirstLap then lapTime = nil end
-  if race.lapTooQuick(rec, lapTime, measured) then lapTime = nil end
+  if race.lapTooQuick(rec, lapTime, measured) then lapTime, note.quick = nil, true end
   -- A CUT LAP (a checkpoint skipped on it) counts toward the distance, and its
   -- time sets nothing: no best, no fastest lap, no qualifying time, so no lap
   -- record. The client says so; a skip reported for this lap says so too.
   if race.lapWasCut(rec, rawData) then
-    lapTime = nil
+    lapTime, note.cut = nil, true
     if quali then
       rec.qualiCutLaps = (rec.qualiCutLaps or 0) + 1
       MP.SendChatMessage(rec.id, '[PhoenixRM] Lap not timed: you skipped a checkpoint on it.')
@@ -7543,7 +7581,7 @@ function RM_onLap(pid, rawData)
       rec.cutLaps = (rec.cutLaps or 0) + 1
     end
     print(string.format('[PhoenixRM] %s: lap %d was cut (time not counted)',
-      rec.name, rec.currentLap or 0))
+      rec.name, race.boardLap(rec)))
   end
   -- The broadcast feed's last lap: this crossing's time, or none (the launch, a
   -- cut lap), and the crossing, so a feed tells a new lap from the same time
@@ -7570,6 +7608,8 @@ function RM_onLap(pid, rawData)
         rec.name, lapTime, (rec.qualiLaps or 0) + 1))
     end
   end
+  -- Before lockCaution, which can give this car the laps after this one.
+  if race.lapsLap then race.lapsLap(rec, lapTime, measured, note) end
 
   local completed = rec.currentLap
   -- Did this crossing lead the lap? First to reach this lap number, which a
@@ -7590,7 +7630,7 @@ function RM_onLap(pid, rawData)
       if race.caution then race.cautionLaps = race.cautionLaps + 1 end
       race.cautionLapsTotal = race.cautionLapsTotal + 1
       print(string.format('[PhoenixRM] Caution lap %d (leader %s on lap %d)%s',
-        race.cautionLaps, rec.name, completed, race.caution and '' or ', the restart lap'))
+        race.cautionLaps, rec.name, race.boardLap(rec, completed), race.caution and '' or ', the restart lap'))
       -- Green until the call (freeze at the call): not a lap under it.
       if completed ~= race.cautionCalledOn then race.cautionLapNotCounted(completed) end
     end
@@ -7605,9 +7645,9 @@ function RM_onLap(pid, rawData)
       MP.SendChatMessage(-1, string.format(
         '[PhoenixRM] CAUTION IS OUT on lap %d: %s leads it. Positions lock as '
         .. 'you complete this lap. Hold station once you are past the line.%s',
-        completed, displayName(rec), race.cautionSpeedLine()))
+        race.boardLap(rec, completed), displayName(rec), race.cautionSpeedLine()))
       print(string.format('[PhoenixRM] Caution official on lap %d, led by %s',
-        completed, rec.name))
+        race.boardLap(rec, completed), rec.name))
     end
   end
   -- This driver's caution place, once. Locking the last car closes the field
@@ -8575,13 +8615,13 @@ function RM_onCheckpointSkip(pid, rawData)
 
   local first, last = to - skipped, to - 1
   local cps = first == last and ('CP ' .. first) or ('CPs ' .. first .. '-' .. last)
-  local racingLap = math.max(lap - (paceLapArmed() and 1 or 0), 1)
+  local racingLap = race.boardLap(nil, lap)
   local name = displayName(rec)
   -- Qualifying throws the lap time away (RM_onLap) and nothing else; nobody is
   -- scored on a formation lap.
   if isQualiSession() or race.pacing then
     print(string.format('[PhoenixRM] %s skipped %s on lap %d: lap not timed, no penalty (%s)',
-      rec.name, cps, lap, isQualiSession() and 'qualifying' or 'pace lap'))
+      rec.name, cps, racingLap, isQualiSession() and 'qualifying' or 'pace lap'))
     return
   end
 
@@ -8707,7 +8747,7 @@ end
 function race.stewardNote(rec, what)
   local notes = race.stewardLog
   if #notes >= 200 then return end
-  notes[#notes + 1] = { lap = rec.currentLap or 0, name = displayName(rec), what = what }
+  notes[#notes + 1] = { lap = race.boardLap(rec), name = displayName(rec), what = what }
 end
 
 -- Race control's free text, safe for chat and a padded results file: ASCII,
@@ -8738,13 +8778,14 @@ function race.raiseBlack(rec, seconds, why, by)
   rec.blackBy   = (rec.currentLap or 0) + race.blackFlagLaps
   rec.blackWhy  = why
   rec.blackFlags = (rec.blackFlags or 0) + 1
-  local name = displayName(rec)
+  -- blackBy counts crossings: the pace lap is in it.
+  local name, shown = displayName(rec), race.boardLap(rec, rec.blackBy)
   MP.SendChatMessage(-1, string.format('[PhoenixRM] BLACK FLAG for %s: %s', name, why))
   MP.SendChatMessage(rec.id, string.format('[PhoenixRM] BLACK FLAG: stop in a pit stall for '
-    .. '%ds by lap %d, or you are disqualified%s', rec.blackFlag, rec.blackBy,
+    .. '%ds by lap %d, or you are disqualified%s', rec.blackFlag, shown,
     stacked and ' (added to the one already out)' or ''))
   race.tellRaceControl(string.format('[PhoenixRM] Race control: %s black flag, %ds by lap %d (%s%s)',
-    name, rec.blackFlag, rec.blackBy, why, by and (', by ' .. by) or ''))
+    name, rec.blackFlag, shown, why, by and (', by ' .. by) or ''))
   race.stewardNote(rec, string.format('black flag, %ds (%s)', n, why))
   return true
 end
@@ -8870,8 +8911,10 @@ function race.adjustDriverLaps(rec, laps, why, by)
     if race.caution then
       return nil, 'a lap is taken under green: take it after the restart'
     end
-    if lap + n < 1 then
-      return nil, string.format('%s is on lap %d', name, lap)
+    -- The board's lap: the pace lap is not one to take.
+    local shown = race.boardLap(rec)
+    if shown + n < 1 then
+      return nil, string.format('%s is on lap %d', name, shown)
     end
   end
   local abs = math.abs(n)
@@ -8894,16 +8937,18 @@ function race.adjustDriverLaps(rec, laps, why, by)
     return true
   end
   rec.currentLap = lap + n
+  if race.lapsMoved then race.lapsMoved(rec, n) end
   MP.TriggerClientEvent(rec.id, 'RM_LapCredit', Util.JsonEncode({
     lap = rec.currentLap, laps = n, reason = 'racecontrol',
   }))
+  local shown = race.boardLap(rec)
   MP.SendChatMessage(-1, string.format('[PhoenixRM] Race control: %s %s%s. Now on lap %d.',
-    name, what, tail, rec.currentLap))
+    name, what, tail, shown))
   race.tellRaceControl(string.format('[PhoenixRM] Race control: %s %s%s, now on lap %d%s',
-    name, what, tail, rec.currentLap, by and (', by ' .. by) or ''))
+    name, what, tail, shown, by and (', by ' .. by) or ''))
   race.stewardNote(rec, string.format('%s%s', what, tail))
   print(string.format('[PhoenixRM] %s %s by race control, now on lap %d%s', rec.name, what,
-    rec.currentLap, by and (' (' .. by .. ')') or ''))
+    shown, by and (' (' .. by .. ')') or ''))
   return true
 end
 
@@ -9082,6 +9127,18 @@ function race.moveRecord(old, new)
   return old
 end
 
+-- The crossings a field makes before its first counted lap: the pace lap, or
+-- qualifying's out lap. currentLap has it in it.
+function race.lapsGivenAway()
+  return (paceLapArmed() or isQualiSession() and outLapOwed()) and 1 or 0
+end
+
+-- The lap a driver is on as the board numbers it, for a message. Or `lap`, any
+-- other count of crossings (a deadline, a lap just completed).
+function race.boardLap(rec, lap)
+  return math.max((lap or rec.currentLap or 1) - race.lapsGivenAway(), 1)
+end
+
 -- PUT IN: race control puts a connected driver into the session under way. A
 -- driver who left it (a disconnect, a retirement, a DNF) goes back in with the
 -- laps they had: the same record if they kept their connection or came back on
@@ -9143,7 +9200,7 @@ function race.putIn(rec, by)
   end
   rememberIdentity(rec)
   local kind = isQualiSession() and 'session' or 'race'
-  local lap = rec.currentLap
+  local lap = race.boardLap(rec)
   MP.SendChatMessage(-1, string.format('[PhoenixRM] %s is %s the %s on lap %d.', name,
     fresh and 'joining' or 'back in', kind, lap))
   MP.SendChatMessage(rec.id, string.format('[PhoenixRM] Race control put you in the %s. Drive to the '
@@ -9325,8 +9382,9 @@ end
 
 -- SAVE RESULTS: where a closing session's results go, `server` (the results
 -- folder) and `admins` (a copy to each logged-in admin's PC). Both off as
--- shipped. ADMIN ONLY, as Clear Results Cache is: turning the server copy off
--- decides what a league keeps. Written to config.json, so it survives a restart.
+-- shipped. And `laps`, whether a race's file has every lap: on. ADMIN ONLY, as
+-- Clear Results Cache is: turning the server copy off decides what a league
+-- keeps. Written to config.json, so it survives a restart.
 function RM_onSetResultsSave(pid, rawData)
   if not auth.requireFull(pid) then return end
   local data = adminPayload(pid, rawData)
@@ -9339,6 +9397,10 @@ function RM_onSetResultsSave(pid, rawData)
   if type(data.admins) == 'boolean' and data.admins ~= CFG.copyResultsToAdmins then
     CFG.copyResultsToAdmins = data.admins
     said[#said + 1] = 'on admins\' PCs ' .. (data.admins and 'on' or 'off')
+  end
+  if type(data.laps) == 'boolean' and data.laps ~= CFG.lapsInResults then
+    CFG.lapsInResults = data.laps
+    said[#said + 1] = 'every lap ' .. (data.laps and 'on' or 'off')
   end
   if #said > 0 then
     local kept = saveConfigToDisk()
@@ -9946,6 +10008,7 @@ local function applyConfigTable(data)
   bool('readyCheck')
   bool('saveResultsOnServer')
   bool('copyResultsToAdmins')
+  bool('lapsInResults')
   str('mapRestart',{ auto = true, watch = true, relaunch = true, exit = true, manual = true })
   num('mapRestartGrace', 10, 3600)
   bool('mapVoting')
@@ -10123,6 +10186,7 @@ local function configFileText()
     readyCheck      = CFG.readyCheck,
     saveResultsOnServer = CFG.saveResultsOnServer,
     copyResultsToAdmins = CFG.copyResultsToAdmins,
+    lapsInResults       = CFG.lapsInResults,
     mapRestart      = CFG.mapRestart,
     mapRestartGrace = CFG.mapRestartGrace,
     mapVoting       = CFG.mapVoting,
@@ -12679,6 +12743,30 @@ end)()
 end)()
 
 -- ===========================================================================
+-- LAP HISTORY (laps.lua): every lap of qualifying and each race, for the Laps
+-- view, the results file and the League Manager. It only writes down.
+-- ===========================================================================
+;(function ()
+  local mod = race.optional('laps', 'laps are not listed after a session')
+  if not mod then return end
+  mod.init({
+    race = race, players = players, displayName = displayName, fmtLap = fmtLap,
+    onTrack = onTrack, running = sessionRunning, raceClassification = raceClassification,
+  })
+  -- A fault in it must never cost a driver a lap, or a session its results.
+  local function safe(fn)
+    return function (...)
+      local done, out = pcall(fn, ...)
+      if done then return out end
+      print('[PhoenixRM] Lap history failed: ' .. tostring(out))
+    end
+  end
+  race.lapsStart, race.lapsSync, race.lapsFinish = safe(mod.start), safe(mod.sync), safe(mod.finish)
+  race.lapsLine, race.lapsLap, race.lapsMoved = safe(mod.line), safe(mod.lap), safe(mod.moved)
+  race.lapsResults, race.lapsLeague, race.lapsPlaces = safe(mod.results), safe(mod.league), safe(mod.places)
+end)()
+
+-- ===========================================================================
 -- DISCORD: an optional add-on, installed the way records.lua is. Off until an
 -- admin sets a webhook; without the file every race.discord* is nil.
 -- ===========================================================================
@@ -12792,6 +12880,7 @@ end)()
       if race.incidentsTick then race.incidentsTick() end
     end,
     gradeKph = function () return race.hitMediumKph, race.hitHeavyKph end,
+    boardLap = function (lap) return race.boardLap(nil, lap) end,
     -- For those two (contacts.roll). live is nil once that session is over, and
     -- false while it is under way but no contact counts.
     field = function (kind) return kind == 'derby' and derbyMod.field() or players end,
@@ -15058,7 +15147,7 @@ function RM_onPlayerJoin(pid)
       .. 'interfere with it.' .. (left and ' Race control can put you back in it.' or ''))
     if left then
       race.tellAdmins(string.format('%s is back (out on lap %d): Put in, under Race control, '
-        .. 'puts them back in the %s once they are in a car.', displayName(rec), left.currentLap or 0,
+        .. 'puts them back in the %s once they are in a car.', displayName(rec), race.boardLap(left),
         isQualiSession() and 'session' or 'race'))
     end
     print(string.format('[PhoenixRM] %s joined mid-session: bystander + ghosted%s',
@@ -15348,6 +15437,8 @@ function onInit()
   MP.RegisterEvent('RM_RecordsClear',     'RM_onRecordsClear')
   MP.RegisterEvent('RM_RecordsRemove',    'RM_onRecordsRemove')
   MP.RegisterEvent('RM_PracticeLap',      'RM_onPracticeLap')
+  -- Lap history (laps.lua). Open to anyone.
+  MP.RegisterEvent('RM_LapsRequest',      'RM_onLapsRequest')
   -- Discord (optional add-on; see discord.lua). RM_DiscordTick is its timer.
   MP.RegisterEvent('RM_DiscordSet',       'RM_onDiscordSet')
   MP.RegisterEvent('RM_DiscordTest',      'RM_onDiscordTest')

@@ -394,6 +394,66 @@ check(resultsText and resultsText:find('Race control, caution 1: Dan +1 lap', 1,
   'and one awarded under a caution, with the caution\'s credits: '
     .. tostring(resultsText and resultsText:match('[^\n]*caution 1[^\n]*')))
 
+-- ---------------------------------------------------------------------------
+-- 7. Behind a pace lap: currentLap counts crossings, every message has the
+--    board's lap, and the pace lap is not one to take
+-- ---------------------------------------------------------------------------
+local function behindPace()
+  seconds(6)
+  RM_onResetLeaderboard(0)
+  RM_onSetSpectating(0, '{"spectating":true}')
+  RM_onSetPaceLap(0, '{"enabled":true}')
+  RM_onGenerateGrid(0)
+  RM_onStartRace(0)
+  seconds(20)
+  RM_onSetFlag(0, '{"flag":"green"}')
+  seconds(1)
+  lap(1); lap(2); lap(3); lap(4)
+  chatClear()
+  lapCredits = {}
+end
+behindPace()
+check(driver(4).currentLap == 2, 'Dan is on lap 1, his second crossing to come')
+steward(0, 4, 'lap', { laps = -1 })
+check(driver(4).currentLap == 2 and lapCredits[4] == nil and chatTo(0, 'Dan is on lap 1') ~= nil,
+  'no lap is taken from lap 1, as without a pace lap')
+steward(0, 4, 'lap', { laps = 1 })
+check(chatTo(-1, 'Race control: Dan +1 lap. Now on lap 2.') ~= nil, 'given one, he is on lap 2')
+check(chatHas('Race control: Dan +1 lap, now on lap 2, by Admin') ~= nil, 'and race control is told so')
+check(lapCredits[4] and lapCredits[4].lap == 3, 'his client gets the crossing it counts from')
+steward(0, 4, 'lap', { laps = -1 })
+check(driver(4).currentLap == 2 and chatTo(-1, 'Dan -1 lap. Now on lap 1.') ~= nil, 'and it can be taken back')
+
+seconds(60)
+lap(1); lap(2); lap(3); lap(4)
+RM_onCaution(0)
+lap(1)
+check(chatHas('CAUTION IS OUT on lap 2:') ~= nil, 'the caution names the lap the leader completed')
+lap(2); lap(3); lap(4)
+report(1, 4, 2, 0.6)
+report(2, 4, 1, 10.0)
+report(3, 4, 2, 5.0)
+report(4, 4, 1, 90.0)
+seconds(1)
+check(chatHas('Cara passed Bob under caution (lap 3)') ~= nil, 'a pass under it, the lap it was on')
+RM_onPitStop(1, '{"stall":1}')
+resultsText = nil
+endRace()
+check(resultsText and resultsText:find('Passed under caution: Cara on Bob, lap 3', 1, true) ~= nil,
+  'the results file has the same')
+check(resultsText and resultsText:find('Pitted under caution 1: Alice, lap 3', 1, true) ~= nil,
+  'and for a stop')
+
+RM_onSetRaceLimits(0, '{"laps":20,"seconds":60,"mode":"timed"}')
+behindPace()
+seconds(70)
+lap(1)
+local final = notices[-1] and notices[-1].sub or ''
+check(lastState.lastLapNum == 3 and final:find('finishes at the end of lap 2.', 1, true) ~= nil,
+  'a timed race names its last lap as the board does (got ' .. final .. ')')
+endRace()
+RM_onSetPaceLap(0, '{"enabled":false}')
+
 print(string.format('race_control_adjust_test: %d checks, %d failures', checks, fails))
 os.remove(RULES_FILE)
 if fails > 0 then os.exit(1) end

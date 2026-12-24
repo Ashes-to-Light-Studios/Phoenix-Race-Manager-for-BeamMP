@@ -749,11 +749,11 @@
     if (what === 'clear') { return r.blackFlag !== null && r.blackFlag !== undefined; }
     // A lap, as in the panel: a car racing on a circuit, past the pace lap and
     // not on its way to the line, with the caution official if one is out.
-    // Taken only under green, never below lap 1.
+    // Taken only under green, never below lap 1: currentLap has the pace lap in it.
     if (what === 'lapup' || what === 'lapdown') {
       if (r.status !== 'racing' || r.joinOut || ctl.pointToPoint || ctl.pacing
           || ctl.cautionPending) { return false; }
-      return what === 'lapup' || (!ctl.caution && (r.currentLap || 1) > 1);
+      return what === 'lapup' || (!ctl.caution && (r.currentLap || 1) - (ctl.paceLap ? 1 : 0) > 1);
     }
     if (what === 'untime') {
       return (r.status === 'racing' || r.status === 'finished') && penaltyOn(r) > 0;

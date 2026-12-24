@@ -2101,8 +2101,9 @@ local function onLapCompleted()
     timing.sectors = {}
     guihooks.trigger('RaceManagerLapDone', { outLap = true, lap = session.localLap })
     pushNotice('session', session.phase == 'qualifying' and 'YOU ARE ON A TIMED LAP'
-      or ('RACING: LAP ' .. session.localLap), { color = 'green' })
-    log('I', 'raceManager', 'Put in: took the line, lap ' .. session.localLap)
+      or session.pacing and 'YOU ARE ON THE PACE LAP'
+      or ('RACING: LAP ' .. session.join.boardLap()), { color = 'green' })
+    log('I', 'raceManager', 'Put in: took the line, lap ' .. session.join.boardLap())
     return
   end
   if outLap then
@@ -2114,9 +2115,9 @@ local function onLapCompleted()
     end
     log('I', 'raceManager', string.format('Out lap done: %.3fs (not timed)', lapTime))
   else
-    announceLap(session.localLap)
+    announceLap(session.join.boardLap())
     log('I', 'raceManager', string.format('Lap %d done: %.3fs (%s)',
-      session.localLap, lapTime, session.phase))
+      session.join.boardLap(), lapTime, session.phase))
   end
   session.localLap = session.localLap + 1
   session.lapStart = localTime
@@ -2920,6 +2921,8 @@ local function whiteFlagWatch()
   if session.armedWp ~= #track.route or #track.route == 0 then return end
   -- The server extends the race at this crossing: the flag would be a lie.
   if session.flagsHeld then return end
+  -- Put in, on the way to the line: it starts a lap and ends none.
+  if session.join.out then return end
 
   -- Which flag on this approach: white before the last lap, checkered before
   -- the finish, one watcher so they agree on the line. A sprint has no white.
@@ -4627,6 +4630,23 @@ local function releaseSpectator(source, order, count)
     .. ', order ' .. tostring(order or 1) .. '/' .. tostring(count or 1) .. ')')
 end
 
+-- The lap we are on as the board numbers it: the pace lap, or qualifying's out
+-- lap, is a crossing and no lap. The server's race.boardLap. Or `lap`, any other
+-- count of crossings.
+function session.join.boardLap(lap)
+  -- paceLap is the setting: a point-to-point stage has it on and runs none.
+  local given = session.paceLap and not track.pointToPoint
+  if session.phase == 'qualifying' then given = qualiOutLap end
+  return math.max((lap or session.localLap or 0) - (given and 1 or 0), 1)
+end
+
+-- A deadline off our row, which counts crossings, as the board numbers it. nil
+-- is none.
+function session.join.dueLap(raw)
+  raw = tonumber(raw)
+  return raw and session.join.boardLap(raw)
+end
+
 -- PUT IN MID-SESSION: our row's joinOut, read on every broadcast. On its edge
 -- we are driving again: a retirement's spectating lifted, and our lap tracking
 -- armed on the start/finish line, so the first crossing starts lap `lap` (the
@@ -4635,6 +4655,9 @@ end
 function session.join.sync(rowJoin, lap, resets, joker)
   local J = session.join
   if not rowJoin then
+    -- The server has our crossing, and its row the lap that started: past ours
+    -- by the lap the field gave away. A report from any other lap is dropped.
+    if J.latch and tonumber(lap) then session.localLap = math.max(math.floor(tonumber(lap)), 1) end
     J.out, J.latch = false, false
     return
   end
@@ -4650,6 +4673,8 @@ function session.join.sync(rowJoin, lap, resets, joker)
   pit.laneForget()
   session.lapCut, session.gateCleared = false, false
   lastGate, lastGateBack = nil, false
+  -- A retirement showed its checkered flag: this run gets its own.
+  flags.checkered, flags.checkeredSeen = false, false
   session.armedWp = math.max(#track.route, 1)
   session.resetsUsed = math.max(math.floor(tonumber(resets) or 0), 0)
   session.jokerArmed = 1
@@ -4657,10 +4682,10 @@ function session.join.sync(rowJoin, lap, resets, joker)
   session.jokerTaken = session.jokerRuns >= session.jokerDue
   progressLeft = 0
   pushNotice('session', 'YOU ARE IN', { color = 'green',
-    sub = 'Drive to the start/finish line: lap ' .. session.localLap
+    sub = 'Drive to the start/finish line: lap ' .. J.boardLap()
       .. ' starts as you cross it. Your car is a ghost until then' })
   pushRouteState()
-  log('I', 'raceManager', 'Put in mid-session: lap ' .. session.localLap .. ' starts at the line')
+  log('I', 'raceManager', 'Put in mid-session: lap ' .. J.boardLap() .. ' starts at the line')
 end
 
 -- NOTHING RE-ASSERTS THE CAMERA: forcing freecam made spectating impossible.
@@ -8511,6 +8536,13 @@ do
   end
 end
 
+-- Lap history, the same way. onLaps is the RM_Laps handler.
+do
+  local laps = require('raceManager/laps')
+  laps.init({ inMultiplayer = inMultiplayer })
+  for _, name in ipairs({ 'lapsRequest', 'onLaps' }) do M[name] = laps[name] end
+end
+
 -- The Lights app's light and the start sounds, the same way. See lights.lua.
 do
   local lights = require('raceManager/lights')
@@ -11375,7 +11407,8 @@ local function onServerUpdate(rawData)
     pushNotice('session', 'TIME UP: the FINAL LAP starts when the leader takes the line.')
   end
   if session.lastLapNum and not wasLastLap then
-    pushNotice('session', 'FINAL LAP: finish lap ' .. session.lastLapNum .. ' to take the flag.')
+    pushNotice('session', 'FINAL LAP: finish lap ' .. session.join.boardLap(session.lastLapNum)
+      .. ' to take the flag.')
   end
   -- Race entry + qualifying rules. The type is the PUBLIC track's: a practice
   -- track came from a targeted load and keeps its own, run or not (track.own).
@@ -11448,11 +11481,11 @@ local function onServerUpdate(rawData)
         rowLift   = tonumber(d.liftOwed) or 0
         rowWindow = tonumber(d.liftWindowLeft)
         rowCut    = tonumber(d.cutPen) or 0
-        cpr.serveBy = tonumber(d.pitServeBy)
+        cpr.serveBy = session.join.dueLap(d.pitServeBy)
         cpr.missed  = d.pitMissed == true
         -- The reset penalty, off the same row.
         cpr.resetOwed = tonumber(d.resetOwed) or 0
-        cpr.resetBy   = tonumber(d.resetServeBy)
+        cpr.resetBy   = session.join.dueLap(d.resetServeBy)
         session.resetTail = d.resetTail == true
         isBystander = d.bystander == true
         -- The blue flag rides on the row: a fact about one driver.
@@ -11470,7 +11503,7 @@ local function onServerUpdate(rawData)
         rowResets, rowJoker = tonumber(d.resets), tonumber(d.jokerTaken)
         -- A black flag: its seconds may be 0, which is still a flag.
         if d.blackFlag ~= nil then
-          session.black = { sec = tonumber(d.blackFlag) or 0, by = tonumber(d.blackBy),
+          session.black = { sec = tonumber(d.blackFlag) or 0, by = session.join.dueLap(d.blackBy),
             why = type(d.blackWhy) == 'string' and d.blackWhy or nil }
         end
         break
@@ -11780,6 +11813,8 @@ local function onLapCredit(rawData)
   local lap = math.floor(tonumber(data.lap) or 0)
   if lap <= 0 or lap == session.localLap then return end
   session.localLap = lap
+  -- From here on it is only said.
+  lap = session.join.boardLap()
   -- Credited once we are at the tail (the server's race.checkTail): we are in
   -- the place we restart in, on the lead lap.
   local pos = session.myPos and ('P' .. session.myPos) or 'at the tail'
@@ -13002,10 +13037,11 @@ function M.clearResults()
 end
 
 -- Save results: where a closing session's results go, 'server' (the server's
--- results folder) or 'admins' (a copy on each logged-in admin's PC). The
--- server checks the tier; its answer comes back as resultsSave on RM_Update.
+-- results folder) or 'admins' (a copy on each logged-in admin's PC), and 'laps',
+-- whether a race's have every lap. The server checks the tier; its answer comes
+-- back as resultsSave on RM_Update.
 function M.setResultsSave(which, on)
-  if (which ~= 'server' and which ~= 'admins') or type(on) ~= 'boolean' then return end
+  if (which ~= 'server' and which ~= 'admins' and which ~= 'laps') or type(on) ~= 'boolean' then return end
   if inMultiplayer() then
     TriggerServerEvent('RM_SetResultsSave', jsonEncode({ [which] = on }))
   end
@@ -13291,6 +13327,7 @@ local DISPATCH = {
   RM_Maps            = M.onMaps,
   -- Lap records module: one map's boards, asked for or changed.
   RM_Records         = M.onRecords,
+  RM_Laps            = M.onLaps,
   -- Overlay looks saved on the server, for the style editor (feed.lua).
   RM_Looks           = M.feedLooks,
   -- Contacts between cars: 'on' (the log), 'lab' or 'off' (contacts.lua).

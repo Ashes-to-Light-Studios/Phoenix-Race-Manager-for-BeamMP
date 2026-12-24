@@ -3,8 +3,8 @@
 - **Penalties after the race.** Once a race is over, the Race control strip becomes
   **After the race** until the next grid: add or remove time, give or take a lap,
   disqualify or reinstate a driver, each with an **Undo**. The board, the results
-  file, the cup, heat transfers, lap records, the Discord post and the League
-  Manager all follow. See [After the race](docs/REFERENCE.md#after-the-race).
+  file, the cup, heat transfers, lap records, **Laps**, the Discord post and the
+  League Manager all follow. See [After the race](docs/REFERENCE.md#after-the-race).
 - **Provisional results.** Off by default: Race tab, **After the race**, **Results
   provisional for**. Set how many minutes race control has before a race's results
   are final. Every panel counts it down, and the results file, Discord and the

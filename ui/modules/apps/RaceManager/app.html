@@ -815,6 +815,73 @@
     </div>
   </div>
 
+  <!-- ================= Laps (everyone) ===================================
+       Every lap of the last few sessions, kept by the server: the lap chart,
+       what each driver's laps come to, and up to three drivers' laps side by
+       side. The chart is drawn by hand (lapsDraw), and the laps bind once. -->
+  <div class="rm-records rm-laps rm-pop" ng-if="menu.open === 'laps' && menuShowing()">
+    <div class="rm-mapvote-row" ng-if="laps.session">
+      <div class="rm-layout-dropdown" ng-class="{'rm-layout-dropdown-open': lapsUi.menu}">
+        <button type="button" class="rm-layout-trigger" ng-click="lapsToggleMenu()">
+          <span class="rm-layout-trigger-label">{{ lapsLabel(laps.session) }}</span>
+          <span class="rm-layout-caret">▾</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="lapsUi.menu">
+          <div class="rm-layout-option" ng-repeat="s in laps.sessions track by s.id"
+               ng-class="{'rm-layout-option-active': s.id === laps.session.id}"
+               ng-click="lapsPickSession(s)">{{ lapsLabel(s) }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="rm-cup-hint" ng-if="!laps.session && !lapsUi.waiting">
+      No laps yet. Every lap of qualifying and of each race is listed here as it is driven.
+    </div>
+    <div class="rm-laps-chart" ng-show="laps.chart"></div>
+    <div class="rm-laps-key" ng-if="laps.chart">
+      <span>Place at the end of each lap.</span>
+      <span ng-if="laps.slowKey"><i class="rm-laps-key-slow"></i>Caution or flag</span>
+      <span ng-if="laps.pitKey"><i class="rm-laps-key-pit"></i>Pit lane</span>
+    </div>
+    <div class="rm-laps-table" ng-if="laps.session">
+      <div class="rm-cup-strow rm-cup-sthead">
+        <span class="rm-laps-pos"></span>
+        <span class="rm-cup-stname rm-laps-pickhint">Pick up to three</span>
+        <span class="rm-laps-num">Laps</span>
+        <span class="rm-laps-t">Best</span>
+        <span class="rm-laps-t" title="The average of the clean laps: timed, with no caution, pit lane, reset or skipped checkpoint on them, and not the first off the grid">Average</span>
+        <span class="rm-laps-t rm-laps-wide" title="How far a clean lap was from the average, on average. The smaller it is, the steadier the driver. Needs three clean laps.">Spread</span>
+        <span class="rm-laps-num rm-laps-wide" ng-if="!laps.quali" title="Pit stops made">Stops</span>
+      </div>
+      <div class="rm-cup-strow rm-laps-driver" ng-repeat="c in laps.cars track by c.k"
+           ng-class="{'rm-laps-driver-on': c.color}" ng-click="lapsPick(c.name)">
+        <span class="rm-laps-pos">{{ c.pos }}</span>
+        <span class="rm-laps-swatch" ng-style="{'background-color': c.color || ''}"></span>
+        <span class="rm-cup-stname">{{ c.name }}</span>
+        <span class="rm-laps-num">{{ c.laps }}</span>
+        <span class="rm-laps-t">{{ lapsMs(c.best) }}</span>
+        <span class="rm-laps-t">{{ lapsMs(c.avg) }}</span>
+        <span class="rm-laps-t rm-laps-wide">{{ c.spread ? '± ' + (c.spread / 1000).toFixed(3) : '-' }}</span>
+        <span class="rm-laps-num rm-laps-wide" ng-if="!laps.quali">{{ c.pits }}</span>
+      </div>
+    </div>
+    <div class="rm-laps-list" ng-if="laps.rows.length">
+      <div class="rm-laps-row rm-laps-row-head">
+        <span class="rm-laps-n">Lap</span>
+        <span class="rm-laps-cell" ng-repeat="c in laps.picked track by c.k">
+          <span class="rm-laps-swatch" ng-style="{'background-color': c.color}"></span> {{ c.name }}
+        </span>
+      </div>
+      <div class="rm-laps-row" ng-repeat="r in laps.rows track by r.key">
+        <span class="rm-laps-n">{{ ::r.n }}</span>
+        <span class="rm-laps-cell" ng-repeat="c in ::r.cells track by $index">
+          <span class="rm-laps-place" ng-if="::c.place">{{ ::c.place }}</span>
+          <span class="rm-laps-time" ng-class="::{'rm-laps-best': c.best}">{{ ::c.time }}</span>
+          <span class="rm-laps-note">{{ ::(c.best ? 'best' + (c.note ? ', ' : '') : '') + c.note }}</span>
+        </span>
+      </div>
+    </div>
+  </div>
+
   <!-- ================= Broadcast feed (everyone) =========================
        Race data for a stream's overlay (OBS, vMix, a page of your own),
        served by this game on this PC from what every client already gets:
@@ -1235,7 +1302,7 @@
              ng-repeat="d in stewardDrivers() track by d.id"
              ng-class="{'rm-layout-option-active': d.id === stewardUi.pid}"
              ng-click="stewardPick(d)">
-          {{ driverName(d) }}<span ng-if="d.status === 'finished'"> (home)</span><span ng-if="d.blackFlag != null"> &middot; black flag</span><span ng-if="stewardPenalty(d) > 0"> &middot; +{{ stewardPenalty(d) | number:1 }}s</span><span ng-if="d.status === 'dnf'"> &middot; out, lap {{ d.currentLap }}</span><span ng-if="d.status === 'waiting'"> &middot; not in</span><span ng-if="d.joinOut"> &middot; to the line</span>
+          {{ driverName(d) }}<span ng-if="d.status === 'finished'"> (home)</span><span ng-if="d.blackFlag != null"> &middot; black flag</span><span ng-if="stewardPenalty(d) > 0"> &middot; +{{ stewardPenalty(d) | number:1 }}s</span><span ng-if="d.status === 'dnf'"> &middot; out, lap {{ leftOnLap(d) }}</span><span ng-if="d.status === 'waiting'"> &middot; not in</span><span ng-if="d.joinOut"> &middot; to the line</span>
         </div>
       </div>
     </div>
@@ -1524,6 +1591,9 @@
     <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': menu.open === 'records'}"
             ng-click="menuPanel('records')"
             title="Each driver's best lap on every saved layout of this map">Records</button>
+    <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': menu.open === 'laps'}"
+            ng-click="menuPanel('laps')"
+            title="Every lap of the last few sessions: the lap chart, each driver's pace, and laps side by side">Laps</button>
     <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': menu.open === 'feed'}"
             ng-click="menuPanel('feed')"
             title="Race data for your stream's overlay (OBS, vMix), served on this PC">Feed <span class="rm-tab-count" ng-if="feed.running">ON</span></button>
@@ -5684,6 +5754,9 @@
       <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-start': resultsSave.admins}"
               ng-disabled="!isFullAdmin()" ng-click="toggleResultsSave('admins')"
               title="Send a copy to every admin and moderator logged in, saved on their own PC (My Results opens it)">On admins' PCs</button>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-start': resultsSave.laps}" ng-if="resultsSave.laps !== undefined"
+              ng-disabled="!isFullAdmin()" ng-click="toggleResultsSave('laps')"
+              title="End a race's results file with every driver's laps and the lap chart. The Laps panel has them either way.">With every lap</button>
       <span class="rm-layouts-hint">{{ resultsSaveText() }}</span>
       <span class="rm-layouts-hint" ng-if="!isFullAdmin()">Changing this needs the admin password.</span>
     </div>
@@ -9649,6 +9722,70 @@
     color: var(--rm-muted, #9aa0a6);
   }
   .rm-records-date { width: 66px; text-align: right; color: var(--rm-muted, #9aa0a6); font-size: 10px; }
+  /* Laps: the lap chart, the drivers, and the laps of up to three of them. */
+  .rm-laps-chart { position: relative; margin-top: 6px; }
+  .rm-laps-chart svg { display: block; }
+  .rm-laps-chart text {
+    fill: var(--rm-muted, #9aa0a6);
+    font-size: 9px;
+    font-variant-numeric: tabular-nums;
+    paint-order: stroke;
+    stroke: rgba(15, 17, 22, 0.85);
+    stroke-width: 2px;
+  }
+  .rm-laps-chart .rm-laps-name-on { fill: #e8eaed; font-weight: 700; }
+  .rm-laps-grid { stroke: rgba(255, 255, 255, 0.07); stroke-width: 1px; }
+  .rm-laps-slow { fill: rgba(251, 188, 5, 0.14); }
+  .rm-laps-line { fill: none; stroke: rgba(232, 234, 237, 0.26); stroke-width: 1.5px; stroke-linejoin: round; }
+  .rm-laps-line-near { stroke: rgba(232, 234, 237, 0.85); }
+  .rm-laps-line-on { stroke-width: 2px; }
+  .rm-laps-pit { stroke: #0f1116; stroke-width: 2px; }
+  .rm-laps-cross { stroke: rgba(232, 234, 237, 0.4); stroke-width: 1px; }
+  .rm-laps-tip {
+    position: absolute;
+    top: 2px;
+    z-index: 5;
+    padding: 4px 7px;
+    background: #1d2026;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 3px;
+    font-size: 10px;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .rm-laps-tip-head { color: var(--rm-muted, #9aa0a6); }
+  .rm-laps-tip-row { display: flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
+  .rm-laps-tip-place { font-weight: 700; }
+  .rm-laps-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    font-size: 10px;
+    color: var(--rm-muted, #9aa0a6);
+  }
+  .rm-laps-key i { display: inline-block; width: 8px; height: 8px; margin-right: 4px; vertical-align: -1px; }
+  .rm-laps-key-slow { background: rgba(251, 188, 5, 0.4); }
+  .rm-laps-key-pit { border-radius: 50%; background: #e8eaed; }
+  .rm-laps-swatch { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 2px;
+    background: rgba(232, 234, 237, 0.26); }
+  .rm-laps-table { margin-top: 5px; container-type: inline-size; }
+  /* Narrow, the names need the room more than these two do. */
+  @container (max-width: 420px) { .rm-laps-wide { display: none; } }
+  .rm-laps-driver { cursor: pointer; }
+  .rm-laps-driver-on { background: rgba(255, 255, 255, 0.05); }
+  .rm-laps-pos { width: 26px; text-align: right; color: #fbbc05; font-weight: 700; }
+  .rm-laps-pickhint { color: inherit; padding-left: 14px; }
+  .rm-laps-num { width: 34px; text-align: right; }
+  .rm-laps-t { width: 56px; text-align: right; }
+  .rm-laps-list { margin-top: 8px; }
+  .rm-laps-row { display: flex; gap: 8px; padding: 1px 4px; font-size: 11px; font-variant-numeric: tabular-nums; }
+  .rm-laps-row:nth-child(even) { background: rgba(255, 255, 255, 0.03); }
+  .rm-laps-row-head { border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
+  .rm-laps-n { width: 26px; flex: none; text-align: right; color: var(--rm-muted, #9aa0a6); }
+  .rm-laps-cell { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rm-laps-place { display: inline-block; width: 22px; color: var(--rm-muted, #9aa0a6); }
+  .rm-laps-best { color: #ce93d8; font-weight: 700; }
+  .rm-laps-note { font-size: 10px; color: var(--rm-muted, #9aa0a6); }
   .rm-maps-percent { width: 52px; }
   /* Install from this PC, under the Updates row. */
   .rm-update-upload { flex-basis: 100%; display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }

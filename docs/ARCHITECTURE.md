@@ -65,8 +65,8 @@ routine housekeeping can destroy is not persistent in any sense that matters.
 
 ## Modules inside the server plugin
 
-Eighteen parts of the plugin are self-contained: **Demo Derby**, **drag racing**,
-**map switching**, **lap records**, **updates**, **Discord**, **teams and car
+Nineteen parts of the plugin are self-contained: **Demo Derby**, **drag racing**,
+**map switching**, **lap records**, **lap history**, **updates**, **Discord**, **teams and car
 numbers**, **race rules and rulesets**, **saved overlay looks**, **auto
 practice**, the **server console**, the **League Manager link**, **contacts
 between cars**, **hits and takedowns**, **race control's contacts list**, **after
@@ -76,8 +76,8 @@ broadcast channel (teams and rules excepted: see below), and none of them is
 reachable from the racing state machine except through a handful of named
 functions declared at the top of the file.
 
-The first sixteen are separate FILES (`derby.lua`, `drag.lua`, `maps.lua`,
-`records.lua`, `update.lua`, `discord.lua`, `teams.lua`, `rules.lua`,
+The first seventeen are separate FILES (`derby.lua`, `drag.lua`, `maps.lua`,
+`records.lua`, `laps.lua`, `update.lua`, `discord.lua`, `teams.lua`, `rules.lua`,
 `looks.lua`, `practice.lua`, `console.lua`, `prlm.lua`, `contacts.lua`, `hits.lua`,
 `incidents.lua`, `review.lua`) required as siblings; the other two are `do ... end` blocks inside
 `main.lua`.
@@ -92,9 +92,9 @@ win. `maps.lua`, `practice.lua`, `prlm.lua`, `records.lua`, `review.lua`, `rules
 their `RM_Map*`, `RM_SetAutoPractice`, `RM_Records*`, `RM_Report`, `RM_Review*`,
 `RM_Rules`, `RM_TeamsSet` and `RM_Update*` handlers are installed by `init()`, and each one's test checks that loading the file alone defines
 nothing. A new module must do the same unless its name sorts before `main`;
-`looks.lua`, `contacts.lua` and `hits.lua` sort before and do the same anyway
-(`RM_Looks`, `RM_Contact*`, `RM_SetHitRule` from `init()`). `incidents.lua` has no
-handler at all.
+`looks.lua`, `laps.lua`, `contacts.lua` and `hits.lua` sort before and do the same
+anyway (`RM_Looks`, `RM_LapsRequest`, `RM_Contact*`, `RM_SetHitRule` from `init()`).
+`incidents.lua` has no handler at all.
 
 **A contact is measured in the game and judged on the server.** Each game sends
 one `RM_Contact` for each car its own car touches (`raceManager/contacts.lua`:
@@ -128,6 +128,17 @@ place is the server's own: `assignPositions` hands `incidents.place` every car, 
 a changed place is noted with its time. The list goes to signed-in admins alone, on
 `RM_Incidents`, at most twice a second and only when it changed. It must never
 write to a driver's record: it lists, and a person decides.
+
+**`laps.lua` writes down every lap and rules on none.** `RM_onLap` decides first
+and hands over what it decided; each call into the module is a `pcall`, so a fault
+there costs the history and never a lap or a result. It keeps the laps by the
+driver's record, so they follow a driver who comes back on another id. The panel
+polls: `RM_LapsRequest` says which session it shows and how many of its laps it
+holds, and `RM_Laps` carries the rest, 1,000 at a time, or no answer at all when
+nothing changed. A lap's marks are bits, in both `laps.lua` and `app.js`, and
+`tests/laps_test.lua` fails if they differ. A race's finishing order is taken as it
+closes, and again (`places`) after a late ruling (`review.lua`), which moves the
+order and never a lap.
 
 **`review.lua` rules on a finished race through a copy of it.** `finishSession`
 hands it the race before anything is banked (`open`), and what was banked after

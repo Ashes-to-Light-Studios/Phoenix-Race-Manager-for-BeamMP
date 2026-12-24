@@ -833,5 +833,115 @@ clear()
 op('dismiss', 1)
 check(last('RM_Notice', 1) == nil, 'who has the reporter\'s slot now is told nothing')
 
+-- ---------------------------------------------------------------------------
+-- 11. Lap history (laps.lua): a ruling moves the finishing order, never a lap
+-- ---------------------------------------------------------------------------
+do
+  local laps = require('laps')
+  -- The drivers in the table under `title` in a results file, or 'none'.
+  local function listed(text, title)
+    local _, at = text:find('--- ' .. title .. ' ---\n', 1, true)
+    if not at then return 'none' end
+    local out = {}
+    for l in text:sub(at + 1):gmatch('([^\n]*)\n') do
+      if l == '' then break end
+      out[#out + 1] = l:match('^(%a+)%s+%d')
+    end
+    return table.concat(out, ' ')
+  end
+  -- What the Laps panel shows of the drivers: each with the place, or why there is
+  -- none. It asks as the panel does, and is answered only when something changed.
+  local held, shown = { id = 0, total = 0, rev = -1 }, nil
+  local function panel()
+    now = now + 1   -- it is answered so many times a second
+    sent = {}
+    RM_onLapsRequest(0, json({ id = held.id, have = held.total, rev = held.rev }))
+    local d, out = last('RM_Laps', 0), {}
+    if d then
+      held = d
+      for _, c in ipairs(d.cars) do out[#out + 1] = c.name .. ' ' .. tostring(c.out or c.place) end
+      table.sort(out)
+      shown = table.concat(out, ', ')
+    end
+    return shown
+  end
+  local function panelIs(want, what)
+    local got = panel()
+    check(got == want, what .. ' (got ' .. tostring(got) .. ')')
+    sent = {}
+    panel()
+    check(last('RM_Laps', 0) == nil, 'and is sent nothing while nothing changes')
+  end
+  local function admins() return last('RM_ResultsFile', 0).text end
+  local function server() return read(DATA .. '/results/' .. last('RM_ResultsFile', 0).name) end
+  local function go(phase)
+    RM_onStartCountdown(0)
+    for _ = 1, 70 do
+      if state.phase == phase then return end
+      RM_CountdownTick()
+    end
+  end
+
+  rule('reviewMinutes', 0)
+  RM_onEndRace(0)
+  RM_onStartQualifying(0)
+  go('qualifying')
+  for _ = 1, 3 do for pid = 1, 4 do lap(pid) tick(5) end end
+  RM_onEndRace(0)
+  green()
+  clear()
+  run()
+  flag()
+  local before = admins()
+  check(listed(before, 'QUALIFYING LAPS') == 'Zed Bob Cara Dan' and listed(before, 'LAP TIMES') == 'Zed Bob Cara Dan',
+    'the first file has the laps of qualifying and of the race')
+  panelIs('Bob 2, Cara 3, Dan 4, Zed 1', 'and the Laps panel the finishing order')
+
+  clear()
+  steward(1, 'time', { seconds = 10 })
+  check(listed(admins(), 'LAP TIMES') == 'Bob Cara Dan Zed', 'corrected, the laps are in the new order (got '
+    .. listed(admins(), 'LAP TIMES') .. ')')
+  check(listed(admins(), 'QUALIFYING LAPS') == 'Zed Bob Cara Dan', 'and the qualifying laps are still in it')
+  panelIs('Bob 1, Cara 2, Dan 3, Zed 4', 'the Laps panel is sent the new order too')
+  steward(2, 'dq')
+  panelIs('Bob DSQ, Cara 1, Dan 2, Zed 3', 'and who is out of it')
+  for _ = 1, 2 do op('undo', review.view().rulings[1].n) end
+  check((admins():gsub('\n CORRECTED[^\n]*', '', 1)) == before, 'with both withdrawn it is the first file again, laps and all')
+  panelIs('Bob 2, Cara 3, Dan 4, Zed 1', 'and so is the panel')
+
+  -- The race after has no use for that qualifying, corrected or not.
+  green()
+  run()
+  flag()
+  steward(1, 'time', { seconds = 10 })
+  check(listed(admins(), 'LAP TIMES') == 'Bob Cara Dan Zed' and listed(admins(), 'QUALIFYING LAPS') == 'none',
+    'the next race\'s corrected file has its own laps alone')
+
+  -- Too big to send with its laps: an admin's copy goes without them, as the first
+  -- one does, and the race before a restart is without its own.
+  local says = laps.MARKS[1].says
+  laps.MARKS[1].says = ('x'):rep(60000)
+  green()
+  run(2)
+  RM_onRestartFromGrid(0)
+  go('racing')
+  run()
+  flag()
+  steward(1, 'time', { seconds = 10 })
+  clear()
+  steward(1, 'time', { seconds = 1 })
+  local sentCopy = last('RM_ResultsFile', 0)
+  check(sentCopy ~= nil and #sentCopy.text < 60000, 'a corrected copy that is too big goes without the laps')
+  local text = sentCopy and sentCopy.text or ''
+  local rerun = text:find('RESTART:', 1, true)
+  check(rerun and order(text:sub(rerun)) == 'P1 Bob, P2 Cara, P3 Dan, P4 Zed',
+    'with the race before the restart, and the new order')
+  check(select(2, text:gsub('The lap times are left out of this copy', '')) == 2
+    and listed(text, 'LAP TIMES') == 'none', 'and says so for both')
+  check(sentCopy and select(2, server():gsub('%-%-%- LAP TIMES %-%-%-', '')) == 2,
+    'while the server\'s file has the laps of both')
+  laps.MARKS[1].says = says
+end
+
 io.write(string.format('review_test: %d checks, %d failures\n', checks, fails))
 os.exit(fails == 0 and 0 or 1)
