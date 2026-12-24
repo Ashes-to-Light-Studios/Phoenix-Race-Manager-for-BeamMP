@@ -341,13 +341,22 @@
          decisions belong, and this is a close button that looks like one. -->
     <button class="rm-btn rm-btn-mini" ng-click="spectate()"
             title="Close this. You do not need to log in to watch the timing.">✕</button>
-    <span class="rm-login-error" ng-if="authError">Incorrect password</span>
+    <span class="rm-login-error" ng-if="authError &amp;&amp; !authWait">Incorrect password</span>
+    <span class="rm-login-error" ng-if="authError &amp;&amp; authWait">Too many wrong passwords. Try again in {{ authWait }}.</span>
     <span class="rm-login-hint" ng-if="!authError &amp;&amp; adminPresent">An admin is running this session. Log in to manage it, or close this and watch.</span>
     <span class="rm-login-hint" ng-if="!authError &amp;&amp; !adminPresent">Log in to unlock race, derby &amp; track editor controls, or close this and watch.</span>
     <!-- ONE BOX FOR BOTH TIERS. The server tries the admin password and then
          the moderator one and grants whichever matched, so nobody has to be
          told in advance which kind of login they are about to perform. -->
     <span class="rm-login-hint">Admin or moderator: the same box takes either password.</span>
+  </div>
+
+  <!-- Still the password in the README: anybody can be admin here. Full admins
+       only, and never over a session. -->
+  <div class="rm-login" ng-if="isFullAdmin() && defaultPassword.on && !sessionLive() && !broadcastMode()">
+    <span class="rm-login-error">This server still has the default admin password, which anyone can look up.</span>
+    <button class="rm-btn rm-btn-mini" ng-if="!(menuIsTab('admin') && foldOpen('access'))"
+            ng-click="openAccess()" title="Open Access on the Admin tab">Set a password</button>
   </div>
 
   <!-- ================= Race entry (everyone, admin or not) ================ -->
@@ -2689,12 +2698,13 @@
       <!-- Behind a confirm once a cup exists, because here it is a delete. -->
       <button class="rm-btn rm-btn-end" ng-click="cupAskReplace()"
               ng-if="cup.exists && !cupUi.confirmReplace"
-              title="Discard the paused cup and start a new one. Every point in it goes.">
-        Start New Cup (discards the paused one)
+              ng-disabled="cup.standings.length > 0 && !isFullAdmin()"
+              title="{{ isFullAdmin() || !cup.standings.length ? 'End the paused cup and start a new one. The old standings are kept in a file on the server.' : 'Ending the paused cup needs the admin password.' }}">
+        Start New Cup (ends the paused one)
       </button>
       <span class="rm-confirm" ng-if="cup.exists && cupUi.confirmReplace">
-        Discard "{{ cup.name || 'Unnamed cup' }}" and its {{ cup.standings.length }} scoring driver(s)?
-        <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="cupStart()">Yes, discard it</button>
+        End "{{ cup.name || 'Unnamed cup' }}" and its {{ cup.standings.length }} scoring driver(s)? A copy is kept on the server.
+        <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="cupStart()">Yes, end it</button>
         <button class="rm-btn rm-btn-mini" ng-click="cupCancelReplace()">Cancel</button>
       </span>
     </div>
@@ -2710,11 +2720,12 @@
         {{ cup.pendingQuali }} qualifying result{{ cup.pendingQuali === 1 ? '' : 's' }} waiting to be banked
       </span>
       <button class="rm-btn rm-btn-end" ng-if="!cupUi.confirmReset" ng-click="cupAskReset()"
-              title="End the cup and delete every point in it. Display names are not affected.">
+              ng-disabled="cup.standings.length > 0 && !isFullAdmin()"
+              title="{{ isFullAdmin() || !cup.standings.length ? 'End the cup and clear its points. The final standings are kept in a file on the server. Display names are not affected.' : 'Ending a cup needs the admin password.' }}">
         End Cup
       </button>
       <span class="rm-confirm" ng-if="cupUi.confirmReset">
-        Delete all {{ cup.standings.length }} standings?
+        Clear all {{ cup.standings.length }} standings? A copy is kept on the server.
         <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="cupReset()">Yes, end it</button>
         <button class="rm-btn rm-btn-mini" ng-click="cupCancelReset()">Cancel</button>
       </span>
@@ -4895,6 +4906,7 @@
       <button type="button" class="rm-fold-head" ng-click="toggleFold('access')">
         <span class="rm-fold-caret">{{ foldOpen('access') ? '▾' : '▸' }}</span>
         <span class="rm-fold-name">Access</span>
+        <span class="rm-fold-warn" ng-if="!foldOpen('access') &amp;&amp; foldWarn('access')">{{ foldWarn('access') }}</span>
         <span class="rm-fold-sum" ng-if="!foldOpen('access')">{{ foldSummary('access') }}</span>
       </button>
       <div class="rm-fold-body" ng-if="foldOpen('access')">
@@ -4906,8 +4918,8 @@
       <span class="rm-layouts-hint">
         You can run the whole night from here: sessions, grids, flags, settings,
         the editor, the cup, the derby and the drag ladder. Changing either
-        password, clearing the server's results or lap records and deleting a
-        layout need the admin password, because none of them can be undone.
+        password, ending a cup, clearing the server's results or lap records and
+        deleting a layout need the admin password.
         Your own copies of the results are still yours to clear, below.
       </span>
     </div>
@@ -4950,8 +4962,8 @@
       </span>
       <span class="rm-layouts-hint">
         Hand this one to whoever runs your race nights. They get every control
-        except changing these passwords, clearing the server's results and
-        deleting layouts. Leave the box empty and press Set Moderator to turn
+        except changing these passwords, ending a cup, clearing the server's
+        results and deleting layouts. Leave the box empty and press Set Moderator to turn
         the moderator login off again and log out every moderator.
       </span>
     </div>

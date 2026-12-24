@@ -138,8 +138,8 @@ car back. Only the lap target and the scoring differ.
 the editor and race controls stay hidden until you type a master password into
 the **Admin Login** bar; anyone who just wants to watch closes it with **✕**.
 The same box takes either password: **admin** gets everything, **moderator**
-gets everything except changing passwords, clearing the server's results and
-deleting layouts.
+gets everything except changing passwords, ending a cup, clearing the server's
+results and deleting layouts.
 Four optional apps sit beside it under *Racing*: **PhoenixRM Lights**,
 **PhoenixRM Radar**, **PhoenixRM Mini-Map** and **PhoenixRM Tire Wear** (see [what else it does](#what-else-it-does)).
 A welcome window lists all five on join: **Open HUD Apps** goes straight to the
@@ -287,7 +287,7 @@ expect without touching any of it.
 | **[Pace lap](docs/REFERENCE.md#pace-lap)** | Start the race behind a pace car instead of from the lights: released under yellow, one formation lap at the caution speed, GET READY and a green at a random point as the pole-sitter returns to the line. The formation lap is not scored and does not count against the distance. |
 | **[Rallycross joker laps](docs/REFERENCE.md#rallycross-joker-laps)** | A second gate route that must be taken exactly once per race. Lap 1 is closed, and the server disqualifies anyone who missed it or took it twice. |
 | **[Garage List](docs/REFERENCE.md#vehicle--setup-locking-the-garage-list)** | Lock the session to the approved models only, to exact parts, or to exact parts *and* tunes. Anything else is deleted on spawn and the driver is told why. Give each entry a [name to show](docs/REFERENCE.md#car-names) without changing what it matches. |
-| **[Cup points](docs/REFERENCE.md#cup-points)** | Championship points across several events: races, derbies or both. Scoring presets, qualifying points and bonuses, and standings that survive a server restart. |
+| **[Cup points](docs/REFERENCE.md#cup-points)** | Championship points across several events: races, derbies or both. Scoring presets, qualifying points and bonuses, and standings that survive a server restart. A cup that is ended is kept in a file on the server. |
 | **[Nametag display names](docs/REFERENCE.md#display-names-on-the-beammp-nametag)** | Optionally append a driver's display name to the tag over their car. Uses BeamMP's own suffix API, so only the text changes -- fade, color and occlusion stay BeamMP's. |
 | **[Display names](docs/REFERENCE.md#display-names)** | Give `Guest_4471` a readable name for the leaderboard and the results file. Saved on the server. |
 | **[Time behind](docs/REFERENCE.md#time-behind)** | Gap to the leader and interval to the car ahead on every board, measured off the shared clock at the last checkpoint both cars reached - not estimated from speed or distance. Reads `+1 LAP` once a driver is lapped. |
@@ -311,7 +311,7 @@ expect without touching any of it.
 | **[PhoenixRM Tire Wear](docs/REFERENCE.md#tires-prm)** | An optional fifth app, small, for drivers who want more than the driver bar's readout: a tire at each corner of your car, filled with the tread left and colored by the heat across it, with tread, temperature and grip beside each, and the tires your next stop changes boxed. Shows while the server has tire wear or warm-up on. |
 | **[Menu bar](docs/REFERENCE.md#the-menu-bar)** | Practice, records, the garage, the cup and every admin panel open from one row under the title and step out of the way when closed, so the board keeps the room. |
 | **[Driver UI](docs/REFERENCE.md#driver-ui-non-admins)** | Non-admins see just the leaderboard. Resizable, fades so it doesn't block the view, and collapses to a single status line. Alerts still get through. |
-| **[Admin and moderator](docs/REFERENCE.md#two-tiers-admin-and-moderator)** | Two passwords into one login box. A moderator runs the whole night; changing passwords, clearing the server's results or lap records and deleting a layout, arena, garage set or ruleset stay with the admin, because none of those can be undone. The moderator tier ships off, so nothing changes on a server that never asks for it. BeamMP accounts listed in `config.json` are signed in on join with no password. |
+| **[Admin and moderator](docs/REFERENCE.md#two-tiers-admin-and-moderator)** | Two passwords into one login box. A moderator runs the whole night; changing passwords, ending a cup, clearing the server's results or lap records and deleting a layout, arena, garage set or ruleset stay with the admin. Five wrong passwords lock the login for a minute, and longer each time after. The moderator tier ships off, so nothing changes on a server that never asks for it. BeamMP accounts listed in `config.json` are signed in on join with no password. |
 | **[Garage sets](docs/REFERENCE.md#garage-sets)** | Save the approved car list under a name and load it back in a click. **+ Add Set** merges instead of replacing, so a multi-class field is built from the per-class sets you already keep rather than whitelisted again car by car. |
 | **[Rulesets](docs/REFERENCE.md#rulesets)** | The race rules stay as you set them through a map switch and a server restart. Save every rule in the Race tab under a name (a sprint, a heat night, an endurance) and load it back in a click between sessions. **Server defaults** puts config.json's rules back. |
 

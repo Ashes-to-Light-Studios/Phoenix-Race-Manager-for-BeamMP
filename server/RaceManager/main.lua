@@ -55,6 +55,9 @@ local CFG = {
   nametags      = false,
   countdownFrom = 3,         -- 3, 2, 1, GO!
   endDelay      = 5,         -- seconds the results are held after the last car home
+  -- A lap time this many seconds quicker than the server measured line to line
+  -- sets nothing (race.lapTooQuick). 0 is off.
+  lapTimeSlack  = 5,
   -- THE FINISH COUNTDOWN: once finishAfter cars have completed the race, the
   -- race closes finishTimer seconds later. Lapped cars race on until then and
   -- are classified by laps completed. 0 seconds waits for every car.
@@ -740,6 +743,9 @@ end
 local auth = {
   ADMIN = 'admin',
   MOD   = 'moderator',
+  -- As shipped, and in the README: what a server still on it is told about.
+  -- Read here, before config.json is loaded over it.
+  DEFAULT = CFG.adminPassword,
   -- Re-seeded from config.json by applyConfigToRace.
   adminPw = CFG.adminPassword,
   modPw   = CFG.moderatorPassword,
@@ -771,6 +777,51 @@ function auth.roleOf(pass)
   if pass == auth.adminPw then return auth.ADMIN end
   if auth.modPw ~= '' and pass == auth.modPw then return auth.MOD end
   return nil
+end
+
+-- WRONG PASSWORDS. MAX_MISSES of them lock the login box for that player:
+-- LOCK_FIRST seconds, doubled each time up to LOCK_MAX. Counted per account,
+-- or per address for a guest, never per session id: reconnecting would start
+-- it again. Not the address of somebody with an account: behind a tunnel every
+-- player can share one, and a guest could keep the admins out.
+-- In memory only: an address is never printed, stored or sent.
+auth.MAX_MISSES, auth.LOCK_FIRST, auth.LOCK_MAX = 5, 60, 900
+auth.FORGET = 1800     -- seconds without a miss before the count starts over
+auth.misses = {}       -- [key] = { n, locks, till, at }, times in os.time()
+
+function auth.missKey(pid)
+  local account = auth.accountOf(pid)
+  if account then return 'account:' .. account end
+  if type(MP.GetPlayerIdentifiers) == 'function' then
+    local ok, ids = pcall(MP.GetPlayerIdentifiers, pid)
+    local ip = ok and type(ids) == 'table' and ids.ip or nil
+    if ip ~= nil and tostring(ip) ~= '' then return 'address:' .. tostring(ip) end
+  end
+  return 'id:' .. tostring(pid)
+end
+
+-- Seconds this player's login stays locked, or nil.
+function auth.lockedFor(pid)
+  local m = auth.misses[auth.missKey(pid)]
+  local left = m and m.till and m.till - os.time() or 0
+  return left > 0 and left or nil
+end
+
+-- One wrong password. The seconds the login is locked for, if this one locks it.
+function auth.miss(pid)
+  local now = os.time()
+  for key, m in pairs(auth.misses) do
+    if now - math.max(m.at, m.till or 0) > auth.FORGET then auth.misses[key] = nil end
+  end
+  local key = auth.missKey(pid)
+  local m = auth.misses[key] or { n = 0, locks = 0 }
+  auth.misses[key] = m
+  m.n, m.at = m.n + 1, now
+  if m.n < auth.MAX_MISSES then return nil end
+  local wait = math.min(auth.LOCK_FIRST * 2 ^ m.locks, auth.LOCK_MAX)
+  wait = math.floor(wait)
+  m.n, m.locks, m.till = 0, m.locks + 1, now + wait
+  return wait
 end
 
 -- ACCOUNT SIGN-IN: config.json's `admins` and `moderators`, BeamMP account
@@ -868,7 +919,7 @@ function auth.requireFull(pid)
   MP.TriggerClientEvent(pid, 'RM_Denied', Util.JsonEncode({
     reason = 'That needs the admin password: a moderator cannot change '
       .. 'passwords, choose where results are saved, turn online features on '
-      .. 'or off, clear the results or lap records, or delete a layout.',
+      .. 'or off, clear the results or lap records, end a cup, or delete a layout.',
   }))
   return false
 end
@@ -998,6 +1049,7 @@ local function newRecord(pid)
     distNext   = nil,        -- meters from the car to the next checkpoint center
     -- Split timing: [lap][checkpoint] = race.time reached, and the last stamp.
     splits     = nil,        -- built lazily by progress.record
+    lineAt     = nil,        -- race.time of the last line crossing; not sent
     splitLap   = nil,
     splitCp    = nil,
     -- Gap to the leader and interval to the car ahead, at THIS driver's last
@@ -2174,6 +2226,9 @@ local function broadcastState(targetPid)
     modAccounts  = selfRole == auth.ADMIN and auth.moderatorNames() or nil,
     -- And the admins, for the panel's account lists.
     adminAccounts = selfRole == auth.ADMIN and auth.adminNames() or nil,
+    -- And whether the admin password is still the shipped one. A table: `x and
+    -- false or nil` never reaches the panel as false.
+    defaultPassword = selfRole == auth.ADMIN and { on = auth.adminPw == auth.DEFAULT } or nil,
     -- Admin sends only: where a closing session's results go (Save results).
     resultsSave  = selfAdmin and { server = CFG.saveResultsOnServer == true,
       admins = CFG.copyResultsToAdmins == true } or nil,
@@ -2402,6 +2457,10 @@ function auth.welcome(pid, role)
   -- An older install found beside this one at boot: until a restart, two
   -- copies are running, and the admin is the one who can restart.
   if race.oldInstallNote then MP.SendChatMessage(pid, race.oldInstallNote) end
+  if role == auth.ADMIN and auth.adminPw == auth.DEFAULT then
+    MP.SendChatMessage(pid, '[PhoenixRM] This server still has the default admin password, '
+      .. 'which anyone can look up. Set your own on the Admin tab, under Access.')
+  end
   -- The layout list is privilege-dependent (drivers see only practice-approved
   -- ones), so a login resends it: nothing else would.
   -- Through the global handler: sendLayoutList is declared far below and would
@@ -2451,11 +2510,20 @@ function auth.rememberAccount(pid, role)
 end
 
 -- A login: ONE FIELD, EITHER TIER (admin tried first). A miss clears any prior
--- flag for the session.
+-- flag for the session. While locked nothing typed is looked at, the right
+-- password included: answering it would be a free guess.
 function RM_onLogin(pid, rawData)
+  local wait = auth.lockedFor(pid)
+  if wait then
+    authenticatedPlayers[pid] = nil
+    MP.TriggerClientEvent(pid, 'RM_LoginResult', Util.JsonEncode({
+      success = false, wait = wait }))
+    return
+  end
   local pass = decodeString(rawData, 'password')
   local role = auth.roleOf(pass)
   if role then
+    auth.misses[auth.missKey(pid)] = nil
     authenticatedPlayers[pid] = role
     auth.declined[pid] = nil
     auth.welcome(pid, role)
@@ -2463,8 +2531,16 @@ function RM_onLogin(pid, rawData)
     auth.rememberAccount(pid, role)
   else
     authenticatedPlayers[pid] = nil
-    MP.TriggerClientEvent(pid, 'RM_LoginResult', Util.JsonEncode({ success = false }))
+    -- An empty box is Enter pressed by accident, not a guess.
+    if type(pass) == 'string' and pass ~= '' then wait = auth.miss(pid) end
+    MP.TriggerClientEvent(pid, 'RM_LoginResult', Util.JsonEncode({
+      success = false, wait = wait }))
     print('[PhoenixRM] Admin login FAILED: ' .. (MP.GetPlayerName(pid) or pid))
+    if wait then
+      race.tellRaceControl(string.format('[PhoenixRM] Admin login locked for %s: %d wrong '
+        .. 'passwords. They can try again in %d seconds.',
+        tostring(MP.GetPlayerName(pid) or pid), auth.MAX_MISSES, wait))
+    end
   end
 end
 
@@ -2545,6 +2621,13 @@ function RM_onChangePassword(pid, rawData)
   end
   -- The admin's panel gets the list as it now stands.
   if deleted then broadcastState(pid) end
+  -- Every full admin's panel, not only this one's, warns about the default
+  -- password: the change may be another admin's, or the console's.
+  if which == auth.ADMIN then
+    for other, role in pairs(authenticatedPlayers) do
+      if role == auth.ADMIN then broadcastState(other) end
+    end
+  end
 end
 
 -- The Admin panel's account lists: add a name or id to `admins` or
@@ -4189,6 +4272,7 @@ race.freshSession = function (rec)
   rec.holdCorrectedAt = nil
   rec.holdCorrections = 0
   rec.splits   = nil
+  rec.lineAt   = nil
   rec.splitLap = nil
   rec.splitCp  = nil
   rec.gap, rec.intv = nil, nil
@@ -4267,6 +4351,7 @@ formGrid = function (kind, byName)
       rec.lastLap, rec.lastLapOn, rec.pitStops = nil, nil, 0
       rec.pitCounted, rec.pitLastLap, rec.pitStopPenalty, rec.pitStopsShort = 0, nil, 0, nil
       rec.splits, rec.splitLap, rec.splitCp = nil, nil, nil
+      rec.lineAt = nil
       -- ...and no penalty or lift from it on the board. (Qualifying's cut
       -- laps stay, with the qualiBest they belong to.)
       race.resetSkips(rec, false)
@@ -5715,6 +5800,7 @@ local function releaseField(pacing)
       end
       rec.outLap     = outLapOwed()
       rec.splits   = nil
+      rec.lineAt   = nil
       rec.splitLap = nil
       rec.splitCp  = nil
       rec.gap, rec.intv = nil, nil
@@ -7300,6 +7386,9 @@ function RM_onLap(pid, rawData)
   local rec = ensurePlayer(pid)
   if not rec or not onTrack(rec) then return end
   local quali = isQualiSession()
+  -- Every crossing starts the next lap's clock, one that scores nothing too.
+  local measured = race.time - (rec.lineAt or race.greenAt)
+  rec.lineAt = race.time
 
   -- PUT IN MID-SESSION (race.putIn): this crossing is where the driver's
   -- session resumes. It completes nothing: their lap starts here.
@@ -7352,6 +7441,7 @@ function RM_onLap(pid, rawData)
   local lapTime = decodeNumber(rawData, 'lapTime')
   -- The launch is not a lap time; the crossing still counts.
   if untimedFirstLap then lapTime = nil end
+  if race.lapTooQuick(rec, lapTime, measured) then lapTime = nil end
   -- A CUT LAP (a checkpoint skipped on it) counts toward the distance, and its
   -- time sets nothing: no best, no fastest lap, no qualifying time, so no lap
   -- record. The client says so; a skip reported for this lap says so too.
@@ -7575,6 +7665,24 @@ function race.lapWasCut(rec, rawData)
   if type(rawData) ~= 'string' or rawData == '' then return false end
   local ok, data = pcall(Util.JsonDecode, rawData)
   return ok and type(data) == 'table' and (data.cut == true or data.cut == 1)
+end
+
+-- A LAP TIME COMES FROM THE DRIVER'S GAME, and the server's own clock, line to
+-- line, is the one thing here to hold it to. Quicker than that by more than
+-- lapTimeSlack is a time that was not driven: it sets nothing, and the lap still
+-- counts, as a cut one does.
+-- ONLY QUICKER, AND ONLY BY A LOT. The slack is lag at the line and a stutter on
+-- the driver's PC, both of which shorten an honest lap against this clock. The
+-- other way round proves nothing: a busy server's clock runs slow.
+function race.lapTooQuick(rec, lapTime, measured)
+  local slack = CFG.lapTimeSlack
+  if slack <= 0 or not lapTime or lapTime <= 0 or lapTime >= measured - slack then return false end
+  MP.SendChatMessage(rec.id, string.format('[PhoenixRM] Lap not timed: your game sent %s, '
+    .. 'but the server measured %s.', fmtLap(lapTime), fmtLap(measured)))
+  race.tellRaceControl(string.format('[PhoenixRM] Race control: %s sent a lap of %s; the server '
+    .. 'measured %s. The lap counts, its time does not.',
+    displayName(rec), fmtLap(lapTime), fmtLap(measured)))
+  return true
 end
 
 -- An owed lift that can no longer be served becomes time: the serve window ran
@@ -9605,6 +9713,7 @@ local function applyConfigTable(data)
   bool('nametags')
   num('countdownFrom', 1, 60)
   num('endDelay', 0, 120)
+  num('lapTimeSlack', 0, 60)
   num('finishAfter', 1, 99)
   num('finishTimer', 0, 3600)
   bool('paceLap')
@@ -9801,6 +9910,7 @@ local function configFileText()
     nametags       = CFG.nametags,
     countdownFrom  = CFG.countdownFrom,
     endDelay       = CFG.endDelay,
+    lapTimeSlack   = CFG.lapTimeSlack,
     finishAfter    = CFG.finishAfter,
     finishTimer    = CFG.finishTimer,
     paceLap        = CFG.paceLap,
@@ -13100,6 +13210,7 @@ end
 -- on disk, so sessions, resets and restarts pass through it.
 
 local CUP_FILE = LAYOUTS_DIR .. '/cup.json'
+local CUPS_DIR = LAYOUTS_DIR .. '/cups'   -- cups that were ended, one file each
 local MAX_CUP_POSITIONS = 60     -- how deep a points table may go
 local MAX_CUP_POINTS    = 9999   -- per position, and per bonus
 local MAX_CUP_NAME      = 40
@@ -13348,6 +13459,21 @@ local function getCup()
   return cup
 end
 
+-- The cup as its file holds it. A kept cup (keepCup) is the same, so putting
+-- one back is a copy.
+local function cupText()
+  return jsonStringify({
+    version      = 1,
+    enabled      = getCup().enabled,
+    name         = cup.name,
+    round        = cup.round,
+    scoring      = cup.scoring,
+    entries      = cup.entries,
+    pendingQuali = cup.pendingQuali,
+    savedPresets = cup.savedPresets,
+  })
+end
+
 -- Saving IS publishing: every change comes through here, so clients always hear.
 local function saveCupToDisk()
   if broadcastCupState then broadcastCupState() end
@@ -13357,17 +13483,53 @@ local function saveCupToDisk()
     print('[PhoenixRM] Could not write ' .. CUP_FILE .. ': ' .. tostring(ferr))
     return false
   end
-  f:write(jsonStringify({
-    version      = 1,
-    enabled      = getCup().enabled,
-    name         = cup.name,
-    round        = cup.round,
-    scoring      = cup.scoring,
-    entries      = cup.entries,
-    pendingQuali = cup.pendingQuali,
-    savedPresets = cup.savedPresets,
-  }))
+  f:write(cupText())
   f:close()
+  return true
+end
+
+-- Has this cup anything to lose: a round banked, or a driver with an entry.
+local function cupHasPoints()
+  return getCup().round > 0 or #cup.entries > 0
+end
+
+-- Before its points go, the cup is written to a dated file of its own in
+-- cups/, never over another. The path, or nil and why.
+local function keepCup()
+  ensureLayoutsDir()
+  makeDirectory(CUPS_DIR)
+  local name = cup.name:gsub('[^%w%-_]+', '_'):gsub('^_+', ''):gsub('_+$', '')
+  local base = CUPS_DIR .. '/' .. os.date('%Y-%m-%d_%H-%M-%S') .. (name ~= '' and '_' .. name or '')
+  local path, n = base .. '.json', 1
+  while true do
+    local probe = io.open(path, 'r')
+    if not probe then break end
+    probe:close()
+    n = n + 1
+    path = base .. '_' .. n .. '.json'
+  end
+  local f, err = io.open(path, 'w')
+  if not f then return nil, tostring(err) end
+  local ok, werr = f:write(cupText())
+  f:close()
+  if not ok then return nil, tostring(werr) end
+  return path
+end
+
+-- A cup's points are about to go: only for a full admin, and only once they are
+-- kept. True to go on. Nothing to lose is nothing to ask for.
+local function cupLetGo(pid)
+  if not cupHasPoints() then return true end
+  if not auth.requireFull(pid) then return false end
+  local path, err = keepCup()
+  if not path then
+    MP.SendChatMessage(pid, '[PhoenixRM] The cup was NOT ended: a copy of it could not be '
+      .. 'written on the server (' .. err .. ').')
+    print('[PhoenixRM] Cup not ended: could not write a copy to ' .. CUPS_DIR .. ': ' .. err)
+    return false
+  end
+  MP.SendChatMessage(pid, '[PhoenixRM] The old standings are kept on the server: ' .. path)
+  print('[PhoenixRM] Cup "' .. cup.name .. '" kept in ' .. path)
   return true
 end
 
@@ -13979,6 +14141,8 @@ function RM_onCupStart(pid, rawData)
     return
   end
   getCup()
+  -- Over a paused cup this discards it, as End Cup does.
+  if not cupLetGo(pid) then return end
   cup.name    = name
   cup.round   = 0
   cup.entries = {}
@@ -13990,11 +14154,12 @@ function RM_onCupStart(pid, rawData)
   print('[PhoenixRM] Cup "' .. name .. '" started by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
--- End the cup and clear its points: THE only thing that does. The roster stays
--- (names are not cup property).
+-- End the cup and clear its points, kept in cups/ first (cupLetGo). The roster
+-- stays (names are not cup property).
 function RM_onCupReset(pid)
   if not requireAuth(pid) then return end
   getCup()
+  if not cupLetGo(pid) then return end
   local was, rounds = cup.name, cup.round
   cup.enabled = false
   cup.name    = ''
@@ -14605,6 +14770,7 @@ function RM_onPlayerDisconnect(pid)
   local wasAdmin = authenticatedPlayers[pid] ~= nil
   authenticatedPlayers[pid] = nil
   auth.declined[pid] = nil
+  auth.misses['id:' .. tostring(pid)] = nil
   -- Ids are reused, so a ghost left here would be inherited by the next holder,
   -- with nobody left to clear it.
   clearGhost(pid, 'player disconnected')
@@ -14954,6 +15120,10 @@ function onInit()
         print('[PhoenixRM] ' .. name .. '.lua is left from a full install and is not used: delete it.')
       end
     end
+  end
+  if auth.adminPw == auth.DEFAULT then
+    print('[PhoenixRM] WARNING: this server still has the default admin password, which anyone '
+      .. 'can look up. Change it: prm password NEW on this console, or the Admin tab in game.')
   end
   if rawget(_G, 'RM_onConsoleInput') then
     print('[PhoenixRM] Type "prm help" on this console for its commands.')

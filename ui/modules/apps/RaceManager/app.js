@@ -569,6 +569,9 @@ angular.module('beamng.apps')
       $scope.modAccounts = [];
       $scope.adminAccounts = [];
       $scope.authError = false;   // true after a rejected login attempt
+      $scope.authWait = null;     // too many of them: how long the server refuses more
+      // Is the admin password still the shipped one ({ on }): full admins only.
+      $scope.defaultPassword = null;
       // WHICH TIER this login is worth: 'admin' or 'moderator'. isAdmin still
       // means "may run the night" and still gates every control it gated
       // before, because that is what both tiers are for.
@@ -3224,6 +3227,9 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           if (data.adminAccounts && typeof data.adminAccounts === 'object') {
             $scope.adminAccounts = toArray(data.adminAccounts);
           }
+          if (data.defaultPassword && typeof data.defaultPassword === 'object') {
+            $scope.defaultPassword = data.defaultPassword;
+          }
           if (data.resultsSave && typeof data.resultsSave === 'object') {
             $scope.resultsSave = data.resultsSave;
           }
@@ -4054,6 +4060,10 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           // flag so a rejected login cannot leave the last tier behind.
           $scope.adminRole = ok ? (data && data.role) || null : null;
           $scope.authError = !ok && !restored && !lapsed;
+          var wait = Number(data && data.wait) || 0;
+          $scope.authWait = $scope.authError && wait > 0
+            ? (wait < 90 ? Math.ceil(wait) + ' seconds' : Math.ceil(wait / 60) + ' minutes') : null;
+          if (!ok) { $scope.defaultPassword = null; }
           if (lapsed) { $scope.showLogin = true; }
           if (ok) {
             $scope.authUi.password = '';
@@ -7378,6 +7388,11 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         foldsOpen[key] = !foldsOpen[key];
         savePref('folds', foldsOpen);
       };
+      // The Admin tab with Access unfolded: where the passwords are set.
+      $scope.openAccess = function () {
+        if (!$scope.foldOpen('access')) { $scope.toggleFold('access'); }
+        if (!$scope.menuIsTab('admin')) { $scope.menuTab('admin'); }
+      };
       $scope.foldSummary = function (key) {
         var s = $scope, p = [];
         switch (key) {
@@ -7520,6 +7535,8 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             return s.raceFromPits && noStalls ? 'no pit stalls' : '';
           case 'pits':
             return s.pitStopRule.required > 0 && noStalls ? 'no pit stalls: stops not enforced' : '';
+          case 'access':
+            return s.isFullAdmin() && s.defaultPassword && s.defaultPassword.on ? 'default admin password' : '';
           case 'map':
             if (s.maps.vote) { return 'vote running'; }
             if (s.maps.phase === 'staged') { return 'restart the server to load it'; }
