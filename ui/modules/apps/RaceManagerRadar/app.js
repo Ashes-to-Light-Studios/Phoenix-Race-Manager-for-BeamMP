@@ -191,9 +191,19 @@ angular.module('beamng.apps')
         }, HOLD_MS);
       }
 
+      // LUA SENDS AN EMPTY LIST AS {}, an object: `|| []` keeps it and .sort
+      // throws, so the all-clear never cleared anything.
+      function toArray(v) {
+        if (Array.isArray(v)) { return v; }
+        if (v && typeof v === 'object') {
+          return Object.keys(v).map(function (k) { return v[k]; });
+        }
+        return [];
+      }
+
       function render(data) {
         build();
-        var list = (data && data.cars) || [];
+        var list = toArray(data && data.cars);
         var range = (data && data.range) || 25;
         var edge = (data && data.edge) || 6;
         drawMe(data && data.me);
@@ -248,14 +258,15 @@ angular.module('beamng.apps')
       }
 
       $scope.$on('RaceManagerRadar', function (event, data) {
+        var near = toArray(data && data.cars).length > 0;
         // The first real car ends the preview: the caption goes, the cars stay.
-        if (preview && data && data.cars && data.cars.length) {
+        if (preview && near) {
           preview = false;
           caption.style.display = 'none';
         }
         render(data);
         if (staleTimer) { clearTimeout(staleTimer); staleTimer = null; }
-        if (data && data.cars && data.cars.length) {
+        if (near) {
           staleTimer = setTimeout(function () {
             staleTimer = null;
             render({ cars: [] });

@@ -3309,6 +3309,35 @@ do
   expect(reads >= 4, 'found the Mini-Map app\'s list reads (got ' .. reads .. ')')
 end
 
+-- SO DOES THE RADAR. Its one list is empty exactly when the last car leaves:
+-- `data.cars || []` kept the {}, .sort threw, and the car stayed on screen.
+do
+  local rjs = readFile('ui/modules/apps/RaceManagerRadar/app.js')
+  expect(rjs:find('function toArray(', 1, true) ~= nil, 'the Radar app has toArray')
+  local reads = 0
+  for at in rjs:gmatch('()data%.cars') do
+    reads = reads + 1
+    expect(rjs:sub(1, at - 1):find('toArray%(data && $') ~= nil,
+      'the Radar app reads data.cars through toArray (near: ' .. rjs:sub(at - 20, at + 20) .. ')')
+  end
+  expect(reads >= 2, 'found the Radar app\'s list reads (got ' .. reads .. ')')
+end
+
+-- AND NO HUD APP DEFAULTS A PUSHED LIST WITH `|| []`: {} is truthy, so the
+-- default never applies to the one list that needs it.
+for _, app in ipairs({ 'RaceManager', 'RaceManagerLights', 'RaceManagerMap',
+                       'RaceManagerRadar', 'RaceManagerTires' }) do
+  local n = 0
+  for line in readFile('ui/modules/apps/' .. app .. '/app.js'):gmatch('[^\r\n]+') do
+    n = n + 1
+    if not line:find('^%s*//') then
+      expect(not line:find('data%.[%w_.]+%s*%)*%s*||%s*%[%]'),
+        app .. '/app.js reads a pushed list through toArray, not || []: ' .. line:match('^%s*(.*)$'))
+    end
+  end
+  expect(n > 50, 'read ' .. app .. '/app.js (' .. n .. ' lines)')
+end
+
 if fails == 0 then
   print('ui_bindings_test: ' .. checks .. ' checks, 0 failures ('
     .. #models .. ' ng-model bindings)')
