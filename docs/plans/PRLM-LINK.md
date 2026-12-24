@@ -61,7 +61,7 @@ straight into the standings (see Phase 4 for the one opt-in exception).
 | 2 | **Server sends it** to the league's PRLM inbox | self-hosted only | server, curl | medium |
 | 3 | **Browser bridge**: the admin's feed page sends it | yes | admin's browser | medium |
 | 4 | **Two-way**: PRM loads tonight's race from PRLM | 2 or 3 | as 2 or 3 | large |
-| 5 | Lap records, practice, laps, incidents, "live now" | as 2 or 3 | as 2 or 3 | per item |
+| 5 | Lap records, practice, incidents, "live now" (every lap is in, see the format) | as 2 or 3 | as 2 or 3 | per item |
 
 Recommended order: 1, then 2 and 3 together (they share the key and the
 inbox), then 4. Phase 1 is the foundation: the same JSON is what 2 to 5 send.
@@ -76,8 +76,9 @@ second race session, as the text file does.
 - One builder (`resultsJson`) reads the same classification the text is built
   from, so the two cannot disagree. Times in whole milliseconds, never
   formatted.
-- The admin's copy has a 60 KB cap. Per-lap times are left out of the copy when
-  they would push it over, and the file says so (`"laps_trimmed": true`).
+- The admin's copy has a 60 KB cap, and PRLM refuses a file over 256 KB. The three
+  per-lap lists are left out of a copy they would push over, and the file says so
+  (`"laps_trimmed": true`).
 - Tests: a race, a quali, a restart, a heat night, a derby and a drag ladder
   each give a file that parses and matches the text.
 
@@ -118,7 +119,10 @@ update.
           "best_lap_ms": 90000, "race_time_ms": 1101200, "laps_down": 0,
           "penalty_ms": 0, "resets": { "used": 1, "allowed": 3, "blocked": 0 },
           "joker": { "taken": 1, "due": 1 },
-          "lap_times_ms": [95210, 90000, 90450]
+          "lap_times_ms": [95210, 90000, 90450],
+          "lap_marks": ["s", "", ""],
+          "lap_places": [2, 1, 1],
+          "clean_laps": 2, "avg_lap_ms": 90225
         }
       ],
       "awards": { "halfway_leader": "Alice", "hard_charger": "Cara" }
@@ -134,6 +138,13 @@ update.
 - `kind`: `qualifying`, `race`, `heat`, `consolation`, `feature` (PRLM's own
   session types, so no translation table), plus `derby` and `drag`, which PRLM
   stores as a race in a Demo Derby or Bracket Racing series.
+- **Every lap**: `lap_times_ms`, `lap_marks` and `lap_places` have one entry per
+  lap, in order (no `lap_places` in qualifying). A lap that set no lap time has
+  the server's own measure of it, and one that was given, not driven, has `0`.
+  `lap_marks` is the letters in [Lap history](../REFERENCE.md#lap-history), `""` for
+  a clean lap. `clean_laps`, `avg_lap_ms` and `spread_ms` are of the clean laps;
+  the last two are left out when there are too few to work them out. A driver with
+  no lap has none of these.
 - `status`: `finished`, `dnf`, `dsq`, `dns`. The text file's reason
   ("Disconnected (was P3)") goes in `reason`.
 - `derby` sessions add `eliminated_order` and how each car went out. PRLM's

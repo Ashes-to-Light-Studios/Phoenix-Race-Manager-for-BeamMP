@@ -8511,6 +8511,13 @@ do
   end
 end
 
+-- Lap history, the same way. onLaps is the RM_Laps handler.
+do
+  local laps = require('raceManager/laps')
+  laps.init({ inMultiplayer = inMultiplayer })
+  for _, name in ipairs({ 'lapsRequest', 'onLaps' }) do M[name] = laps[name] end
+end
+
 -- The Lights app's light and the start sounds, the same way. See lights.lua.
 do
   local lights = require('raceManager/lights')
@@ -12972,10 +12979,11 @@ function M.clearResults()
 end
 
 -- Save results: where a closing session's results go, 'server' (the server's
--- results folder) or 'admins' (a copy on each logged-in admin's PC). The
--- server checks the tier; its answer comes back as resultsSave on RM_Update.
+-- results folder) or 'admins' (a copy on each logged-in admin's PC), and 'laps',
+-- whether a race's have every lap. The server checks the tier; its answer comes
+-- back as resultsSave on RM_Update.
 function M.setResultsSave(which, on)
-  if (which ~= 'server' and which ~= 'admins') or type(on) ~= 'boolean' then return end
+  if (which ~= 'server' and which ~= 'admins' and which ~= 'laps') or type(on) ~= 'boolean' then return end
   if inMultiplayer() then
     TriggerServerEvent('RM_SetResultsSave', jsonEncode({ [which] = on }))
   end
@@ -13261,6 +13269,7 @@ local DISPATCH = {
   RM_Maps            = M.onMaps,
   -- Lap records module: one map's boards, asked for or changed.
   RM_Records         = M.onRecords,
+  RM_Laps            = M.onLaps,
   -- Overlay looks saved on the server, for the style editor (feed.lua).
   RM_Looks           = M.feedLooks,
   -- Contacts between cars: 'on' (the log), 'lab' or 'off' (contacts.lua).
