@@ -6389,6 +6389,11 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       function putInCandidate(d) {
         return !d.away && !d.spectating && (d.status === 'dnf' || d.status === 'waiting');
       }
+      // The lap they left on, as the board numbers it.
+      $scope.leftOnLap = function (d) {
+        if ($scope.sessionKind !== 'quali') { return $scope.raceLapNumber(d); }
+        return Math.max(1, (d.currentLap || 0) - ($scope.qualiOutLap ? 1 : 0));
+      };
       $scope.stewardPick = function (row) {
         $scope.stewardUi.pid = row.id;
         $scope.stewardUi.menu = false;

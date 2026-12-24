@@ -2101,8 +2101,9 @@ local function onLapCompleted()
     timing.sectors = {}
     guihooks.trigger('RaceManagerLapDone', { outLap = true, lap = session.localLap })
     pushNotice('session', session.phase == 'qualifying' and 'YOU ARE ON A TIMED LAP'
-      or ('RACING: LAP ' .. session.localLap), { color = 'green' })
-    log('I', 'raceManager', 'Put in: took the line, lap ' .. session.localLap)
+      or session.pacing and 'YOU ARE ON THE PACE LAP'
+      or ('RACING: LAP ' .. session.join.boardLap()), { color = 'green' })
+    log('I', 'raceManager', 'Put in: took the line, lap ' .. session.join.boardLap())
     return
   end
   if outLap then
@@ -2920,6 +2921,8 @@ local function whiteFlagWatch()
   if session.armedWp ~= #track.route or #track.route == 0 then return end
   -- The server extends the race at this crossing: the flag would be a lie.
   if session.flagsHeld then return end
+  -- Put in, on the way to the line: it starts a lap and ends none.
+  if session.join.out then return end
 
   -- Which flag on this approach: white before the last lap, checkered before
   -- the finish, one watcher so they agree on the line. A sprint has no white.
@@ -4627,6 +4630,14 @@ local function releaseSpectator(source, order, count)
     .. ', order ' .. tostring(order or 1) .. '/' .. tostring(count or 1) .. ')')
 end
 
+-- The lap we are on as the board numbers it: the pace lap, or qualifying's out
+-- lap, is a crossing and no lap. The server's race.boardLap.
+function session.join.boardLap()
+  local lap = racingLap()
+  if session.phase == 'qualifying' then lap = session.localLap - (qualiOutLap and 1 or 0) end
+  return math.max(lap, 1)
+end
+
 -- PUT IN MID-SESSION: our row's joinOut, read on every broadcast. On its edge
 -- we are driving again: a retirement's spectating lifted, and our lap tracking
 -- armed on the start/finish line, so the first crossing starts lap `lap` (the
@@ -4635,6 +4646,9 @@ end
 function session.join.sync(rowJoin, lap, resets, joker)
   local J = session.join
   if not rowJoin then
+    -- The server has our crossing, and its row the lap that started: past ours
+    -- by the lap the field gave away. A report from any other lap is dropped.
+    if J.latch and tonumber(lap) then session.localLap = math.max(math.floor(tonumber(lap)), 1) end
     J.out, J.latch = false, false
     return
   end
@@ -4650,6 +4664,8 @@ function session.join.sync(rowJoin, lap, resets, joker)
   pit.laneForget()
   session.lapCut, session.gateCleared = false, false
   lastGate, lastGateBack = nil, false
+  -- A retirement showed its checkered flag: this run gets its own.
+  flags.checkered, flags.checkeredSeen = false, false
   session.armedWp = math.max(#track.route, 1)
   session.resetsUsed = math.max(math.floor(tonumber(resets) or 0), 0)
   session.jokerArmed = 1
@@ -4657,10 +4673,10 @@ function session.join.sync(rowJoin, lap, resets, joker)
   session.jokerTaken = session.jokerRuns >= session.jokerDue
   progressLeft = 0
   pushNotice('session', 'YOU ARE IN', { color = 'green',
-    sub = 'Drive to the start/finish line: lap ' .. session.localLap
+    sub = 'Drive to the start/finish line: lap ' .. J.boardLap()
       .. ' starts as you cross it. Your car is a ghost until then' })
   pushRouteState()
-  log('I', 'raceManager', 'Put in mid-session: lap ' .. session.localLap .. ' starts at the line')
+  log('I', 'raceManager', 'Put in mid-session: lap ' .. J.boardLap() .. ' starts at the line')
 end
 
 -- NOTHING RE-ASSERTS THE CAMERA: forcing freecam made spectating impossible.

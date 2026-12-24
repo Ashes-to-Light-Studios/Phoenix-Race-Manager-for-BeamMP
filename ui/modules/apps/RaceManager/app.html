@@ -1203,7 +1203,7 @@
              ng-repeat="d in stewardDrivers() track by d.id"
              ng-class="{'rm-layout-option-active': d.id === stewardUi.pid}"
              ng-click="stewardPick(d)">
-          {{ driverName(d) }}<span ng-if="d.status === 'finished'"> (home)</span><span ng-if="d.blackFlag != null"> &middot; black flag</span><span ng-if="stewardPenalty(d) > 0"> &middot; +{{ stewardPenalty(d) | number:1 }}s</span><span ng-if="d.status === 'dnf'"> &middot; out, lap {{ d.currentLap }}</span><span ng-if="d.status === 'waiting'"> &middot; not in</span><span ng-if="d.joinOut"> &middot; to the line</span>
+          {{ driverName(d) }}<span ng-if="d.status === 'finished'"> (home)</span><span ng-if="d.blackFlag != null"> &middot; black flag</span><span ng-if="stewardPenalty(d) > 0"> &middot; +{{ stewardPenalty(d) | number:1 }}s</span><span ng-if="d.status === 'dnf'"> &middot; out, lap {{ leftOnLap(d) }}</span><span ng-if="d.status === 'waiting'"> &middot; not in</span><span ng-if="d.joinOut"> &middot; to the line</span>
         </div>
       </div>
     </div>

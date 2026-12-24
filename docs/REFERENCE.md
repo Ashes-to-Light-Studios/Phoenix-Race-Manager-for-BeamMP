@@ -2337,6 +2337,10 @@ car, **Put in**:
   drive to the line; the gates on the way count for nothing. The crossing starts
   the lap: nothing is completed or timed by it. In qualifying it starts a timed
   lap.
+- **They drive the same distance as everyone else.** The drive to the line counts
+  in place of the pace lap, or of qualifying's out lap: a newcomer has the whole
+  race to drive, or the full allowance of timed laps. If the pace lap is still
+  running when they cross the line, they are on it, like the field.
 - **Their car is a ghost until the line**, and after it is ghosted as after a
   [reset](#reset-ghosting) until clear of the field. The list shows them
   `to the line`.
