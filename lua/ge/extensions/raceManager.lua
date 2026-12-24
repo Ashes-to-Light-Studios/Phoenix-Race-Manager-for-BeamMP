@@ -8628,7 +8628,7 @@ do
     'feedOffline', 'feedStop', 'feedUpdate', 'feedWantsCars', 'feedTrack', 'feedCars',
     'feedNewKey', 'feedOpenStyle', 'feedOpenFolder',
     'feedSetControl', 'feedNewControlKey', 'feedCopyControl', 'feedCopyPrlm', 'feedBanner', 'feedLooks',
-    'feedLayouts', 'feedDerby', 'feedDerbyCountdown', 'feedDrag', 'feedTree',
+    'feedLayouts', 'feedDerby', 'feedDerbyCountdown', 'feedDrag', 'feedTree', 'feedReview',
   }) do
     M[name] = feed[name]
   end
@@ -8671,6 +8671,33 @@ end
 function M.onIncidents(rawData)
   local ok, data = pcall(jsonDecode, rawData)
   if ok and type(data) == 'table' then guihooks.trigger('RaceManagerIncidents', data) end
+end
+
+-- After the race (server/RaceManager/review.lua): race control's view of it, a
+-- driver's report, and what race control may do besides a ruling.
+function M.onReview(rawData)
+  local ok, data = pcall(jsonDecode, rawData)
+  if ok and type(data) == 'table' then
+    guihooks.trigger('RaceManagerReview', data)
+    if M.feedReview then M.feedReview(data) end
+  end
+end
+
+function M.report(pid, note, lap)
+  pid = tonumber(pid)
+  if not pid or not inMultiplayer() then return end
+  TriggerServerEvent('RM_Report', jsonEncode({
+    pid = pid, lap = tonumber(lap), note = type(note) == 'string' and note:sub(1, 400) or nil,
+  }))
+end
+
+-- 'final', 'more', 'undo' (a ruling's number) or 'dismiss' (a report's).
+function M.reviewOp(op, n)
+  if inMultiplayer() then TriggerServerEvent('RM_ReviewOp', jsonEncode({ op = op, n = tonumber(n) })) end
+end
+
+function M.setReviewRule(key, value)
+  if inMultiplayer() then TriggerServerEvent('RM_SetReviewRule', jsonEncode({ key = key, value = value })) end
 end
 
 function M.contactLogSet(on)
@@ -10451,37 +10478,39 @@ function M.readyAll()
 end
 
 -- Race control on one driver: 'black' (seconds, or nil for the rule's),
--- 'clear', 'dq' or 'putin' (into the session under way), with an optional
--- reason. The server checks it all.
-function M.steward(pid, action, seconds, reason)
+-- 'clear', 'dq', 'putin' (into the session under way) or 'reinstate' (after the
+-- race), with an optional reason and the driver's report it settles. The server
+-- checks it all.
+function M.steward(pid, action, seconds, reason, report)
   pid = tonumber(pid)
   if not pid or not inMultiplayer() then return end
-  if action ~= 'black' and action ~= 'clear' and action ~= 'dq' and action ~= 'putin' then return end
+  if action ~= 'black' and action ~= 'clear' and action ~= 'dq' and action ~= 'putin'
+    and action ~= 'reinstate' then return end
   TriggerServerEvent('RM_Steward', jsonEncode({
     pid = pid, action = action, seconds = tonumber(seconds),
-    reason = type(reason) == 'string' and reason:sub(1, 60) or nil,
+    reason = type(reason) == 'string' and reason:sub(1, 60) or nil, report = tonumber(report),
   }))
 end
 
 -- Race control's lap on one driver: +n gives laps (a lap back), -n takes them.
 -- The server rules on it and answers a refusal in chat.
-function M.stewardLap(pid, laps, reason)
+function M.stewardLap(pid, laps, reason, report)
   pid, laps = tonumber(pid), tonumber(laps)
   if not pid or not laps or laps ~= laps or laps == 0 or not inMultiplayer() then return end
   TriggerServerEvent('RM_Steward', jsonEncode({
     pid = pid, action = 'lap', laps = math.floor(laps + 0.5),
-    reason = type(reason) == 'string' and reason:sub(1, 60) or nil,
+    reason = type(reason) == 'string' and reason:sub(1, 60) or nil, report = tonumber(report),
   }))
 end
 
 -- Race control's time penalty on one driver: +s adds seconds to their race
 -- time, -s takes them off (never below none).
-function M.stewardTime(pid, seconds, reason)
+function M.stewardTime(pid, seconds, reason, report)
   pid, seconds = tonumber(pid), tonumber(seconds)
   if not pid or not seconds or seconds ~= seconds or seconds == 0 or not inMultiplayer() then return end
   TriggerServerEvent('RM_Steward', jsonEncode({
     pid = pid, action = 'time', seconds = seconds,
-    reason = type(reason) == 'string' and reason:sub(1, 60) or nil,
+    reason = type(reason) == 'string' and reason:sub(1, 60) or nil, report = tonumber(report),
   }))
 end
 
@@ -11601,6 +11630,7 @@ local function onServerUpdate(rawData)
   -- The flag rides this 3 Hz broadcast: on pushRouteState alone a caution
   -- did not reach the panel until something unrelated pushed.
   data.driverFlag = driverFlag()
+  data.myPid      = localServerId()
   data.myStatus   = session.myStatus
   data.myGridPos  = session.myGridPos
   data.myJoinable = session.myJoinable == true
@@ -13267,6 +13297,8 @@ local DISPATCH = {
   RM_ContactLog      = M.contactsOnLog,
   -- Race control's contacts list (server/RaceManager/incidents.lua): admins only.
   RM_Incidents       = M.onIncidents,
+  -- After the race: rulings, reports, provisional or final. Admins only.
+  RM_Review          = M.onReview,
 }
 
 local function bindServerHandlers()

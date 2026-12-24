@@ -26,7 +26,7 @@ local host
 -- { group, what it is }, then in each: { name to type, rule in rules.lua, what
 -- it does, unit }. tests/console_test.lua fails a rule that is not in here.
 M.GROUPS = {
-  { 'race',     'length and flags' },
+  { 'race',     'length, flags, and what happens after it' },
   { 'start',    'grid, pace lap and jump starts' },
   { 'quali',    'qualifying' },
   { 'heats',    'heats and transfers' },
@@ -70,6 +70,8 @@ M.SETTINGS = {
     { 'drafting',         'drafting',        'slipstream between cars' },
     { 'black-flag-stop',  'blackFlagSeconds', 'how long a black flag holds a car', 'time' },
     { 'black-flag-laps',  'blackFlagLaps',   'laps to serve a black flag in' },
+    { 'review-minutes',   'reviewMinutes',   'minutes results stay provisional, 0 for final at the flag' },
+    { 'driver-reports',   'driverReports',   'drivers may report one another to race control' },
   },
   start = {
     { 'ready-check',      'readyCheck',      'drivers press Ready to be placed' },

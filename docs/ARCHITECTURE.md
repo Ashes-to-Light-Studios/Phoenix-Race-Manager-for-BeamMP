@@ -53,7 +53,7 @@ one so the headless tests exercise the real file format).
 | `mapNames.json` | Display names for maps, by level name | Renaming each map back |
 | `update/last.json` | The last in-game update: from, to, when, by whom, and the `_attic` folder holding the old files | The next update |
 | `discord.json` | The Discord webhook and which results it posts | Removing the webhook |
-| `prlm.json`, `prlm/` | The League Manager link file, and results waiting to go there or refused | Deleting the file unlinks the server |
+| `prlm.json`, `prlm/` | The League Manager link file, and results waiting to go there, held until they are final (`held/`), or refused | Deleting the file unlinks the server |
 | `rules.json` | The race rules in force (the Race tab), the `config.json` defaults they were written against, and the saved rulesets | Deleting a ruleset; Server defaults puts the rules back |
 | `Lap Records/<map>.json` | Each driver's best lap per saved layout on that map | Clear Board, or deleting the file |
 | `Lap Records/Practice/<map>.json` | Each driver's best practice lap per saved circuit on that map | Clear Board on the Practice tab, or deleting the file |
@@ -65,21 +65,21 @@ routine housekeeping can destroy is not persistent in any sense that matters.
 
 ## Modules inside the server plugin
 
-Seventeen parts of the plugin are self-contained: **Demo Derby**, **drag racing**,
+Eighteen parts of the plugin are self-contained: **Demo Derby**, **drag racing**,
 **map switching**, **lap records**, **updates**, **Discord**, **teams and car
 numbers**, **race rules and rulesets**, **saved overlay looks**, **auto
 practice**, the **server console**, the **League Manager link**, **contacts
-between cars**, **hits and takedowns**, **race control's contacts list**, the
-**driver roster** and the **cup**.
+between cars**, **hits and takedowns**, **race control's contacts list**, **after
+the race**, the **driver roster** and the **cup**.
 Each has its own state tables, its own `RM_*` event namespace and its own
 broadcast channel (teams and rules excepted: see below), and none of them is
 reachable from the racing state machine except through a handful of named
 functions declared at the top of the file.
 
-The first fifteen are separate FILES (`derby.lua`, `drag.lua`, `maps.lua`,
+The first sixteen are separate FILES (`derby.lua`, `drag.lua`, `maps.lua`,
 `records.lua`, `update.lua`, `discord.lua`, `teams.lua`, `rules.lua`,
 `looks.lua`, `practice.lua`, `console.lua`, `prlm.lua`, `contacts.lua`, `hits.lua`,
-`incidents.lua`) required as siblings; the other two are `do ... end` blocks inside
+`incidents.lua`, `review.lua`) required as siblings; the other two are `do ... end` blocks inside
 `main.lua`.
 Same isolation either way, reached two different ways for the same reason:
 Lua's 200-local ceiling.
@@ -87,10 +87,10 @@ Lua's 200-local ceiling.
 **BeamMP runs every `.lua` in the plugin folder on its own**, alphabetically,
 before `main.lua` requires any of them. `derby.lua` and `drag.lua` sort before
 `main.lua`, so the copy `main.lua` initialises is the one whose global handlers
-win. `maps.lua`, `practice.lua`, `prlm.lua`, `records.lua`, `rules.lua`, `teams.lua` and
-`update.lua` sort after, so they define nothing global at file scope: their
-`RM_Map*`, `RM_SetAutoPractice`, `RM_Records*`, `RM_Rules`, `RM_TeamsSet` and
-`RM_Update*` handlers are installed by `init()`, and each one's test checks that loading the file alone defines
+win. `maps.lua`, `practice.lua`, `prlm.lua`, `records.lua`, `review.lua`, `rules.lua`,
+`teams.lua` and `update.lua` sort after, so they define nothing global at file scope:
+their `RM_Map*`, `RM_SetAutoPractice`, `RM_Records*`, `RM_Report`, `RM_Review*`,
+`RM_Rules`, `RM_TeamsSet` and `RM_Update*` handlers are installed by `init()`, and each one's test checks that loading the file alone defines
 nothing. A new module must do the same unless its name sorts before `main`;
 `looks.lua`, `contacts.lua` and `hits.lua` sort before and do the same anyway
 (`RM_Looks`, `RM_Contact*`, `RM_SetHitRule` from `init()`). `incidents.lua` has no
@@ -128,6 +128,20 @@ place is the server's own: `assignPositions` hands `incidents.place` every car, 
 a changed place is noted with its time. The list goes to signed-in admins alone, on
 `RM_Incidents`, at most twice a second and only when it changed. It must never
 write to a driver's record: it lists, and a person decides.
+
+**`review.lua` rules on a finished race through a copy of it.** `finishSession`
+hands it the race before anything is banked (`open`), and what was banked after
+(`filed`: the cup's rows, the lap records it set, the results file). The rulings are
+a list, and the result is always the copy plus that list, worked out from the
+start, which is what lets any of them be undone. To write it out, `with` refills the
+same record tables and `race`'s own fields with the finished race, runs the ordinary
+builders (`buildResultsText`, `cupFillRace`, the Discord and League Manager
+payloads) and puts the live race back, so no builder has a second version for late
+rulings. Meanwhile `race.standIn` is set and nothing may be broadcast. A builder
+that starts to read a new *table* off `race` needs it named in `review.lua`'s
+`TABLES`; numbers, strings and booleans are copied without being asked. The live
+race is never read after the flag: its rules change, and a player who joins can take
+over a leaver's id.
 
 **One file starts other programs for the game server's own sake:
 `hosttools.lua`.** It holds the process probe, the restart helper, the zip moves

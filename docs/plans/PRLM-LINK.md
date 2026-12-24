@@ -151,6 +151,12 @@ update.
   it; per row, a contact count.
 - `drag` sessions add the ladder: rounds, pairs, each pass's reaction and ET,
   and the bracket size, which PRLM's Bracket Racing grid lays itself out from.
+- `provisional: true` marks a race whose results race control can still change.
+  Only the copy beside the server's `.txt` ever says it: a race is not sent, nor
+  handed to an admin's PC, until its results are final. `corrected` is the number of
+  the correction, on a race ruled on after it was sent. Its `name` ends in
+  "(corrected)", because every send is an entry of its own in the inbox. Both are
+  left out otherwise.
 - **No IP addresses, ever.** `beammp_id` is the only identifier; a guest has
   none and is matched by name.
 

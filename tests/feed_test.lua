@@ -681,6 +681,20 @@ n6.phase = 'finished'
 feed.feedState(n6)
 ev = findEvent(live(), 'session')
 check(ev and ev.from == 'racing' and ev.to == 'finished' and ev.text == 'Race Over', 'the session ends')
+check(live().session.results == NULL, 'final at the flag, the results have no word of their own')
+for _, word in ipairs({ 'provisional', 'final', 'corrected' }) do
+  n6.review = { state = word }
+  feed.feedState(n6)
+  check(live().session.results == word, 'the results are ' .. word)
+end
+n6.review = { state = 'secret' }
+feed.feedState(n6)
+check(live().session.results == NULL, 'and no other word leaves the game')
+n5.review = { state = 'provisional' }
+feed.feedState(n5)
+check(live().session.results == NULL, 'nor any during a race')
+n5.review = nil
+feed.feedState(n6)
 
 -- The countdown.
 local grid = race({ phase = 'countdown' })
@@ -1786,8 +1800,14 @@ do
     return t
   end
   local editor = slurp('ui/modules/apps/RaceManager/style.html')
+  local known = {}
   for _, path in ipairs(feed.style.paths()) do
+    known[path] = true
     check(editor:find('data-key="' .. path .. '"', 1, true) ~= nil, 'the style editor has a field for ' .. path)
+  end
+  -- The other way too: a field the style does not know is dropped on saving.
+  for path in editor:gmatch('data%-key="([^"]+)"') do
+    check(known[path], 'the style knows the editor\'s field ' .. path)
   end
   local overlay = slurp('ui/modules/apps/RaceManager/overlay.html')
   -- Both pages keep a copy of the defaults (the overlay draws with them until

@@ -161,11 +161,17 @@ local SPEC = {
   -- lost place makes it an incident (incidents.lua).
   { 'incidentList', 'bool', default = false },
   { 'incidentSeconds', 'int', 1, 15, default = 5 },
+  -- After the race (review.lua): how many minutes its results stay provisional,
+  -- 0 for final at the flag, and whether drivers may report one another.
+  { 'reviewMinutes', 'int', 0, 120, default = 0 },
+  { 'driverReports', 'bool', default = false },
 }
 M.SPEC = SPEC
 
 -- The rules about contacts: set from the panel by key, and in config.json.
 function M.aboutContacts(key) return key:match('^hit') ~= nil or key:match('^incident') ~= nil end
+-- And review.lua's two, the same way.
+function M.aboutReview(key) return key == 'reviewMinutes' or key == 'driverReports' end
 
 local function rulesFile() return host.DATA_DIR .. '/rules.json' end
 
@@ -372,6 +378,7 @@ local ANYTIME = {
   cautionSpeedLimiter = true, cautionSpeedLeader = true, cautionCatchGap = true,
   cautionLeaderOnly = true, pitSpeed = true, pitSpeedUnit = true, pitSpeedLimiter = true,
   pitLaneRadius = true, ghostQuali = true, ghostQualiInvisible = true,
+  reviewMinutes = true, driverReports = true,
 }
 local YES = { on = true, yes = true, ['true'] = true }
 local NO  = { off = true, no = true, ['false'] = true }
@@ -562,12 +569,12 @@ function M.init(h)
   host, race, CFG = h, h.race, h.CFG
   loaded, dirty = false, false
   sets, written, active, atDefaults, wireCache = {}, {}, nil, false, nil
-  -- The contact rules, which main.lua's own tables do not carry: it reads and writes
-  -- them in config.json from this list. The other rules with a `default` are
-  -- not in config.json, and stay out of it.
+  -- The contact rules and review.lua's, which main.lua's own tables do not carry:
+  -- it reads and writes them in config.json from this list. The other rules with
+  -- a `default` are not in config.json, and stay out of it.
   M.OWN = {}
   for _, s in ipairs(SPEC) do
-    if M.aboutContacts(s[1]) then
+    if M.aboutContacts(s[1]) or M.aboutReview(s[1]) then
       M.OWN[#M.OWN + 1] = s
       if CFG[s[1]] == nil then CFG[s[1]] = s.default end
     end

@@ -118,7 +118,7 @@ for _, name in ipairs({ 'startQualifying', 'generateGrid', 'startCountdown', 'st
   'resetLeaderboard', 'spectateDriver', 'readyDriver', 'placeDriver', 'addDriver',
   'setDriverGridSlot', 'steward', 'loadLayout', 'setRaceLimits', 'setQualiLimits', 'setGridMode',
   'setReadyCheck', 'setPaceLap', 'setLuckyDog', 'setLapsBack', 'setBlueFlags', 'adjustLaps', 'setCautionMode', 'setBlackFlag',
-  'setHeatDraw', 'drawHeats', 'setHeatCurrent' }) do
+  'setHeatDraw', 'drawHeats', 'setHeatCurrent', 'stewardLap', 'stewardTime', 'reviewOp' }) do
   ext[name] = function (...)
     calls[#calls + 1] = { fn = name, arg = (...), args = { n = select('#', ...), ... } }
   end
@@ -305,10 +305,20 @@ refused('{"action":"addDriver","id":2,"on":"yes"}', 'an Add that is not true or 
 sends('{"action":"gridSlot","id":1,"slot":3}', 'setDriverGridSlot', { 1, 3, n = 2 }, 'gridSlot pins a slot')
 refused('{"action":"gridSlot","id":1,"slot":0}', 'slot 0 is refused')
 sends('{"action":"steward","id":4,"what":"black","seconds":10,"reason":"Contact"}', 'steward',
-  { 4, 'black', 10, 'Contact', n = 4 }, 'steward raises a black flag with seconds and a reason')
+  { 4, 'black', 10, 'Contact', n = 5 }, 'steward raises a black flag with seconds and a reason')
 sends('{"action":"steward","id":4,"what":"dq"}', 'steward',
-  { 4, 'dq', nil, nil, n = 4 }, 'and disqualifies, the seconds and reason left as nil')
-refused('{"action":"steward","id":4,"what":"shoot"}', 'a steward action off the three is refused')
+  { 4, 'dq', nil, nil, n = 5 }, 'and disqualifies, the seconds and reason left as nil')
+sends('{"action":"steward","id":4,"what":"reinstate","report":7}', 'steward',
+  { 4, 'reinstate', nil, nil, 7, n = 5 }, 'and reinstates after the race, naming the report it settles')
+sends('{"action":"stewardTime","id":4,"seconds":-5,"report":2}', 'stewardTime', { 4, -5, nil, 2, n = 4 },
+  'as a time penalty can')
+sends('{"action":"stewardLap","id":4,"laps":1,"reason":"Blocked","report":2}', 'stewardLap',
+  { 4, 1, 'Blocked', 2, n = 4 }, 'and a lap')
+refused('{"action":"stewardTime","id":4,"seconds":5,"report":"2x"}', 'a report that is not a number is refused')
+sends('{"action":"review","op":"final"}', 'reviewOp', { 'final', nil, n = 2 }, 'review makes the results final')
+sends('{"action":"review","op":"undo","n":3}', 'reviewOp', { 'undo', 3, n = 2 }, 'and takes a ruling back')
+refused('{"action":"review","op":"delete","n":3}', 'an operation off the four is refused')
+refused('{"action":"steward","id":4,"what":"shoot"}', 'a steward action off the four is refused')
 refused('{"action":"steward","id":4,"what":"black","seconds":500}', 'and seconds over 120')
 refused('{"action":"steward","id":4,"what":"black","reason":"a\\nb"}', 'and a reason with a control character')
 refused('{"action":"steward","id":4,"what":"black","reason":"' .. string.rep('x', 41) .. '"}',
@@ -348,6 +358,8 @@ r = act('{"action":"steward","id":4,"what":"dq"}')
 check(r.code == 403 and #calls == before, 'logged out: a driver action is refused')
 r = act('{"action":"raceLimits","laps":10,"seconds":0,"mode":"laps"}')
 check(r.code == 403 and #calls == before, 'and a rule')
+r = act('{"action":"review","op":"final"}')
+check(r.code == 403 and #calls == before, 'and making results final')
 login.admin = true
 
 -- An upload in progress does not hold an action up.
@@ -402,11 +414,38 @@ check(ru.totalLaps == 12 and ru.raceMode == 'endurance' and ru.raceTimeLimit == 
 check(st.layout == 'Oval' and st.layouts and st.layouts[1] == 'Oval' and st.layouts[2] == 'Figure 8',
   'the loaded layout and the list')
 check(r.body:find('secret', 1, true) == nil, 'still nothing else from the update')
+
+-- After the race: what the server sends race control (RM_Review), as the page needs it.
+check(st.review == nil, 'no finished race and no reports: none of it')
+feed.feedReview({ minutes = 0, reports = true })
+check(readJson(state().body).review == nil, 'nor with reports on and none made')
+feed.feedReview({ minutes = 10, reports = true, state = 'provisional', left = 90, most = 3,
+  drivers = { { pid = 1, name = 'Ann', place = 1, status = 'finished', pen = 5, laps = 3, ip = '10.0.0.9' },
+    { pid = 0, name = 'Bo', place = 2, status = 'dsq', pen = 0, laps = 2, reason = 'x' } },
+  rulings = { { n = 4, name = 'Bo', what = 'disqualified: Contact', by = 'Race' } },
+  list = { { n = 2, by = 'Ann', pid = 0, name = 'Bo', lap = 2, note = 'Spun me', state = 'open', secret = 'y' } } })
+r = state()
+local rv = (r.json or {}).review or {}
+check(rv.state == 'provisional' and rv.left >= 88 and rv.left <= 90 and rv.most == 3, 'the time left counts down')
+check(rv.drivers and rv.drivers[1].id == 1 and rv.drivers[1].penaltySeconds == 5 and rv.drivers[1].laps == 3
+  and rv.drivers[2].id == 0 and rv.drivers[2].status == 'dsq', 'the finished race\'s drivers, the first player\'s id 0 too')
+check(rv.rulings and rv.rulings[1].n == 4 and rv.rulings[1].what == 'disqualified: Contact', 'the rulings')
+check(rv.reports and rv.reports[1].n == 2 and rv.reports[1].id == 0 and rv.reports[1].note == 'Spun me'
+  and rv.reports[1].by == 'Ann', 'and the reports')
+check(r.body:find('10.0.0.9', 1, true) == nil and r.body:find('secret', 1, true) == nil, 'and nothing off their keys')
 login.admin = false
 r = state()
-check(r.code == 200 and r.body:find('"drivers"', 1, true) == nil and r.body:find('"rules"', 1, true) == nil,
-  'logged out: no driver rows and no rules')
+check(r.code == 200 and r.body:find('"drivers"', 1, true) == nil and r.body:find('"rules"', 1, true) == nil
+  and r.body:find('Spun me', 1, true) == nil, 'logged out: no driver rows, no rules and no reports')
 login.admin = true
+-- The server says the time left once, not every second.
+local realTime = os.time
+os.time = function (t) return t and realTime(t) or realTime() + 30 end
+rv = (state().json or {}).review or {}
+os.time = realTime
+check(rv.left and rv.left >= 58 and rv.left <= 60, 'thirty seconds on there are thirty fewer (got ' .. tostring(rv.left) .. ')')
+feed.feedOffline()
+check((state().json or {}).review == nil, 'off the server the race is no longer there to rule on')
 
 -- ===========================================================================
 -- 7. A new key, off and on, the network link, the copy
@@ -492,7 +531,8 @@ for _, name in ipairs({ 'startQualifying', 'generateGrid', 'startCountdown', 'st
   'readyAll', 'caution', 'restart', 'cancelRestart', 'endSession', 'restartFromGrid',
   'resetSession', 'watch', 'readyDriver', 'placeDriver', 'addDriver', 'steward', 'gridSlot',
   'loadLayout', 'raceLimits', 'qualiLimits', 'gridMode', 'readyCheck', 'paceLap', 'luckyDog',
-  'lapsBack', 'blueFlags', 'adjustLaps', 'cautionMode', 'blackFlagRule', 'heatDraw', 'drawHeats', 'heatCurrent' }) do
+  'lapsBack', 'blueFlags', 'adjustLaps', 'cautionMode', 'blackFlagRule', 'heatDraw', 'drawHeats', 'heatCurrent',
+  'review' }) do
   check(page:find("'" .. name .. "'", 1, true) ~= nil, 'the page has a button for ' .. name)
 end
 check(page:find("action: 'flag'", 1, true) ~= nil, 'and the flags')

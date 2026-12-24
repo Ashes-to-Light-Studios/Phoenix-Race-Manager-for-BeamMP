@@ -552,10 +552,15 @@ check(job and job.url == 'https://github.com/' .. REPO .. '/releases/download/v9
 RM_onMapSwitch(ADMIN, '{"map":"gridmap_v2"}')
 check(maps.state.phase == 'idle', 'no map switch while an update is under way')
 
+local finals, leaving = 0, update.host.leaving
+check(type(leaving) == 'function', 'an update can make a race\'s results final (review.lua)')
+update.host.leaving = function () finals = finals + 1 end
 finishJob(0, zip)
 tick()
 check(update.state.phase == 'countdown' and update.state.left == update.COUNTDOWN,
   'the download is checked, then everyone gets the countdown')
+check(finals == 1, 'and the last race\'s results are final')
+update.host.leaving = leaving
 check(chat[#chat]:find('v9.9.9', 1, true) and last('RM_Notice', -1).msg == 'Server update',
   'in chat and on every driver\'s screen')
 check(untouched() and next(dropped) == nil, 'and nothing has changed yet')

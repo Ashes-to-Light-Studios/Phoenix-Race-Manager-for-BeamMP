@@ -1114,6 +1114,8 @@ function progress.lapsBehind(ahead, rec)
   if not ahead or ahead == rec then return 0 end
   local d = progress.lapsDone(ahead) - progress.lapsDone(rec)
   if d <= 0 then return 0 end
+  -- Two cars home are level round the lap, and classified on their laps.
+  if ahead.atLine and rec.atLine then return d end
   if not progress.furtherRound(ahead, rec) then d = d - 1 end
   return d
 end
@@ -1659,7 +1661,7 @@ local function assignPositions(list)
   end
   for i, rec in ipairs(list) do
     rec.position = i
-    if race.incidentsPlace then race.incidentsPlace(rec) end
+    if race.incidentsPlace and not race.standIn then race.incidentsPlace(rec) end
     rec.classPos = nil
     if seen and rec.class then
       -- DNFs and DSQs keep a class place, like an overall one.
@@ -1972,6 +1974,8 @@ local function clearAllGhosts(reason)
 end
 
 local function broadcastState(targetPid)
+  -- What `players` and `race` hold is the finished race, stood in (review.lua).
+  if race.standIn then return end
   -- Every rule setter ends here, so a changed rule is written to
   -- Data/rules.json here (rules.lua).
   if race.rulesSync then race.rulesSync() end
@@ -2252,6 +2256,9 @@ local function broadcastState(targetPid)
     -- Hit scoring (hits.lua): its rules, on admins' targeted sends and the one
     -- broadcast after a change; and whether the board has a score to show.
     hitRules     = race.hitsWire and race.hitsWire(targetPid, selfAdmin) or nil,
+    -- Provisional or final, and whether drivers may report (review.lua). nil on
+    -- a server that uses neither and has no finished race.
+    review       = race.reviewWire and race.reviewWire() or nil,
     hitsOn       = race.hitsBoard and race.hitsBoard('race', race.phase == 'finished') or nil,
     -- The league's teams (teams.lua): on targeted sends and the one broadcast
     -- after a change, never the 3 Hz ticks. Admins also get every entry.
@@ -2465,6 +2472,7 @@ function auth.welcome(pid, role)
     success = true, role = role,
   }))
   if race.incidentsSend then race.incidentsSend(pid) end
+  if race.reviewSend then race.reviewSend(pid) end
   -- An older install found beside this one at boot: until a restart, two
   -- copies are running, and the admin is the one who can restart.
   if race.oldInstallNote then MP.SendChatMessage(pid, race.oldInstallNote) end
@@ -2978,7 +2986,7 @@ local function raceLengthLabel(laps)
   return laps .. (laps == 1 and ' lap' or ' laps')
 end
 
-local function buildResultsText(cupRound)
+local function buildResultsText(cupRound, banked)
   local quali = qualiClassification()
   local final = raceClassification()
   local lines = {}
@@ -3052,7 +3060,10 @@ local function buildResultsText(cupRound)
 
   add('==================================================')
   add(' RACE MANAGER - SESSION RESULTS')
-  add(' ' .. os.date('%Y-%m-%d %H:%M:%S'))
+  -- When the race closed: a corrected copy keeps its date (review.lua).
+  add(' ' .. os.date('%Y-%m-%d %H:%M:%S', race.closedAt))
+  local standing = race.reviewLine and race.reviewLine()
+  if standing then add(' ' .. standing) end
   add(string.format(' Race distance: %s%s%s | Drivers: %d',
     raceLengthLabel(distance),
     race.racePaceLapRun and ' + pace lap (not counted in Laps)' or '',
@@ -3148,7 +3159,7 @@ local function buildResultsText(cupRound)
     add(string.format(' Race control (black flags: stop %ds, within %d lap%s):', race.blackFlagSeconds,
       race.blackFlagLaps, race.blackFlagLaps == 1 and '' or 's'))
     for _, e in ipairs(race.stewardLog) do
-      add(string.format('   Lap %d: %s %s', e.lap, e.name, e.what))
+      add(string.format('   %s: %s %s', e.after and 'After the race' or 'Lap ' .. e.lap, e.name, e.what))
     end
   end
   if race.closedHow then add(' Ended: ' .. race.closedHow) end
@@ -3294,7 +3305,7 @@ local function buildResultsText(cupRound)
   -- Hits between cars, in a race that scored them (hits.lua).
   for _, l in ipairs(race.hitsResults and race.hitsResults('race', final) or {}) do add(l) end
   -- The championship round, from the cup module (one copy of its arithmetic).
-  local cupLines = cupResultsLines and cupResultsLines(cupRound) or nil
+  local cupLines = cupResultsLines and cupResultsLines(cupRound, banked) or nil
   for _, l in ipairs(cupLines or {}) do add(l) end
   add('')
   return table.concat(lines, '\n') .. '\n'
@@ -3382,6 +3393,38 @@ resultsOut.RESTART_BANNER = '\n#################################################
   .. ' RESTART: the race above was stopped and run again. This is the rerun.\n'
   .. '##################################################\n\n'
 
+-- A race's results again, once race control has ruled on it or they became
+-- final (review.lua): over the ones in `out`, on the server and on the admins'
+-- PCs. The server's file only while it still holds what was written there, so a
+-- hand edit is never lost: the new text then gets a file of its own. `banked` is
+-- the race's cup round (cupScoreRace), or nil.
+function resultsOut.again(out, banked)
+  out = out or {}
+  local new = { above = out.above, appended = out.appended, path = out.path, name = out.name, sent = 0 }
+  new.text = (out.above or '') .. buildResultsText(banked and banked.round, banked)
+  if new.path or CFG.saveResultsOnServer then
+    local f = new.path and io.open(new.path, 'r')
+    local there = f and f:read('a')
+    if f then f:close() end
+    if not new.path or (there and there ~= out.text) then
+      ensureResultsDir()
+      new.path = uniqueResultsPath('results')
+      new.name = resultsOut.fileName('results', new.path)
+    end
+    local w, err = io.open(new.path, 'w')
+    if w then
+      w:write(new.text)
+      w:close()
+    else
+      new.err = tostring(err)
+      print('[PhoenixRM] Failed to write results: ' .. new.err)
+    end
+  end
+  new.name = new.name or resultsOut.fileName('results')
+  if CFG.copyResultsToAdmins then new.sent = sendResultsToAdmins(new.name, new.text) end
+  return new
+end
+
 local function writeResults(cupRound)
   local own = buildResultsText(cupRound)
   -- A RERUN GOES UNDER THE RACE IT REPLACES, so a restart can never leave one
@@ -3395,6 +3438,7 @@ local function writeResults(cupRound)
   local out = resultsOut.save('results', text, prior and {
     path = prior.path, name = prior.name, appendText = banner .. own })
   out.appended = prior ~= nil
+  out.above = prior and prior.text .. banner or nil
   race.lastResults = out
   return out
 end
@@ -3648,6 +3692,26 @@ local function respawnAll(source)
   respawnField(source or 'race', participants, bystanders)
 end
 
+-- THE HEAT RESULT, onto the records: each driver's place within this heat, and
+-- whether it transfers. The heat's drivers in order, and how many do. Worked
+-- out again for a late ruling (review.lua), so it touches nothing else.
+race.heatResult = function ()
+  local list, through = {}, 0
+  for _, rec in ipairs(raceClassification()) do
+    -- Only the drivers in THIS heat, and counted within it, not from the list
+    -- index: by heat 2 earlier heats' drivers sort above, and the index
+    -- transferred nobody.
+    if rec.heat == race.heatCurrent then
+      list[#list + 1] = rec
+      rec.heatPos = #list
+      -- A disqualification never transfers.
+      rec.transferred = (rec.status ~= 'dsq') and (#list <= race.heatTransfer) or false
+      if rec.transferred then through = through + 1 end
+    end
+  end
+  return list, through
+end
+
 -- The single exit for every way a session ends: stop the clock, put every car
 -- back, then that session's own rules.
 local function finishSession(reason)
@@ -3698,45 +3762,36 @@ local function finishSession(reason)
   -- And mandatory pit stops not made, under the disqualify rule.
   race.pitStopRuling()
   race.phase = 'finished'
+  race.closedAt = os.time()
   -- Before the cup, which may count the hit points.
   if race.hitsFinish then race.hitsFinish() end
-  -- THE HEAT RESULT, recorded once final (after the joker ruling, so an excluded
+  -- The heat result, recorded once final (after the joker ruling, so an excluded
   -- driver never transfers), onto the record and the identity registry.
   if race.heatCount > 0 and race.heatCurrent > 0 then
-    local order = raceClassification()
-    local pos, transferred = 0, 0
-    for _, rec in ipairs(order) do
-      -- Only the drivers in THIS heat.
-      if rec.heat == race.heatCurrent then
-        -- Counted within the heat, not from the list index: by heat 2 earlier
-        -- heats' drivers sort above, and the index transferred nobody.
-        pos = pos + 1
-        rec.heatPos = pos
-        -- A disqualification never transfers.
-        rec.transferred = (rec.status ~= 'dsq') and (pos <= race.heatTransfer) or false
-        if rec.transferred then transferred = transferred + 1 end
-        rememberIdentity(rec)
-      end
-    end
+    local order, transferred = race.heatResult()
+    for _, rec in ipairs(order) do rememberIdentity(rec) end
     print(string.format('[PhoenixRM] Heat %d classified: %d transfer to the feature',
       race.heatCurrent, transferred))
     MP.SendChatMessage(-1, string.format(
       '[PhoenixRM] HEAT %d COMPLETE: %d driver%s transferred to the feature.',
       race.heatCurrent, transferred, transferred == 1 and '' or 's'))
   end
+  -- The race as it closed, for race control to rule on after it (review.lua).
+  -- Not one stopped to be run again.
+  local review = race.reviewOpen and not race.voided and race.reviewOpen(reason) or nil
   -- The cup is scored AFTER the joker ruling, and the round it banks is carried
   -- to the results file (a cup at its cap scores nothing, and "the current
   -- round" would then print the previous race's points).
   -- PROTECTED, and skipped for a race stopped to be restarted: the cup must
   -- never cost the results file, and a race run again is not a round.
-  local cupRound = nil
+  local cupRound, cupRows = nil, nil
   if cupOnSessionComplete and not race.voided then
-    local done, round = pcall(cupOnSessionComplete, 'race')
-    if done then cupRound = round
+    local done, round, rows = pcall(cupOnSessionComplete, 'race')
+    if done then cupRound, cupRows = round, rows
     else print('[PhoenixRM] Cup scoring failed: ' .. tostring(round)) end
   end
   -- After the joker ruling too: a disqualified lap sets no record.
-  if race.recordsSession then race.recordsSession('race') end
+  local laps = race.recordsSession and race.recordsSession('race') or nil
   respawnAll('race')
   broadcastState()
   if excluded > 0 then
@@ -3774,15 +3829,20 @@ local function finishSession(reason)
   local posted = false
   if race.discordPost and not race.voided then
     posted = race.discordPost('race', { reason = reason, file = out and out.path,
-      results = out and { name = out.name, text = out.text } })
+      results = out and { name = out.name, text = out.text },
+      post = review and review.post, standing = review and review.standing,
+      ends = review and review.ends })
   end
   -- The League Manager link, when this server has one (prlm.lua).
   if race.prlmSession and not race.voided then
     posted = race.prlmSession('race', { reason = reason, file = out and out.path,
-      name = out and out.name, restart = out and out.appended }) or posted
+      name = out and out.name, restart = out and out.appended,
+      post = review and review.post, hold = review and review.hold }) or posted
   end
   -- A stopped race is kept for its rerun, which is the one that says so.
   if not race.voided then resultsOut.noteUnsaved(out, posted) end
+  race.closedAt = nil
+  if review then race.reviewFiled(cupRows, laps, out) end
 end
 
 -- Close a race with a car home: everyone still out is classified where they
@@ -4401,6 +4461,8 @@ formGrid = function (kind, byName)
     end
     return false
   end
+  -- This grid will form: the last race's results are final from here.
+  if race.reviewClose then race.reviewClose('the next grid was called') end
   -- The grid forms without the car-less: left off, on no board, and a car
   -- spawned later does not put them in. Join does, or an admin.
   local carlessNames = {}
@@ -7281,7 +7343,13 @@ function RM_onResetLeaderboard(pid)
   if not requireAuth(pid) then return end
   -- A RACE UNDER WAY IS SAVED FIRST. Reset threw it away, with no file, and
   -- took qualifying with it; Restart from grid is the way to run it again.
-  if race.phase == 'racing' and not isQualiSession() then RM_onEndRace(pid) end
+  if race.phase == 'racing' and not isQualiSession() then
+    -- Its results are final at once: the reset takes the race with it.
+    race.noReview = true
+    RM_onEndRace(pid)
+    race.noReview = nil
+  end
+  if race.reviewClose then race.reviewClose('the session was reset') end
   race.appendTo = nil
   MP.CancelEventTimer('RM_CountdownTick')
   broadcastCountdown(-1)
@@ -9114,12 +9182,26 @@ end
 
 -- RACE CONTROL on one driver: 'black' (seconds, or the rule's), 'clear',
 -- 'dq', or 'putin' (race.putIn). Both tiers: a moderator runs the race. Every
--- refusal answers in chat.
+-- refusal answers in chat. `report`: the driver's report it was made on.
 function RM_onSteward(pid, rawData)
   local data = adminPayload(pid, rawData)
   if not data then return end
-  local rec = players[math.floor(tonumber(data.pid) or -1)]
   local by = tostring(MP.GetPlayerName(pid) or pid)
+  local report = race.reviewSettled and tonumber(data.report) or nil
+  -- The race is over: a late ruling, on the race as it closed (review.lua). The
+  -- driver may have left since, so never on the live record below.
+  if race.phase == 'finished' and race.reviewRule then
+    local ok, said, n = race.reviewRule(data, by)
+    if not ok then
+      MP.SendChatMessage(pid, '[PhoenixRM] Not done: ' .. tostring(said) .. '.')
+      race.reviewSend(pid)
+    elseif report then
+      race.reviewSettled(report, said, n)
+    end
+    return
+  end
+  local rec = players[math.floor(tonumber(data.pid) or -1)]
+  local noted = #race.stewardLog
   local ok, why
   if not rec then
     ok, why = nil, 'that driver is not in this session'
@@ -9144,6 +9226,10 @@ function RM_onSteward(pid, rawData)
     MP.SendChatMessage(pid, '[PhoenixRM] Not done: ' .. tostring(why) .. '.')
     broadcastState(pid)
     return
+  end
+  if report then
+    local e = race.stewardLog[noted + 1]
+    race.reviewSettled(report, e and e.what or 'a ruling was made')
   end
   if why ~= 'ended' then broadcastState() end
 end
@@ -9315,6 +9401,7 @@ function RM_onRequestState(pid, rawData)
   broadcastState(pid)
   if race.contactsJoined then race.contactsJoined(pid) end
   if race.incidentsSend and isAuthenticated(pid) then race.incidentsSend(pid) end
+  if race.reviewSend and isAuthenticated(pid) then race.reviewSend(pid) end
   -- ...and the track, so a late arrival gets the gates. Not to a client that
   -- has one: a UI reload asks again, and the public track would replace its
   -- practice or private editor track.
@@ -12467,6 +12554,8 @@ end
         if race.updateBusy and race.updateBusy() then return 'an update is under way' end
         return nil
       end,
+      -- Everyone is about to be sent off the server: the results are final now.
+      leaving = function (why) if race.reviewClose then race.reviewClose(why) end end,
       -- A switch with no restart: what belonged to the old map goes, as a
       -- restart would have dropped it. The track (gates, grid, joker, pit), the
       -- start slots and the derby arena.
@@ -12541,6 +12630,7 @@ end)()
       if race.dragUnderWay() then return 'a drag pass is running' end
       return race.mapsBusy and race.mapsBusy() or nil
     end,
+    leaving = function (why) if race.reviewClose then race.reviewClose(why) end end,
     -- nil when maps.lua did not load: the update then says to install by hand.
     restart = race.mapsRestart,
     jsonParse = jsonParse, jsonStringify = jsonStringify,
@@ -12578,11 +12668,14 @@ end)()
       end
     end,
   })
-  -- A records fault must never stop a session closing.
+  -- A records fault must never stop a session closing. What the session did to
+  -- the board, for a late ruling (review.lua).
   race.recordsSession = function (kind)
-    local done, err = pcall(mod.onSession, kind)
-    if not done then print('[PhoenixRM] Lap records failed: ' .. tostring(err)) end
+    local done, res = pcall(mod.onSession, kind)
+    if not done then print('[PhoenixRM] Lap records failed: ' .. tostring(res)) end
+    return done and res or nil
   end
+  race.recordsRule = mod.rule
 end)()
 
 -- ===========================================================================
@@ -12607,7 +12700,9 @@ end)()
     sessionAwards = sessionAwards,
     lapsDone = function (rec) return progress.lapsDone(rec) end,
     raceLength = function () return raceLengthLabel(raceDistance()) end,
-    displayName = displayName, fmtLap = fmtLap, getCurrentMap = getCurrentMap,
+    displayName = displayName, fmtLap = fmtLap,
+    -- atMap: a finished race's own (review.lua).
+    getCurrentMap = function () return race.atMap or getCurrentMap() end,
     mapLabel = function (map) return race.mapLabel and race.mapLabel(map) or map end,
     jsonParse = jsonParse, jsonStringify = jsonStringify, writeFile = writeLayoutFile,
     makeDirectory = makeDirectory, listDirectory = listDirectory,
@@ -12628,6 +12723,13 @@ end)()
 -- unless Data/prlm.json holds a league's link file (prlm.lua); without the
 -- module every race.prlm* is nil.
 -- ===========================================================================
+-- The account of a record whose connection is still the one it was made for.
+function race.accountOfRecord(rec)
+  if rec.account then return rec.account end
+  if rec.id ~= nil and MP.GetPlayerName(rec.id) == rec.name then return auth.accountOf(rec.id) end
+  return nil
+end
+
 ;(function ()
   local mod = race.optional('prlm', 'nothing goes to the League Manager')
   if not mod then return end
@@ -12646,15 +12748,11 @@ end)()
     lapsDone = function (rec) return progress.lapsDone(rec) end,
     flagTime = function (rec) return progress.flagTime(rec) end,
     raceDistance = raceDistance,
-    -- The account of a record whose connection is still the one it was made for.
-    accountOf = function (rec)
-      if rec.account then return rec.account end
-      if rec.id ~= nil and MP.GetPlayerName(rec.id) == rec.name then return auth.accountOf(rec.id) end
-      return nil
-    end,
+    accountOf = race.accountOfRecord,
     teamOf = function (rec) if race.teamOf then race.teamOf(rec) end end,
     teamName = function (id) return race.teamName and race.teamName(id) or nil end,
-    displayName = displayName, getCurrentMap = getCurrentMap,
+    displayName = displayName,
+    getCurrentMap = function () return race.atMap or getCurrentMap() end,
     mapLabel = function (map) return race.mapLabel and race.mapLabel(map) or map end,
     jsonParse = jsonParse, jsonStringify = jsonStringify,
     makeDirectory = makeDirectory, listDirectory = listDirectory,
@@ -12799,6 +12897,13 @@ end)()
   race.hitsDown, race.hitsBoard, race.hitsWire = mod.down, mod.board, mod.wire
   race.hitsBest, race.hitsAnnounce, race.hitsResults = mod.best, mod.announce, mod.results
   race.hitsLast = function () return mod.last end
+  -- Puts one session's score in place of another's, and hands back what was
+  -- there (review.lua: a derby may have been run since the race).
+  race.hitsHold = function (last)
+    local was = mod.last
+    mod.last = last
+    return was
+  end
 end)()
 
 -- ===========================================================================
@@ -12815,6 +12920,41 @@ end)()
   })
   race.incidentsStart, race.incidentsSync, race.incidentsTick = mod.start, mod.sync, mod.tick
   race.incidentsContact, race.incidentsPlace, race.incidentsSend = mod.contact, mod.place, mod.send
+  race.incidentsBetween = mod.between
+end)()
+
+-- ===========================================================================
+-- AFTER THE RACE (review.lua): provisional results, race control's late rulings
+-- and the drivers' reports. Without it a race is final at the flag and race
+-- control's buttons stop there, as they did.
+-- ===========================================================================
+;(function ()
+  local mod = race.optional('review', 'race control cannot rule after a race, and there are no driver reports')
+  if not mod then return end
+  mod.init({
+    race = race, players = players, lapFirsts = lapFirsts, requireAuth = requireAuth,
+    admins = function () return authenticatedPlayers end,
+    -- Places, class places and the rest, as every push works them out.
+    place = buildDrivers,
+    classification = raceClassification, tookPart = tookPart, displayName = displayName,
+    lapsDone = function (rec) return progress.lapsDone(rec) end,
+    rememberIdentity = rememberIdentity, accountOf = race.accountOfRecord,
+    getCurrentMap = getCurrentMap,
+    again = function (out, banked) return resultsOut.again(out, banked) end,
+    broadcast = function () broadcastState() end,
+  })
+  -- None of it may stop a session closing or the next grid forming.
+  local function guard(name)
+    return function (...)
+      local done, a, b, c = pcall(mod[name], ...)
+      if done then return a, b, c end
+      print('[PhoenixRM] After the race, ' .. name .. ' failed: ' .. tostring(a))
+      return nil, 'the server could not do it: see its console'
+    end
+  end
+  race.reviewOpen, race.reviewFiled, race.reviewClose = guard('open'), guard('filed'), guard('close')
+  race.reviewRule, race.reviewSettled, race.reviewSend = guard('steward'), guard('settled'), guard('send')
+  race.reviewLine, race.reviewWire = mod.line, mod.wire
 end)()
 
 -- ===========================================================================
@@ -13641,15 +13781,22 @@ end
 -- ---------------------------------------------------------------------------
 -- Totals are DERIVED, never stored: a stored total would disagree with the
 -- breakdown the first time anything was corrected. Each discipline is totalled
--- on its own and the grand total derived from them.
-local function cupEntryTotals(e)
+-- on its own and the grand total derived from them. `upTo`: as of that round.
+local function cupEntryTotals(e, upTo)
+  local rounds = e.rounds
+  if upTo then
+    rounds = {}
+    for _, r in ipairs(e.rounds) do
+      if (tonumber(r.round) or 0) <= upTo then rounds[#rounds + 1] = r end
+    end
+  end
   local t = {
     race  = { rounds = 0, wins = 0, points = 0, quali = 0, bonus = 0, hits = 0, total = 0 },
     derby = { rounds = 0, wins = 0, points = 0, bonus = 0, total = 0 },
     drag  = { rounds = 0, wins = 0, points = 0, bonus = 0, total = 0 },
-    adjust = 0, rounds = #e.rounds, total = 0,
+    adjust = 0, rounds = #rounds, total = 0,
   }
-  for _, r in ipairs(e.rounds) do
+  for _, r in ipairs(rounds) do
     -- No recognised kind is a race (written before the others existed).
     local kind = (r.kind == 'derby' or r.kind == 'drag') and r.kind or 'race'
     local side = t[kind]
@@ -13683,12 +13830,13 @@ local function cupEntryTotals(e)
 end
 
 -- Cup standings, best first; ties on wins, then the earlier entry. Each row has
--- a combined position and one per discipline.
-local function cupStandings()
+-- a combined position and one per discipline. As of round `upTo`, among the
+-- entries `only` holds, when given.
+local function cupStandings(upTo, only)
   local list = {}
   for _, e in ipairs(getCup().entries) do
-    local t = cupEntryTotals(e)
-    list[#list + 1] = {
+    local t = (not only or only[e.entryId]) and cupEntryTotals(e, upTo)
+    list[#list + 1] = t and {
       entryId  = e.entryId,
       name     = e.name,
       rounds   = t.rounds,
@@ -13711,7 +13859,7 @@ local function cupStandings()
       total     = t.total,
       -- The ledger, so the right adjustment can be removed.
       adjustments = e.adjustments,
-    }
+    } or nil
   end
   local function rank(field, winField, posField)
     table.sort(list, function (a, b)
@@ -13773,6 +13921,7 @@ local function cupBonusList()
 end
 
 broadcastCupState = function (targetPid)
+  if race.standIn then return end
   MP.TriggerClientEvent(targetPid or -1, 'RM_CupUpdate', Util.JsonEncode({
     rmProtocol   = RM_PROTOCOL,
     cupEnabled   = getCup().enabled,
@@ -13904,6 +14053,8 @@ end
 -- fastest lap); a zero bonus pays nothing. `byPid` maps a player id to the row
 -- being written; a winner nobody scored is dropped.
 local function cupAwardBonuses(kind, ctx, byPid)
+  -- Said once, not again with every late ruling.
+  local print = race.standIn and function () end or print
   for _, b in ipairs(cupBonusesFor(kind)) do
     local worth = tonumber(cup.scoring.bonus[b.key]) or 0
     if worth > 0 then
@@ -13924,58 +14075,69 @@ local function cupAwardBonuses(kind, ctx, byPid)
   end
 end
 
--- A race ended. This is the only place a race round is banked.
+-- What each driver's row earned for its place, from the classification as it
+-- stands: a finisher scores their place, a DSQ nothing (always), a DNF by
+-- dnfScoring; then the bonuses. Also run again for a late ruling
+-- (race.cupRescore), so qualifying's and the hits' points are not in here.
+local function cupFillRace(final, byPid)
+  for i, rec in ipairs(final) do
+    local it = byPid[rec.id]
+    if it then
+      local classified = rec.finishTime ~= nil and rec.status ~= 'dsq'
+      local dnf = rec.status == 'dnf'
+      -- The position this driver is credited with, or nil for none at all.
+      local scorePos = classified and i or nil
+      if dnf then
+        if cup.scoring.dnfScoring == 'classified' then
+          scorePos = i
+        elseif cup.scoring.dnfScoring == 'held' then
+          -- The place they were RUNNING in; the classification if they stopped
+          -- before a running order existed.
+          scorePos = rec.heldPos or rec.dnfPos or i
+        end
+      end
+      local r = it.row
+      -- Only a real finish is a finishing position (and a win).
+      r.racePos = classified and i or nil
+      r.dnfPos  = dnf and scorePos or nil
+      r.racePts = scorePos and cupPointsFor(cup.scoring.race, scorePos) or 0
+      r.status  = classified and 'classified' or (rec.status == 'dsq' and 'dsq' or 'dnf')
+      r.bonus   = {}
+      it.classified = classified
+    end
+  end
+  cupAwardBonuses('race', { awards = sessionAwards(final), final = final }, byPid)
+end
+
+-- A race ended. This is the only place a race round is banked. Returns the
+-- round, and what a late ruling fills in again (race.cupRescore).
 local function cupScoreRace()
   if cup.round >= MAX_CUP_ROUNDS then
     print('[PhoenixRM] Cup: round limit reached (' .. MAX_CUP_ROUNDS .. '), not scoring')
     return
   end
   local final  = raceClassification()
-  local awards = sessionAwards(final)
   local round  = cup.round + 1
-  local ctx    = { awards = awards, final = final }
 
-  -- Position points: a finisher scores their place, a DSQ nothing (always), a
-  -- DNF by dnfScoring.
   local scored, byPid = 0, {}
-  for i, rec in ipairs(final) do
-    local classified = rec.finishTime ~= nil and rec.status ~= 'dsq'
-    local dnf = rec.status == 'dnf'
-    -- The position this driver is credited with, or nil for none at all.
-    local scorePos = classified and i or nil
-    if dnf then
-      if cup.scoring.dnfScoring == 'classified' then
-        scorePos = i
-      elseif cup.scoring.dnfScoring == 'held' then
-        -- The place they were RUNNING in; the classification if they stopped
-        -- before a running order existed.
-        scorePos = rec.heldPos or rec.dnfPos or i
-      end
-    end
+  for _, rec in ipairs(final) do
     local entry = cupEntryFor(rec)
     if entry then
       local pending = cupPendingFor(entry.entryId)
       local row = {
         kind     = 'race',
         round    = round,
-        -- Only a real finish is a finishing position (and a win).
-        racePos  = classified and i or nil,
-        dnfPos   = dnf and scorePos or nil,
-        racePts  = scorePos and cupPointsFor(cup.scoring.race, scorePos) or 0,
         qualiPos = pending and pending.pos or nil,
         qualiPts = pending and pending.pts or 0,
         -- Hit points (hits.lua), when they count here: whole ones, a half up.
         hitPts   = race.hitCup == true and rec.hit and math.floor((rec.hit.p or 0) + 0.5) or nil,
-        bonus    = {},
-        status   = classified and 'classified' or (rec.status == 'dsq' and 'dsq' or 'dnf'),
       }
       entry.rounds[#entry.rounds + 1] = row
-      byPid[rec.id] = { entry = entry, row = row, classified = classified }
+      byPid[rec.id] = { entry = entry, row = row }
       scored = scored + 1
     end
   end
-
-  cupAwardBonuses('race', ctx, byPid)
+  cupFillRace(final, byPid)
 
   cup.round = round
   cup.pendingQuali = {}
@@ -13990,9 +14152,37 @@ local function cupScoreRace()
       '[PhoenixRM] Cup round %d scored: %s leads on %d point%s.',
       round, leader.name, leader.total, leader.total == 1 and '' or 's'))
   end
-  -- The round this race banked, for the results file about to be written.
-  return round
+  -- The round this race banked, for the results file about to be written. With
+  -- it, as they are now, the points tables and who is in the cup.
+  local entries = {}
+  for _, e in ipairs(cup.entries) do entries[e.entryId] = true end
+  return round, { round = round, byPid = byPid, entries = entries,
+    scoring = jsonParse(jsonStringify(cup.scoring)) }
 end
+
+-- The round `held` (cupScoreRace) banked, scored again from the classification
+-- as race control has it now, on the points tables it was scored on. False when
+-- none of its rows are in the cup any more: it was ended, or the round dropped.
+-- Not saved here: race.cupSave, once the live race is back.
+race.cupRescore = function (held)
+  local where = {}
+  for _, e in ipairs(getCup().entries) do
+    for _, r in ipairs(e.rounds) do where[r] = e end
+  end
+  local any = false
+  for pid, it in pairs(held.byPid) do
+    it.entry = where[it.row]
+    if it.entry then any = true else held.byPid[pid] = nil end
+  end
+  if not any then return false end
+  local now = cup.scoring
+  cup.scoring = held.scoring
+  local done, err = pcall(cupFillRace, raceClassification(), held.byPid)
+  cup.scoring = now
+  if not done then error(err, 0) end
+  return true
+end
+race.cupSave = function () saveCupToDisk() end
 
 -- A derby ended: one round on the derby side. `classification` is the winner,
 -- anyone still running, then the eliminated, last out first. Unlike a race,
@@ -14128,8 +14318,10 @@ end
 -- cup, after the classification is final. `round` is handed down rather than
 -- read from cup.round: at the round cap they differ, and this would print the
 -- PREVIOUS event's points. nil when there is nothing to say.
-cupResultsLines = function (round)
-  if not getCup().enabled or not round then return nil end
+cupResultsLines = function (round, banked)
+  -- A corrected result keeps its cup lines though the cup was paused since.
+  if not round or not (getCup().enabled or race.standIn) then return nil end
+  local scoring = banked and banked.scoring or cup.scoring
 
   -- What each driver scored THIS round, keyed by entry.
   local roundBy, anyRow = {}, false
@@ -14157,18 +14349,21 @@ cupResultsLines = function (round)
   for _, r in pairs(roundBy) do hitCol = hitCol or tonumber(r.hitPts) ~= nil end
   local function hits(v) return hitCol and string.format('%-6s ', v) or '' end
 
-  local preset = cupPresetByKey(cup.scoring.preset)
+  local preset = cupPresetByKey(scoring.preset)
   add('')
   add(string.format('--- CUP: %s (round %d) ---',
     cup.name ~= '' and cup.name or 'unnamed cup', round))
   add(string.format(' Scoring: %s to P%d%s | DNF: %s',
-    preset and preset.label or 'custom', #cup.scoring.race,
-    #cup.scoring.quali > 0 and (', qualifying to P' .. #cup.scoring.quali) or '',
-    cup.scoring.dnfScoring))
+    preset and preset.label or 'custom', #scoring.race,
+    #scoring.quali > 0 and (', qualifying to P' .. #scoring.quali) or '',
+    scoring.dnfScoring))
   -- One table, in championship order: today's points and where they leave you.
+  -- As of this round: another may have been banked, and drivers entered, since
+  -- (review.lua).
+  local standings = cupStandings(round, banked and banked.entries)
   add(string.format('%-5s %-22s %-6s %-6s %-6s %s%-7s %s',
     'Pos', 'Driver', 'Race', 'Quali', 'Bonus', hits('Hits'), 'Round', 'Total'))
-  for _, s in ipairs(cupStandings()) do
+  for _, s in ipairs(standings) do
     local r = roundBy[s.entryId]
     local racePts  = r and (tonumber(r.racePts) or 0) or 0
     local qualiPts = r and (tonumber(r.qualiPts) or 0) or 0
@@ -14203,7 +14398,7 @@ cupResultsLines = function (round)
   end
   -- Adjustments are listed, or the totals cannot be checked.
   local adjusted = {}
-  for _, s in ipairs(cupStandings()) do
+  for _, s in ipairs(standings) do
     if (s.adjustPts or 0) ~= 0 then
       adjusted[#adjusted + 1] = string.format(' %s: %+d (manual adjustment%s)',
         s.name, s.adjustPts, #(s.adjustments or {}) == 1 and '' or 's')
@@ -15169,6 +15364,12 @@ function onInit()
   MP.RegisterEvent('RM_SetHitRule',       'RM_onSetHitRule')
   MP.RegisterEvent('RM_ContactTick',      'RM_ContactTick')
   MP.RegisterEvent('RM_PrlmTick',         'RM_PrlmTick')
+  -- After the race (isolated module; see review.lua). RM_Report is open to
+  -- every driver; RM_ReviewTick is its timer.
+  MP.RegisterEvent('RM_Report',           'RM_onReport')
+  MP.RegisterEvent('RM_ReviewOp',         'RM_onReviewOp')
+  MP.RegisterEvent('RM_SetReviewRule',    'RM_onSetReviewRule')
+  MP.RegisterEvent('RM_ReviewTick',       'RM_ReviewTick')
   -- Teams and car numbers (teams.lua).
   MP.RegisterEvent('RM_TeamsSet',         'RM_onTeamsSet')
   -- Saved rulesets (rules.lua).

@@ -48,6 +48,7 @@ local LINK_FILE = DATA .. '/prlm.json'
 local JOB = DATA .. '/prlm/job'
 local OUTBOX = DATA .. '/prlm/outbox'
 local REFUSED = DATA .. '/prlm/refused'
+local HELD = DATA .. '/prlm/held'
 os.remove(LINK_FILE)
 
 dofile('server/RaceManager/main.lua')
@@ -162,6 +163,7 @@ RM_onLoadLayout(0, '{"name":"Club"}')
 host.CFG.onlineFeatures = false
 emptyDir(OUTBOX)
 emptyDir(REFUSED)
+emptyDir(HELD)
 
 -- ---------------------------------------------------------------------------
 -- 1. Nothing global at file scope
@@ -433,7 +435,111 @@ check(prlm.tonight == nil and prlm.tonightId() == nil, 'Clear sends results with
 emptyDir(OUTBOX)
 
 -- ---------------------------------------------------------------------------
--- 9. Derby and drag builders
+-- 9. Results that change after the race (review.lua): sent once they are final
+-- ---------------------------------------------------------------------------
+do
+  local function steward(pid, action, extra)
+    RM_onSteward(0, string.format('{"pid":%d,"action":"%s"%s}', pid, action, extra or ''))
+  end
+  local function only(dir)
+    local names = ls(dir)
+    return names[1], host.jsonParse(names[1] and read(dir .. '/' .. names[1]) or '{}'), #names
+  end
+  local function winner(doc)
+    local s = doc.sessions and doc.sessions[#doc.sessions]
+    return s and s.rows[1].driver.name, s
+  end
+  RM_onSetResultsSave(0, '{"server":true,"admins":true}')
+  RM_onSetReviewRule(0, '{"key":"reviewMinutes","value":10}')
+  prlm.tonight = { id = 'race_77', name = 'Round 5', at = os.time() }
+  -- An account is read off the connection, so it has to be kept with the race.
+  host.players[1].account = nil
+  MP.GetPlayerIdentifiers = function (pid) return { beammp = tostring(9000 + pid) } end
+
+  sent = {}
+  runRace()
+  local name, doc, n = only(HELD)
+  check(n == 1 and #ls(OUTBOX) == 0, 'provisional results wait on the server')
+  check(#jsonCopies() == 0, 'and no admin\'s PC gets the .json, which its feed page could send')
+  check(winner(doc) == 'Guest_A' and doc.provisional == true, 'marked provisional')
+  local beside = host.race.lastResults.path:gsub('%.txt$', '.json')
+  check((host.jsonParse(read(beside) or '{}')).provisional == true, 'as is the one beside the text results')
+  local ended = doc.ended_at
+
+  steward(0, 'time', ',"seconds":60')
+  name, doc, n = only(HELD)
+  check(n == 1 and winner(doc) == 'Guest_B' and #ls(OUTBOX) == 0, 'a ruling changes the one that waits')
+
+  prlm.tonight = { id = 'race_78', name = 'Round 6', at = os.time() }
+  local realTime = os.time
+  os.time = function (t) return t and realTime(t) or realTime() + 300 end
+  connected[1] = nil
+  RM_onPlayerDisconnect(1)
+  RM_onReviewOp(0, '{"op":"final"}')
+  check(#ls(HELD) == 0, 'final, nothing waits any more')
+  local waited = name
+  name, doc, n = only(OUTBOX)
+  local first, session = winner(doc)
+  check(n == 1 and name:find(waited, 1, true) and first == 'Guest_B', 'and it goes to the outbox, once')
+  check(doc.provisional == nil and session.name == 'Race', 'as an ordinary race')
+  check(doc.prlm_race_id == 'race_77', 'for the race that was loaded when it was run')
+  check(doc.ended_at == ended, 'ended when it ended, not when it was made final')
+  os.time = realTime
+  check(session.rows[1].driver.beammp_id == '9001', 'with the account of a driver who has left')
+  check(#jsonCopies() == 2 and jsonCopies()[1].payload.name == waited, 'and to both admins\' PCs')
+  check((host.jsonParse(read(beside) or '{}')).provisional == nil, 'the one beside the text results is final too')
+  emptyDir(OUTBOX)
+
+  -- Every send is a new entry in the League Manager's inbox, so a correction
+  -- says so, in a file of its own.
+  sent = {}
+  steward(0, 'time', ',"seconds":-60')
+  steward(1, 'time', ',"seconds":3')
+  name, doc, n = only(HELD)
+  check(n == 1 and #ls(OUTBOX) == 0 and name == 'corrected_' .. waited, 'a ruling after that waits for the next')
+  connected[1] = 'Guest_B'
+  RM_onPlayerJoin(1)
+  RM_onGenerateGrid(0)
+  name, doc, n = only(OUTBOX)
+  first, session = winner(doc)
+  check(n == 1 and #ls(HELD) == 0 and name:find('corrected_' .. waited, 1, true), 'and goes when the race is closed')
+  check(first == 'Guest_A' and session.name == 'Race (corrected)' and doc.corrected == 1, 'named as corrected')
+  check(#jsonCopies() == 2 and jsonCopies()[1].payload.name == 'corrected_' .. waited, 'to the admins\' PCs as well')
+  RM_PrlmTick()
+  check(prlm.job and prlm.job.what == 'corrected race results', 'and in what the admins are told')
+  answer(0, '201', '{"id":"sub_9"}')
+  RM_onEndRace(0)
+  emptyDir(OUTBOX)
+
+  -- The server went down in between: what waited goes at the next start.
+  host.makeDirectory(HELD)
+  write(HELD .. '/results_2026-01-01_20-00-00.json', '{"kept":1}')
+  prlm.warm()
+  name, doc, n = only(OUTBOX)
+  check(n == 1 and doc.kept == 1 and #ls(HELD) == 0, 'results a restart cut off are sent at boot, as they stood')
+  emptyDir(OUTBOX)
+  -- One that cannot send keeps them, and says where.
+  host.CFG.onlineFeatures = false
+  write(HELD .. '/results_2026-01-01_20-00-00.json', '{"kept":1}')
+  printed = {}
+  prlm.warm()
+  local told = false
+  for _, l in ipairs(printed) do told = told or l:find('results_2026-01-01_20-00-00.json was not sent', 1, true) ~= nil end
+  check(#ls(HELD) == 1 and told, 'on a server that does not send, they stay, and the console says where')
+  runRace()
+  steward(1, 'time', ',"seconds":3')
+  check(#ls(HELD) == 2, 'the next race does not write over them')
+  RM_onReviewOp(0, '{"op":"final"}')
+  check(#ls(HELD) == 1 and read(HELD .. '/results_2026-01-01_20-00-00.json') == '{"kept":1}', 'nor take them away')
+  host.CFG.onlineFeatures = true
+  emptyDir(HELD)
+  emptyDir(OUTBOX)
+  RM_onSetReviewRule(0, '{"key":"reviewMinutes","value":0}')
+  prlm.tonight = nil
+end
+
+-- ---------------------------------------------------------------------------
+-- 10. Derby and drag builders
 -- ---------------------------------------------------------------------------
 do
   local d = prlm.build.derby({ list = {
@@ -452,7 +558,7 @@ do
 end
 
 -- ---------------------------------------------------------------------------
--- 10. Boot: a week-old file is dropped; a fresh one is sent
+-- 11. Boot: a week-old file is dropped; a fresh one is sent
 -- ---------------------------------------------------------------------------
 host.makeDirectory(OUTBOX)
 write(OUTBOX .. '/' .. (os.time() - 8 * 86400) .. '_001_old.json', '{}')
@@ -464,7 +570,7 @@ check(prlm.ticking, 'and starts sending what waited over the restart')
 emptyDir(OUTBOX)
 
 -- ---------------------------------------------------------------------------
--- 11. The key never leaves the server
+-- 12. The key never leaves the server
 -- ---------------------------------------------------------------------------
 local function leaks(v, seen)
   if type(v) == 'string' then return v:find(KEY, 1, true) ~= nil end
@@ -482,7 +588,7 @@ for _, p in ipairs(printed) do if p:find(KEY, 1, true) then leaked = true end en
 check(not leaked, 'the key is in no client event, chat line or log line')
 
 -- ---------------------------------------------------------------------------
--- 12. Unlinked again: the row goes
+-- 13. Unlinked again: the row goes
 -- ---------------------------------------------------------------------------
 os.remove(LINK_FILE)
 RM_onRequestState(0)

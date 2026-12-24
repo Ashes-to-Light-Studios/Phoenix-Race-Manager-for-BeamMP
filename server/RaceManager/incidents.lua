@@ -192,6 +192,22 @@ function M.push()
   end
 end
 
+-- For a report by one driver on another (review.lua): their last contact, or
+-- their last on racing lap `lap`. A line of text, or nil. A contact's own laps
+-- count the pace lap, unless contacts.lua has a boardLap to take it off.
+function M.between(a, b, lap)
+  local pace = race.racePaceLapRun and not contacts.host.boardLap and 1 or 0
+  for _, e in ipairs(L and L.list or {}) do
+    local c = e.c
+    if (e.a == a and e.b == b or e.a == b and e.b == a)
+        and (not lap or c.lapA == lap + pace or c.lapB == lap + pace) then
+      return string.format('#%d in the contacts list: %s%s%s', e.n, c.severity,
+        c.lapA and ', lap ' .. c.lapA - pace or '', e.where and ', ' .. e.where or '')
+    end
+  end
+  return nil
+end
+
 function M.init(h)
   host, race, contacts = h, h.race, h.contacts
   S, L, dirty = nil, nil, false

@@ -254,6 +254,8 @@ choose where it goes on the **Admin** panel's **Save results** row: **On the
 server** (`Resources/Server/PhoenixRM Server/Data/results/`, with the path announced
 in chat) and **On admins' PCs**. **Both are off until you turn them on**, so do
 that before the first race you want to keep. Discord is its own row.
+Race control can still give a penalty [after the race](docs/REFERENCE.md#after-the-race),
+until the next grid, and everything that took the result is put right.
 **Reset** clears the session for the next one.
 
 > Each step has more to it: grid pinning, final-lap rules, what happens to a
@@ -293,6 +295,7 @@ expect without touching any of it.
 | **[Time behind](docs/REFERENCE.md#time-behind)** | Gap to the leader and interval to the car ahead on every board, measured off the shared clock at the last checkpoint both cars reached - not estimated from speed or distance. Reads `+1 LAP` once a driver is lapped. |
 | **[Live position tracking](docs/REFERENCE.md#live-position-tracking)** | True running order from laps, checkpoints cleared and distance to the next gate, not just the grid order. |
 | **[Demo Derby](docs/REFERENCE.md#demo-derby-parallel-game-mode)** | A separate last-man-standing mode with its own arena, timers and results, fully isolated from the racing. |
+| **[After the race](docs/REFERENCE.md#after-the-race)** | Penalties, laps, disqualifications and reinstatements once a race is over, each with an **Undo**. The results file, the cup, heat transfers, lap records, Discord and the League Manager all follow. Two options, off until you turn them on: results stay provisional for as many minutes as you set, and drivers get a **Report** button that only race control sees. |
 | **[Contacts and incidents](docs/REFERENCE.md#contacts-and-incidents)** | A list of a race's contacts between cars for race control, off until you turn it on: lap, place, both drivers, how hard, and the likely cause. Marked as an incident when it was hard, or when a car then spun, left the track, stopped, reset or lost a place. **Watch** puts your camera on the car. It never gives a penalty. |
 | **[Hits and takedowns](docs/REFERENCE.md#hits-and-takedowns)** | Points for hitting other cars, off until you turn it on. In a derby: hits, takedowns, a Most Lethal award, and the option to let the most points win. In a banger race: a hit score and a Best Wrecker beside the finishing order, which can count in the cup. Only a hit both cars' games saw scores. |
 | **[Ready check](docs/REFERENCE.md#the-ready-check)** | Forming a grid, a derby form-up and a drag pass call the drivers instead of teleporting them into place: each presses **Ready**, and the board shows who has. Admins see the count, can Ready All or place one driver, and are asked before starting without somebody. Not ready at the start sits that session or derby out, and is a no-show on the strip. |

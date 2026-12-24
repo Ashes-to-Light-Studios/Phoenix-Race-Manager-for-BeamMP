@@ -83,12 +83,13 @@ local function find(board, driver)
   end
 end
 
--- Faster replaces slower; a slower lap for a driver already on the board is ignored.
+-- Faster replaces slower; a slower lap for a driver already on the board is
+-- ignored. True when it went on, and the lap it replaced.
 local function put(board, row)
   local have, i = find(board, row.driver)
   if have and have.time <= row.time then return false end
   if i then board.laps[i] = row else board.laps[#board.laps + 1] = row end
-  return true
+  return true, have
 end
 
 -- Fastest first. A tie goes to whoever set it first, as a record should.
@@ -263,7 +264,8 @@ end
 -- Scoring a session
 -- ---------------------------------------------------------------------------
 -- `kind` is 'quali' or 'race'. raceBest is the session's best TIMED lap in both:
--- a qualifying out lap and a race's standing first lap never set one.
+-- a qualifying out lap and a race's standing first lap never set one. Returns
+-- what M.rule needs to put it right after a late ruling, or nil.
 function M.onSession(kind)
   local layout = host.race.layout
   if type(layout) ~= 'table' or type(layout.name) ~= 'string' then
@@ -282,9 +284,9 @@ function M.onSession(kind)
   local laps = {}
   for _, rec in pairs(host.players) do
     local t = tonumber(rec.raceBest)
-    -- Disqualified is out of the classification, and off the board with it.
-    if t and t > 0 and rec.status ~= 'dsq' then
-      laps[#laps + 1] = { pid = rec.id, row = {
+    if t and t > 0 then
+      -- Disqualified is out of the classification, and off the board with it.
+      laps[#laps + 1] = { pid = rec.id, counts = rec.status ~= 'dsq', row = {
         driver = host.displayName(rec), time = ms(t), date = date, session = kind,
         car = rec.bestCar or rec.carLabel,
       } }
@@ -303,12 +305,16 @@ function M.onSession(kind)
   local board = boards[key] or { name = layout.name, laps = {} }
   boards[key] = board
   local was = board.laps[1]
+  local held = { map = map, name = layout.name, laps = laps }
 
   local improved = {}
   for _, l in ipairs(laps) do
-    if put(board, l.row) then improved[#improved + 1] = l end
+    if l.counts then
+      l.on, l.was = put(board, l.row)
+      if l.on then improved[#improved + 1] = l end
+    end
   end
-  if #improved == 0 then return end
+  if #improved == 0 then return held end
   settle(board)
   if not M.write(map, boards) then return end
 
@@ -330,6 +336,49 @@ function M.onSession(kind)
   end
   print(string.format('[PhoenixRM] Lap records, %s "%s": %d improved, %d on the board',
     map, board.name, #improved, #board.laps))
+  send(-1, board.name, true)
+  return held
+end
+
+-- After a late ruling on the race `held` is from (review.lua): counts[pid] is
+-- whether that driver's lap stands. A disqualified driver's comes off and the
+-- lap it replaced goes back; a reinstated one's goes on. Only while the board
+-- still shows that lap: a faster one may have been set since.
+function M.rule(held, counts)
+  local moved = {}
+  for _, l in ipairs(held.laps) do
+    if counts[l.pid] ~= nil and counts[l.pid] ~= l.counts then moved[#moved + 1] = l end
+  end
+  if #moved == 0 then return end
+  local boards, ok = M.read(held.map)
+  if not ok then return end
+  local key = held.name:lower()
+  local board = boards[key] or { name = held.name, laps = {} }
+  boards[key] = board
+  local was, changed = board.laps[1], false
+  for _, l in ipairs(moved) do
+    l.counts = counts[l.pid]
+    if l.counts then
+      l.on, l.was = put(board, l.row)
+      changed = changed or l.on
+    elseif l.on then
+      local have, i = find(board, l.row.driver)
+      if have and have.time == l.row.time and have.date == l.row.date then
+        if l.was then board.laps[i] = l.was else table.remove(board.laps, i) end
+        changed = true
+      end
+      l.on = false
+    end
+  end
+  if not changed then return end
+  settle(board)
+  if not M.write(held.map, boards) then return end
+  local top = board.laps[1]
+  if (top and top.driver) ~= (was and was.driver) or (top and top.time) ~= (was and was.time) then
+    MP.SendChatMessage(-1, top and string.format('[PhoenixRM] The lap record on "%s" is now %s %s.', board.name,
+      top.driver, host.fmtLap(top.time)) or string.format('[PhoenixRM] "%s" has no lap record now.', board.name))
+  end
+  print(string.format('[PhoenixRM] Lap records, %s "%s": put right after a ruling', held.map, board.name))
   send(-1, board.name, true)
 end
 

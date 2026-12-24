@@ -253,6 +253,7 @@ D.SPEC = {
     { 'leader', text24, 'LEADER' }, { 'lap', text24, 'LAP' }, { 'noTime', text24, 'NO TIME' },
     { 'race', text24, 'Race' }, { 'qualifying', text24, 'Qualifying' },
     { 'qualiResult', text24, 'Qualifying result' }, { 'result', text24, 'Result' },
+    { 'provisional', text24, 'Provisional result' },
     { 'standings', text24, 'Standings' }, { 'startingGrid', text24, 'Starting grid' },
     { 'provisionalGrid', text24, 'Provisional grid' }, { 'noGrid', text24, 'No grid yet' },
     { 'session', text24, 'Session' }, { 'timeLeft', text24, 'Time left' },

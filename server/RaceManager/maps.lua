@@ -681,6 +681,7 @@ local function begin(name, by)
       .. 'stopped again so soon.'
   end
   local left = math.max(M.COUNTDOWN, hold)
+  if host.leaving then host.leaving('the map is changing') end
   M.lastError = nil
   M.state = {
     phase = 'countdown', left = left, target = target, fromEntry = fromEntry,
