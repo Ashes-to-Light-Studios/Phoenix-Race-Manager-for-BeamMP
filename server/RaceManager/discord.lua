@@ -415,7 +415,7 @@ function M.build.derby(data)
   for i, rec in ipairs(list) do
     local result, out
     if rec.status == 'winner' then
-      result, out = 'WINNER', 'survived'
+      result, out = 'WINNER', rec.elimTime and mmss(rec.elimTime) or 'survived'
     elseif rec.status == 'alive' then
       result, out = 'Running', '-'
     else

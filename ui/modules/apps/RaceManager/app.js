@@ -349,6 +349,11 @@ angular.module('beamng.apps')
       $scope.ghostQualiInvisible = false;
       // BeamNG's drafting, the server's switch: on until it says otherwise.
       $scope.drafting = true;
+      // Hit scoring (server hits.lua): the rules in force, null until an admin's
+      // push carries them, what is typed, and whether the race board has a score.
+      $scope.hitRules = null;
+      $scope.hitUi = { v: {} };
+      $scope.hitsOn = false;
       $scope.qualiFromPits = false;
       $scope.raceFromPits = false;
       // Which car starts in which stall: 'grid' (stall 1 is pole) or
@@ -1518,6 +1523,10 @@ angular.module('beamng.apps')
         bngApi.engineLua('raceManager.cupSetDnfScoring("' + mode + '")');
       };
       $scope.cupDnfIs = function (mode) { return $scope.cup.dnfScoring === mode; };
+      // Hit points in the cup: a column only once somebody has some.
+      $scope.cupHitsOn = function () {
+        return $scope.cup.standings.some(function (s) { return s.raceHitPts > 0; });
+      };
       // Turning qualifying points off is sending an EMPTY table, not a separate
       // flag: on the server the presence of a table is the switch, so there is
       // only one thing that can be true and nothing to keep in step.
@@ -1555,6 +1564,9 @@ angular.module('beamng.apps')
         maxResets: -1,        // resets per driver per derby (-1 = unlimited)
         visualize: true,      // boundary/grid visuals shown (client-local)
         winner: null,
+        hitsOn: false,        // hits are scored: the board has their columns
+        byPoints: false,      // and the most points win this one
+        lethal: null,         // { name, t, p }: Most Lethal, once it is over
         mode: 'lms',          // lms | dm, the rule in force (derbyUi.mode is the input)
         players: []           // { id, name, status, reason, elimTime, resets }
       };
@@ -2703,6 +2715,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // once per broadcast.
       $scope.bcDerbyIn = [];
       $scope.bcDerbyOut = [];
+      $scope.bcDerbyPlace = {};   // id -> finishing place
       var bcDerbyPrev = null;
       // A derby SEEN to be decided stays on the board with its winner, until a
       // race session or a ladder goes live (derbyOnBoard drops it at the
@@ -2719,7 +2732,14 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         $scope.bcDerbyIn = inList;
         $scope.bcDerbyOut = outList;
         var snap = { phase: d.phase, winner: d.winner, byId: {} };
-        d.players.forEach(function (p) { snap.byId[p.id] = { status: p.status, lives: p.lives }; });
+        d.players.forEach(function (p) {
+          snap.byId[p.id] = { status: p.status, lives: p.lives, t: $scope.hitNum(p, 't') };
+        });
+        // On points the server's order is the places; else the cars still in
+        // come first, then the ones out, last out first.
+        var place = {};
+        (d.byPoints ? d.players : inList.concat(outList)).forEach(function (p, i) { place[p.id] = i + 1; });
+        $scope.bcDerbyPlace = place;
         var prev = bcDerbyPrev;
         bcDerbyPrev = snap;
         if (prev && prev.phase !== 'finished' && d.phase === 'finished') { bcDerbyHeld = true; }
@@ -2746,6 +2766,8 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
               && p.lives < was.lives) {
             say('life', name + ' counted out: ' + p.lives + (p.lives === 1 ? ' life' : ' lives') + ' left');
           }
+          var downs = $scope.hitNum(p, 't');
+          if (downs > was.t) { say('life', name + ' gets a takedown (' + downs + ')'); }
         });
         if (d.winner && d.winner !== prev.winner) {
           var w = d.players.filter(function (p) { return p.status === 'winner'; })[0];
@@ -2760,7 +2782,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         return new Array((lit ? n : max - n) + 1).join('\u25CF');
       };
       $scope.bcDerbyMode = function () {
-        if ($scope.derby.mode !== 'dm') { return 'LAST MAN STANDING'; }
+        if ($scope.derby.mode !== 'dm') { return $scope.derby.byPoints ? 'MOST POINTS WIN' : 'LAST MAN STANDING'; }
         var n = Number($scope.derby.lives) || 1;
         return 'DEATHMATCH \u00B7 ' + n + (n === 1 ? ' LIFE' : ' LIVES');
       };
@@ -3095,6 +3117,8 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           $scope.ghostQualiInvisible = !!data.ghostQualiInvisible;
           // Only false is off: a server without the switch leaves it on.
           $scope.drafting = data.drafting !== false;
+          $scope.hitsOn = data.hitsOn === true;
+          if (data.hitRules && typeof data.hitRules === 'object') { seedHitRules(data.hitRules); }
           // The Auto practice switch; null from a server without it.
           $scope.autoPractice = (typeof data.autoPractice === 'boolean') ? data.autoPractice : null;
           $scope.qualiFromPits = !!data.qualiFromPits;
@@ -4215,6 +4239,9 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           $scope.derby.entrants = data.entrants || 0;
           $scope.derby.time = data.derbyTime || 0;
           $scope.derby.winner = data.winner || null;
+          $scope.derby.hitsOn = data.hitsOn === true;
+          $scope.derby.byPoints = data.byPoints === true;
+          $scope.derby.lethal = data.lethal || null;
           // Absent once the arena is edited: it is no saved arena then.
           $scope.loadedArena = data.arena || '';
           $scope.derby.boundary = toArray(data.boundary);
@@ -4304,7 +4331,10 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         if ($scope.readyCheck && $scope.derby.phase === 'forming') {
           return p.ready === false ? 'Not Ready' : 'Ready';
         }
-        if (p.status === 'alive') { return 'In Arena'; }
+        if (p.status === 'alive') {
+          return $scope.derby.byPoints && $scope.derby.phase === 'finished' ? 'Survived' : 'In Arena';
+        }
+        if (p.takenBy) { return 'Taken out by ' + p.takenBy; }
         return p.reason || 'Eliminated';
       };
 
@@ -6115,7 +6145,10 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         if (!c.by) { return $scope.labCar(c.a) + ' and ' + $scope.labCar(c.b) + ', mutual'; }
         return $scope.labCar(c.by) + ' hit ' + $scope.labCar(c.by === c.a ? c.b : c.a);
       };
-      $scope.labZones = function (c) { return c.by === c.b ? c.zb + ' into ' + c.za : c.za + ' into ' + c.zb; };
+      $scope.labZones = function (c) {
+        return (c.by === c.b ? c.zb + ' into ' + c.za : c.za + ' into ' + c.zb)
+          + (c.door ? ' (driver\'s door)' : '');
+      };
       $scope.labShare = function (c) {
         var a = Math.round((c.share || 0) * 100);
         return 'Brought by ' + $scope.labCar(c.a) + ': ' + a + '%, by ' + $scope.labCar(c.b) + ': ' + (100 - a) + '%';
@@ -6126,8 +6159,9 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       };
       $scope.labPoints = function (c) {
         if (!c.ok) { return 'none: unconfirmed'; }
-        return c.pts.map(function (p) { return $scope.labCar(p.car) + ' +' + p.n; }).join(', ')
-          + (c.again ? ' (again within 5 s)' : '');
+        return toArray(c.pts).map(function (p) {
+          return $scope.labCar(p.car) + ' +' + p.n + (p.why === 'door' ? ' (door foul)' : '');
+        }).join(', ') + (c.again ? ' (again too soon)' : '');
       };
       $scope.prlmTest = function () { bngApi.engineLua('raceManager.prlmTest()'); };
       $scope.prlmRetry = function () { bngApi.engineLua('raceManager.prlmRetry()'); };
@@ -7083,6 +7117,40 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       $scope.toggleDrafting = function () {
         bngApi.engineLua('raceManager.setDrafting(' + (!$scope.drafting) + ')');
       };
+      // Hit scoring. One list for both the race's fold and the derby's settings:
+      // `derby` marks what only a derby has.
+      $scope.hitFields = [
+        { key: 'hitLight', label: 'Light', unit: 'pts', max: 100, step: 0.5, tip: 'Points for a light hit: closing under 20 km/h' },
+        { key: 'hitMedium', label: 'Medium', unit: 'pts', max: 100, step: 0.5, tip: 'Points for a medium hit: closing at 20 km/h or more' },
+        { key: 'hitHeavy', label: 'Heavy', unit: 'pts', max: 100, step: 0.5, tip: 'Points for a heavy hit: closing at 45 km/h or more' },
+        { key: 'hitMutual', label: 'Mutual hit', unit: '% each', max: 100, step: 5, tip: 'When neither car clearly hit the other, each gets this much of the points' },
+        { key: 'hitTakedown', label: 'Takedown', unit: 'pts', max: 100, step: 0.5, derby: true, tip: 'Points for putting a car out, or for costing it a life' },
+        { key: 'hitTakedownSeconds', label: 'Takedown within', unit: 's', min: 1, max: 30, step: 1, derby: true, tip: 'How long before the car stopped for good, or left the arena, the hit may have been' },
+        { key: 'hitOut', label: 'Car already out', unit: 'pts', max: 100, step: 0.5, tip: 'Points for hitting a car that is already out' },
+        { key: 'hitRepeatSeconds', label: 'Same car again', unit: 's', max: 60, step: 1, tip: 'Hitting the same car again scores nothing until this long after it last did' }
+      ];
+      // A box keeps what is being typed: it follows the server only while it
+      // still holds what the server last said.
+      var hitSeen = {};
+      function seedHitRules(rules) {
+        $scope.hitRules = rules;
+        $scope.hitFields.forEach(function (f) {
+          var v = rules[f.key];
+          if (hitSeen[f.key] === undefined || $scope.hitUi.v[f.key] === hitSeen[f.key]) { $scope.hitUi.v[f.key] = v; }
+          hitSeen[f.key] = v;
+        });
+      }
+      $scope.hitToggle = function (key) {
+        if ($scope.hitRules) { bngApi.engineLua('raceManager.setHitRule("' + key + '", ' + (!$scope.hitRules[key]) + ')'); }
+      };
+      $scope.hitApply = function (key) {
+        var v = $scope.hitUi.v[key];
+        if (typeof v === 'number' && isFinite(v)) { bngApi.engineLua('raceManager.setHitRule("' + key + '", ' + v + ')'); }
+      };
+      // One figure off a row's score: n hits, p points, t takedowns.
+      $scope.hitNum = function (row, key) {
+        return row && row.hit && row.hit[key] ? Math.round(row.hit[key] * 10) / 10 : 0;
+      };
       // Mandatory pit stops and the pit services. A blank box is mid-edit:
       // nothing is sent. `o` overrides: { missed, allow: {fuel,tires,repair}, change }.
       function sendPitStopRule(o) {
@@ -7444,7 +7512,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // sums it up. Which are open is remembered. A folded group still shows
       // what needs attention inside it (foldWarn), which the fold would hide.
       var FOLDS = { quali: true, grid: true, distance: true, penalties: true, start: true, pits: true,
-                    tires: true, caution: true, joker: true, access: true, map: true, online: true, results: true,
+                    tires: true, caution: true, joker: true, hits: true, access: true, map: true, online: true, results: true,
                     contacts: true, drivers: true };
       var foldsOpen = loadPref('folds', null);
       if (!foldsOpen || typeof foldsOpen !== 'object') { foldsOpen = { grid: true, distance: true, drivers: true }; }
@@ -7545,6 +7613,13 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             p.push('On, ' + plural(s.jokerGates, 'gate'));
             p.push('extra run: ' + (s.jokerExtra.mode === 'dsq' ? 'disqualified' : '+' + s.jokerExtra.seconds + 's'));
             p.push('lap 1 ' + (s.jokerLap1 ? 'open' : 'closed'));
+            break;
+          case 'hits':
+            var hr = s.hitRules;
+            if (!hr || !hr.hitsRace) { p.push('Not scored'); break; }
+            p.push('Light ' + hr.hitLight + ', medium ' + hr.hitMedium + ', heavy ' + hr.hitHeavy);
+            p.push(hr.hitCup ? 'counts in the cup' : 'not in the cup');
+            if (hr.hitDoorFoul) { p.push('driver\'s door is a foul'); }
             break;
           case 'access':
             if (!s.isFullAdmin()) { p.push('Passwords, clearing results and deleting layouts need the admin password'); break; }

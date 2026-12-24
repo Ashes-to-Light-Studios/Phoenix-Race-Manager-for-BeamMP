@@ -2648,6 +2648,40 @@
     </span>
       </div>
     </div>
+    <!-- HITS: a banger race. The derby has its own copy of the switch in its
+         tab; what a hit is worth is one set of numbers for both. -->
+    <div class="rm-fold" ng-if="hitRules">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('hits')">
+        <span class="rm-fold-caret">{{ foldOpen('hits') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Hits (banger race)</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('hits')">{{ foldSummary('hits') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('hits')">
+    <span class="rm-setting" title="Cars score points for hitting each other in a race, beside the finishing order, which does not change. Only a hit both cars' games saw scores. None under a caution or on the pace lap.">
+      <label>Score hits</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': hitRules.hitsRace}"
+              ng-click="hitToggle('hitsRace')" ng-disabled="!canSetRules() || derbyActive()">{{ hitRules.hitsRace ? '&#10003; On' : 'Off' }}</button>
+      <span class="rm-setting-val">The finishing order stays as it is</span>
+    </span>
+    <span class="rm-setting" ng-if="hitRules.hitsRace" title="Adds each driver's hit points to their round in the cup, rounded to whole points.">
+      <label>Count in the cup</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': hitRules.hitCup}"
+              ng-click="hitToggle('hitCup')" ng-disabled="!canSetRules() || derbyActive()">{{ hitRules.hitCup ? '&#10003; On' : 'Off' }}</button>
+    </span>
+    <span class="rm-setting" ng-if="hitRules.hitsRace" title="A nose or a tail into the driver's door scores nothing and is flagged to the admins. The side comes from the car, so a right-hand-drive car is covered.">
+      <label>Driver's door foul</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': hitRules.hitDoorFoul}"
+              ng-click="hitToggle('hitDoorFoul')" ng-disabled="!canSetRules() || derbyActive()">{{ hitRules.hitDoorFoul ? '&#10003; On' : 'Off' }}</button>
+    </span>
+    <span class="rm-setting" ng-repeat="f in hitFields" ng-if="hitRules.hitsRace && !f.derby" title="{{ f.tip }}">
+      <label>{{ f.label }}</label>
+      <input type="number" class="rm-width-num" min="{{ f.min || 0 }}" max="{{ f.max }}" step="{{ f.step }}" ng-model="hitUi.v[f.key]"
+             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+             ng-change="hitApply(f.key)" ng-disabled="!canSetRules() || derbyActive()">
+      <span class="rm-setting-unit">{{ f.unit }}</span>
+    </span>
+      </div>
+    </div>
   </div>
 
   <!-- ================= Cup / series points ===============================
@@ -3131,7 +3165,7 @@
           <span class="rm-cup-stnum" title="Wins across every discipline this cup has run">Won</span>
           <!-- A discipline the cup has never held gets no column: an all-race
                cup should not carry a Derby column of zeroes. -->
-          <span class="rm-cup-stnum" ng-if="cupHasRaces()" title="Points from races, including qualifying and race bonuses">Race</span>
+          <span class="rm-cup-stnum" ng-if="cupHasRaces()" title="Points from races, including qualifying, race bonuses and hit points">Race</span>
           <span class="rm-cup-stnum" ng-if="cupHasDerbies()" title="Points from derbies, including derby bonuses">Derby</span>
           <span class="rm-cup-stnum" ng-if="cupHasDrags()" title="Points from drag meetings, including the event win and low ET bonuses">Drag</span>
           <span class="rm-cup-stnum" title="Manual admin adjustments">Adj</span>
@@ -3208,6 +3242,7 @@
           <span class="rm-cup-stnum" title="Points from finishing positions">Pos</span>
           <span class="rm-cup-stnum" title="Points from qualifying">Qual</span>
           <span class="rm-cup-stnum" title="Points from race bonuses">Bonus</span>
+          <span class="rm-cup-stnum" ng-if="cupHitsOn()" title="Points for hits in banger races">Hits</span>
           <span class="rm-cup-sttotal">Total</span>
         </div>
         <div class="rm-cup-strow" ng-repeat="s in cup.standings | orderBy:'racePos' track by s.entryId">
@@ -3218,6 +3253,7 @@
           <span class="rm-cup-stnum">{{ s.racePts }}</span>
           <span class="rm-cup-stnum">{{ s.qualiPts }}</span>
           <span class="rm-cup-stnum">{{ s.raceBonusPts }}</span>
+          <span class="rm-cup-stnum" ng-if="cupHitsOn()">{{ s.raceHitPts || 0 }}</span>
           <span class="rm-cup-sttotal">{{ s.raceTotal }}</span>
         </div>
       </div>
@@ -4521,9 +4557,34 @@
         <label>Entry</label>
         <span class="rm-setting-val">{{ derby.entrants }} in</span>
       </span>
+      <!-- HITS (server hits.lua): off, a derby runs as it always has. -->
+      <span class="rm-setting" ng-if="hitRules" title="Score hits and takedowns. A takedown is the last confirmed hit on a car that was still moving, up to a few seconds before it stopped for good or left the arena. Only a hit both cars' games saw counts.">
+        <label>Score hits</label>
+        <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': hitRules.hitsDerby}"
+                ng-click="hitToggle('hitsDerby')" ng-disabled="!canSetRules() || derbyActive()">{{ hitRules.hitsDerby ? '&#10003; On' : 'Off' }}</button>
+      </span>
+      <span class="rm-setting" ng-if="hitRules.hitsDerby" title="Who wins. The derby still ends when one car is left.">
+        <label>Winner</label>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': !hitRules.hitDerbyWinner}"
+                ng-click="hitRules.hitDerbyWinner && hitToggle('hitDerbyWinner')" ng-disabled="!canSetRules() || derbyActive()">Last standing</button>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': hitRules.hitDerbyWinner}"
+                ng-click="!hitRules.hitDerbyWinner && hitToggle('hitDerbyWinner')" ng-disabled="!canSetRules() || derbyActive()">Most points</button>
+      </span>
+      <span class="rm-setting" ng-if="hitRules.hitsDerby" title="A nose or a tail into the driver's door scores nothing and is flagged to the admins. The side comes from the car, so a right-hand-drive car is covered.">
+        <label>Driver's door foul</label>
+        <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': hitRules.hitDoorFoul}"
+                ng-click="hitToggle('hitDoorFoul')" ng-disabled="!canSetRules() || derbyActive()">{{ hitRules.hitDoorFoul ? '&#10003; On' : 'Off' }}</button>
+      </span>
+      <span class="rm-setting" ng-repeat="f in hitFields" ng-if="hitRules.hitsDerby" title="{{ f.tip }}">
+        <label>{{ f.label }}</label>
+        <input type="number" class="rm-width-num" min="{{ f.min || 0 }}" max="{{ f.max }}" step="{{ f.step }}" ng-model="hitUi.v[f.key]"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="hitApply(f.key)" ng-disabled="!canSetRules() || derbyActive()">
+        <span class="rm-setting-unit">{{ f.unit }}</span>
+      </span>
     </div>
 
-    <div class="rm-derby-winner" ng-if="derby.winner">🏆 WINNER: {{ derby.winner }}</div>
+    <div class="rm-derby-winner" ng-if="derby.winner">🏆 WINNER: {{ derby.winner }}{{ derby.byPoints ? ' (on points)' : '' }}</div>
 
     <!-- The standings themselves are NOT repeated here. In derby mode the
          leaderboard at the bottom of the app IS the derby board, so an admin
@@ -6603,6 +6664,7 @@
           <th class="rm-bc-col-time" title="Time behind the car directly ahead">Int</th>
           <th class="rm-bc-col-time" title="Last lap: gold the session's fastest, green a personal best">Last</th>
           <th class="rm-bc-col-time">Best</th>
+          <th class="rm-bc-col-lap" ng-if="hitsOn" title="Hit points">Hits</th>
           <th class="rm-bc-col-note"></th>
         </tr>
       </thead>
@@ -6633,6 +6695,7 @@
               title="{{ bcBattle(row) ? 'Inside a second of the car ahead' : '' }}">{{ intervalLabel(row) }}</td>
           <td class="rm-bc-col-time rm-bc-last" ng-class="bcLastClass(row)">{{ row.lastLap ? formatLap(row.lastLap) : '' }}</td>
           <td class="rm-bc-col-time" ng-class="{'rm-best-lap': row.id === bestLapPid}">{{ formatLap(row.raceBest || row.qualiBest) }}</td>
+          <td class="rm-bc-col-lap" ng-if="hitsOn" title="{{ hitNum(row, 'n') }} hits">{{ hitNum(row, 'p') }}</td>
           <!-- Tags for what a commentator mentions: the joker, the stops, a
                penalty, a black flag. Each only once it has happened. -->
           <td class="rm-bc-col-note">
@@ -6642,7 +6705,7 @@
           </td>
         </tr>
         <tr ng-if="!bcRunning.length">
-          <td colspan="8" class="rm-empty">Nobody in the field yet.</td>
+          <td colspan="9" class="rm-empty">Nobody in the field yet.</td>
         </tr>
       </tbody>
     </table>
@@ -6711,23 +6774,27 @@
           <th class="rm-bc-col-name">Driver</th>
           <th class="rm-bc-col-lives" ng-if="derbyLivesOn()" title="Lives left">Lives</th>
           <th class="rm-bc-col-lap" ng-if="derby.maxResets > 0" title="Resets used of those allowed">Rst</th>
+          <th class="rm-bc-col-lap" ng-if="derby.hitsOn" title="Takedowns">TD</th>
+          <th class="rm-bc-col-lap" ng-if="derby.hitsOn" title="Points for hits and takedowns">Pts</th>
           <th class="rm-bc-col-note">Status</th>
         </tr>
       </thead>
       <tbody>
         <tr ng-repeat="p in bcDerbyIn track by p.id"
             ng-class="{'rm-derby-row-winner': p.status === 'winner', 'rm-bc-watched': isWatching(p)}">
-          <td class="rm-bc-col-pos"><span class="rm-pos" ng-class="{'rm-pos-leader': p.status === 'winner'}">{{ p.status === 'winner' ? 1 : '&middot;' }}</span></td>
+          <td class="rm-bc-col-pos"><span class="rm-pos" ng-class="{'rm-pos-leader': p.status === 'winner'}">{{ p.status === 'winner' ? 1 : derby.byPoints &amp;&amp; derby.phase === 'finished' ? bcDerbyPlace[p.id] : '&middot;' }}</span></td>
           <td class="rm-bc-col-name rm-bc-pick" ng-click="watchDriver(p)"
               title="Watch {{ driverName(p) }}">
             <span class="rm-bc-eye" ng-if="isWatching(p)">&#x1F441;</span><span class="rm-bc-teambar" ng-if="bcColor(bcRowOf[p.id])" ng-style="{'background-color': bcColor(bcRowOf[p.id])}"></span><span class="rm-bc-carno" ng-if="bcNumber(bcRowOf[p.id])" ng-style="bcChip(bcRowOf[p.id])">{{ bcNumber(bcRowOf[p.id]) }}</span>{{ driverName(p) }}
           </td>
           <td class="rm-bc-col-lives" ng-if="derbyLivesOn()" title="{{ p.lives }} of {{ derby.lives }}">{{ bcLives(p, true) }}<span class="rm-bc-lost">{{ bcLives(p, false) }}</span></td>
           <td class="rm-bc-col-lap" ng-if="derby.maxResets > 0">{{ p.resets || 0 }}/{{ derby.maxResets }}</td>
+          <td class="rm-bc-col-lap" ng-if="derby.hitsOn">{{ hitNum(p, 't') }}</td>
+          <td class="rm-bc-col-lap" ng-if="derby.hitsOn" title="{{ hitNum(p, 'n') }} hits">{{ hitNum(p, 'p') }}</td>
           <td class="rm-bc-col-note" ng-class="{'rm-bc-winner': p.status === 'winner'}">{{ derbyStatusLabel(p) }}</td>
         </tr>
         <tr ng-if="!bcDerbyIn.length">
-          <td colspan="5" class="rm-empty">No participants recorded.</td>
+          <td colspan="7" class="rm-empty">No participants recorded.</td>
         </tr>
       </tbody>
     </table>
@@ -6737,12 +6804,14 @@
       <table class="rm-table rm-bc-table">
         <tbody>
           <tr ng-repeat="p in bcDerbyOut track by p.id" ng-class="{'rm-bc-watched': isWatching(p)}">
-            <td class="rm-bc-col-pos" title="Where they finished">P{{ bcDerbyIn.length + $index + 1 }}</td>
+            <td class="rm-bc-col-pos" title="Where they finished">P{{ bcDerbyPlace[p.id] }}</td>
             <td class="rm-bc-col-name rm-bc-pick" ng-click="watchDriver(p)"
                 title="Watch {{ driverName(p) }}">
               <span class="rm-bc-eye" ng-if="isWatching(p)">&#x1F441;</span><span class="rm-bc-carno" ng-if="bcNumber(bcRowOf[p.id])" ng-style="bcChip(bcRowOf[p.id])">{{ bcNumber(bcRowOf[p.id]) }}</span>{{ driverName(p) }}
             </td>
             <td class="rm-bc-col-time" title="When they went out">{{ formatDerbyTime(p.elimTime) }}</td>
+            <td class="rm-bc-col-lap" ng-if="derby.hitsOn" title="Takedowns">{{ hitNum(p, 't') }}</td>
+            <td class="rm-bc-col-lap" ng-if="derby.hitsOn" title="Points for {{ hitNum(p, 'n') }} hits and the takedowns">{{ hitNum(p, 'p') }}</td>
             <td class="rm-bc-col-note">{{ derbyStatusLabel(p) }}</td>
           </tr>
         </tbody>
@@ -6936,6 +7005,9 @@
           <th class="rm-col-status">Status</th>
           <th class="rm-col-reset" ng-if="derbyLivesOn()" title="Lives left. A driver counted out with lives in hand goes back to their start slot instead of out of the derby.">Lives</th>
           <th class="rm-col-time">Out At</th>
+          <th class="rm-col-reset" ng-if="derby.hitsOn" title="Hits that counted">Hits</th>
+          <th class="rm-col-reset" ng-if="derby.hitsOn" title="Takedowns: cars this driver put out">TD</th>
+          <th class="rm-col-reset" ng-if="derby.hitsOn" title="Points for hits and takedowns{{ derby.byPoints ? '. The most points win.' : '' }}">Pts</th>
         </tr>
       </thead>
       <tbody>
@@ -6950,7 +7022,10 @@
                     ng-click="derbyReadyDriver(p)" title="Put this driver on their slot now">Place</button>
           </td>
           <td class="rm-col-reset" ng-if="derbyLivesOn()">{{ p.status === 'eliminated' ? '-' : (p.lives == null ? '-' : p.lives) }}</td>
-          <td class="rm-col-time">{{ p.status === 'eliminated' ? formatDerbyTime(p.elimTime) : '-' }}</td>
+          <td class="rm-col-time">{{ p.elimTime ? formatDerbyTime(p.elimTime) : '-' }}</td>
+          <td class="rm-col-reset" ng-if="derby.hitsOn">{{ hitNum(p, 'n') }}</td>
+          <td class="rm-col-reset" ng-if="derby.hitsOn">{{ hitNum(p, 't') }}</td>
+          <td class="rm-col-reset" ng-if="derby.hitsOn">{{ hitNum(p, 'p') }}</td>
         </tr>
       </tbody>
     </table>
@@ -6959,6 +7034,9 @@
     <div class="rm-derby-hint" ng-if="!derby.players.length && derby.phase === 'idle'">
       No derby yet. Set the rules, build an arena in the <b>Derby Editor</b>,
       then <b>Form Up</b>: the field appears here.
+    </div>
+    <div class="rm-derby-hint" ng-if="derby.lethal">
+      <b>Most Lethal:</b> {{ derby.lethal.name }}, {{ derby.lethal.t }} takedown{{ derby.lethal.t === 1 ? '' : 's' }}
     </div>
     <div class="rm-derby-hint" ng-if="!derby.players.length && derby.phase !== 'idle'">
       No participants recorded.
@@ -7219,6 +7297,8 @@
           <th class="rm-col-heat" ng-if="heatCount" title="Heat, finishing position in it, and a tick for a transfer">Heat</th>
           <th class="rm-col-joker" ng-if="jokerEnabled" title="Joker route: the lap it was taken on">Joker</th>
           <th class="rm-col-reset" ng-if="resetsLimited()" title="Vehicle resets used / allowed, plus any attempts blocked after the allowance ran out">Rst</th>
+          <th class="rm-col-reset" ng-if="hitsOn" title="Hits on other cars that counted">Hits</th>
+          <th class="rm-col-reset" ng-if="hitsOn" title="Points for hits. The finishing order does not change.">Pts</th>
           <th class="rm-col-status">Status</th>
         </tr>
       </thead>
@@ -7294,6 +7374,8 @@
           </td>
           <td class="rm-col-reset" ng-if="resetsLimited()"
               ng-class="{'rm-reset-low': resetsLow(row)}">{{ resetLabel(row) }}</td>
+          <td class="rm-col-reset" ng-if="hitsOn">{{ hitNum(row, 'n') }}</td>
+          <td class="rm-col-reset" ng-if="hitsOn">{{ hitNum(row, 'p') }}</td>
           <td class="rm-col-status">
             <span class="rm-light" ng-class="'rm-light-' + row.status"></span>
             <span ng-if="row.status === 'finished'" class="rm-finished-flag">🏁</span>
@@ -7314,7 +7396,7 @@
                in every case, and keeps the count checkable against the header.
                (No angle-bracketed tag name in this comment on purpose: the
                binding test counts header cells by scanning the markup.) -->
-          <td colspan="13" class="rm-empty">
+          <td colspan="15" class="rm-empty">
             No drivers yet: join a BeamMP server running the PhoenixRM plugin, then press
             <b>Start Quali</b> (or <b>Generate Grid</b> to go straight to a race),
             followed by <b>Start Countdown</b> &mdash; or <b>Start Race</b>, if the

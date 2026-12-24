@@ -8668,6 +8668,11 @@ function M.contactLogSet(on)
   if inMultiplayer() then TriggerServerEvent('RM_ContactLog', on and 'on' or 'off') end
 end
 
+-- One hit scoring rule (server/RaceManager/hits.lua): a key and its value.
+function M.setHitRule(key, value)
+  if inMultiplayer() then TriggerServerEvent('RM_SetHitRule', jsonEncode({ key = key, value = value })) end
+end
+
 -- Install from this PC: a release zip sent to the server over BeamMP's own
 -- connection, for a server that cannot download it. See upload.lua.
 do

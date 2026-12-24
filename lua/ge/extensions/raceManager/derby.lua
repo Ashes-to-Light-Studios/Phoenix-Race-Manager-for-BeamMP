@@ -178,8 +178,13 @@ D.derbyUpdate = function (dt)
       changed = true
       if D.derbyState.oobLeft <= 0 then
         D.derbyState.pending = true
+        -- How long ago it left, for the takedown (server/RaceManager/hits.lua).
+        -- Read before the warnings go: clearing them clears the timer.
+        local ago = D.derbyState.oobLimit - D.derbyState.oobLeft
         D.derbyClearWarnings()
-        if host.inMultiplayer() then TriggerServerEvent('RM_DerbyDisqualified', '') end
+        if host.inMultiplayer() then
+          TriggerServerEvent('RM_DerbyDisqualified', string.format('{"ago":%.2f}', ago))
+        end
         log('I', 'raceManager', 'Derby: out-of-bounds timer expired, reported disqualification')
         return
       end
@@ -190,6 +195,8 @@ D.derbyUpdate = function (dt)
   -- from the stop, `demoLeft` only after DERBY_STOP_GRACE. Moving clears both.
   local vel = veh:getVelocity()
   local speed = math.sqrt(vel.x * vel.x + vel.y * vel.y + vel.z * vel.z)
+  -- Since it really stopped, the start grace aside: what a takedown counts from.
+  D.derbyState.stoodFor = speed > DERBY_STOP_SPEED and 0 or (D.derbyState.stoodFor or 0) + dt
   if speed > DERBY_STOP_SPEED or D.derbyState.runTime < DERBY_START_GRACE then
     D.derbyState.stoppedFor = 0
     if D.derbyState.demoLeft then D.derbyState.demoLeft = nil; changed = true end
@@ -210,7 +217,9 @@ D.derbyUpdate = function (dt)
     if D.derbyState.demoLeft <= 0 then
       D.derbyState.pending = true
       D.derbyClearWarnings()
-      if host.inMultiplayer() then TriggerServerEvent('RM_DerbyDemolished', '') end
+      if host.inMultiplayer() then
+        TriggerServerEvent('RM_DerbyDemolished', string.format('{"ago":%.2f}', D.derbyState.stoodFor))
+      end
       log('I', 'raceManager', 'Derby: stopped timer expired, reported demolition')
       return
     end
@@ -828,7 +837,7 @@ D.onDerbyUpdate = function (rawData)
     D.derbyState.out = false
     D.derbyState.pending = false
     D.derbyState.runTime = 0
-    D.derbyState.stoppedFor = 0
+    D.derbyState.stoppedFor, D.derbyState.stoodFor = 0, 0
     host.resets.used = 0
     D.derbyClearWarnings()
   elseif newPhase ~= 'running' then
@@ -971,7 +980,7 @@ D.onDerbyLifeLost = function (rawData)
   D.derbyState.pending  = false
   D.derbyState.out      = false
   D.derbyClearWarnings()
-  D.derbyState.stoppedFor = 0
+  D.derbyState.stoppedFor, D.derbyState.stoodFor = 0, 0
   D.derbyState.runTime  = 0     -- re-arms the start grace for a car put down
 
   if slot then

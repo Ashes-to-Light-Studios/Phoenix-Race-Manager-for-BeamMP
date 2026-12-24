@@ -138,6 +138,21 @@ local SPEC = {
   { 'gridMode', { quali = true, reverse = true, random = true, heats = true,
     points = true, pointsrev = true }, default = 'quali' },
   { 'readyCheck', 'bool' },
+  -- Hits between cars, scored (hits.lua). A mutual hit gives each car
+  -- hitMutual percent; the two windows are in seconds.
+  { 'hitsDerby', 'bool', default = false },
+  { 'hitsRace', 'bool', default = false },
+  { 'hitLight', 'half', 0, 100, default = 1 },
+  { 'hitMedium', 'half', 0, 100, default = 3 },
+  { 'hitHeavy', 'half', 0, 100, default = 5 },
+  { 'hitMutual', 'int', 0, 100, default = 50 },
+  { 'hitTakedown', 'half', 0, 100, default = 10 },
+  { 'hitOut', 'half', 0, 100, default = 0 },
+  { 'hitRepeatSeconds', 'int', 0, 60, default = 5 },
+  { 'hitTakedownSeconds', 'int', 1, 30, default = 5 },
+  { 'hitDerbyWinner', 'bool', default = false },
+  { 'hitCup', 'bool', default = false },
+  { 'hitDoorFoul', 'bool', default = false },
 }
 M.SPEC = SPEC
 
@@ -536,6 +551,17 @@ function M.init(h)
   host, race, CFG = h, h.race, h.CFG
   loaded, dirty = false, false
   sets, written, active, atDefaults, wireCache = {}, {}, nil, false, nil
+  -- The hit rules, which main.lua's own tables do not carry: it reads and writes
+  -- them in config.json from this list. The other rules with a `default` are
+  -- not in config.json, and stay out of it.
+  M.OWN = {}
+  for _, s in ipairs(SPEC) do
+    if s[1]:match('^hit') then
+      M.OWN[#M.OWN + 1] = s
+      if CFG[s[1]] == nil then CFG[s[1]] = s.default end
+    end
+    if race[s[1]] == nil then race[s[1]] = s.default end
+  end
   function RM_onRules(pid, raw) M.handle(pid, raw) end
 end
 

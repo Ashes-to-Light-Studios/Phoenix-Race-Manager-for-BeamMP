@@ -78,12 +78,18 @@ end
 local function spawn(id, sid, x, y, hx, hy, o)
   o = o or {}
   local v = { id = id, sid = sid, x = x, y = y, hx = hx or 0, hy = hy or 1, vx = 0, vy = 0,
-    hl = o.hl or 2.3, hw = o.hw or 0.95, model = o.model or 'etk800', damage = 0, touching = {}, off = 0.6 }
+    hl = o.hl or 2.3, hw = o.hw or 0.95, model = o.model or 'etk800', damage = 0, touching = {}, off = 0.6,
+    seat = 0.1, seatRight = -0.4 }
   v.wheels = { [0] = {}, [1] = {}, [2] = {}, [3] = {} }
   v.env = vm(v)
   function v:getID() return self.id end
   -- The engine's position is the ref node, not the middle of the car.
   function v:getPosition() return vec3(self.x + self.hx * self.off, self.y + self.hy * self.off, 0.4) end
+  -- A node, from the ref node: the driver's camera, `seat` ahead of the middle.
+  function v:getNodePosition()
+    local f, r = self.seat - self.off, self.seatRight
+    return vec3(self.hx * f + self.hy * r, self.hy * f - self.hx * r, 0.6)
+  end
   function v:getRotation() return quat(0, 0, 0, 1) end
   function v:getSpawnWorldOOBBCenterXYZ() return self.x, self.y, 0.7 end
   function v:getDirectionVector() return vec3(self.hx, self.hy, 0) end
@@ -208,6 +214,11 @@ castRayStatic = function (p, d, max)
   return max
 end
 beamng_version = '0.41.0.0'
+-- node, right-hand drive, which door the driver climbs in by.
+core_camera = { getDriverData = function (v)
+  if not v.seat then return nil end
+  return 7, v.seatRight > 0, v.seatRight > 0
+end, setByName = function () end }
 log = function () end
 FS = { directoryCreate = function () end }
 writeFile = function (path, text) files[#files + 1] = { path = path, text = text }; return true end
@@ -320,6 +331,24 @@ for _, s in ipairs(server.SCENARIOS) do
   check(v and v.scenario == s.id and v.pass, s.name .. ' passes: ' .. tostring(v and v.text))
   check(trace.text:find('expect=pass', 1, true) and trace.path:find(s.id .. '_pass', 1, true), 'and its trace says so')
 end
+-- The driver's door is on the other side of a right-hand-drive car.
+cars[2].seatRight = 0.4
+do
+  local v, trace = runScenario('door')
+  check(v.pass, 'the driver\'s door of a right-hand-drive car: ' .. v.text)
+  check(trace.text:find('\ncar=2 0%-1 covet %S+ %S+ 0%.100 right\n'), 'and the trace keeps which side that is')
+  local got = server.snapshot(0).lab.recent[1]
+  -- Either car may be listed first: whichever report came in first.
+  check(got.door == '0-1' and (got.a == '0-1' and got.za or got.zb) == 'right', 'and the contact says whose door')
+end
+cars[2].seat = nil
+RM.contactLab('run', 'door')
+check(extra.run == nil and extra.msg:find('driver sits', 1, true), 'a car with no driver says so: ' .. extra.msg)
+do
+  local v = runScenario('tbone')
+  check(v.pass, 'and takes a hit in the side like any other: ' .. v.text)
+end
+cars[2].seat, cars[2].seatRight = 0.1, -0.4
 -- The measurements themselves, not only the verdicts.
 local function last(i) return RM and server.snapshot(0).lab.recent[i or 1] end
 runScenario('rearend')
@@ -567,6 +596,42 @@ for _ = 1, 90 do contactsLua.update(1 / 60) end
 check(#reported == 1 and reported[1].zone == 'front' and reported[1].ozone == 'front' and reported[1].own > 11
   and reported[1].oth > 11, 'a hit seen once the cars are crushed together still reads as they met')
 
+-- Our own door, and how long we had stood: what only our game can tell.
+-- Car 2 drives across into our left or right side, `along` ahead of our middle.
+local function across(from, along, seatRight, speed)
+  other()
+  cars[1].seatRight = seatRight or -0.4
+  cars[2].x, cars[2].y, cars[2].hx, cars[2].hy = from * 14, along, -from, 0
+  seconds(3)
+  cars[2].vx = -from * (speed or 12)
+  seconds(4)
+  return reported[1] or {}
+end
+c = across(-1, 0.1)
+check(#reported == 1 and c.zone == 'left' and c.ozone == 'front' and c.door == true, 'a nose in the driver\'s door is one')
+check(c.still and c.still > 3, 'and we had been standing for ' .. tostring(c.still) .. ' s')
+check(across(1, 0.1).zone == 'right' and reported[1].door == nil, 'the passenger\'s is not')
+check(across(1, 0.1, 0.4).door == true and across(-1, 0.1, 0.4).door == nil, 'and the other way round with right-hand drive')
+c = across(-1, -1.9)
+check(c.zone == 'left' and c.door == nil, 'the rear wheel is not the door')
+c = across(-1, 1.8)
+check(c.zone == 'left' and c.door == nil, 'nor is the front wing')
+other()
+cars[2].x, cars[2].y = -1.75, 0
+reported = {}
+for _ = 1, 240 do cars[1].vx, cars[2].vx = -0.2, 0.3; frame() end
+check(#reported == 1 and reported[1].zone == 'left' and reported[1].door == nil, 'two cars rubbing side by side is not a hit on the door')
+other(); seconds(2); ram(14, 5)
+check(reported[1].still == nil, 'a car on the move had not been standing')
+-- A car the game gives no driver for.
+other()
+cars[1].seat = nil
+cars[2].x, cars[2].y, cars[2].hy = 0, 14, -1
+seconds(2)
+cars[2].vy = -12
+seconds(4)
+check(#reported == 1 and reported[1].door == nil and reported[1].still > 1, 'a car whose seat is not known still reports its hits')
+
 -- A prop, a trailer and traffic are not cars; a parked car we also own is not
 -- somebody else's.
 other(); cars[2].sid = 'x'; seconds(1); ram(14)
@@ -672,8 +737,12 @@ check(s.confirmed == 0 and s.unconfirmed == 1, 'one game\'s report lost: one unc
 local function replay(text)
   local t = { cars = {}, frames = {}, lags = {} }
   for l in text:gmatch('[^\r\n]+') do
-    local n, sid, _, hl, hw = l:match('^car=(%d+) (%S+) (%S+) (%S+) (%S+)$')
-    if n then t.cars[tonumber(n)] = { id = 100 + n, sid = sid, hl = tonumber(hl), hw = tonumber(hw) }
+    -- The seat at the end came later: a trace without one has no driver's door.
+    local n, sid, _, hl, hw, seat = l:match('^car=(%d+) (%S+) (%S+) (%S+) (%S+)(.*)$')
+    if n then
+      local along, side = seat:match('^ (%S+) (%S+)$')
+      t.cars[tonumber(n)] = { id = 100 + n, sid = sid, hl = tonumber(hl), hw = tonumber(hw),
+        seat = tonumber(along), seatRight = side == 'right' and 0.4 or -0.4 }
     elseif l:match('^lags=') then for w in l:sub(6):gmatch('[^,]+') do t.lags[#t.lags + 1] = w end
     elseif l:match('^%l+=') and not l:match('^frames=') then t[l:match('^(%l+)=')] = l:match('=(.*)$')
     elseif l:match('^%d') then t.frames[#t.frames + 1] = l end
@@ -691,7 +760,12 @@ local function replay(text)
   local vehicles = {}
   for i, c2 in ipairs(t.cars) do
     local id = c2.id
-    vehicles[i] = { getID = function () return id end, getVelocity = function () return vec3(c2.vx, c2.vy, 0) end,
+    vehicles[i] = { getID = function () return id end, seat = c2.seat, seatRight = c2.seatRight,
+      getPosition = function () return vec3(c2.x, c2.y, 0) end,
+      getNodePosition = function ()
+        return vec3(c2.hx * c2.seat + c2.hy * c2.seatRight, c2.hy * c2.seat - c2.hx * c2.seatRight, 0.6)
+      end,
+      getVelocity = function () return vec3(c2.vx, c2.vy, 0) end,
       getDirectionVector = function () return vec3(c2.hx, c2.hy, 0) end, getJBeamFilename = function () return 'x' end,
       queueLuaCommand = function () g.onFlats(id, c2.flats) end }
   end

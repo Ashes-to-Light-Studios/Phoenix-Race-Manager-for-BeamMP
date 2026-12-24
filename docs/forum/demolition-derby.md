@@ -8,6 +8,7 @@ Open Derby on the menu bar. Each rule applies as you change it:
 - OOB timer: seconds allowed outside the arena, 5 by default
 - Demolished timer: seconds a car may sit stopped, 10 by default
 - Lives: 1 to 9, DM only
+- Score hits: points for hits and takedowns, off by default
 Resets are off in a derby.
 
 **Build the arena**

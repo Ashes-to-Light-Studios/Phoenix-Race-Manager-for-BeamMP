@@ -5559,6 +5559,9 @@ P4    Nomad                  23     0      0      23      77
 - The numbers come from the cup's own tables, so the file and the Cup panel can
   never disagree about a total.
 
+- A **Hits** column joins them when a round paid
+  [hit points](#hit-points-in-the-cup).
+
 A race night with no cup running produces exactly the results file it always
 did; the section is simply absent. Qualifying does not get one either - its
 points are [held, not banked](#qualifying-points), and they appear in the
@@ -6695,18 +6698,118 @@ kept in `Data/prlm/refused` for Smart Import.
 **What it needs** on a self-hosted server: `curl` and outbound HTTPS to the
 League Manager, as for [Discord](#posting-results-to-discord).
 
+## Hits and takedowns
+
+Points for hitting other cars, in a [Demo Derby](#demo-derby-parallel-game-mode)
+or in a race. **All of it is off until an admin turns it on**, and while it is
+off no game watches for contacts.
+
+| Switch | Where | |
+|---|---|---|
+| **Score hits** | Derby panel | Hits and takedowns in a derby |
+| **Winner** | Derby panel | *Last standing* as always, or *Most points* |
+| **Score hits** | Race tab, **Hits (banger race)** | Hits in a race. The finishing order does not change |
+| **Count in the cup** | Race tab, under it | Adds each driver's hit points to their cup round |
+| **Driver's door foul** | Both | A nose or a tail into the driver's door scores nothing |
+
+Either admin tier can set them, between sessions. They survive a restart, are
+kept in [rulesets](#rulesets), and are `prm settings hits` on the
+[server console](#the-server-console). The `config.json` keys are `hitsDerby`,
+`hitDerbyWinner`, `hitsRace`, `hitCup` and `hitDoorFoul`, all `false` as shipped.
+
+> **Only a hit both cars' games saw scores.** See
+> [Contacts between cars](#contacts-between-cars-test-build) for how a hit is
+> found and graded. How often two games agree under real lag has not been
+> measured yet. The results file says how many contacts both games saw, and
+> admins are told when that is under 80%: many real hits then went unscored.
+
+### What a hit is worth
+
+One set of numbers for derbies and races, all adjustable:
+
+| Event | Points | Setting | `config.json` |
+|---|---|---|---|
+| Light, medium, heavy hit, to the attacker | 1, 3, 5 | **Light**, **Medium**, **Heavy** | `hitLight`, `hitMedium`, `hitHeavy`, 0-100 in steps of 0.5 |
+| Mutual hit | half each | **Mutual hit**, the percent each car gets | `hitMutual`, 0-100 |
+| Takedown (derby only) | 10 | **Takedown** | `hitTakedown`, 0-100 in steps of 0.5 |
+| Hitting a car already out | 0 | **Car already out** | `hitOut`, 0-100 in steps of 0.5 |
+| The same car hitting the same car again within 5 s | 0 | **Same car again** | `hitRepeatSeconds`, 0-60 |
+
+A car that is out scores nothing itself, and *out* means at the moment of the
+touch. In a race nothing scores under a caution, a red flag or on the pace lap;
+the crash that brought the caution out still does. In a derby nothing scores
+once it is decided.
+
+### Takedowns
+
+**The last car to land a confirmed hit on a car that was still moving**, no more
+than 5 seconds (**Takedown within**, `hitTakedownSeconds`, 1-30) before it stopped
+for good. It counts back
+from when the car *stopped*, not from when it was counted out, which is 20
+seconds later as shipped.
+
+- **Hitting a car that is already standing never takes the credit.** That holds
+  if the shove rolls it and starts its stopped timer again: the stop then goes
+  back to when it first stood.
+- **Out of bounds** is the same, counted from when the car left the arena.
+- **Deathmatch**: every life lost counts, and no hit counts for two of them.
+- A mutual hit can be a takedown for the other car. A car's own attack on
+  somebody is nobody's takedown.
+- Leaving the server is not a takedown, and neither is a car that was out itself
+  by then.
+
+It is settled a few seconds after the hit, once both games have reported, so on
+a quick disqualification the credit follows a moment behind.
+
+### The driver's door
+
+Off as shipped. On, a **nose or tail into the driver's door** scores 0 points,
+is flagged to the admins, and is no takedown. Two cars rubbing side by side is
+not one. The side comes from where the car's own driver sits, so right-hand-drive
+cars are covered. A car with no driver's seat has no driver's door.
+
+### Where the scores show
+
+- **The boards**: Hits and Pts in a race; Hits, TD (takedowns) and Pts in a
+  derby, and on the broadcast view.
+- **Chat**: each takedown, and at the end **Most Lethal** (the most takedowns in
+  a derby) or **Best Wrecker** (the most hit points in a race).
+- **The results file**: the points, takedowns and grades of every driver, the
+  award, who took out whom and when, and the share of contacts both games saw.
+- **The League Manager**: hits, hit points and takedowns for each driver, and
+  who wrecked whom.
+
+They are not on the OBS overlay or in the Discord post.
+
+### Deciding a derby on points
+
+With **Winner** on *Most points* the derby still ends when one car is left, or
+when an admin ends it. The most points win, even if that car went out, and the
+rest are placed on points, ties by who lasted longer. With no points scored at
+all, the last car standing wins after all.
+
+In a [cup](#cup-points), derby places are then points places. The **Last Man
+Standing** bonus still goes to the car that survived.
+
+### Hit points in the cup
+
+With **Count in the cup** on, a race adds its hit points to the round, rounded to
+whole points (a half goes up), in a **Hits** column of their own in the standings
+and the results file. Derbies pay their places only.
+
 ## Contacts between cars (test build)
 
 Can PhoenixRM tell when two cars touch, who hit whom, and how hard? This is the
-detection that derby and banger scoring, and a stewards' contacts list, will be
-built on (docs/plans/PRLM-LINK.md, *Contacts between cars*). There are two ways
-to run it, both in the **Contacts (test)** section of the Admin tab, for full
-admins, and both off until one starts them:
+detection that [hits and takedowns](#hits-and-takedowns) score from, and that a
+stewards' contacts list will be built on (docs/plans/PRLM-LINK.md, *Contacts
+between cars*). There are two ways to test it, both in the **Contacts (test)**
+section of the Admin tab, for full admins, and both off until one starts them:
 
 - the **contacts log**, with other players, to a file;
 - the **Contact Lab**, alone, with cars of your own.
 
-**Neither changes anything about a race**, and only one runs at a time.
+**Neither changes anything about a race**, and only one runs at a time. The log
+can run beside a session that scores hits.
 
 ### What is measured
 
@@ -6720,6 +6823,9 @@ it touches:
 - **The damage our car took from this hit**, read once it stops climbing (half a
   second to a second and a half). Flat tires are left out (the game adds 1000
   for each), and a reset sends what the hit had done so far.
+
+It also says how long our car had been standing, and whether it was hit on its
+driver's door.
 
 A long rub is **one** contact. The same car counts again after a second apart.
 A car that resets while touching another has to be seen apart from it first.
@@ -6758,9 +6864,9 @@ pass is under way: one starting closes it. It keeps its own scoreboard and
 2. Park car 1 on flat, open ground with about 50 m clear ahead.
 3. Admin tab, **Contacts (test)**, Contact Lab: **Open**.
 
-Each car is its own competitor. A light, medium or heavy hit is worth 1, 3 or 5
-to the attacker, a mutual one half to each, and the same car hitting the same
-car again within five seconds is worth nothing.
+Each car is its own competitor, scored by the [hit rules](#what-a-hit-is-worth)
+in force: 1, 3 or 5 to the attacker as shipped, and the door foul if it is on.
+There are no takedowns here.
 
 **The other cars** are driven by the game's own AI:
 
@@ -6780,6 +6886,7 @@ number of contacts, every one confirmed, with the right attacker and sides.
 | Head-on | 1 contact: mutual, front into front |
 | Rear-end | 1 contact: car 1 hits car 2, front into rear |
 | T-bone | 1 contact: car 1 hits car 2, front into right |
+| Driver's door | 1 contact: car 1 hits car 2, front into the driver's door, on whichever side that is |
 | Long side rub | 1 contact: car 1 hits car 2, right into left |
 | Parked car | 1 contact: car 1 hits car 2, front into front (parked facing you) |
 | Three-car pile-up | 2 contacts: car 1 into car 2, then car 2 into car 3, both front into rear |
@@ -7208,6 +7315,9 @@ derby mode, and derby controls are not shown anywhere else - see
    - *Demolished timer*: seconds a car may sit stopped before elimination,
      default 10.
    - *Lives* (DM only): 1 to 9.
+
+   - *Score hits*: points for hits and takedowns, and a derby won on points. Off
+     as shipped. See [Hits and takedowns](#hits-and-takedowns).
 
    **Vehicle resets are off in a derby.** The panel always sends a reset limit
    of none, enforced exactly the way the race reset limit is, dead reset keys

@@ -1749,6 +1749,8 @@ local DRIVER_WIRE_FIELDS = {
   -- A black flag out: the stop's seconds, the last lap it counts on, and why.
   -- All nil while there is none (0 seconds is still a flag).
   'blackFlag', 'blackBy', 'blackWhy',
+  -- The hit score (hits.lua), nil until this driver has one.
+  'hit',
   -- The broadcast feed (client feed.lua): the last lap, the crossing it was
   -- completed on, and pit stops. Zero stops go out as nil (driverForWire).
   'lastLap', 'lastLapOn', 'pitStops',
@@ -1975,6 +1977,8 @@ local function broadcastState(targetPid)
   -- The safety car's pack, on the reports this push carries. Here, not on the
   -- tick: the leader's lock pushes at once and must hold it at once.
   if race.packWatch then race.packWatch() end
+  -- Who is in, and whether hits count right now (hits.lua).
+  if race.hitsSync then race.hitsSync() end
   -- The Garage List goes out on RM_Garage when it changes. KEPT, OFF:
   -- race.garageOnUpdate = true puts it on every push for a pre-RM_Garage client.
   local garageInfo = race.garageOnUpdate and garageSnapshot and garageSnapshot() or {}
@@ -2243,6 +2247,10 @@ local function broadcastState(targetPid)
     -- Manager link (prlm.lua), never its key.
     prmLeague    = selfAdmin and race.prlmSnapshot and race.prlmSnapshot(targetPid) or nil,
     prmContacts  = selfAdmin and race.contactsSnapshot and race.contactsSnapshot(targetPid) or nil,
+    -- Hit scoring (hits.lua): its rules, on admins' targeted sends and the one
+    -- broadcast after a change; and whether the board has a score to show.
+    hitRules     = race.hitsWire and race.hitsWire(targetPid, selfAdmin) or nil,
+    hitsOn       = race.hitsBoard and race.hitsBoard('race', race.phase == 'finished') or nil,
     -- The league's teams (teams.lua): on targeted sends and the one broadcast
     -- after a change, never the 3 Hz ticks. Admins also get every entry.
     teams        = race.teamsWire and race.teamsWire(targetPid) or nil,
@@ -3280,6 +3288,8 @@ local function buildResultsText(cupRound)
       displayName(hcRec), awards.hardChargerFrom, awards.hardChargerTo,
       awards.hardChargerGain, awards.hardChargerGain == 1 and '' or 's'))
   end
+  -- Hits between cars, in a race that scored them (hits.lua).
+  for _, l in ipairs(race.hitsResults and race.hitsResults('race', final) or {}) do add(l) end
   -- The championship round, from the cup module (one copy of its arithmetic).
   local cupLines = cupResultsLines and cupResultsLines(cupRound) or nil
   for _, l in ipairs(cupLines or {}) do add(l) end
@@ -3685,6 +3695,8 @@ local function finishSession(reason)
   -- And mandatory pit stops not made, under the disqualify rule.
   race.pitStopRuling()
   race.phase = 'finished'
+  -- Before the cup, which may count the hit points.
+  if race.hitsFinish then race.hitsFinish() end
   -- THE HEAT RESULT, recorded once final (after the joker ruling, so an excluded
   -- driver never transfers), onto the record and the identity registry.
   if race.heatCount > 0 and race.heatCurrent > 0 then
@@ -3736,6 +3748,7 @@ local function finishSession(reason)
       unserved, unserved == 1 and '' or 's'))
   end
   print('[PhoenixRM] Race over: ' .. reason)
+  if race.hitsAnnounce then race.hitsAnnounce('race', raceClassification()) end
   race.closedHow = race.voided
     and (race.voided .. '. Not scored in the cup; the rerun is added below.') or reason
   race.lastResults = nil
@@ -4255,6 +4268,7 @@ race.freshSession = function (rec)
   rec.lastLap, rec.lastLapOn = nil, nil
   rec.currentLap = 0
   rec.lapsLed    = 0
+  rec.hit        = nil
   rec.finishTime = nil
   rec.lapsDone, rec.atLine = nil, nil
   -- A new session: allowances and joker credit start over.
@@ -4346,7 +4360,7 @@ formGrid = function (kind, byName)
       -- live board, the leader every gap was measured from, and in this
       -- race's classification and cup round. Results are already written.
       rec.finishTime, rec.lapsDone, rec.atLine = nil, nil, nil
-      rec.currentLap, rec.lapsLed = 0, 0
+      rec.currentLap, rec.lapsLed, rec.hit = 0, 0, nil
       rec.dnfPos, rec.heldPos, rec.outReason = nil, nil, nil
       rec.lastLap, rec.lastLapOn, rec.pitStops = nil, nil, 0
       rec.pitCounted, rec.pitLastLap, rec.pitStopPenalty, rec.pitStopsShort = 0, nil, 0, nil
@@ -5819,6 +5833,7 @@ local function releaseField(pacing)
     missed   = race.pitStopMissed,
     seconds  = race.pitStopPenaltySeconds,
   }
+  if race.hitsStart and not isQualiSession() then race.hitsStart('race') end
   broadcastState()
   if race.pitStopRun.required > 0 then
     MP.SendChatMessage(-1, '[PhoenixRM] ' .. race.pitStopRuleText() .. '.')
@@ -9890,13 +9905,23 @@ local function applyConfigTable(data)
       .. 'blueFlagWithin or the flag strobes; raised it to %.1fs',
       CFG.blueFlagClear))
   end
+  -- The rules only rules.lua lists (the hit rules).
+  for _, s in ipairs(race.rules and race.rules.OWN or {}) do
+    local key, lo, hi = s[1], s[3], s[4]
+    if s[2] == 'bool' then
+      bool(key)
+    else
+      num(key, lo, hi)
+      CFG[key] = s[2] == 'half' and race.halfStep(CFG[key], lo, hi) or math.floor(CFG[key] + 0.5)
+    end
+  end
   return applied
 end
 
 -- What config.json should say, defined once for the writer and the "already
 -- this?" test in loadConfigFromDisk (a mismatch would rewrite it every boot).
 local function configFileText()
-  return jsonStringify({
+  local t = {
     adminPassword  = CFG.adminPassword,
     -- Written even when empty, so the tier can be found.
     moderatorPassword = CFG.moderatorPassword,
@@ -10011,7 +10036,9 @@ local function configFileText()
     onlineFeatures  = CFG.onlineFeatures,
     updateCheck     = CFG.updateCheck,
     updateRepo      = CFG.updateRepo,
-  })
+  }
+  for _, s in ipairs(race.rules and race.rules.OWN or {}) do t[s[1]] = CFG[s[1]] end
+  return jsonStringify(t)
 end
 
 saveConfigToDisk = function (listsSet)
@@ -10032,6 +10059,7 @@ end
 -- Push config.json's values into `race`, which was built before the file was
 -- read.
 local function applyConfigToRace()
+  for _, s in ipairs(race.rules and race.rules.OWN or {}) do race[s[1]] = CFG[s[1]] end
   race.totalLaps      = CFG.totalLaps
   race.maxResets      = CFG.maxResets
   race.resetMode      = CFG.resetMode
@@ -12645,8 +12673,13 @@ end)()
   local mod = race.optional('contacts', 'there is no contacts log and no Contact Lab')
   if not mod then return end
   mod.paths.data = DATA_DIR
+  race.contacts = mod
   mod.init({
     players = players, requireFull = auth.requireFull, isFull = auth.isFull, makeDirectory = makeDirectory,
+    -- Filled in by hits.lua's block below, when it loads.
+    hitRules = function () return race.hitsRules and race.hitsRules() end,
+    onContact = function (c) if race.hitsContact then race.hitsContact(c) end end,
+    onTick = function () if race.hitsTick then race.hitsTick() end end,
     pushAdmins = function ()
       for pid in pairs(authenticatedPlayers) do broadcastState(pid) end
     end,
@@ -12720,6 +12753,36 @@ end)()
   race.rulesWarm = mod.warm
   race.rulesCount = mod.count
   race.rules = mod   -- for the server console (console.lua)
+end)()
+
+-- ===========================================================================
+-- HITS AND TAKEDOWNS (hits.lua): the score a derby or a banger race keeps from
+-- the contacts above. After rules.lua, whose rules it reads. Without it, or
+-- without contacts.lua, nothing scores and every session runs as it did.
+-- ===========================================================================
+;(function ()
+  local mod = race.contacts and race.optional('hits', 'hits and takedowns are not scored')
+  if not mod then return end
+  mod.init({
+    race = race, contacts = race.contacts, displayName = displayName, requireAuth = requireAuth,
+    tellAdmins = function (text, title)
+      for pid in pairs(authenticatedPlayers) do
+        MP.TriggerClientEvent(pid, 'RM_Notice', Util.JsonEncode({ kind = 'session', msg = title, sub = text }))
+      end
+    end,
+    field = function (kind) return kind == 'derby' and derbyMod.field() or players end,
+    -- nil: that session is over. false: under way, but no hit counts now.
+    live = function (kind)
+      if kind == 'derby' then return derbyMod.live() end
+      if race.phase ~= 'racing' then return nil end
+      return not (race.pacing or race.caution or race.cautionPending or race.restartPending or race.flag == 'red')
+    end,
+  })
+  race.hitsRules, race.hitsContact, race.hitsTick = mod.rules, mod.contact, mod.tick
+  race.hitsStart, race.hitsFinish, race.hitsSync = mod.start, mod.finish, mod.sync
+  race.hitsDown, race.hitsBoard, race.hitsWire = mod.down, mod.board, mod.wire
+  race.hitsBest, race.hitsAnnounce, race.hitsResults = mod.best, mod.announce, mod.results
+  race.hitsLast = function () return mod.last end
 end)()
 
 -- ===========================================================================
@@ -13549,7 +13612,7 @@ end
 -- on its own and the grand total derived from them.
 local function cupEntryTotals(e)
   local t = {
-    race  = { rounds = 0, wins = 0, points = 0, quali = 0, bonus = 0, total = 0 },
+    race  = { rounds = 0, wins = 0, points = 0, quali = 0, bonus = 0, hits = 0, total = 0 },
     derby = { rounds = 0, wins = 0, points = 0, bonus = 0, total = 0 },
     drag  = { rounds = 0, wins = 0, points = 0, bonus = 0, total = 0 },
     adjust = 0, rounds = #e.rounds, total = 0,
@@ -13573,9 +13636,10 @@ local function cupEntryTotals(e)
     end
     if kind == 'race' then
       t.race.quali = t.race.quali + (tonumber(r.qualiPts) or 0)
+      t.race.hits  = t.race.hits + (tonumber(r.hitPts) or 0)
     end
   end
-  t.race.total  = t.race.points + t.race.quali + t.race.bonus
+  t.race.total  = t.race.points + t.race.quali + t.race.bonus + t.race.hits
   t.derby.total = t.derby.points + t.derby.bonus
   t.drag.total  = t.drag.points + t.drag.bonus
   for _, a in ipairs(e.adjustments) do
@@ -13599,7 +13663,7 @@ local function cupStandings()
       -- Race side.
       raceRounds = t.race.rounds, raceWins = t.race.wins,
       racePts  = t.race.points, qualiPts = t.race.quali,
-      raceBonusPts = t.race.bonus, raceTotal = t.race.total,
+      raceBonusPts = t.race.bonus, raceHitPts = t.race.hits, raceTotal = t.race.total,
       -- Derby side.
       derbyRounds = t.derby.rounds, derbyWins = t.derby.wins,
       derbyPts = t.derby.points, derbyBonusPts = t.derby.bonus,
@@ -13868,6 +13932,8 @@ local function cupScoreRace()
         racePts  = scorePos and cupPointsFor(cup.scoring.race, scorePos) or 0,
         qualiPos = pending and pending.pos or nil,
         qualiPts = pending and pending.pts or 0,
+        -- Hit points (hits.lua), when they count here: whole ones, a half up.
+        hitPts   = race.hitCup == true and rec.hit and math.floor((rec.hit.p or 0) + 0.5) or nil,
         bonus    = {},
         status   = classified and 'classified' or (rec.status == 'dsq' and 'dsq' or 'dnf'),
       }
@@ -13931,7 +13997,11 @@ local function cupScoreDerby(classification, info)
     end
   end
 
-  cupAwardBonuses('derby', { winnerPid = winnerPid, duration = info and info.duration }, byPid)
+  -- A derby decided on points may be won by a car that was out: the Last Man
+  -- Standing bonus is still the survivor's (false: nobody survived).
+  local standing = winnerPid
+  if info and info.lastStanding ~= nil then standing = info.lastStanding or nil end
+  cupAwardBonuses('derby', { winnerPid = standing, duration = info and info.duration }, byPid)
 
   cup.round = round
   -- Held qualifying points belong to a RACE round: a derby leaves them.
@@ -14050,6 +14120,11 @@ cupResultsLines = function (round)
     return n
   end
 
+  -- The Hits column, only in a round that paid some.
+  local hitCol = false
+  for _, r in pairs(roundBy) do hitCol = hitCol or tonumber(r.hitPts) ~= nil end
+  local function hits(v) return hitCol and string.format('%-6s ', v) or '' end
+
   local preset = cupPresetByKey(cup.scoring.preset)
   add('')
   add(string.format('--- CUP: %s (round %d) ---',
@@ -14059,20 +14134,22 @@ cupResultsLines = function (round)
     #cup.scoring.quali > 0 and (', qualifying to P' .. #cup.scoring.quali) or '',
     cup.scoring.dnfScoring))
   -- One table, in championship order: today's points and where they leave you.
-  add(string.format('%-5s %-22s %-6s %-6s %-6s %-7s %s',
-    'Pos', 'Driver', 'Race', 'Quali', 'Bonus', 'Round', 'Total'))
+  add(string.format('%-5s %-22s %-6s %-6s %-6s %s%-7s %s',
+    'Pos', 'Driver', 'Race', 'Quali', 'Bonus', hits('Hits'), 'Round', 'Total'))
   for _, s in ipairs(cupStandings()) do
     local r = roundBy[s.entryId]
     local racePts  = r and (tonumber(r.racePts) or 0) or 0
     local qualiPts = r and (tonumber(r.qualiPts) or 0) or 0
     local bonusPts = r and bonusOf(r) or 0
-    local roundPts = racePts + qualiPts + bonusPts
+    local hitPts   = r and (tonumber(r.hitPts) or 0) or 0
+    local roundPts = racePts + qualiPts + bonusPts + hitPts
     -- Dashes for a driver not in this round: absent is not zero.
-    add(string.format('P%-4d %-22s %-6s %-6s %-6s %-7s %d',
+    add(string.format('P%-4d %-22s %-6s %-6s %-6s %s%-7s %d',
       s.pos, s.name,
       r and tostring(racePts)  or '-',
       r and tostring(qualiPts) or '-',
       r and tostring(bonusPts) or '-',
+      hits(r and tostring(hitPts) or '-'),
       r and tostring(roundPts) or '-',
       s.total))
   end
@@ -15057,6 +15134,7 @@ function onInit()
   MP.RegisterEvent('RM_Contact',          'RM_onContact')
   MP.RegisterEvent('RM_ContactLog',       'RM_onContactLog')
   MP.RegisterEvent('RM_ContactLab',       'RM_onContactLab')
+  MP.RegisterEvent('RM_SetHitRule',       'RM_onSetHitRule')
   MP.RegisterEvent('RM_ContactTick',      'RM_ContactTick')
   MP.RegisterEvent('RM_PrlmTick',         'RM_PrlmTick')
   -- Teams and car numbers (teams.lua).

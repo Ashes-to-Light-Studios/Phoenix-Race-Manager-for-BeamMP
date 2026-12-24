@@ -232,6 +232,17 @@ do
   reboot()
   check(state().maxResets == -1, 'config.json edited back wins again')
   RM_onSetMaxResets(0, '{"maxResets":3}')
+  -- The hit rules, which only rules.lua lists, are in the file like the rest.
+  check(cfg:find('"hitsDerby":%s*false') and cfg:find('"hitTakedown":%s*10'), 'config.json is written with the hit rules')
+  write(CONFIG, (cfg:gsub('"hitsDerby":%s*false', '"hitsDerby": true'):gsub('"hitLight":%s*[%d%.]+', '"hitLight": 2.4')
+    :gsub('"hitHeavy":%s*[%d%.]+', '"hitHeavy": 5000')))
+  reboot()
+  s = state()
+  check(s.hitRules.hitsDerby == true and s.hitRules.hitLight == 2.5, 'set there, they are the rules, to the half point')
+  check(s.hitRules.hitHeavy == 5 and s.maxResets == 3, 'one out of range keeps its default, and no other rule moves')
+  write(CONFIG, cfg)
+  reboot()
+  check(state().hitRules.hitsDerby == false and state().hitRules.hitLight == 1, 'and set back, they are off again')
 end
 
 -- 7. Rulesets.

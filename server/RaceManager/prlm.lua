@@ -241,6 +241,16 @@ local function entry(rec, row)
   return row
 end
 
+-- What a driver's hits came to, in a session that scored them.
+local function hitFields(row, kind, rec)
+  local last = host.race.hitsLast and host.race.hitsLast()
+  if not (last and last.kind == kind) then return end
+  local h = rec.hit or {}
+  row.hits, row.hit_points = h.n or 0, h.p or 0
+  if kind == 'derby' then row.takedowns = h.t or 0 end
+  if last.rules.door then row.door_fouls = h.f or 0 end
+end
+
 -- Qualifying by best lap (not the grid: until Generate Grid, gridPos is the
 -- slot a car started qualifying from).
 local function qualiSession()
@@ -295,6 +305,7 @@ function M.build.race(data)
       row.resets = { used = rec.resets or 0, allowed = r.maxResets, blocked = rec.resetsBlocked or 0 }
     end
     if r.jokerEnabled then row.joker = { taken = rec.jokerTaken or 0, lap = rec.jokerLap } end
+    hitFields(row, 'race', rec)
     local pits = type(r.pitStopRun) == 'table' and r.pitStopRun.required or 0
     if pits > 0 then row.pit_stops = { made = rec.pitCounted or 0, required = pits } end
     rows[i] = entry(rec, row)
@@ -332,6 +343,11 @@ function M.build.race(data)
     aw.hard_charger = { driver = driver(hc), from = awards.hardChargerFrom, to = awards.hardChargerTo }
   end
 
+  local bw = r.hitsBest and r.hitsBest('race', final)
+  if bw then
+    aw.best_wrecker = { driver = driver(bw), hit_points = bw.hit.p, hits = bw.hit.n }
+  end
+
   local race = { kind = kind, name = name, heat = kind == 'heat' and r.heatCurrent or nil,
     distance = distance, laps_run = leaderLaps, ended = data.reason and clean(data.reason, 120) or nil,
     restart = data.restart == true or nil, cautions = (r.cautionCount or 0) > 0 and r.cautionCount or nil,
@@ -354,13 +370,29 @@ function M.build.derby(data)
     local result = rec.status == 'winner' and 'winner' or rec.status == 'alive' and 'survived'
       or 'eliminated'
     local row = { pos = i, status = 'finished', result = result, driver = driver(rec) }
-    if result == 'eliminated' then
+    -- Decided on points, the winner may be a car that went out.
+    if result == 'eliminated' or (result == 'winner' and rec.elimTime) then
       row.out_at_ms = ms(rec.elimTime)
       row.reason = rec.reason and clean(rec.reason, 80) or nil
     end
+    hitFields(row, 'derby', rec)
     rows[i] = entry(rec, row)
   end
-  return { { kind = 'derby', name = 'Demo Derby',
+  -- Who wrecked whom, in the order the cars went.
+  local r, byId, takedowns = host.race, {}, nil
+  for _, rec in ipairs(list) do byId[rec.id] = rec end
+  local last = r.hitsLast and r.hitsLast()
+  for _, t in ipairs(last and last.kind == 'derby' and last.takedowns or {}) do
+    if byId[t.by] and byId[t.victim] then
+      takedowns = takedowns or {}
+      takedowns[#takedowns + 1] = { driver = driver(byId[t.by]), victim = driver(byId[t.victim]),
+        at_ms = ms(t.time), how = t.how }
+    end
+  end
+  local top = r.hitsBest and r.hitsBest('derby', list)
+  return { { kind = 'derby', name = 'Demo Derby', takedowns = takedowns,
+    decided_on = last and last.kind == 'derby' and data.byPoints and 'points' or nil,
+    awards = top and { most_lethal = { driver = driver(top), takedowns = top.hit.t, hit_points = top.hit.p } } or nil,
     arena = type(data.arena) == 'string' and clean(data.arena, 60) or nil,
     duration_ms = ms(data.duration), ended = data.reason and clean(data.reason, 120) or nil,
     rows = rows } }
