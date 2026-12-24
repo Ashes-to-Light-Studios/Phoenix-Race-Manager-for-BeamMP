@@ -167,7 +167,9 @@ end
 local function collide(a, b)
   -- The bodies are a little smaller than the boxes the engine gives.
   local gap, nx, ny = contactsLua.apart(a, { hl = a.hl - 0.04, hw = a.hw - 0.04 }, b, { hl = b.hl - 0.04, hw = b.hw - 0.04 })
-  if gap > 0 then return end
+  -- Not 0: cars at rest are pushed to exactly touching, and which side of it
+  -- that rounds to differs between platforms.
+  if gap > 1e-6 then return end
   a.touching[b.id], b.touching[a.id] = 1, 1
   local closing = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny
   if closing > 0 then
