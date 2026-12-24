@@ -5592,7 +5592,7 @@
       <button class="rm-btn rm-btn-mini" ng-click="labDo('clear')" title="Empty the lab's scoreboard, contacts and results">Clear the board</button>
       <span class="rm-layouts-hint" ng-if="prmContacts.waiting">{{ prmContacts.waiting }} waiting for the other car's report.</span>
       <span class="rm-maps-error" ng-if="prmContacts.dropped || prmContacts.rejected">
-        {{ prmContacts.dropped }} reports over the limit, {{ prmContacts.rejected }} refused.
+        {{ prmContacts.dropped }} reports over the limit, {{ prmContacts.rejected }} refused{{ prmContacts.refusedWhy ? ' (last: ' + prmContacts.refusedWhy + ')' : '' }}.
       </span>
     </div>
     </div>

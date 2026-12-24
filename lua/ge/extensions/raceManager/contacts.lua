@@ -25,6 +25,7 @@ M.TUNE = {
   STILL = 0.2,        -- and once it has not climbed for this long
   SETTLE_MAX = 1.5,   -- but never later than this
   REJOIN = 1.0,       -- apart this long before the same car is a new contact
+  FRESH = 0.15,       -- after a reset the list and speeds are still the old place's
   INFER_WAIT = 0.25,  -- how long the engine gets to name a touch we can see
   INFER_DAMAGE = 100, -- the damage jump that makes an overlap a contact
   LIST = 0.5,         -- between looks at which cars there are
@@ -42,6 +43,7 @@ local told = false      -- "unsupported" sent this run
 local cars = {}         -- game id -> { id, sid, mine, veh, ring, hl, hw, flats }
 local open = {}         -- "<ours>><theirs>" -> the contact under way
 local over = {}         -- the same key -> an overlap the engine has not named
+local stale = {}        -- the same key -> a touch from before a reset, still listed
 
 function M.init(h) host = h end
 
@@ -87,7 +89,7 @@ local function relist()
     local ok, model = pcall(function () return tostring(veh:getJBeamFilename()) end)
     if (ok and model == 'unicycle') or host.isTowed(veh) then return end
     local car = cars[id]
-    if not car or car.sid ~= sid then car = { id = id, sid = sid, ring = {}, flats = 0, flatsAt = 0 } end
+    if not car or car.sid ~= sid then car = { id = id, sid = sid, ring = {}, flats = 0, flatsAt = 0, freshAt = 0 } end
     car.veh, car.mine, car.model = veh, mine, ok and model or ''
     found[id] = car
   end)
@@ -238,12 +240,19 @@ end
 -- ---------------------------------------------------------------------------
 -- Touches: the engine's, and the ones it did not name
 -- ---------------------------------------------------------------------------
+-- Just reset, either of them: the touch that is listed is where they WERE, and
+-- the speed is the jump's. It counts again once they have been seen apart.
+local function fresh(car, other)
+  return clock < math.max(car.freshAt, other.freshAt)
+end
+
 local function touch(car, other)
   local key = car.id .. '>' .. other.id
   over[key] = nil
   local c = open[key]
   if c then c.last = clock; return end
-  if ghosted(car, other) then return end
+  if fresh(car, other) then stale[key] = { car = car, id = other.id } end
+  if stale[key] or ghosted(car, other) then return end
   open[key] = begin(car, other, tick, clock)
 end
 
@@ -253,6 +262,9 @@ local function readTouches(car)
   local cols = o.objectCollisions
   if cols == nil then return unsupported('this game build lists no collisions on its map data') end
   if type(cols) ~= 'table' then return end
+  for key, s in pairs(stale) do
+    if s.car == car and not cols[s.id] then stale[key] = nil end
+  end
   for otherId in pairs(cols) do
     local other = cars[otherId]
     if other and other ~= car then touch(car, other) end
@@ -278,7 +290,7 @@ local function infer(car, other)
     if c.inferred then c.last = clock end
     return
   elseif not st then
-    if ghosted(car, other) then return end
+    if ghosted(car, other) or fresh(car, other) then return end
     local was = sample(car, tick - 1)
     st = { dmg = was and was.dmg or a.dmg }
     over[key] = st
@@ -347,12 +359,15 @@ function M.onReset(id)
   for key in pairs(over) do
     if key:match('^' .. id .. '>') or key:match('>' .. id .. '$') then over[key] = nil end
   end
-  car.ring, car.flats = {}, 0
+  car.ring, car.flats, car.freshAt = {}, 0, clock + T.FRESH
 end
 
 function M.forget(id)
   if not mode then return end
   M.onReset(id)
+  for key, s in pairs(stale) do
+    if s.car.id == id or s.id == id then stale[key] = nil end
+  end
   cars[id] = nil
 end
 
@@ -367,7 +382,7 @@ function M.onLog(raw)
     if mode and host.onMode then host.onMode(mode) end
     return
   end
-  mode, cars, open, over, told = want, {}, {}, {}, false
+  mode, cars, open, over, stale, told = want, {}, {}, {}, {}, false
   sampleAt, listAt = 0, 0
   if host.onMode then host.onMode(mode) end
 end

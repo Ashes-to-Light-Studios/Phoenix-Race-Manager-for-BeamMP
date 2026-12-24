@@ -350,19 +350,28 @@ end
 local function read(pid, data)
   local from, vid = carOf(data.car)
   local to, toVid = carOf(data.other)
-  if from ~= pid or not to or data.car == data.other then return nil end
+  if from ~= pid or not to or data.car == data.other then return nil, 'not a car of theirs, or no other car' end
   -- The log is about other players' cars, the lab about one admin's own.
   if M.on == 'lab' then
-    if pid ~= M.lab.pid or to ~= pid then return nil end
-  elseif to == pid then return nil end
+    if pid ~= M.lab.pid or to ~= pid then return nil, 'not a car of the lab' end
+  elseif to == pid then return nil, 'two cars of one player' end
   local r = {
     car = from .. '-' .. vid, other = to .. '-' .. toVid,
     own = within(data.own, 150), oth = within(data.oth, 150), dmg = within(data.dmg, 1e7), ago = within(data.ago, 5),
     zone = ZONES[data.zone] and data.zone, ozone = ZONES[data.ozone] and data.ozone, inf = data.inf == true,
   }
-  if not (r.own and r.oth and r.dmg and r.ago and r.zone and r.ozone) or r.ago < 0 or r.dmg < 0 then return nil end
-  if not exists(from, vid) or not exists(to, toVid) then return nil end
+  if not (r.own and r.oth) then return nil, 'a speed no car reaches' end
+  if not r.dmg or r.dmg < 0 then return nil, 'a damage figure that cannot be' end
+  if not r.ago or r.ago < 0 then return nil, 'a time that cannot be' end
+  if not (r.zone and r.ozone) then return nil, 'no such side of a car' end
+  if not exists(from, vid) or not exists(to, toVid) then return nil, 'a car that is not spawned' end
   return r, to
+end
+
+-- `why` is always one of our own phrases: it is shown to the admins.
+local function refuse(why)
+  M.stats.rejected, M.stats.refusedWhy = M.stats.rejected + 1, why
+  dirty = true
 end
 
 function M.report(pid, raw)
@@ -379,9 +388,9 @@ function M.report(pid, raw)
     dirty = true
     return
   end
-  if type(raw) ~= 'string' or #raw > 400 then M.stats.rejected = M.stats.rejected + 1; return end
+  if type(raw) ~= 'string' or #raw > 400 then return refuse('not a report') end
   local ok, data = pcall(Util.JsonDecode, raw)
-  if not ok or type(data) ~= 'table' then M.stats.rejected = M.stats.rejected + 1; return end
+  if not ok or type(data) ~= 'table' then return refuse('not a report') end
   if type(data.unsupported) == 'string' then
     local why = data.unsupported:sub(1, 120):gsub('[%c]', ' ')
     M.stats.unsupported[nameOf(pid)] = why
@@ -390,7 +399,7 @@ function M.report(pid, raw)
     return
   end
   local rep, to = read(pid, data)
-  if not rep then M.stats.rejected = M.stats.rejected + 1; return end
+  if not rep then return refuse(to) end
   -- A reset ghosts a car AFTER the hit that made its driver reset, so it is the
   -- moment of the touch that counts.
   if host.ghosted and (host.ghosted(pid, rep.ago) or host.ghosted(to, rep.ago)) then
@@ -570,6 +579,7 @@ function M.snapshot(pid)
   local out = {
     on = M.on == 'log', file = M.file, confirmed = s.confirmed, unconfirmed = s.unconfirmed,
     waiting = #M.pending, dropped = s.dropped, rejected = s.rejected,
+    refusedWhy = s.refusedWhy,
     unsupported = #unsupported > 0 and table.concat(unsupported, '; ') or nil,
   }
   if M.on ~= 'lab' then return out end

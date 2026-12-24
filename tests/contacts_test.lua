@@ -203,6 +203,7 @@ local function refused(what, pid, o)
   local was = contacts.stats.rejected
   report(pid, o)
   check(contacts.stats.reports == reports and contacts.stats.rejected == was + 1, 'refused: ' .. what)
+  check(type(contacts.stats.refusedWhy) == 'string', 'and it says why')
 end
 refused('somebody else\'s car', 1, { car = '2-0' })
 refused('no car', 1, { car = 'nil' })
@@ -216,6 +217,8 @@ refused('no zone', 1, { zone = 'nil' })
 refused('a zone there is no such thing as', 1, { ozone = 'roof' })
 refused('a speed that is not a number', 1, { own = 'fast' })
 refused('a speed no car reaches', 1, { own = 4000 })
+check(contacts.snapshot(0).refusedWhy == 'a speed no car reaches', 'the admin is told the last reason: '
+  .. tostring(contacts.snapshot(0).refusedWhy))
 refused('infinite damage', 1, { dmg = 'math.huge' })
 refused('damage below nothing', 1, { dmg = -5 })
 refused('a touch in the future', 1, { ago = -1 })

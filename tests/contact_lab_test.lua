@@ -88,7 +88,10 @@ local function spawn(id, sid, x, y, hx, hy, o)
   function v:getSpawnWorldOOBBCenterXYZ() return self.x, self.y, 0.7 end
   function v:getDirectionVector() return vec3(self.hx, self.hy, 0) end
   function v:getDirectionVectorUp() return vec3(0, 0, 1) end
-  function v:getVelocity() return vec3(self.vx, self.vy, 0) end
+  function v:getVelocity()
+    if self.echo then return vec3(self.echo.vx, self.echo.vy, 0) end
+    return vec3(self.vx, self.vy, 0)
+  end
   function v:getJBeamFilename() return self.model end
   function v:getInitialLength() return self.hl * 2 end
   function v:getInitialWidth() return self.hw * 2 end
@@ -113,7 +116,11 @@ local function spawn(id, sid, x, y, hx, hy, o)
   function v:setPositionRotation(px, py, _, _, _, qz, qw)
     local yaw = 2 * math.atan2(qz, qw) - math.pi
     self.hx, self.hy = math.sin(yaw), math.cos(yaw)
+    local wasX, wasY = self.x, self.y
     self.x, self.y = px - self.hx * self.off, py - self.hy * self.off
+    -- As in the game: for a frame or two after a teleport the collision list is
+    -- still the old one, and the speed is the jump's.
+    self.echo = { left = 2, list = self.touching, vx = (self.x - wasX) * 110, vy = (self.y - wasY) * 110 }
     self:reset()
   end
   function v:flat(n) self.wheels[n].isTireDeflated = true; self.damage = self.damage + 1000 end
@@ -241,8 +248,10 @@ local function frame()
   end
   map.objects = {}
   for _, v in ipairs(cars) do
+    local e = v.echo
+    if e then e.left = e.left - 1; if e.left < 0 then v.echo, e = nil, nil end end
     map.objects[v.id] = { id = v.id, damage = math.floor(v.damage), pos = v:getPosition(), vel = v:getVelocity(),
-      objectCollisions = collisions and v.touching or (collisions == false and {} or nil) }
+      objectCollisions = collisions and (e and e.list or v.touching) or (collisions == false and {} or nil) }
   end
   local queued = gameQueue
   gameQueue = {}
@@ -322,6 +331,35 @@ c = last()
 check(c.kph < 12 and c.sev == 'light', 'a rub is a light one (' .. c.kph .. ' km/h)')
 check(cars[1].ai.mode == 'disabled' and (cars[1].pedal.parkingbrake or 0) == 0 and cars[1].gears == 'realistic',
   'the driver has their car back, in the gears they use')
+
+-- A rub ends with the cars still touching, and the next run moves them apart:
+-- the old touch, listed a moment longer, is not a hit (seen in the game).
+RM.contactLab('clear')
+seconds(1)
+check(next(cars[1].touching) ~= nil, 'the rub left them side by side')
+do
+  local v = runScenario('parked')
+  check(v.pass and #server.snapshot(0).lab.recent == 1 and server.stats.rejected == 0, 'one contact, none refused: '
+    .. #server.snapshot(0).lab.recent .. ' and ' .. server.stats.rejected)
+end
+
+-- A reset on the spot, still leaning on the other car: the same touch. Once
+-- they have parted, the next one counts.
+runScenario('rub')
+do
+  RM.contactLab('clear')
+  seconds(1)
+  cars[2]:reset()
+  seconds(3)
+  check(next(cars[1].touching) ~= nil and #server.snapshot(0).lab.recent == 0, 'a reset while touching is not a hit: '
+    .. #server.snapshot(0).lab.recent)
+  cars[2].x = cars[2].x + 2
+  seconds(1.5)
+  cars[2].vx = -8
+  seconds(3)
+  local got = server.snapshot(0).lab.recent
+  check(#got == 1 and got[1].ok, 'and a hit after they parted is (' .. #got .. ')')
+end
 
 -- A slow PC and a fast one see the same thing.
 for _, fps in ipairs({ 25, 40, 144 }) do
@@ -409,7 +447,13 @@ score = server.lab.score
 local hits = 0
 for _, v2 in pairs(score) do hits = hits + v2.hits end
 check(hits >= 2 and not score['0-0'], 'Ram each other: they do (' .. hits .. ' hits), and we are left out')
-check(cars[2].ai.mode ~= 'disabled' or cars[3].ai.mode ~= 'disabled', 'both still at it')
+-- Not at one instant: between hits both are backing off, with the AI out.
+local drives = 0
+for _ = 1, 20 do
+  seconds(0.25)
+  if cars[2].ai.mode ~= 'disabled' and cars[3].ai.mode ~= 'disabled' then drives = drives + 1 end
+end
+check(drives > 0, 'both still at it')
 RM.contactLab('stop')
 
 -- A run given up: nothing judged, every car let go.

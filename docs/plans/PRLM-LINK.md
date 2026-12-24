@@ -268,14 +268,13 @@ counted twice per game.
 alone (`server/RaceManager/contacts.lua`, the game side in
 `raceManager/contacts.lua` and `contactlab.lua`; *Contacts between cars (test
 build)* in the reference). It reads the game map's per-car collision list
-(`map.objects[id].objectCollisions`) and damage. The game's own traffic code
-uses both, but they have not been confirmed in a BeamMP session yet: a game that
+(`map.objects[id].objectCollisions`) and damage. Both work in a BeamMP session
+on 0.41: one player's lab run passed all six scenarios (2026-12-23). A game that
 lacks them reports *unsupported* and falls back to outlines and damage.
 
-Next, in order: the Contact Lab's results from one player; then scoring in
-derbies and banger races (phase 2), and the log below with two or more players,
-which is the only thing that can show two games agree; then incidents in race
-control (phase 3).
+Next, in order: scoring in derbies and banger races (phase 2), and the log below
+with two or more players, which is the only thing that can show two games agree;
+then incidents in race control (phase 3).
 
 **The spike.** Two or three games on a BeamMP server with a test build that only
 logs: does each game see its own contacts with remote cars, how often do the

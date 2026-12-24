@@ -6677,6 +6677,7 @@ it touches:
   for each), and a reset sends what the hit had done so far.
 
 A long rub is **one** contact. The same car counts again after a second apart.
+A car that resets while touching another has to be seen apart from it first.
 Ghosted cars, trailers, props, walls and traffic are not contacts.
 
 A game that lists no collisions says so once (*Cannot tell* on the row). It then
@@ -6697,7 +6698,8 @@ are **starting values**, to be set from what the lab and the log measure.
 
 A message is refused if it is not exactly what a game sends: another player's
 car, a car that is not spawned, a side or speed that cannot be. More than ten a
-second from one player are dropped.
+second from one player are dropped. The lab shows how many, and why the last one
+was refused.
 
 ### The Contact Lab
 
