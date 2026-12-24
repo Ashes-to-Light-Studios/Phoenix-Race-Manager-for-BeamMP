@@ -6650,27 +6650,126 @@ kept in `Data/prlm/refused` for Smart Import.
 **What it needs** on a self-hosted server: `curl` and outbound HTTPS to the
 League Manager, as for [Discord](#posting-results-to-discord).
 
-## Contacts log (test build)
+## Contacts between cars (test build)
 
-A test of whether PhoenixRM can tell when two cars touch, for a stewards'
-contacts list and, if it proves reliable, an incident count in the results
-(docs/plans/PRLM-LINK.md, *Contacts between cars*). **Log only**: it changes
-nothing about a race, and it is off until a full admin starts it.
+Can PhoenixRM tell when two cars touch, who hit whom, and how hard? This is the
+detection that derby and banger scoring, and a stewards' contacts list, will be
+built on (docs/plans/PRLM-LINK.md, *Contacts between cars*). There are two ways
+to run it, both in the **Contacts (test)** section of the Admin tab, for full
+admins, and both off until one starts them:
 
-**Running a test.** Two or three players on a server, racing close. A full
-admin presses **Start** on the **Contacts log (test)** row of the Admin tab.
-While it runs, each game reports when **its own** car starts touching another
-player's car (a long rub is one contact; the same car counts again after two
-seconds apart). The server pairs the reports: **both** when each car's game
-reported the other within two seconds, **one-sided** when only one did (lag can
-make a hit that only happened on one screen). **Stop** prints the totals and
-how often both games agreed.
+- the **contacts log**, with other players, to a file;
+- the **Contact Lab**, alone, with cars of your own.
 
-Each run is a CSV in `Data/contacts` (`contacts_<date>_<time>.csv`): time
-(UTC), the reporting driver's lap, the two drivers, *both* or *one-sided*, and
-each car's damage figure. A game that cannot see collisions says so once
-(*Cannot tell: …* on the row, `unsupported` in the CSV), which is an answer
-too. Send the CSV to the developers with a note of what happened on track.
+**Neither changes anything about a race**, and only one runs at a time.
+
+### What is measured
+
+Each game watches **its own** car and sends the server one message for each car
+it touches:
+
+- **Closing speed**, and how much of it each car brought, from the moment just
+  *before* the touch: a hit has already changed both cars' speeds by the time
+  it can be seen.
+- **Where each car was hit**: front, rear, left or right.
+- **The damage our car took from this hit**, read once it stops climbing (half a
+  second to a second and a half). Flat tires are left out (the game adds 1000
+  for each), and a reset sends what the hit had done so far.
+
+A long rub is **one** contact. The same car counts again after a second apart.
+Ghosted cars, trailers, props, walls and traffic are not contacts.
+
+A game that lists no collisions says so once (*Cannot tell* on the row). It then
+works from the cars' outlines overlapping while the damage jumps, and marks
+those contacts **inferred**.
+
+### What the server makes of it
+
+| | |
+|---|---|
+| **Confirmed** | Both cars' reports, about each other, within a second. **Only a confirmed contact ever scores** |
+| **Unconfirmed** | One car's report that the other never matched. Written down, worth nothing, held against nobody |
+| **Attacker** | The car that brought at least 65% of the closing speed. Otherwise the hit is **mutual** |
+| **Light, medium, heavy** | Closing at under 20 km/h, 20 km/h or more, 45 km/h or more. Damage of 5000 or 30000 on the worse car can raise that by one step |
+
+The numbers are one table, `M.GRADES` in `server/RaceManager/contacts.lua`. They
+are **starting values**, to be set from what the lab and the log measure.
+
+A message is refused if it is not exactly what a game sends: another player's
+car, a car that is not spawned, a side or speed that cannot be. More than ten a
+second from one player are dropped.
+
+### The Contact Lab
+
+For testing alone, on **your own server**, with BeamMP set to allow you several
+cars (`MaxCars` in `ServerConfig.toml`). Not while a session, a derby or a drag
+pass is under way: one starting closes it. It keeps its own scoreboard and
+**writes nothing** to results, the cup, Discord or the League Manager.
+
+1. Spawn two cars, or three for the pile-up and *Ram each other*, then get back
+   into your own. **Car 1 is the one you sit in.**
+2. Park car 1 on flat, open ground with about 50 m clear ahead.
+3. Admin tab, **Contacts (test)**, Contact Lab: **Open**.
+
+Each car is its own competitor. A light, medium or heavy hit is worth 1, 3 or 5
+to the attacker, a mutual one half to each, and the same car hitting the same
+car again within five seconds is worth nothing.
+
+**The other cars** are driven by the game's own AI:
+
+| Button | |
+|---|---|
+| **Hold still** | They stand on the parking brake |
+| **Ram me** | They drive at you, back off and come again, at **Speed** |
+| **Ram each other** | The same, at each other. Needs two besides yours |
+| **Stop** | They stop where they are, and a scenario under way is given up |
+
+**Scenarios** put the cars in place, run them, and say PASS or FAIL. Hands off
+the controls while one runs: it drives your car too. A pass needs the right
+number of contacts, every one confirmed, with the right attacker and sides.
+
+| Scenario | Expected |
+|---|---|
+| Head-on | 1 contact: mutual, front into front |
+| Rear-end | 1 contact: car 1 hits car 2, front into rear |
+| T-bone | 1 contact: car 1 hits car 2, front into right |
+| Long side rub | 1 contact: car 1 hits car 2, right into left |
+| Parked car | 1 contact: car 1 hits car 2, front into front (parked facing you) |
+| Three-car pile-up | 2 contacts: car 1 into car 2, then car 2 into car 3, both front into rear |
+
+They run from where car 1 stood at the first one, so each repeats the same way.
+**Use this spot** moves them to where it is now.
+
+**Lag on car 2** holds back or loses that car's reports, to see what a bad
+connection does: **Delay** and **Jitter** in milliseconds, **Drop %**. More than
+a second late, or dropped, and the contact stays unconfirmed. A scenario then
+fails, as it should.
+
+**Every scenario is saved** as a trace: each frame the detector saw, and the
+verdict. **Traces** opens the folder (`settings/raceManager/contactLab` in your
+BeamNG user folder). Put one in `tests/traces/contacts/` and
+`tests/contact_lab_test.lua` plays it back through the same code.
+
+> **What the lab cannot show.** Alone, one game simulates every car. So the lab
+> proves detection, who hit whom, and scoring. **It cannot prove that two games
+> agree under real lag.** That takes a session with two or more players, and the
+> log.
+
+The driving needs BeamNG 0.41 or later. Without it the lab still measures cars
+you drive yourself.
+
+### The contacts log
+
+Two or more players, racing close. A full admin presses **Start**; every game
+then reports its own car. **Stop** prints the totals and how often both games
+saw the same contact, which is the number that decides whether contacts can be
+scored at all.
+
+Each run is a CSV in `Data/contacts` (`contacts_<date>_<time>.csv`), a line for
+each contact: time (UTC), lap, both cars and drivers, seen by *both* or *one*,
+attacker, sides, closing speed and the first car's share of it, each car's
+damage, grade, inferred or not, and how far apart the two reports were. Send it
+to the developers with a note of what happened on track.
 
 ## Drag racing (parallel game mode)
 

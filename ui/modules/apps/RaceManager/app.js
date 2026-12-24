@@ -3247,7 +3247,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
           // linked to a league, and gone (no row) as soon as it is not.
           if (data.resultsSave) {
             $scope.prmLeague = (data.prmLeague && typeof data.prmLeague === 'object') ? data.prmLeague : null;
-            $scope.prmContacts = (data.prmContacts && typeof data.prmContacts === 'object') ? data.prmContacts : null;
+            $scope.prmContacts = contactsIn(data.prmContacts);
           }
           // And the Discord add-on, when the server has it.
           if (data.prmDiscord && typeof data.prmDiscord === 'object') {
@@ -6047,9 +6047,77 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // server linked to a league. Nothing here is set from the panel: the
       // link is the file the league made in the League Manager.
       $scope.prmLeague = null;
-      // The contacts log (contacts.lua, a test build): full admins only.
+      // ------------------------------------------------------------------
+      // Contacts between cars (contacts.lua, contactlab.lua): full admins only
+      // ------------------------------------------------------------------
+      // prmContacts is the server's: the log, and the lab's board and verdicts.
+      // lab.local is this game's: which cars are ours and what they are doing.
       $scope.prmContacts = null;
+      $scope.lab = { local: null, speed: 40, delay: 0, jitter: 0, drop: 0 };
+      function contactsIn(d) {
+        if (!d || typeof d !== 'object') { return null; }
+        if (d.lab) {
+          ['recent', 'score', 'scenarios'].forEach(function (k) { d.lab[k] = toArray(d.lab[k]); });
+          d.lab.recent.forEach(function (c) { c.pts = toArray(c.pts); });
+        }
+        return d;
+      }
+      $scope.$on('RaceManagerContactLab', function (event, data) {
+        $scope.$evalAsync(function () {
+          if (!data || typeof data !== 'object') { return; }
+          data.cars = toArray(data.cars);
+          // The first after a load fills the boxes; later ones never type over them.
+          if (!$scope.lab.local) {
+            $scope.lab.speed = data.speed;
+            ['delay', 'jitter', 'drop'].forEach(function (k) { $scope.lab[k] = (data.lag || {})[k] || 0; });
+          }
+          $scope.lab.local = data;
+        });
+      });
       $scope.contactLogSet = function (on) { bngApi.engineLua('raceManager.contactLogSet(' + (on ? 'true' : 'false') + ')'); };
+      $scope.labDo = function (what) { bngApi.engineLua('raceManager.contactLab(' + luaStr(what) + ')'); };
+      $scope.labRun = function (id) { bngApi.engineLua('raceManager.contactLab("run", ' + luaStr(id) + ')'); };
+      $scope.labSpeed = function () {
+        bngApi.engineLua('raceManager.contactLab("speed", ' + (Number($scope.lab.speed) || 40) + ')');
+      };
+      $scope.labLag = function () {
+        var l = $scope.lab;
+        bngApi.engineLua('raceManager.contactLabLag(' + [l.delay, l.jitter, l.drop].map(function (v) {
+          return Number(v) || 0;
+        }).join(', ') + ')');
+      };
+      $scope.labStep = function () {
+        var run = $scope.lab.local && $scope.lab.local.run;
+        return !run ? '' : ({ place: 'Placing the cars.', arm: 'Getting ready.', go: 'Running.',
+          wait: 'Waiting for the last reports.', judge: 'Judging.' })[run.step] || '';
+      };
+      $scope.labRan = function () {
+        var lab = $scope.prmContacts && $scope.prmContacts.lab;
+        return lab ? lab.scenarios.filter(function (s) { return s.text; }) : [];
+      };
+      $scope.labCar = function (sid) {
+        var mine = ($scope.lab.local && $scope.lab.local.cars || []).filter(function (c) { return c.sid === sid; })[0];
+        return mine ? 'Car ' + mine.n : 'Car ' + sid;
+      };
+      // The attacker first, in every column that names both cars.
+      $scope.labWho = function (c) {
+        if (!c.by) { return $scope.labCar(c.a) + ' and ' + $scope.labCar(c.b) + ', mutual'; }
+        return $scope.labCar(c.by) + ' hit ' + $scope.labCar(c.by === c.a ? c.b : c.a);
+      };
+      $scope.labZones = function (c) { return c.by === c.b ? c.zb + ' into ' + c.za : c.za + ' into ' + c.zb; };
+      $scope.labShare = function (c) {
+        var a = Math.round((c.share || 0) * 100);
+        return 'Brought by ' + $scope.labCar(c.a) + ': ' + a + '%, by ' + $scope.labCar(c.b) + ': ' + (100 - a) + '%';
+      };
+      $scope.labDamage = function (c) {
+        function n(v) { return v === undefined || v === null ? '?' : Math.round(v); }
+        return c.by === c.b ? n(c.db) + ' / ' + n(c.da) : n(c.da) + ' / ' + n(c.db);
+      };
+      $scope.labPoints = function (c) {
+        if (!c.ok) { return 'none: unconfirmed'; }
+        return c.pts.map(function (p) { return $scope.labCar(p.car) + ' +' + p.n; }).join(', ')
+          + (c.again ? ' (again within 5 s)' : '');
+      };
       $scope.prlmTest = function () { bngApi.engineLua('raceManager.prlmTest()'); };
       $scope.prlmRetry = function () { bngApi.engineLua('raceManager.prlmRetry()'); };
       // Tonight's race (Load tonight's race): results the server sends arrive
@@ -7366,7 +7434,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       // what needs attention inside it (foldWarn), which the fold would hide.
       var FOLDS = { quali: true, grid: true, distance: true, penalties: true, start: true, pits: true,
                     tires: true, caution: true, joker: true, access: true, map: true, online: true, results: true,
-                    drivers: true };
+                    contacts: true, drivers: true };
       var foldsOpen = loadPref('folds', null);
       if (!foldsOpen || typeof foldsOpen !== 'object') { foldsOpen = { grid: true, distance: true, drivers: true }; }
       var GRID_ORDER_WORDS = { quali: 'Quali order', reverse: 'Reverse quali', random: 'Random order',
@@ -7492,6 +7560,12 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
               p.push(kinds.length ? 'Discord posts ' + kinds.join(', ') : 'Discord posts nothing');
             } else if (dc) { p.push('Discord off'); }
             break;
+          case 'contacts':
+            var pc = s.prmContacts;
+            if (!pc) { break; }
+            p.push(pc.on ? 'Log running' : 'Log off');
+            p.push(pc.labBy ? 'Contact Lab open for ' + pc.labBy : 'Contact Lab closed');
+            break;
           case 'drivers':
             var named = 0;
             s.everyDriver.forEach(function (r) { if (r.alias) { named++; } });
@@ -7532,6 +7606,8 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             return u && u.error ? 'update failed' : '';
           case 'results':
             return dc && (dc.error || (dc.last && !dc.last.ok)) ? 'Discord post failed' : '';
+          case 'contacts':
+            return s.prmContacts && s.prmContacts.unsupported ? 'a game cannot see contacts' : '';
         }
         return '';
       };
