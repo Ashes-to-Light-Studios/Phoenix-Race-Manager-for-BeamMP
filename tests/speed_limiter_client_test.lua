@@ -476,6 +476,20 @@ local function lastReport()
   end
 end
 check(lastReport().pit == true, 'but the server is told we are in the pit lane')
+-- What became of our car after a contact rides the same report (contacts.lua).
+check(lastReport().aft == nil, 'with nothing of a contact to say')
+do
+  local real, once = RM.contactsAftermath, { car = '0-0', spin = 0.4 }
+  RM.contactsAftermath = function () local was = once; once = nil; return was end
+  local from = #sent
+  frames(1)
+  local n = 0
+  for i = from + 1, #sent do
+    if sent[i].event == 'RM_Progress' and sent[i].payload.aft then n = n + (sent[i].payload.aft.spin == 0.4 and 1 or 0) end
+  end
+  check(n == 1, 'and a spin after one goes with the next')
+  RM.contactsAftermath = real
+end
 -- Switched on while the car is in the lane: held from there.
 update({})
 frames(0.1)

@@ -538,6 +538,15 @@ text = resultsFile()
 check(text:find('4 contacts, 2 seen by both games (50%)', 1, true), 'the results say how many both games saw')
 check(last('RM_Notice', 0).sub:find('Under 80%', 1, true), 'and under 80% the admins are told')
 os.remove(file)
+-- And a session after the log stopped writes nothing to that log's file.
+startDerby()
+hit(0, 1, 60)
+go(5)
+RM_onDerbyEnd(0)
+local left = io.open(file, 'r')
+check(not left, 'hits scored after the log stopped are not written to its file')
+if left then left:close() end
+os.remove(file)
 
 -- The lab is not a derby: it closes before one is scored.
 RM_onDerbyEnd(0)

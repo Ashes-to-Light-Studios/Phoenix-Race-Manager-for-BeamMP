@@ -480,6 +480,13 @@ local function runStep(dt)
 end
 
 -- contacts.lua saw one of our cars touch another.
+-- What became of a car after a touch. No race here to carry it, so it is sent.
+function M.onAfter(car, what, ago)
+  if host.inMultiplayer() then
+    TriggerServerEvent('RM_ContactLab', jsonEncode({ what = 'after', car = car.sid, [what] = ago }))
+  end
+end
+
 function M.onTouch(car, other)
   if run and run.step == 'go' and run.index[car.id] and run.index[other.id] then
     run.touchAt = run.touchAt or clock

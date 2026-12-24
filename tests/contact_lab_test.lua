@@ -167,7 +167,9 @@ end
 local function collide(a, b)
   -- The bodies are a little smaller than the boxes the engine gives.
   local gap, nx, ny = contactsLua.apart(a, { hl = a.hl - 0.04, hw = a.hw - 0.04 }, b, { hl = b.hl - 0.04, hw = b.hw - 0.04 })
-  if gap > 0 then return end
+  -- Not 0: cars at rest are pushed to exactly touching, and which side of it
+  -- that rounds to differs between platforms.
+  if gap > 1e-6 then return end
   a.touching[b.id], b.touching[a.id] = 1, 1
   local closing = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny
   if closing > 0 then
@@ -390,6 +392,19 @@ do
   check(#got == 1 and got[1].ok, 'and a hit after they parted is (' .. #got .. ')')
 end
 
+-- The same contact as race control's list would have it, with what became of the
+-- cars: the lab stops them after every run.
+do
+  runScenario('rearend')
+  seconds(4)
+  c = last()
+  check(c.cause:find('^closing %d+ km/h faster, front into rear$') and c.inc, 'the lab says the likely cause: ' .. tostring(c.cause))
+  local stops = 0
+  for _, f in ipairs(c.after) do if f.what == 'stop' then stops = stops + 1 end end
+  check(stops >= 1, 'and that a car stopped')
+  for _, f in ipairs(c.after) do check(f.what ~= 'reset', 'but not that the lab put it back') end
+end
+
 -- A slow PC and a fast one see the same thing.
 for _, fps in ipairs({ 25, 40, 144 }) do
   for _, id in ipairs({ 'headon', 'rearend', 'tbone', 'rub' }) do
@@ -579,6 +594,94 @@ cars[1].x, cars[2].x = 0, 1.76
 for _ = 1, 90 do cars[1].vx = 0.3; frame() end
 check(#reported == 2, 'a second and a half apart is another')
 
+-- What becomes of our car after a touch, for the next position report. `drive`
+-- has it do something for a while after the hit.
+local function road(ground) for _, w in pairs(cars[1].wheels) do w.contactMaterialID1, w.contactMaterialID2 = 4, ground end end
+local function touched(speed, before)
+  other(); road(10)
+  if before then before() end
+  seconds(1.5)
+  contactsLua.aftermath()
+  if before then before() end
+  cars[1].vx, cars[1].vy = 0, speed
+  for _ = 1, 600 do frame(); if next(cars[1].touching) then return true end end
+  check(false, 'they never touched')
+end
+-- Turned `rate` radians a second, sliding on the way it was going.
+local function slide(rate, forSeconds, v)
+  for i = 1, math.floor(forSeconds * FPS) do
+    local a = rate * i / FPS
+    cars[1].hx, cars[1].hy, cars[1].vx, cars[1].vy = math.sin(a), math.cos(a), 0, v or 9
+    cars[1].x = -20
+    frame()
+  end
+  cars[1].hx, cars[1].hy = 0, 1
+end
+touched(16); slide(0, 2)
+check(#reported == 1 and contactsLua.aftermath() == nil, 'a hit and driving on: nothing to say')
+touched(16); slide(4, 1)
+local aft = contactsLua.aftermath()
+check(aft and aft.car == '0-0' and aft.spin and aft.spin > 0 and aft.spin < 1 and not aft.stop and not aft.off, 'a spin after a hit is told, with when')
+check(contactsLua.aftermath() == nil, 'once')
+touched(16); slide(0.9, 1)
+check(contactsLua.aftermath() == nil, 'a slide of 50 degrees is no spin')
+touched(16); slide(4, 1, 2)
+aft = contactsLua.aftermath()
+check(not (aft and aft.spin), 'nor is turning round at walking pace')
+other(); road(10); seconds(1); contactsLua.aftermath(); slide(4, 1)
+check(contactsLua.aftermath() == nil, 'and a spin with no hit is nobody\'s business')
+
+touched(16); cars[1].vy = 0; cars[1].x = -20; cars[1].pedal.parkingbrake = 1
+seconds(3)
+aft = contactsLua.aftermath()
+check(aft and aft.stop and aft.stop > 1.5 and aft.stop < 3.1 and not aft.spin, 'a car that stops says when it stood still')
+cars[1].pedal = {}
+touched(16); cars[1].x = -20
+for i = 1, 60 * 2 do cars[1].vy = i % 60 < 30 and 0 or 5; frame() end
+check(contactsLua.aftermath() == nil, 'half a second standing is not stopped')
+-- Run into while parked: it was standing already.
+other(); road(10); seconds(1.5); contactsLua.aftermath()
+cars[2].hx, cars[2].hy, cars[2].vy = 0, -1, -12
+seconds(6)
+aft = contactsLua.aftermath()
+check(#reported == 1 and reported[1].still and not (aft and aft.stop), 'a parked car that is hit did not stop for it')
+
+touched(16); road(20); slide(0, 1)
+aft = contactsLua.aftermath()
+check(aft and aft.off and aft.off < 1, 'all four wheels on the grass is off the track')
+touched(16); road(20); cars[1].wheels[2].contactMaterialID2 = 10; slide(0, 1)
+check(contactsLua.aftermath() == nil, 'one wheel still on the road is not')
+touched(16); road(29); slide(0, 1)
+check(contactsLua.aftermath() == nil, 'nor is a rumble strip')
+touched(16, function () road(15) end); slide(0, 1)
+check(contactsLua.aftermath() == nil, 'on a dirt track the dirt is the track')
+touched(16, function () road(15) end); road(20); slide(0, 1)
+aft = contactsLua.aftermath()
+check(aft and aft.off, 'and the grass beside it is not')
+touched(16); road(-1); slide(0, 1)
+check(contactsLua.aftermath() == nil, 'a car in the air is on nothing')
+
+touched(16); seconds(1); cars[1].x, cars[1].y = -40, 0; cars[1]:reset()
+aft = contactsLua.aftermath()
+check(aft and aft.reset and aft.reset < 0.1, 'a reset after a hit is told')
+cars[1]:reset()
+check(contactsLua.aftermath() == nil, 'one with no hit before it is not')
+touched(16); cars[1].x = -20; slide(0, 16); slide(4, 1)
+check(contactsLua.aftermath() == nil, 'and after fifteen seconds it stops watching')
+-- A spin already under way at the touch is not the touch's doing.
+other(); road(10); seconds(1); contactsLua.aftermath()
+cars[1].x = -8
+for i = 1, 60 do
+  local a = 1.7 + i / 60 * 2.5
+  cars[1].hx, cars[1].hy, cars[1].vx, cars[1].vy = math.sin(a), math.cos(a), 1.2, 9
+  if i == 25 then cars[1].x, cars[1].y = -2.2, 18 elseif i > 45 then cars[1].x = -20 end
+  frame()
+end
+cars[1].hx, cars[1].hy = 0, 1
+seconds(1)
+aft = contactsLua.aftermath()
+check(#reported == 1 and not (aft and aft.spin), 'a car spinning into another did not spin because of it')
+
 -- Seen late, two cars nose to nose by a corner overlap more along their length
 -- than across it: how they MET says front, how they are crushed says side.
 other(); cars[2].hx, cars[2].hy = 0, -1
@@ -681,6 +784,27 @@ RM.contactLogSet(false)
 -- ---------------------------------------------------------------------------
 -- Two games, two views of one hit: each reports its own car, on its own clock
 -- ---------------------------------------------------------------------------
+-- Where we were at the touch goes with the report, and not where we are once
+-- the damage has settled.
+do
+  other()
+  local g, here = assert(loadfile('lua/ge/extensions/raceManager/contacts.lua'))(), { lap = 4, cp = 2, dist = 81.26 }
+  g.init({ inMultiplayer = function () return true end, ownVehicle = function () return cars[1] end,
+    vehicleId = function (v2) return v2.id end, isOwn = function (id) return id == cars[1].id end,
+    mpRecord = MPVehicleGE.getVehicleByGameID, isTowed = function () return false end,
+    isGhost = function () return false end, outline = RM.carOutline, place = function () return here end,
+    forEachVehicle = function (_, fn) for _, v2 in ipairs(cars) do fn(v2, v2.id) end end })
+  g.onLog('on')
+  reported = {}
+  for i = 1, 60 * 5 do
+    if i == 60 then cars[1].vy = 14 end
+    if next(cars[1].touching) then here = { lap = 5, cp = 0, dist = 900 } end
+    frame(); g.update(1 / 60)
+  end
+  check(#reported == 1 and reported[1].lap == 4 and reported[1].cp == 2 and reported[1].dist == 81,
+    'the report says where the touch was')
+end
+
 -- One world, seen by two copies of contacts.lua; game B's messages take `late`
 -- seconds longer to arrive.
 local function twoGames(late, dropB)

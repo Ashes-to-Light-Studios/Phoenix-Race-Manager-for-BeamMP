@@ -286,7 +286,14 @@ has run in the headless tests only. Every scored session prints how many contact
 both games saw, which is what a session with two or more players has to show:
 under about 80%, the scores are not to be trusted.
 
-Next: that session, then incidents in race control (phase 3).
+**Phase 3 is built**, off by default: the **Contacts** list in race control, with
+the likely cause, what became of the cars and **Watch**
+(`server/RaceManager/incidents.lua`; *Contacts and incidents* in the reference). It
+has run in the headless tests only, and was built before the session with other
+players, so its thresholds are guesses until that session. Not built: the count
+beside each driver, the Inc column, and draft incidents in PRLM.
+
+Next: that session.
 
 **The spike.** Two or three games on a BeamMP server with a test build that only
 logs: does each game see its own contacts with remote cars, how often do the

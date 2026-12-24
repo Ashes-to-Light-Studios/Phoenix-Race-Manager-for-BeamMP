@@ -11,6 +11,10 @@
 -- with its damage figure. A touch can last one frame, so it is read every frame.
 -- If a game lists no collisions, overlapping outlines and a damage jump stand
 -- in, and the contact is marked inferred.
+--
+-- For a few seconds after a touch it also watches what becomes of our car: a
+-- spin, off the track, stopped, reset. That sends nothing of its own: it rides
+-- the next RM_Progress (M.aftermath).
 
 local M = {}
 
@@ -35,6 +39,15 @@ M.TUNE = {
   STAND = 0.7,        -- slower than this a car is standing (the derby's own figure)
   DOOR = 0.55,        -- the driver's door reaches this far either side of the seat
   NOSE = 0.4,         -- corners of the other car this near its closest one touch too
+  AFTER = 15,         -- our car is watched this long after a touch: the most
+                      -- incidentSeconds can be (rules.lua)
+  SPIN_SPEED = 4,     -- slower than this it is not spinning
+  SPIN_FACE = 0.17,   -- cosine of 80 degrees between its nose and its travel
+  SPIN_TURN = 0.5,    -- cosine of 60: turned this far since the touch. A car
+                      -- shoved sideways has not spun
+  SPIN_HOLD = 0.15,   -- and for this long
+  STOP_HOLD = 1.0,    -- standing this long is stopped
+  GROUND = 0.25,      -- between reads of what our wheels are on, while watched
 }
 local T = M.TUNE
 
@@ -47,6 +60,7 @@ local cars = {}         -- game id -> { id, sid, mine, veh, ring, hl, hw, flats 
 local open = {}         -- "<ours>><theirs>" -> the contact under way
 local over = {}         -- the same key -> an overlap the engine has not named
 local stale = {}        -- the same key -> a touch from before a reset, still listed
+local news = nil        -- what became of our car, not sent yet: { car, spin = when, ... }
 
 function M.init(h) host = h end
 
@@ -253,6 +267,74 @@ local function driverDoor(car, other, k, zone, ozone)
   return lo <= seat + T.DOOR and hi >= seat - T.DOOR
 end
 
+-- ---------------------------------------------------------------------------
+-- What became of our car after a touch
+-- ---------------------------------------------------------------------------
+-- Each thing once. What the car was doing already at the touch is not put down
+-- to the touch. Off the track is read from the ground: all its wheels on looser
+-- ground than it was on (asphalt to dirt, dirt to grass), so a track with the
+-- same dirt beside it as on it never says so.
+local function happened(car, what, at)
+  if mode == 'lab' then
+    -- The lab's own teleports are resets too.
+    if host.onAfter and what ~= 'reset' then host.onAfter(car, what, round(clock - at, 2)) end
+    return
+  end
+  if not news or news.car ~= car.sid then news = { car = car.sid } end
+  news[what] = at
+end
+
+local function spinning(s)
+  local v = math.sqrt(s.vx * s.vx + s.vy * s.vy)
+  return v >= T.SPIN_SPEED and (s.vx * s.hx + s.vy * s.hy) / v < T.SPIN_FACE
+end
+
+local function watch(car, a)
+  local w = car.after or {}
+  car.after = w
+  w.till = clock + T.AFTER
+  local spun = spinning(a)
+  if not w.hx or (w.spin and not spun) then w.hx, w.hy, w.spin, w.spinAt = a.hx, a.hy, spun, nil end
+  w.stop = a.t > a.moved
+  if not w.off or (car.ground or 0) <= (w.ground or 0) then w.ground, w.off, w.offAt = car.ground, false, nil end
+end
+
+local function follow(car)
+  local w, s = car.after, sample(car, tick)
+  if not (w and s) then return end
+  if clock > w.till + T.STOP_HOLD then car.after = nil; return end
+  if not w.spin then
+    if spinning(s) and s.hx * w.hx + s.hy * w.hy < T.SPIN_TURN then
+      w.spinAt = w.spinAt or clock
+      if clock - w.spinAt >= T.SPIN_HOLD then w.spin = true; happened(car, 'spin', w.spinAt) end
+    else
+      w.spinAt = nil
+    end
+  end
+  if not w.stop and clock - s.moved >= T.STOP_HOLD then w.stop = true; happened(car, 'stop', s.moved) end
+end
+
+-- Two reads running: one is a car crossing a curb.
+local function onGround(car, ground)
+  car.ground = ground
+  local w = car.after
+  if not w or w.off or not w.ground then return end
+  if ground <= w.ground then w.offAt = nil
+  elseif not w.offAt then w.offAt = clock
+  else w.off = true; happened(car, 'off', w.offAt) end
+end
+
+-- For the next RM_Progress: { car, and seconds since each thing }, or nil.
+function M.aftermath()
+  if not news then return nil end
+  local out = { car = news.car }
+  for what, at in pairs(news) do
+    if what ~= 'car' then out[what] = round(clock - at, 2) end
+  end
+  news = nil
+  return out
+end
+
 local function ghosted(car, other)
   return host.isGhost(car.id) or host.isGhost(other.id)
 end
@@ -268,12 +350,16 @@ local function begin(car, other, from, at, inferred)
     c.base = a.dmg
     c.still = math.max(a.t - a.moved, 0)
     c.door = driverDoor(car, other, from, c.zone, c.ozone)
+    watch(car, a)
   else
     -- Touching from the first frame we saw either: no speeds to give.
     c.own, c.oth, c.zone, c.ozone = 0, 0, 'front', 'front'
     c.base = tonumber((map.objects[car.id] or {}).damage) or 0
   end
   c.seen, c.flats = c.base, car.flats or 0
+  -- Where on the track: read now, sent once the damage has settled.
+  local p = mode == 'log' and host.place and host.place()
+  if p then c.lap, c.cp, c.dist = p.lap, p.cp, p.dist and round(p.dist) end
   car.flatsAt = clock + T.FLATS_HIT
   if host.onTouch then host.onTouch(car, other) end
   return c
@@ -288,6 +374,7 @@ local function finish(c)
     own = round(c.own, 2), oth = round(c.oth, 2), zone = c.zone, ozone = c.ozone,
     dmg = math.max(round(c.peak - flats * T.FLAT_DAMAGE), 0), inf = c.inferred or nil,
     still = (c.still or 0) > 0 and round(c.still, 2) or nil, door = c.door or nil,
+    lap = c.lap, cp = c.cp, dist = c.dist,
   })
 end
 
@@ -363,13 +450,26 @@ end
 -- Damage: read once it settles, less what a flat adds, whatever a reset does
 -- ---------------------------------------------------------------------------
 -- In the vehicle VM: level-one long string, `rm` names (scope_test).
+-- With the flats, what the wheels are on: 1 a road, 2 loose, 3 grass, the
+-- hardest any wheel has; 0 with most of them in the air. The numbers are the
+-- game's (lua/common/particles.json): 4 is the tire's own rubber, 14 to 22 are
+-- dirt, sand, mud, gravel, grass (20), ice and snow, 17 a sandy road.
 M.FLATS_READ = [=[
 pcall(function ()
-  local rmFlats = 0
+  local rmFlats, rmAll, rmOn, rmGround = 0, 0, 0, 3
   for _, rmW in pairs(wheels.wheels or {}) do
     if rmW.isTireDeflated then rmFlats = rmFlats + 1 end
+    rmAll = rmAll + 1
+    local rmId = rmW.contactMaterialID1
+    if rmId == 4 then rmId = rmW.contactMaterialID2 end
+    if rmId and rmId >= 0 then
+      rmOn = rmOn + 1
+      local rmKind = rmId == 20 and 3 or (rmId >= 14 and rmId <= 22 and rmId ~= 17) and 2 or 1
+      if rmKind < rmGround then rmGround = rmKind end
+    end
   end
-  obj:queueGameEngineLua(string.format('raceManager.onContactFlats(%d,%d)', obj:getID(), rmFlats))
+  if rmOn * 2 <= rmAll then rmGround = 0 end
+  obj:queueGameEngineLua(string.format('raceManager.onContactFlats(%d,%d,%d)', obj:getID(), rmFlats, rmGround))
 end)
 ]=]
 
@@ -378,9 +478,12 @@ local function askFlats(car, wait)
   pcall(function () car.veh:queueLuaCommand(M.FLATS_READ) end)
 end
 
-function M.onFlats(id, flats)
+function M.onFlats(id, flats, ground)
   local car = cars[id]
-  if car then car.flats = tonumber(flats) or 0 end
+  if not car then return end
+  car.flats = tonumber(flats) or 0
+  ground = tonumber(ground) or 0
+  if ground > 0 then onGround(car, ground) end
 end
 
 local function settle(c)
@@ -413,6 +516,7 @@ function M.onReset(id)
   for key in pairs(over) do
     if key:match('^' .. id .. '>') or key:match('>' .. id .. '$') then over[key] = nil end
   end
+  if car.after then car.after = nil; happened(car, 'reset', clock) end
   car.ring, car.flats, car.freshAt, car.movedAt = {}, 0, clock + T.FRESH, nil
 end
 
@@ -436,7 +540,7 @@ function M.onLog(raw)
     if mode and host.onMode then host.onMode(mode) end
     return
   end
-  mode, cars, open, over, stale, told = want, {}, {}, {}, {}, false
+  mode, cars, open, over, stale, told, news = want, {}, {}, {}, {}, false, nil
   sampleAt, listAt = 0, 0
   if host.onMode then host.onMode(mode) end
 end
@@ -461,8 +565,9 @@ function M.update(dt)
         for _, other in pairs(cars) do
           if other ~= car then infer(car, other) end
         end
+        follow(car)
       end
-      if clock >= car.flatsAt then askFlats(car, T.FLATS) end
+      if clock >= car.flatsAt then askFlats(car, car.after and T.GROUND or T.FLATS) end
     end
   end
   for key, c in pairs(open) do

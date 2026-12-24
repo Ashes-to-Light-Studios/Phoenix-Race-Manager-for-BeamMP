@@ -2994,6 +2994,8 @@ local function reportProgress(dt)
   -- In the pit lane or not, where the layout has a pit entry and a pit exit:
   -- under a caution the server lets cars by from one to the other.
   if pit.lane.mode == 'gates' then payload.pit = pit.lane.inside end
+  session.place = payload                   -- where a contact happened (contacts.lua)
+  payload.aft = M.contactsAftermath()       -- and what became of our car after one
   if inMultiplayer() then
     TriggerServerEvent('RM_Progress', jsonEncode(payload))
   end
@@ -8644,7 +8646,8 @@ do
     isTowed = function (veh) return towed.is(veh) end,
     isGhost = function (id) return ghost.applied[id] == true end,
     outline = M.carOutline,
-    onMode = lab.onMode, onTouch = lab.onTouch, onFrame = lab.onFrame, labSend = lab.send,
+    place = function () return session.place end,
+    onMode = lab.onMode, onTouch = lab.onTouch, onFrame = lab.onFrame, onAfter = lab.onAfter, labSend = lab.send,
   })
   lab.init({
     build = RM_BUILD, contacts = contacts, inMultiplayer = inMultiplayer,
@@ -8654,6 +8657,7 @@ do
   M.contactsOnLog = contacts.onLog
   M.contactsReset = contacts.onReset
   M.contactsForget = contacts.forget
+  M.contactsAftermath = contacts.aftermath
   M.onContactFlats = contacts.onFlats   -- answers from the vehicle VM
   M.contactsState = lab.onState
   M.contactLab = lab.lab
@@ -8664,11 +8668,17 @@ do
   end
 end
 
+function M.onIncidents(rawData)
+  local ok, data = pcall(jsonDecode, rawData)
+  if ok and type(data) == 'table' then guihooks.trigger('RaceManagerIncidents', data) end
+end
+
 function M.contactLogSet(on)
   if inMultiplayer() then TriggerServerEvent('RM_ContactLog', on and 'on' or 'off') end
 end
 
--- One hit scoring rule (server/RaceManager/hits.lua): a key and its value.
+-- One hit scoring or contacts list rule (server/RaceManager/hits.lua): a key
+-- and its value.
 function M.setHitRule(key, value)
   if inMultiplayer() then TriggerServerEvent('RM_SetHitRule', jsonEncode({ key = key, value = value })) end
 end
@@ -13255,6 +13265,8 @@ local DISPATCH = {
   RM_Looks           = M.feedLooks,
   -- Contacts between cars: 'on' (the log), 'lab' or 'off' (contacts.lua).
   RM_ContactLog      = M.contactsOnLog,
+  -- Race control's contacts list (server/RaceManager/incidents.lua): admins only.
+  RM_Incidents       = M.onIncidents,
 }
 
 local function bindServerHandlers()

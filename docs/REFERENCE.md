@@ -2183,6 +2183,66 @@ session controls: pick a driver, then
 - Under a caution, **&#9650;**, **&#9660;** and **Move to P** move a driver
   to another place in the frozen order. See
   [Placing a car under caution](#placing-a-car-under-caution).
+- **Contacts**, under the strip, lists who touched whom. See
+  [Contacts and incidents](#contacts-and-incidents).
+
+#### Contacts and incidents
+
+A list of every contact between two cars in a race, newest first, with the ones
+worth a look marked. **Off until an admin turns it on**: Race tab, **Contacts and
+incidents**, **List contacts**, between sessions. While it is off no game watches
+for contacts.
+
+> **It only lists.** It never gives a penalty, a flag or a score, and no driver is
+> told anything. The cause is a *likely* one, worked out from speeds and angles:
+> it cannot see a brake check, a block or a mistake two corners earlier. Look,
+> then decide.
+
+| Column | |
+|---|---|
+| **Watch** | Puts your camera on the likely cause's car. Press it again for the other one. Not while you are racing: the camera would leave your car |
+| **Lap** | The lap, or both laps when the two cars were not on the same one. Hover for the race time |
+| **Where** | Meters to the next checkpoint, or to the line, at the touch |
+| **Drivers** | Both, and under them what came of it |
+| **Grade** | Light, medium or heavy, by closing speed |
+| **Seen by** | *Both games*, or *one game* |
+| **Likely cause** | Who, and why: `Alice: closing 25 km/h faster, front into rear`. When neither car clearly caused it, it says *both cars* |
+
+A contact is an **incident**, marked in yellow, when it was medium or heavy, or
+when within 5 seconds a car in it:
+
+- **spun**: turned more than 60 degrees and slid sideways or backward;
+- **left the track**: every wheel on looser ground than it was on, asphalt to
+  dirt or dirt to grass. A track whose edge is the same as its surface never says
+  this, and neither does a car that lands on another paved road;
+- **stopped** for a second or more. A stop in the pit lane does not count, on a
+  layout with a pit entry and a pit exit;
+- **reset**;
+- **lost a place**, outside the pits.
+
+**Incidents only** hides the rest, and **Hide** folds the list away.
+
+**A contact one game alone saw** is listed in gray and marked *one game*. It is
+never an incident and names no cause: with lag, a hit can happen on one screen
+and not on the other.
+
+Left out: anything under a caution or a red flag, on the pace lap, in qualifying,
+or with a ghosted car. The crash that brings a caution out is listed. The list
+stays after the flag until the next race starts. It is not in the results file,
+nor on the [race control page](#race-control-page).
+
+| Setting | `config.json` | |
+|---|---|---|
+| **List contacts** | `incidentList` | Off as shipped |
+| **Medium from**, **Heavy from** | `hitMediumKph`, `hitHeavyKph`, 1-300 | Closing speed in km/h, 20 and 45 as shipped. [Hit scores](#hits-and-takedowns) use the same two |
+| **Incident within** | `incidentSeconds`, 1-15 | 5 seconds as shipped |
+
+Either admin tier can set them. They are kept in [rulesets](#rulesets), and are
+under `prm settings hits` on the [server console](#the-server-console).
+
+It has not been run in the game yet. How often two games agree on a contact under
+real lag has not been measured either: see
+[Contacts between cars](#contacts-between-cars-test-build).
 
 #### Giving and taking laps
 
@@ -6733,6 +6793,7 @@ One set of numbers for derbies and races, all adjustable:
 | Mutual hit | half each | **Mutual hit**, the percent each car gets | `hitMutual`, 0-100 |
 | Takedown (derby only) | 10 | **Takedown** | `hitTakedown`, 0-100 in steps of 0.5 |
 | Hitting a car already out | 0 | **Car already out** | `hitOut`, 0-100 in steps of 0.5 |
+| A hit is medium from 20 km/h and heavy from 45 | | **Medium from**, **Heavy from** | `hitMediumKph`, `hitHeavyKph`, 1-300 |
 | The same car hitting the same car again within 5 s | 0 | **Same car again** | `hitRepeatSeconds`, 0-60 |
 
 A car that is out scores nothing itself, and *out* means at the moment of the
@@ -6800,16 +6861,16 @@ and the results file. Derbies pay their places only.
 ## Contacts between cars (test build)
 
 Can PhoenixRM tell when two cars touch, who hit whom, and how hard? This is the
-detection that [hits and takedowns](#hits-and-takedowns) score from, and that a
-stewards' contacts list will be built on (docs/plans/PRLM-LINK.md, *Contacts
-between cars*). There are two ways to test it, both in the **Contacts (test)**
+detection that [hits and takedowns](#hits-and-takedowns) score from, and that
+race control's [contacts list](#contacts-and-incidents) is built on. There are two
+ways to test it, both in the **Contacts (test)**
 section of the Admin tab, for full admins, and both off until one starts them:
 
 - the **contacts log**, with other players, to a file;
 - the **Contact Lab**, alone, with cars of your own.
 
 **Neither changes anything about a race**, and only one runs at a time. The log
-can run beside a session that scores hits.
+can run beside a session that scores hits or lists its contacts.
 
 ### What is measured
 
@@ -6824,8 +6885,10 @@ it touches:
   second to a second and a half). Flat tires are left out (the game adds 1000
   for each), and a reset sends what the hit had done so far.
 
-It also says how long our car had been standing, and whether it was hit on its
-driver's door.
+It also says how long our car had been standing, whether it was hit on its
+driver's door, and where on the lap it was. If our car then spins, leaves the
+track, stops or resets, that goes with the position report it sends anyway, so
+there is still one message for each contact.
 
 A long rub is **one** contact. The same car counts again after a second apart.
 A car that resets while touching another has to be seen apart from it first.
@@ -6844,8 +6907,9 @@ those contacts **inferred**.
 | **Attacker** | The car that brought at least 65% of the closing speed. Otherwise the hit is **mutual** |
 | **Light, medium, heavy** | Closing at under 20 km/h, 20 km/h or more, 45 km/h or more. Damage of 5000 or 30000 on the worse car can raise that by one step |
 
-The numbers are one table, `M.GRADES` in `server/RaceManager/contacts.lua`. They
-are **starting values**, to be set from what the lab and the log measure.
+The two speeds are settings, **Medium from** and **Heavy from**. The rest is one
+table, `M.GRADES` in `server/RaceManager/contacts.lua`. They are all **starting
+values**, to be set from what the lab and the log measure.
 
 A message is refused if it is not exactly what a game sends: another player's
 car, a car that is not spawned, a side or speed that cannot be. More than ten a
@@ -6867,6 +6931,11 @@ pass is under way: one starting closes it. It keeps its own scoreboard and
 Each car is its own competitor, scored by the [hit rules](#what-a-hit-is-worth)
 in force: 1, 3 or 5 to the attacker as shipped, and the door foul if it is on.
 There are no takedowns here.
+
+**Race control would see** is what the [contacts list](#contacts-and-incidents)
+would make of each contact: incident or not, the likely cause, and what became of
+the cars. The lab stops the cars after every run, so nearly all of them say
+*stopped*. There is no race here, so nobody loses a place.
 
 **The other cars** are driven by the game's own AI:
 

@@ -1263,6 +1263,37 @@
       <button class="rm-btn rm-btn-mini" ng-click="stewardUi.confirm = false">Cancel</button>
     </span>
   </div>
+  <!-- CONTACTS: every contact between two cars this race, newest first, and which
+       of them look like incidents (server/RaceManager/incidents.lua). It only
+       lists: the admin decides, with the strip above. Kept past the flag, until
+       the next green. -->
+  <div class="rm-incidents" ng-if="incidentsShown()">
+    <div class="rm-incidents-head">
+      <span class="rm-steward-title">Contacts</span>
+      <span>{{ incidentsSum() }}</span>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': incUi.only}"
+              ng-click="incidentsOnly()"
+              title="Leave out the light contacts that nothing came of, and those one game alone saw">{{ incUi.only ? '&#10003; ' : '' }}Incidents only</button>
+      <button class="rm-btn rm-btn-mini" ng-click="incidentsFold()">{{ incUi.open ? 'Hide' : 'Show' }}</button>
+    </div>
+    <div class="rm-incidents-list" ng-if="incUi.open && incUi.rows.length">
+    <table class="rm-table">
+      <thead><tr><th></th><th>Lap</th><th>Where</th><th>Drivers</th><th>Grade</th><th>Seen by</th><th>Likely cause</th></tr></thead>
+      <tbody>
+        <tr ng-repeat="r in incUi.rows track by r.n" ng-class="{'rm-incident': r.inc, 'rm-incident-unsure': !r.ok}">
+          <td><button class="rm-btn rm-btn-mini" ng-click="incidentWatch(r)" ng-disabled="!incidentCanWatch()"
+                      title="{{ incidentWatchTitle(r) }}">Watch</button></td>
+          <td title="Race time {{ formatRaceTime(r.time) }}">{{ incidentLap(r) }}</td>
+          <td>{{ r.where || '-' }}</td>
+          <td>{{ r.nameA }} and {{ r.nameB }}<div class="rm-incident-why" ng-if="r.why.length">{{ r.why.join(', ') }}</div></td>
+          <td>{{ r.sev }}</td>
+          <td>{{ r.ok ? 'both games' : 'one game' }}</td>
+          <td>{{ incidentCause(r) }}</td>
+        </tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
 
   <!-- ================= Derby controls (derby mode, admin only) ===========
        The derby's equivalent of the race session controls above, and here for
@@ -2673,7 +2704,31 @@
       <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': hitRules.hitDoorFoul}"
               ng-click="hitToggle('hitDoorFoul')" ng-disabled="!canSetRules() || derbyActive()">{{ hitRules.hitDoorFoul ? '&#10003; On' : 'Off' }}</button>
     </span>
-    <span class="rm-setting" ng-repeat="f in hitFields" ng-if="hitRules.hitsRace && !f.derby" title="{{ f.tip }}">
+    <span class="rm-setting" ng-repeat="f in hitFields" ng-if="hitRules.hitsRace && !f.derby && !f.only" title="{{ f.tip }}">
+      <label>{{ f.label }}</label>
+      <input type="number" class="rm-width-num" min="{{ f.min || 0 }}" max="{{ f.max }}" step="{{ f.step }}" ng-model="hitUi.v[f.key]"
+             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+             ng-change="hitApply(f.key)" ng-disabled="!canSetRules() || derbyActive()">
+      <span class="rm-setting-unit">{{ f.unit }}</span>
+    </span>
+      </div>
+    </div>
+    <!-- CONTACTS LIST: for race control, in a clean race. Its two grades are the
+         hit scores' own. -->
+    <div class="rm-fold" ng-if="hitRules">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('incidents')">
+        <span class="rm-fold-caret">{{ foldOpen('incidents') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Contacts and incidents</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('incidents')">{{ foldSummary('incidents') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('incidents')">
+    <span class="rm-setting" title="Lists each race's contacts between cars under Race control, with the likely cause. Only admins see it, and it never gives a penalty. None under a caution or on the pace lap.">
+      <label>List contacts</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': hitRules.incidentList}"
+              ng-click="hitToggle('incidentList')" ng-disabled="!canSetRules() || derbyActive()">{{ hitRules.incidentList ? '&#10003; On' : 'Off' }}</button>
+      <span class="rm-setting-val">For admins, during a race. You decide every penalty</span>
+    </span>
+    <span class="rm-setting" ng-repeat="f in hitFields" ng-if="hitRules.incidentList && f.list" title="{{ f.tip }}">
       <label>{{ f.label }}</label>
       <input type="number" class="rm-width-num" min="{{ f.min || 0 }}" max="{{ f.max }}" step="{{ f.step }}" ng-model="hitUi.v[f.key]"
              ng-model-options="{ debounce: { default: 500, blur: 0 } }"
@@ -4575,7 +4630,7 @@
         <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': hitRules.hitDoorFoul}"
                 ng-click="hitToggle('hitDoorFoul')" ng-disabled="!canSetRules() || derbyActive()">{{ hitRules.hitDoorFoul ? '&#10003; On' : 'Off' }}</button>
       </span>
-      <span class="rm-setting" ng-repeat="f in hitFields" ng-if="hitRules.hitsDerby" title="{{ f.tip }}">
+      <span class="rm-setting" ng-repeat="f in hitFields" ng-if="hitRules.hitsDerby && !f.only" title="{{ f.tip }}">
         <label>{{ f.label }}</label>
         <input type="number" class="rm-width-num" min="{{ f.min || 0 }}" max="{{ f.max }}" step="{{ f.step }}" ng-model="hitUi.v[f.key]"
                ng-model-options="{ debounce: { default: 500, blur: 0 } }"
@@ -5647,7 +5702,7 @@
     <!-- The wide one: it scrolls sideways on a narrow panel. -->
     <div style="overflow-x: auto" ng-if="prmContacts.lab.recent.length">
     <table class="rm-table">
-      <thead><tr><th>Contact</th><th>Zones</th><th>Closing</th><th>Damage</th><th>Grade</th><th>Seen by</th><th>Points</th></tr></thead>
+      <thead><tr><th>Contact</th><th>Zones</th><th>Closing</th><th>Damage</th><th>Grade</th><th>Seen by</th><th>Points</th><th>Race control would see</th></tr></thead>
       <tbody>
         <tr ng-repeat="c in prmContacts.lab.recent track by c.n">
           <td>{{ labWho(c) }}</td>
@@ -5657,6 +5712,7 @@
           <td>{{ c.sev }}{{ c.inf ? ' (inferred)' : '' }}</td>
           <td>{{ c.ok ? 'both: confirmed' : 'one: unconfirmed' }}</td>
           <td>{{ labPoints(c) }}</td>
+          <td>{{ labVerdict(c) }}</td>
         </tr>
       </tbody>
     </table>
@@ -9056,6 +9112,14 @@
     border-top: 1px solid rgba(255, 255, 255, 0.3);
   }
   .rm-steward-title { font-weight: 700; color: #ffffff; }
+  /* The contacts list under it: a few rows high, then it scrolls. */
+  .rm-incidents { padding: 4px 10px; font-size: 11px; border-top: 1px solid rgba(255, 255, 255, 0.3); }
+  .rm-incidents-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  .rm-incidents-list { max-height: 170px; overflow: auto; margin-top: 4px; }
+  .rm-incidents-list .rm-table td { white-space: normal; }
+  .rm-incident td:first-child { box-shadow: inset 3px 0 0 #fbbc05; }
+  .rm-incident-why { color: #fdd663; }
+  .rm-incident-unsure { opacity: 0.6; }
   .rm-steward-pick { min-width: 140px; max-width: 180px; }
   .rm-steward-reason { width: 150px; }
   .rm-btn-black { background: #000000; border-color: #ffffff; color: #ffffff; font-weight: 700; }
