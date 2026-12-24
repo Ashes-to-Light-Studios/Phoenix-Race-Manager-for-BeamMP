@@ -5377,22 +5377,6 @@
         Lit means posted. In Discord: Edit Channel, Integrations, Webhooks, Copy Webhook URL.
       </span>
     </div>
-    <!-- THE CONTACTS LOG (server/RaceManager/contacts.lua): a test build that
-         logs when cars touch, to see whether both games agree. Full admins
-         only; it changes nothing about a race. -->
-    <div class="rm-adminbar rm-discord" ng-if="isAdmin && prmContacts">
-      <span class="rm-adminbar-label">Contacts log (test)</span>
-      <button class="rm-btn rm-btn-mini" ng-if="!prmContacts.on" ng-click="contactLogSet(true)"
-              title="Every game logs its own car's contacts with other players' cars. Nothing about the race changes.">Start</button>
-      <button class="rm-btn rm-btn-mini rm-btn-start" ng-if="prmContacts.on" ng-click="contactLogSet(false)"
-              title="Stop, and print how often both games saw the same contact">Stop</button>
-      <span class="rm-layouts-hint" ng-if="prmContacts.file">
-        {{ prmContacts.on ? 'Logging' : 'Last run' }}: {{ prmContacts.both }} seen by both games,
-        {{ prmContacts.oneSided }} one-sided{{ prmContacts.waiting ? ', ' + prmContacts.waiting + ' waiting' : '' }}.
-        {{ prmContacts.file }}
-      </span>
-      <span class="rm-maps-error" ng-if="prmContacts.unsupported">Cannot tell: {{ prmContacts.unsupported }}</span>
-    </div>
     <!-- THE LEAGUE MANAGER LINK (server/RaceManager/prlm.lua). Only on a
          server linked to a league, by the link file the league made in the
          League Manager: a league that does not use it has no row. The key is
@@ -5496,6 +5480,133 @@
         Clear Results Cache deletes the files saved on the server; Clear My
         Results deletes only the copies on this PC.
       </span>
+    </div>
+      </div>
+    </div>
+    <!-- CONTACTS BETWEEN CARS (server/RaceManager/contacts.lua): the log, to see
+         whether both games agree, and the Contact Lab, to test it alone. Full
+         admins only; neither changes anything about a race. -->
+    <div class="rm-fold" ng-if="isAdmin && prmContacts">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('contacts')">
+        <span class="rm-fold-caret">{{ foldOpen('contacts') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Contacts (test)</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('contacts')">{{ foldSummary('contacts') }}</span>
+        <span class="rm-fold-warn" ng-if="!foldOpen('contacts') &amp;&amp; foldWarn('contacts')">{{ foldWarn('contacts') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('contacts')">
+    <div class="rm-adminbar">
+      <span class="rm-adminbar-label">Contacts log</span>
+      <button class="rm-btn rm-btn-mini" ng-if="!prmContacts.on" ng-disabled="prmContacts.labBy" ng-click="contactLogSet(true)"
+              title="Every game logs its own car's contacts with other players' cars. Nothing about the race changes.">Start</button>
+      <button class="rm-btn rm-btn-mini rm-btn-start" ng-if="prmContacts.on" ng-click="contactLogSet(false)"
+              title="Stop, and print how often both games saw the same contact">Stop</button>
+      <span class="rm-layouts-hint" ng-if="prmContacts.file">
+        {{ prmContacts.on ? 'Logging' : 'Last run' }}: {{ prmContacts.confirmed }} seen by both games,
+        {{ prmContacts.unconfirmed }} by one only{{ prmContacts.waiting ? ', ' + prmContacts.waiting + ' waiting' : '' }}.
+        {{ prmContacts.file }}
+      </span>
+      <span class="rm-maps-error" ng-if="prmContacts.unsupported">Cannot tell: {{ prmContacts.unsupported }}</span>
+    </div>
+    <div class="rm-adminbar">
+      <span class="rm-adminbar-label">Contact Lab</span>
+      <button class="rm-btn rm-btn-mini" ng-if="!prmContacts.labBy" ng-disabled="prmContacts.on" ng-click="labDo('open')"
+              title="Test contact detection alone, with two or more cars of your own. Only you see it, and nothing is saved to results, the cup, Discord or the League Manager.">Open</button>
+      <button class="rm-btn rm-btn-mini rm-btn-start" ng-if="prmContacts.labBy" ng-click="labDo('close')">Close</button>
+      <span class="rm-layouts-hint" ng-if="!prmContacts.labBy">
+        Alone on your own server, with two or more cars you spawned. It proves what one game sees;
+        whether two games agree needs a second player.
+      </span>
+      <span class="rm-layouts-hint" ng-if="prmContacts.labBy && !prmContacts.lab">Open for {{ prmContacts.labBy }}.</span>
+      <span class="rm-layouts-hint" ng-if="prmContacts.lab && lab.local">
+        <span ng-repeat="c in lab.local.cars track by c.sid">{{ $first ? '' : ', ' }}Car {{ c.n }}: {{ c.name }}{{ $first ? ' (yours)' : '' }}</span>
+        <span ng-if="lab.local.cars.length < 2">Spawn another car, then get back in your own.</span>
+      </span>
+    </div>
+    <div ng-if="prmContacts.lab">
+    <div class="rm-adminbar">
+      <span class="rm-adminbar-label">Other cars</span>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-start': lab.local.act === 'hold'}" ng-click="labDo('hold')"
+              title="Every other car stands on its parking brake">Hold still</button>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-start': lab.local.act === 'ram'}" ng-click="labDo('ram')"
+              title="Every other car drives at yours, backs off and comes again">Ram me</button>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-start': lab.local.act === 'each'}" ng-click="labDo('each')"
+              title="They drive at each other. Needs two cars besides yours.">Ram each other</button>
+      <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="labDo('stop')"
+              title="The other cars stop where they are, and a scenario under way is given up">Stop</button>
+      <label title="How fast they ram, in km/h">Speed
+        <input type="number" class="rm-width-num" min="10" max="120" step="5" ng-model="lab.speed" ng-change="labSpeed()">
+      </label>
+    </div>
+    <div class="rm-adminbar">
+      <span class="rm-adminbar-label">Lag on car 2</span>
+      <label title="Milliseconds car 2's reports are held back">Delay
+        <input type="number" class="rm-width-num" min="0" max="3000" step="50" ng-model="lab.delay" ng-change="labLag()">
+      </label>
+      <label title="Milliseconds that delay varies by, either way">Jitter
+        <input type="number" class="rm-width-num" min="0" max="1000" step="10" ng-model="lab.jitter" ng-change="labLag()">
+      </label>
+      <label title="Percent of car 2's reports that never arrive">Drop %
+        <input type="number" class="rm-width-num" min="0" max="100" step="5" ng-model="lab.drop" ng-change="labLag()">
+      </label>
+      <span class="rm-layouts-hint">A report more than a second late, or dropped, leaves the contact unconfirmed.</span>
+    </div>
+    <div class="rm-adminbar">
+      <span class="rm-adminbar-label">Scenarios</span>
+      <button class="rm-btn rm-btn-mini" ng-repeat="s in prmContacts.lab.scenarios track by s.id"
+              ng-class="{'rm-btn-start': lab.local.run.scenario === s.id}"
+              ng-disabled="lab.local.run || lab.local.cars.length < s.cars" ng-click="labRun(s.id)"
+              title="Expects {{ s.expects }}">{{ s.name }}</button>
+      <button class="rm-btn rm-btn-mini" ng-disabled="lab.local.run" ng-click="labDo('spot')"
+              title="Scenarios start where car 1 was at the first one. This moves them to where it is now, facing the way it faces.">Use this spot</button>
+      <button class="rm-btn rm-btn-mini" ng-click="labDo('folder')"
+              title="Every run is saved here, for the tests to play back">Traces</button>
+      <span class="rm-layouts-hint" ng-if="labStep()">{{ labStep() }}</span>
+      <span class="rm-layouts-hint" ng-if="lab.local.msg">{{ lab.local.msg }}</span>
+      <span class="rm-layouts-hint" ng-if="lab.local.file">Saved: {{ lab.local.file }}</span>
+    </div>
+    <table class="rm-table" ng-if="labRan().length">
+      <thead><tr><th>Scenario</th><th>Result</th><th>What it got</th></tr></thead>
+      <tbody>
+        <tr ng-repeat="s in labRan() track by s.id">
+          <td>{{ s.name }}</td>
+          <td><strong>{{ s.pass ? 'PASS' : 'FAIL' }}</strong></td>
+          <td style="white-space: normal">{{ s.text }}<span ng-if="!s.pass"><br>Expected {{ s.expects }}</span></td>
+        </tr>
+      </tbody>
+    </table>
+    <table class="rm-table" ng-if="prmContacts.lab.score.length">
+      <thead><tr><th>Car</th><th>Points</th><th>Hits</th><th>Light</th><th>Medium</th><th>Heavy</th></tr></thead>
+      <tbody>
+        <tr ng-repeat="s in prmContacts.lab.score track by s.car">
+          <td>{{ labCar(s.car) }}</td><td>{{ s.points }}</td><td>{{ s.hits }}</td>
+          <td>{{ s.light }}</td><td>{{ s.medium }}</td><td>{{ s.heavy }}</td>
+        </tr>
+      </tbody>
+    </table>
+    <!-- The wide one: it scrolls sideways on a narrow panel. -->
+    <div style="overflow-x: auto" ng-if="prmContacts.lab.recent.length">
+    <table class="rm-table">
+      <thead><tr><th>Contact</th><th>Zones</th><th>Closing</th><th>Damage</th><th>Grade</th><th>Seen by</th><th>Points</th></tr></thead>
+      <tbody>
+        <tr ng-repeat="c in prmContacts.lab.recent track by c.n">
+          <td>{{ labWho(c) }}</td>
+          <td>{{ labZones(c) }}</td>
+          <td title="{{ labShare(c) }}">{{ c.kph }} km/h</td>
+          <td>{{ labDamage(c) }}</td>
+          <td>{{ c.sev }}{{ c.inf ? ' (inferred)' : '' }}</td>
+          <td>{{ c.ok ? 'both: confirmed' : 'one: unconfirmed' }}</td>
+          <td>{{ labPoints(c) }}</td>
+        </tr>
+      </tbody>
+    </table>
+    </div>
+    <div class="rm-adminbar">
+      <button class="rm-btn rm-btn-mini" ng-click="labDo('clear')" title="Empty the lab's scoreboard, contacts and results">Clear the board</button>
+      <span class="rm-layouts-hint" ng-if="prmContacts.waiting">{{ prmContacts.waiting }} waiting for the other car's report.</span>
+      <span class="rm-maps-error" ng-if="prmContacts.dropped || prmContacts.rejected">
+        {{ prmContacts.dropped }} reports over the limit, {{ prmContacts.rejected }} refused{{ prmContacts.refusedWhy ? ' (last: ' + prmContacts.refusedWhy + ')' : '' }}.
+      </span>
+    </div>
     </div>
       </div>
     </div>

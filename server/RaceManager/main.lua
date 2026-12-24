@@ -12636,18 +12636,26 @@ end)()
 end)()
 
 -- ===========================================================================
--- CONTACTS LOG (contacts.lua): a test build that logs when cars touch, to find
--- out whether both games see it. Off until a full admin starts it; it changes
--- nothing about a race. Without the module there is no row and no logging.
+-- CONTACTS BETWEEN CARS (contacts.lua): a log of when cars touch, to find out
+-- whether both games see it, and the Contact Lab, which tests it alone. Off
+-- until a full admin starts one; neither changes anything about a race. Without
+-- the module there is no row, no logging and no lab.
 -- ===========================================================================
 ;(function ()
-  local mod = race.optional('contacts', 'there is no contacts log')
+  local mod = race.optional('contacts', 'there is no contacts log and no Contact Lab')
   if not mod then return end
   mod.paths.data = DATA_DIR
   mod.init({
     players = players, requireFull = auth.requireFull, isFull = auth.isFull, makeDirectory = makeDirectory,
     pushAdmins = function ()
       for pid in pairs(authenticatedPlayers) do broadcastState(pid) end
+    end,
+    idle = function ()
+      return race.phase == 'waiting' and not race.derbyUnderWay() and not race.dragUnderWay()
+    end,
+    -- Was this player already a ghost `ago` seconds back?
+    ghosted = function (pid, ago)
+      return ghosts[pid] ~= nil and race.time - ago > ghosts[pid].startedAt
     end,
   })
   race.contactsSnapshot = mod.snapshot
@@ -15048,6 +15056,8 @@ function onInit()
   MP.RegisterEvent('RM_PrlmTonightClear', 'RM_onPrlmTonightClear')
   MP.RegisterEvent('RM_Contact',          'RM_onContact')
   MP.RegisterEvent('RM_ContactLog',       'RM_onContactLog')
+  MP.RegisterEvent('RM_ContactLab',       'RM_onContactLab')
+  MP.RegisterEvent('RM_ContactTick',      'RM_ContactTick')
   MP.RegisterEvent('RM_PrlmTick',         'RM_PrlmTick')
   -- Teams and car numbers (teams.lua).
   MP.RegisterEvent('RM_TeamsSet',         'RM_onTeamsSet')

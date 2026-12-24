@@ -68,8 +68,8 @@ routine housekeeping can destroy is not persistent in any sense that matters.
 Fifteen parts of the plugin are self-contained: **Demo Derby**, **drag racing**,
 **map switching**, **lap records**, **updates**, **Discord**, **teams and car
 numbers**, **race rules and rulesets**, **saved overlay looks**, **auto
-practice**, the **server console**, the **League Manager link**, the **contacts
-log**, the **driver roster** and the **cup**.
+practice**, the **server console**, the **League Manager link**, **contacts
+between cars**, the **driver roster** and the **cup**.
 Each has its own state tables, its own `RM_*` event namespace and its own
 broadcast channel (teams and rules excepted: see below), and none of them is
 reachable from the racing state machine except through a handful of named
@@ -90,7 +90,20 @@ win. `maps.lua`, `practice.lua`, `prlm.lua`, `records.lua`, `rules.lua`, `teams.
 `RM_Map*`, `RM_SetAutoPractice`, `RM_Records*`, `RM_Rules`, `RM_TeamsSet` and
 `RM_Update*` handlers are installed by `init()`, and each one's test checks that loading the file alone defines
 nothing. A new module must do the same unless its name sorts before `main`;
-`looks.lua` sorts before and does the same anyway (`RM_Looks` from `init()`).
+`looks.lua` and `contacts.lua` sort before and do the same anyway (`RM_Looks`,
+`RM_Contact*` from `init()`).
+
+**A contact is measured in the game and judged on the server.** Each game sends
+one `RM_Contact` for each car its own car touches (`raceManager/contacts.lua`:
+`map.objects[id].objectCollisions`, read every frame because a touch can last
+one), and `contacts.lua` pairs the two reports on `MP.CreateTimer`'s clock, which
+counts in fractions where `os.time` does not. The server says what mode it is in
+with `RM_ContactLog` (`on`, `lab`, `off`) and `prmContacts` on full admins' own
+`RM_Update`. The Contact Lab (`raceManager/contactlab.lua`) runs that same
+detector over one admin's own cars and only drives them. The scenario ids are in
+both files: the driving in one, what each should give in the other, and
+`tests/contact_lab_test.lua` fails if they differ. Off, it is two comparisons a
+frame and no timer.
 
 **One file starts other programs for the game server's own sake:
 `hosttools.lua`.** It holds the process probe, the restart helper, the zip moves

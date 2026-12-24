@@ -257,6 +257,14 @@ function D.forget(id)
   dims[id] = nil
 end
 
+-- A car's outline on the ground for the contacts module: its center, half
+-- length and half width.
+function D.outline(veh, id)
+  local x, y = center(veh)
+  local hl, hw = halfSize(veh, id, modelOf(veh))
+  return x, y, hl, hw
+end
+
 -- For tests: the gap between two rectangles given in one frame.
 function D.radarGap(x1, y1, a1, l1, w1, x2, y2, a2, l2, w2)
   local r1, r2 = math.rad(a1), math.rad(a2)

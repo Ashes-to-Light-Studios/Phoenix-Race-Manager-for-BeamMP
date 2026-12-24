@@ -28,6 +28,7 @@ server's stock map list. One admin task: **re-capture the Garage List**.
 | New vehicle (Hirochi Starlander), Mobile Car Crusher trailer, Washington license plates | New content. Plates are a livery slot, which the signature skips | No change needed |
 | Planar reflections off by default | The mod draws only immediate-mode `debugDrawer` shapes | No change needed |
 | Coupler camera modifier limited to towing couplers | The mod only ever sets `orbit` | No change needed |
+| [Contacts between cars](REFERENCE.md#contacts-between-cars-test-build): `map.objects[id].objectCollisions` and `damage`, `ai.setSlotTrafficTarget`, `applyClusterVelocityScaleAdd`, `castRayStatic` | The detector reads the first two, the Contact Lab drives cars with the rest | **Works in a BeamMP session on 0.41 with one player: all six lab scenarios passed (2026-12-23). Not yet run with two games.** The collision list is still the old one for a moment after a reset, so a touch counts only once the cars have been seen apart. A game with no collision list falls back to outlines and damage; one with no `setSlotTrafficTarget` says so and the lab does not drive |
 | Default bindings for the RevoSim Lite DD and Moza R5 / R5S Pro | The input filter works on action names, not device bindings | No change needed |
 
 ### BeamNG.drive v0.40.3 to v0.40.6 (hotfixes)

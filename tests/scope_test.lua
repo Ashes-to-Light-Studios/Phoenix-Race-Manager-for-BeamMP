@@ -52,6 +52,8 @@ local FILES = {
   'lua/ge/extensions/raceManager/share.lua',
   'lua/ge/extensions/raceManager/tires.lua',
   'lua/ge/extensions/raceManager/draft.lua',
+  'lua/ge/extensions/raceManager/contacts.lua',
+  'lua/ge/extensions/raceManager/contactlab.lua',
   'lua/vehicle/extensions/raceManager/tireWear.lua',
   'lua/vehicle/extensions/raceManager/tireThermals.lua',
   'server/RaceManager/main.lua',
@@ -63,6 +65,7 @@ local FILES = {
   'server/RaceManager/teams.lua',
   'server/RaceManager/console.lua',
   'server/RaceManager/hosttools.lua',
+  'server/RaceManager/contacts.lua',
 }
 
 -- Each host file, and the modules split out of it. Used by the orphan check
@@ -87,6 +90,8 @@ local HOSTS = {
       'lua/ge/extensions/raceManager/share.lua',
       'lua/ge/extensions/raceManager/tires.lua',
       'lua/ge/extensions/raceManager/draft.lua',
+      'lua/ge/extensions/raceManager/contacts.lua',
+      'lua/ge/extensions/raceManager/contactlab.lua',
     } },
   { host = 'server/RaceManager/main.lua', modules = {
       'server/RaceManager/derby.lua',
@@ -97,6 +102,7 @@ local HOSTS = {
       'server/RaceManager/teams.lua',
       'server/RaceManager/console.lua',
       'server/RaceManager/hosttools.lua',
+      'server/RaceManager/contacts.lua',
     } },
 }
 

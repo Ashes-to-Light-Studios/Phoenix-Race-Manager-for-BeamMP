@@ -6398,6 +6398,7 @@ function M.onVehicleResetted(vehId)
   -- bookkeeping still says ghosted. Any car: a rival's copy when they reset,
   -- ours, and our own teleports (they report as resets). Put it back at once.
   ghost.reassert(vehId)
+  M.contactsReset(vehId)    -- any car: where it was, and its damage, are gone
   -- Ours only: the attached car may be a rival's.
   if not isOwnVehicle(vehId) then return end
   local veh = ownVehicle()
@@ -6659,6 +6660,7 @@ function M.onVehicleDestroyed(vehId)
   end
   if ghost.practiceOwn == vehId then ghost.practiceOwn = nil end
   if M.radarForget then M.radarForget(vehId) end
+  M.contactsForget(vehId)
   -- Our own car gone ends our ghost: nothing is left to restore.
   if ghost.own.vehId == vehId then
     ghost.own.vehId    = nil
@@ -8547,6 +8549,7 @@ do
   })
   M.radarUpdate = radar.radarUpdate
   M.radarForget = radar.forget
+  M.carOutline = radar.outline
 end
 
 -- Drafting, the server's switch, the same way. See draft.lua.
@@ -8629,13 +8632,36 @@ do
   end
 end
 
--- The contacts log (a test build): while a full admin has it on, this game
--- reports its own car's contacts with other players' cars. See contacts.lua.
+-- Contacts between cars: while a full admin has the log on, this game reports
+-- its own car's contacts with other players' cars (contacts.lua). The Contact
+-- Lab runs the same code over one admin's own cars (contactlab.lua).
 do
   local contacts = require('raceManager/contacts')
-  contacts.init({ inMultiplayer = inMultiplayer })
-  M.contactsUpdate = contacts.update
+  local lab = require('raceManager/contactlab')
+  contacts.init({
+    inMultiplayer = inMultiplayer, ownVehicle = ownVehicle, vehicleId = vehicleId,
+    forEachVehicle = forEachVehicle, isOwn = isOwnVehicle, mpRecord = ghost.mpRecord,
+    isTowed = function (veh) return towed.is(veh) end,
+    isGhost = function (id) return ghost.applied[id] == true end,
+    outline = M.carOutline,
+    onMode = lab.onMode, onTouch = lab.onTouch, onFrame = lab.onFrame, labSend = lab.send,
+  })
+  lab.init({
+    build = RM_BUILD, contacts = contacts, inMultiplayer = inMultiplayer,
+    ownVehicle = ownVehicle, vehicleId = vehicleId, groundAt = groundAt,
+    headingRot = headingRot, refHeight = hold.refHeight, noteSelfTeleport = noteSelfTeleport,
+  })
   M.contactsOnLog = contacts.onLog
+  M.contactsReset = contacts.onReset
+  M.contactsForget = contacts.forget
+  M.onContactFlats = contacts.onFlats   -- answers from the vehicle VM
+  M.contactsState = lab.onState
+  M.contactLab = lab.lab
+  M.contactLabLag = lab.setLag
+  function M.contactsUpdate(dt)
+    contacts.update(dt)
+    lab.update(dt)
+  end
 end
 
 function M.contactLogSet(on)
@@ -8741,7 +8767,7 @@ function M.onUpdate(dt)
   M.trackMapUpdate(dt)
   M.splashUpdate(dt)        -- the welcome splash, only while it is up
   M.feedUpdate(dt)          -- the broadcast feed: one comparison while it is off
-  M.contactsUpdate(dt)      -- the contacts log (test): one comparison while it is off
+  M.contactsUpdate(dt)      -- contacts between cars: two comparisons while it is off
   M.uploadUpdate(dt)        -- Install from this PC: one comparison unless sending
   M.libraryUpdate(dt)       -- A layout import: one lookup unless sending
   -- Props: the world follows props.list; the overlay only on the Props tab.
@@ -11607,6 +11633,7 @@ local function onServerUpdate(rawData)
   if M.feedState then M.feedState(data) end
   -- An upload from this PC hears how far the server got (admins' sends only).
   if M.uploadAck then M.uploadAck(data.prmUpdate) end
+  M.contactsState(data.prmContacts)   -- the Contact Lab's verdicts
 end
 
 -- The server assigned a starting slot: stand on it and hold for the countdown.
@@ -13221,7 +13248,7 @@ local DISPATCH = {
   RM_Records         = M.onRecords,
   -- Overlay looks saved on the server, for the style editor (feed.lua).
   RM_Looks           = M.feedLooks,
-  -- The contacts log (a test build): on or off (contacts.lua).
+  -- Contacts between cars: 'on' (the log), 'lab' or 'off' (contacts.lua).
   RM_ContactLog      = M.contactsOnLog,
 }
 
@@ -13369,6 +13396,8 @@ local function resetToIdle(reason)
   session.gridFromPits    = false
   finalLap        = false
   ghostQuali      = false
+  -- No server, no contacts to report: a lab's cars are let go too.
+  M.contactsOnLog('off')
   -- The derby module's state too.
   derby.derbyState.phase    = 'idle'
   derby.derbyState.boundary = {}
