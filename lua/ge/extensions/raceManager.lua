@@ -2115,9 +2115,9 @@ local function onLapCompleted()
     end
     log('I', 'raceManager', string.format('Out lap done: %.3fs (not timed)', lapTime))
   else
-    announceLap(session.localLap)
+    announceLap(session.join.boardLap())
     log('I', 'raceManager', string.format('Lap %d done: %.3fs (%s)',
-      session.localLap, lapTime, session.phase))
+      session.join.boardLap(), lapTime, session.phase))
   end
   session.localLap = session.localLap + 1
   session.lapStart = localTime
@@ -4631,11 +4631,20 @@ local function releaseSpectator(source, order, count)
 end
 
 -- The lap we are on as the board numbers it: the pace lap, or qualifying's out
--- lap, is a crossing and no lap. The server's race.boardLap.
-function session.join.boardLap()
-  local lap = racingLap()
-  if session.phase == 'qualifying' then lap = session.localLap - (qualiOutLap and 1 or 0) end
-  return math.max(lap, 1)
+-- lap, is a crossing and no lap. The server's race.boardLap. Or `lap`, any other
+-- count of crossings.
+function session.join.boardLap(lap)
+  -- paceLap is the setting: a point-to-point stage has it on and runs none.
+  local given = session.paceLap and not track.pointToPoint
+  if session.phase == 'qualifying' then given = qualiOutLap end
+  return math.max((lap or session.localLap or 0) - (given and 1 or 0), 1)
+end
+
+-- A deadline off our row, which counts crossings, as the board numbers it. nil
+-- is none.
+function session.join.dueLap(raw)
+  raw = tonumber(raw)
+  return raw and session.join.boardLap(raw)
 end
 
 -- PUT IN MID-SESSION: our row's joinOut, read on every broadcast. On its edge
@@ -11362,7 +11371,8 @@ local function onServerUpdate(rawData)
     pushNotice('session', 'TIME UP: the FINAL LAP starts when the leader takes the line.')
   end
   if session.lastLapNum and not wasLastLap then
-    pushNotice('session', 'FINAL LAP: finish lap ' .. session.lastLapNum .. ' to take the flag.')
+    pushNotice('session', 'FINAL LAP: finish lap ' .. session.join.boardLap(session.lastLapNum)
+      .. ' to take the flag.')
   end
   -- Race entry + qualifying rules. The type is the PUBLIC track's: a practice
   -- track came from a targeted load and keeps its own, run or not (track.own).
@@ -11435,11 +11445,11 @@ local function onServerUpdate(rawData)
         rowLift   = tonumber(d.liftOwed) or 0
         rowWindow = tonumber(d.liftWindowLeft)
         rowCut    = tonumber(d.cutPen) or 0
-        cpr.serveBy = tonumber(d.pitServeBy)
+        cpr.serveBy = session.join.dueLap(d.pitServeBy)
         cpr.missed  = d.pitMissed == true
         -- The reset penalty, off the same row.
         cpr.resetOwed = tonumber(d.resetOwed) or 0
-        cpr.resetBy   = tonumber(d.resetServeBy)
+        cpr.resetBy   = session.join.dueLap(d.resetServeBy)
         session.resetTail = d.resetTail == true
         isBystander = d.bystander == true
         -- The blue flag rides on the row: a fact about one driver.
@@ -11457,7 +11467,7 @@ local function onServerUpdate(rawData)
         rowResets, rowJoker = tonumber(d.resets), tonumber(d.jokerTaken)
         -- A black flag: its seconds may be 0, which is still a flag.
         if d.blackFlag ~= nil then
-          session.black = { sec = tonumber(d.blackFlag) or 0, by = tonumber(d.blackBy),
+          session.black = { sec = tonumber(d.blackFlag) or 0, by = session.join.dueLap(d.blackBy),
             why = type(d.blackWhy) == 'string' and d.blackWhy or nil }
         end
         break
@@ -11766,6 +11776,8 @@ local function onLapCredit(rawData)
   local lap = math.floor(tonumber(data.lap) or 0)
   if lap <= 0 or lap == session.localLap then return end
   session.localLap = lap
+  -- From here on it is only said.
+  lap = session.join.boardLap()
   -- Credited once we are at the tail (the server's race.checkTail): we are in
   -- the place we restart in, on the lead lap.
   local pos = session.myPos and ('P' .. session.myPos) or 'at the tail'

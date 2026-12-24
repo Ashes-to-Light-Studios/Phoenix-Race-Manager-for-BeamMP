@@ -248,6 +248,8 @@ lapsDone = {}
 takeLine()
 check(#lapsDone == 1 and lapsDone[1].outLap ~= true and lapsDone[1].lapTime ~= nil,
   'our first racing lap is a lap, with a time')
+check(lapsDone[1] and lapsDone[1].lap == 1, 'shown as lap 1 (got '
+  .. tostring(lapsDone[1] and lapsDone[1].lap) .. ')')
 
 parked(paced)
 paced({ joinOut = true, currentLap = 4 })
@@ -258,6 +260,14 @@ takeLine()
 check(said('RACING: LAP 3') ~= nil, 'at the line too')
 paced({ currentLap = 4 })
 check(reported().lap == 4, 'and our count is still the server\'s')
+notices = {}
+handlers['RM_LapCredit']({ lap = 5, laps = 1, reason = 'racecontrol' })
+local given = said('LAP GIVEN BACK')
+check(given and given.sub == 'You are on lap 4', 'a lap from race control: told the board\'s lap (got '
+  .. tostring(given and given.sub) .. ')')
+check(reported().lap == 5, 'and counting on from the server\'s')
+paced({ currentLap = 5 }, { lastLapNum = 6 })
+check(said('FINAL LAP: finish lap 5') ~= nil, 'and a timed race\'s last lap')
 
 parked(paced, { pacing = true })
 paced({ joinOut = true, currentLap = 1 }, { pacing = true })

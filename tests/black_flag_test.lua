@@ -348,6 +348,32 @@ check(driver(1).blackFlag == nil and driver(2).status == 'racing',
   'a new race clears the flags and the disqualifications')
 endRace()
 
+-- ---------------------------------------------------------------------------
+-- 12. Behind a pace lap: blackBy counts crossings, the driver is told the
+--     board's lap, and the disqualification falls where it always did
+-- ---------------------------------------------------------------------------
+seconds(6)
+RM_onSetPaceLap(0, '{"enabled":true}')
+RM_onSetBlackFlag(0, '{"seconds":10,"laps":3}')
+RM_onGenerateGrid(0)
+RM_onStartRace(0)
+seconds(20)
+RM_onSetFlag(0, '{"flag":"green"}')
+seconds(1)
+for _ = 1, 2 do lap(1); lap(2); seconds(60) end
+check(driver(1).currentLap == 3, 'two crossings after the green, Alice is on lap 2')
+chatClear()
+steward(0, 1, 'black')
+check(chatTo(1, 'for 10s by lap 5, or you are disqualified') ~= nil, 'she has until lap 5, as the board counts')
+check(chatHas('Race control: Alice black flag, 10s by lap 5') ~= nil, 'and race control is told the same')
+check(driver(1).blackBy == 6, 'the row still counts crossings')
+while driver(1).currentLap < 6 do lap(1); seconds(60) end
+check(driver(1).status == 'racing', 'on lap 5 she can still serve it')
+lap(1); seconds(0.2)
+check(driver(1).status == 'dsq', 'and is disqualified as she starts lap 6')
+endRace()
+RM_onSetPaceLap(0, '{"enabled":false}')
+
 RM_onChangePassword(0, '{"password":"","role":"moderator"}')
 setSkip({ enabled = false, type = 'time', liftWindow = 30, liftUnserved = 'time' })
 RM_onSetBlackFlag(0, '{"seconds":10,"laps":3}')
@@ -513,6 +539,21 @@ frames(3)
 check(hudLine('raceManager_black') ~= nil, 'and it does not time out')
 state({ black = 15, by = 5, why = 'Contact' })
 check(noticeOf('BLACK FLAG') ~= nil, 'a second one added to it is told again')
+
+-- Behind a pace lap the row counts crossings: we are told the board's lap.
+state()
+notices, hud, lights = {}, {}, {}
+state({ black = 10, by = 6, extra = { paceLap = true } })
+frames(3)
+n = noticeOf('BLACK FLAG')
+check(n and n.sub == 'Stop in a pit stall: 10s, by lap 5', 'after a pace lap, the board\'s lap (got '
+  .. tostring(n and n.sub) .. ')')
+check((hudLine('raceManager_black') or ''):find('for 10s by lap 5', 1, true), 'on the HUD line too')
+check(lastUpdate.myBlack and lastUpdate.myBlack.by == 5, 'and in the driver bar')
+check(lastLight() and lastLight().black and lastLight().black.by == 5, 'and in the Lights app')
+state({ black = 10, by = 6, extra = { paceLap = true, pointToPoint = true } })
+check(lastUpdate.myBlack and lastUpdate.myBlack.by == 6, 'a point-to-point stage runs no pace lap')
+state({ extra = { pointToPoint = false } })
 
 -- ---------------------------------------------------------------------------
 -- Served by a stop: the usual 5 s plus its seconds

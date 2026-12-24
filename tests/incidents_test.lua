@@ -333,5 +333,25 @@ connected[2] = nil; RM_onPlayerDisconnect(2); go(1)
 check(list().on, 'a driver leaving breaks nothing')
 RM_onEndRace(0); go(6)
 
+-- Behind a pace lap a game counts crossings: the list has the board's lap.
+do
+  RM_onEndRace(0); RM_onEndRace(0); go(8)
+  rule('incidentList', true)
+  RM_onSetPaceLap(0, '{"enabled":true}')
+  RM_onSetTotalLaps(0, '{"laps":5}')
+  RM_onGenerateGrid(0)
+  RM_onStartRace(0)
+  go(20)
+  RM_onSetFlag(0, '{"flag":"green"}')
+  go(1)
+  for pid = 0, 3 do RM_onLap(pid, '{"lapTime":60}') end
+  go(2)
+  hit(0, 1, 25, { where = ',"lap":2,"cp":0,"dist":100.0' }); go(1)
+  check(top().lapA == 1 and top().lapB == 1, 'after a pace lap, the lap the board shows (got '
+    .. tostring(top().lapA) .. ')')
+  RM_onEndRace(0)
+  RM_onSetPaceLap(0, '{"enabled":false}')
+end
+
 realPrint(string.format('incidents_test: %d checks, %d failed', checks, fails))
 os.exit(fails == 0 and 0 or 1)

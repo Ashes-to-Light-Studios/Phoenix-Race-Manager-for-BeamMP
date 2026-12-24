@@ -1793,14 +1793,8 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
 
       // The racing lap, not crossings: behind the pace car the first crossing is
       // the formation lap ("6/5" at the flag).
-      $scope.raceLapNumber = function (row) {
-        var n = (row && row.currentLap) || 0;
-        if ($scope.pacedRace()) {
-          n = n - 1;
-          if (n < 1) { n = 1; }
-        }
-        return n;
-      };
+      function racingLap(n) { return $scope.pacedRace() ? Math.max(1, n - 1) : n; }
+      $scope.raceLapNumber = function (row) { return racingLap((row && row.currentLap) || 0); };
 
       // The lap target, or null: the same rule as effectiveLapTarget and
       // sessionLapTarget. In racing laps (the pace lap comes out of lastLapNum),
@@ -6419,7 +6413,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         if (action === 'lapup' || action === 'lapdown') {
           if (r.status !== 'racing' || r.joinOut || $scope.pointToPoint
               || $scope.pacing || $scope.cautionPending) { return false; }
-          if (action === 'lapdown') { return !$scope.caution && (r.currentLap || 1) > 1; }
+          if (action === 'lapdown') { return !$scope.caution && $scope.raceLapNumber(r) > 1; }
           return true;
         }
         if (action === 'untime') {
@@ -6532,10 +6526,12 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         if ($scope.cpSkipType === 'liftAndTime') { return head + pen + ' and ' + lift + serve + tail; }
         return head + pen + ' per skipped checkpoint' + tail;
       };
-      // The board's black flag badge: the stop, the lap and why.
+      // The board's black flag badge: the stop, the lap (blackBy counts crossings)
+      // and why.
       $scope.blackTitle = function (row) {
         return 'Black flag: stop in a pit stall for ' + (row.blackFlag || 0) + 's by lap '
-          + (row.blackBy || '?') + ', or disqualified' + (row.blackWhy ? ' (' + row.blackWhy + ')' : '');
+          + (row.blackBy ? racingLap(row.blackBy) : '?') + ', or disqualified'
+          + (row.blackWhy ? ' (' + row.blackWhy + ')' : '');
       };
       // The board's badges. nil on the wire is 0. ONE penalty badge: checkpoint
       // skips and missed mandatory pit stops add up, as in the classification.

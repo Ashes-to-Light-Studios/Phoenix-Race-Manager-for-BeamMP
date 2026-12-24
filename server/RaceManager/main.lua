@@ -4163,10 +4163,11 @@ local function armRaceFinalLap(fromLap, why)
   end
   race.lastLapNum = fromLap
   broadcastState()
+  local shown = race.boardLap(nil, fromLap)
   notifyField('flag', 'FINAL LAP', 'The leader has taken the line. '
-    .. 'Everyone still running finishes at the end of lap ' .. fromLap .. '.', 'white')
+    .. 'Everyone still running finishes at the end of lap ' .. shown .. '.', 'white')
   print(string.format('[PhoenixRM] Timed race: final lap is lap %d (%s), %d driver(s) out',
-    fromLap, why or 'leader crossed after the clock expired', driversOnTrack()))
+    shown, why or 'leader crossed after the clock expired', driversOnTrack()))
 end
 
 -- Shuffle for the random grid draw, seeded from os.time once.
@@ -4806,7 +4807,7 @@ function RM_onPitStop(pid, rawData)
   race.pitUnderCaution(rec)
   if rec.pitNote then rec.pitNote.drove = nil end
   print(string.format('[PhoenixRM] %s pitted (stall %s) on lap %s at race time %.1fs: stop #%d (%s)%s%s',
-    rec.name, tostring(stall), tostring(rec.currentLap or '?'), race.time, rec.pitStops,
+    rec.name, tostring(stall), tostring(race.boardLap(rec)), race.time, rec.pitStops,
     #services > 0 and table.concat(services, ', ') or 'no service',
     rec.pitServing and string.format(', serving %.1fs', rec.pitServing) or '',
     wrong > 0 and string.format(', not their stall (PIT %s): +%gs', tostring(race.stallOf(rec) or '?'),
@@ -5144,7 +5145,7 @@ function RM_onGhostStart(pid, rawData)
   print(string.format(
     '[PhoenixRM] %s GHOSTED %.1fs at race time %.1fs: P%s, lap %s, %s to next gate%s (ghost #%d this session)',
     rec.name, requested, race.time,
-    tostring(rec.position or '?'), tostring(rec.currentLap or '?'),
+    tostring(rec.position or '?'), tostring(onTrack(rec) and race.boardLap(rec) or rec.currentLap or '?'),
     rec.distNext and string.format('%.0fm', rec.distNext) or 'distance unknown',
     repeated and ', TIMER RESTARTED' or '', rec.ghosts))
   broadcastState()
@@ -5440,7 +5441,8 @@ function race.cautionLapNotCounted(completed)
   local distance = raceDistance()
   MP.SendChatMessage(-1, string.format('[PhoenixRM] Caution lap not counted (last %d laps): '
     .. 'the race is now %d laps.', n, distance))
-  print(string.format('[PhoenixRM] Caution lap on lap %d not counted: distance now %d laps', completed, distance))
+  print(string.format('[PhoenixRM] Caution lap on lap %d not counted: distance now %d laps',
+    race.boardLap(nil, completed), distance))
 end
 
 -- Green-white-checkered is on with a restart left.
@@ -5473,7 +5475,7 @@ function race.gwcStretch(lap)
     .. 'After the restart: a green lap, the white flag, the checkered (attempt %d of %d).',
     distance, race.gwcTried + 1, race.gwcAttempts))
   print(string.format('[PhoenixRM] Green-white-checkered: leader on lap %d under caution, distance now %d laps',
-    lap, distance))
+    race.boardLap(nil, lap), distance))
 end
 
 -- A green that leaves only a green lap and the white flag lap, in a race the
@@ -6407,7 +6409,7 @@ function race.pitUnderCaution(rec)
   if rec.cautionTail then rec.resetTail, rec.resetTailDue = nil, true end
   rec.pitFrom   = { laps = progress.lapsDone(rec), cp = rec.cpCleared or 0, lane = rec.pitLane == true }
   -- `drove`: no stop in a stall on this visit yet. RM_onPitStop takes it off.
-  rec.pitNote   = { caution = race.cautionCount, lap = rec.currentLap or 0, name = displayName(rec),
+  rec.pitNote   = { caution = race.cautionCount, lap = race.boardLap(rec), name = displayName(rec),
     drove = (rec.pitLane == true and not rec.pitStopped) or nil }
   if #race.cautionPits < 200 then race.cautionPits[#race.cautionPits + 1] = rec.pitNote end
   rec.ucSeen, rec.ucPass, rec.ucPassed = nil, nil, nil
@@ -6964,7 +6966,7 @@ function race.checkCautionPasses(final)
         -- Cleared, so it times the give-back from here.
         a.ucSeen[b.id] = nil
         local entry = {
-          lap = a.currentLap or 0, at = race.time,
+          lap = race.boardLap(a), at = race.time,
           passer = displayName(a), passerId = a.id,
           passed = displayName(b), passedId = b.id, restored = false,
         }
@@ -7485,7 +7487,7 @@ function RM_onLap(pid, rawData)
       rec.cutLaps = (rec.cutLaps or 0) + 1
     end
     print(string.format('[PhoenixRM] %s: lap %d was cut (time not counted)',
-      rec.name, rec.currentLap or 0))
+      rec.name, race.boardLap(rec)))
   end
   -- The broadcast feed's last lap: this crossing's time, or none (the launch, a
   -- cut lap), and the crossing, so a feed tells a new lap from the same time
@@ -7532,7 +7534,7 @@ function RM_onLap(pid, rawData)
       if race.caution then race.cautionLaps = race.cautionLaps + 1 end
       race.cautionLapsTotal = race.cautionLapsTotal + 1
       print(string.format('[PhoenixRM] Caution lap %d (leader %s on lap %d)%s',
-        race.cautionLaps, rec.name, completed, race.caution and '' or ', the restart lap'))
+        race.cautionLaps, rec.name, race.boardLap(rec, completed), race.caution and '' or ', the restart lap'))
       -- Green until the call (freeze at the call): not a lap under it.
       if completed ~= race.cautionCalledOn then race.cautionLapNotCounted(completed) end
     end
@@ -7547,9 +7549,9 @@ function RM_onLap(pid, rawData)
       MP.SendChatMessage(-1, string.format(
         '[PhoenixRM] CAUTION IS OUT on lap %d: %s leads it. Positions lock as '
         .. 'you complete this lap. Hold station once you are past the line.%s',
-        completed, displayName(rec), race.cautionSpeedLine()))
+        race.boardLap(rec, completed), displayName(rec), race.cautionSpeedLine()))
       print(string.format('[PhoenixRM] Caution official on lap %d, led by %s',
-        completed, rec.name))
+        race.boardLap(rec, completed), rec.name))
     end
   end
   -- This driver's caution place, once. Locking the last car closes the field
@@ -8517,13 +8519,13 @@ function RM_onCheckpointSkip(pid, rawData)
 
   local first, last = to - skipped, to - 1
   local cps = first == last and ('CP ' .. first) or ('CPs ' .. first .. '-' .. last)
-  local racingLap = math.max(lap - (paceLapArmed() and 1 or 0), 1)
+  local racingLap = race.boardLap(nil, lap)
   local name = displayName(rec)
   -- Qualifying throws the lap time away (RM_onLap) and nothing else; nobody is
   -- scored on a formation lap.
   if isQualiSession() or race.pacing then
     print(string.format('[PhoenixRM] %s skipped %s on lap %d: lap not timed, no penalty (%s)',
-      rec.name, cps, lap, isQualiSession() and 'qualifying' or 'pace lap'))
+      rec.name, cps, racingLap, isQualiSession() and 'qualifying' or 'pace lap'))
     return
   end
 
@@ -8680,13 +8682,14 @@ function race.raiseBlack(rec, seconds, why, by)
   rec.blackBy   = (rec.currentLap or 0) + race.blackFlagLaps
   rec.blackWhy  = why
   rec.blackFlags = (rec.blackFlags or 0) + 1
-  local name = displayName(rec)
+  -- blackBy counts crossings: the pace lap is in it.
+  local name, shown = displayName(rec), race.boardLap(rec, rec.blackBy)
   MP.SendChatMessage(-1, string.format('[PhoenixRM] BLACK FLAG for %s: %s', name, why))
   MP.SendChatMessage(rec.id, string.format('[PhoenixRM] BLACK FLAG: stop in a pit stall for '
-    .. '%ds by lap %d, or you are disqualified%s', rec.blackFlag, rec.blackBy,
+    .. '%ds by lap %d, or you are disqualified%s', rec.blackFlag, shown,
     stacked and ' (added to the one already out)' or ''))
   race.tellRaceControl(string.format('[PhoenixRM] Race control: %s black flag, %ds by lap %d (%s%s)',
-    name, rec.blackFlag, rec.blackBy, why, by and (', by ' .. by) or ''))
+    name, rec.blackFlag, shown, why, by and (', by ' .. by) or ''))
   race.stewardNote(rec, string.format('black flag, %ds (%s)', n, why))
   return true
 end
@@ -8812,8 +8815,10 @@ function race.adjustDriverLaps(rec, laps, why, by)
     if race.caution then
       return nil, 'a lap is taken under green: take it after the restart'
     end
-    if lap + n < 1 then
-      return nil, string.format('%s is on lap %d', name, lap)
+    -- The board's lap: the pace lap is not one to take.
+    local shown = race.boardLap(rec)
+    if shown + n < 1 then
+      return nil, string.format('%s is on lap %d', name, shown)
     end
   end
   local abs = math.abs(n)
@@ -8839,13 +8844,14 @@ function race.adjustDriverLaps(rec, laps, why, by)
   MP.TriggerClientEvent(rec.id, 'RM_LapCredit', Util.JsonEncode({
     lap = rec.currentLap, laps = n, reason = 'racecontrol',
   }))
+  local shown = race.boardLap(rec)
   MP.SendChatMessage(-1, string.format('[PhoenixRM] Race control: %s %s%s. Now on lap %d.',
-    name, what, tail, rec.currentLap))
+    name, what, tail, shown))
   race.tellRaceControl(string.format('[PhoenixRM] Race control: %s %s%s, now on lap %d%s',
-    name, what, tail, rec.currentLap, by and (', by ' .. by) or ''))
+    name, what, tail, shown, by and (', by ' .. by) or ''))
   race.stewardNote(rec, string.format('%s%s', what, tail))
   print(string.format('[PhoenixRM] %s %s by race control, now on lap %d%s', rec.name, what,
-    rec.currentLap, by and (' (' .. by .. ')') or ''))
+    shown, by and (' (' .. by .. ')') or ''))
   return true
 end
 
@@ -9030,9 +9036,10 @@ function race.lapsGivenAway()
   return (paceLapArmed() or isQualiSession() and outLapOwed()) and 1 or 0
 end
 
--- The lap a driver is on as the board numbers it, for a message.
-function race.boardLap(rec)
-  return math.max((rec.currentLap or 1) - race.lapsGivenAway(), 1)
+-- The lap a driver is on as the board numbers it, for a message. Or `lap`, any
+-- other count of crossings (a deadline, a lap just completed).
+function race.boardLap(rec, lap)
+  return math.max((lap or rec.currentLap or 1) - race.lapsGivenAway(), 1)
 end
 
 -- PUT IN: race control puts a connected driver into the session under way. A
@@ -12715,6 +12722,7 @@ end)()
       if race.incidentsTick then race.incidentsTick() end
     end,
     gradeKph = function () return race.hitMediumKph, race.hitHeavyKph end,
+    boardLap = function (lap) return race.boardLap(nil, lap) end,
     -- For those two (contacts.roll). live is nil once that session is over, and
     -- false while it is under way but no contact counts.
     field = function (kind) return kind == 'derby' and derbyMod.field() or players end,
