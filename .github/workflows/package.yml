@@ -28,7 +28,7 @@ permissions:
   contents: write
   actions: write
 
-# THREE JOBS, AND THE TAG AND THE RELEASE COME LAST. The zip and the Linux
+# THE TESTS FIRST, AND THE TAG AND THE RELEASE LAST. The zip and the Linux
 # installer are built and tested on Linux, the Windows installer on Windows,
 # and only when every file has passed does `release` tag the commit and
 # publish. A release page missing its installer, or a tag with no release, is
@@ -62,8 +62,15 @@ jobs:
           fi
           echo "publish=$publish" >> "$GITHUB_OUTPUT"
 
-  package:
+  # --- The suite, on the commit being released ---
+  # tests.yml also runs on the push, but nothing here waits for that run.
+  tests:
     needs: gate
+    if: needs.gate.outputs.publish == 'true'
+    uses: ./.github/workflows/tests.yml
+
+  package:
+    needs: [gate, tests]
     if: needs.gate.outputs.publish == 'true'
     runs-on: ubuntu-latest
     outputs:
