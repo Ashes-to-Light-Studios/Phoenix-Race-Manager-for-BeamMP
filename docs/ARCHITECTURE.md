@@ -65,13 +65,13 @@ routine housekeeping can destroy is not persistent in any sense that matters.
 
 ## Modules inside the server plugin
 
-Twenty parts of the plugin are self-contained: **Demo Derby**, **drag racing**,
+Twenty-one parts of the plugin are self-contained: **Demo Derby**, **drag racing**,
 **map switching**, **lap records**, **lap history**, **updates**, **Discord**, **teams and car
 numbers**, **race rules and rulesets**, **saved overlay looks**, **auto
 practice**, the **server console**, the **League Manager link**, **contacts
 between cars**, **hits and takedowns**, **race control's contacts list**, **after
-the race**, the **driver roster**, the **cup** and the
-**settings file**.
+the race**, the **driver roster**, the **cup**, the
+**Garage List** and the **settings file**.
 Each has its own state tables, its own `RM_*` event namespace and its own
 broadcast channel (teams and rules excepted: see below), and none of them is
 reachable from the racing state machine except through a handful of named
@@ -81,7 +81,7 @@ Each is a FILE of its own beside `main.lua`, for Lua's 200-local ceiling:
 `derby.lua`, `drag.lua`, `maps.lua`, `records.lua`, `laps.lua`, `update.lua`,
 `discord.lua`, `teams.lua`, `rules.lua`, `looks.lua`, `practice.lua`, `console.lua`,
 `prlm.lua`, `contacts.lua`, `hits.lua`, `incidents.lua`, `review.lua`, `roster.lua`,
-`cup.lua` and `config.lua`.
+`cup.lua`, `garage.lua` and `config.lua`.
 
 Parts of the race itself are files as well, one topic each: `caution.lua` and
 `penalties.lua`. They keep their state on `race` and on the drivers' records,

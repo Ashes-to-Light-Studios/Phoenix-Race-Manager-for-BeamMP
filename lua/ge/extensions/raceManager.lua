@@ -3858,7 +3858,7 @@ function M.whitelistCurrentVehicle()
     return
   end
   -- The car travels with the capture. The server stores it but never puts it on
-  -- the state broadcast (garageSnapshot ships a flag).
+  -- the state broadcast (garage.snapshot ships a flag).
   TriggerServerEvent('RM_WhitelistVehicle', jsonEncode({
     model = cfg.model, label = cfg.label,
     sig = cfg.sig, partsSig = cfg.partsSig, game = gameVersion(),
