@@ -139,6 +139,8 @@ steward(0, 3, 'lap', { laps = 1 })
 check(chatTo(0, 'only while a race is running') ~= nil, 'no lap is given before a race')
 steward(0, 3, 'time', { seconds = 5 })
 check(chatTo(0, 'only while a race is running') ~= nil, 'nor a time penalty')
+steward(0, 3, 'place', { pos = 1 })
+check(chatTo(0, 'a car is placed only while a race is running') ~= nil, 'nor is a car placed')
 
 startRace()
 check(lastState.phase == 'racing', 'a race is running')
@@ -213,6 +215,9 @@ check(lastState.cautionPending == true, 'the caution is called, the field races 
 steward(0, 4, 'lap', { laps = 1 })
 check(driver(4).currentLap == 2 and chatTo(0, 'racing back to the line') ~= nil,
   'no lap while the field is racing back to the line')
+chatClear()
+steward(0, 3, 'place', { pos = 1 })
+check(chatTo(0, 'racing back to the line: wait') ~= nil, 'nor is a car placed')
 
 lap(1)                          -- Alice: official
 lap(2); lap(3)                  -- Bob, Cara lock on the lead lap
@@ -221,6 +226,9 @@ chatClear()
 steward(0, 4, 'lap', { laps = 1 })
 check(driver(4).currentLap == 2 and chatTo(0, 'has not locked its caution place yet') ~= nil,
   'a car still to lock its place is refused, and told why')
+chatClear()
+steward(0, 4, 'place', { pos = 1 })
+check(chatTo(0, 'has not locked its caution place yet') ~= nil, 'nor can it be placed')
 lap(4)                          -- Dan locks three down
 check(driver(4).cautionDown == 3, 'Dan locks three laps down (got '
   .. tostring(driver(4).cautionDown) .. ')')
