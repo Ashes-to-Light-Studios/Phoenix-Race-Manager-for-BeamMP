@@ -140,8 +140,19 @@ check(lastState.sessionLaps == 13, 'with the flag out the distance is final')
 -- A new session starts at the set distance
 -- ---------------------------------------------------------------------------
 RM_onEndRace(0)
+-- Straight into another race, with no Reset between them: GO clears it.
+RM_onGenerateGrid(0)
+RM_onStartCountdown(0)
+for _ = 1, 4 do RM_CountdownTick() end
+check(lastState.phase == 'racing' and lastState.sessionLaps == 10 and lastState.extraLaps == nil,
+  'the next race is back to 10 laps')
+RM_onAdjustLaps(0, '{"laps":2}')
+RM_onCaution(0)
+check(lastState.sessionLaps == 12 and lastState.cautionPending == true, 'two laps added, and a caution called')
+RM_onEndRace(0)
 RM_onResetLeaderboard(0)
 check(lastState.sessionLaps == 10 and lastState.extraLaps == nil, 'a new session is back to 10 laps')
+check(lastState.caution ~= true and lastState.cautionPending ~= true, 'with no caution left on it')
 
 -- Off: the old behaviour, a caution in the last laps adds nothing.
 RM_onSetCautionLastLaps(0, '{"laps":0}')

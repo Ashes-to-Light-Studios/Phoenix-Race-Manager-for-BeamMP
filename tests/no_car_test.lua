@@ -269,6 +269,30 @@ connected[5] = nil
 RM_onPlayerDisconnect(5)
 
 -- ===========================================================================
+-- 7b. A Join onto a full grid is refused, whoever asks
+-- ===========================================================================
+RM_onSaveLayout(1, '{"name":"Three","width":10,"checkpoints":[{"x":0,"y":50,"z":0,"hx":0,"hy":1},'
+  .. '{"x":0,"y":90,"z":0,"hx":0,"hy":1}],"startPositions":[{"x":0,"y":0,"z":0,"hx":0,"hy":1},'
+  .. '{"x":0,"y":8,"z":0,"hx":0,"hy":1},{"x":0,"y":16,"z":0,"hx":0,"hy":1}]}')
+RM_onLoadLayout(1, '{"name":"Three"}')
+gone(4)
+RM_onGenerateGrid(1)
+check(lastState.startSlots == 3 and driver('Cara').gridPos ~= nil and driver('Dan').gridPos == nil,
+  'three start positions, all taken, and Dan left off')
+spawn(4)
+chats, gridAssign[4] = {}, nil
+RM_onJoinField(4, '')
+check(driver('Dan').gridPos == nil and gridAssign[4] == nil and toldTo(4, 'The grid is full'),
+  'his Join is refused: there is no slot to stand on')
+chats = {}
+RM_onJoinField(1, '{"pid":4}')
+check(driver('Dan').gridPos == nil and toldTo(4, 'The grid is full'), "and so is an admin's Place")
+check(driver('Dan').joinable == true, 'he is still left off, to Join if one frees up')
+RM_onEndRace(1)
+RM_onDeleteLayout(1, '{"name":"Three"}')
+RM_onClearTrackState(1)
+
+-- ===========================================================================
 -- 8. The heat draw and a derby leave the car-less out too
 -- ===========================================================================
 gone(4)
