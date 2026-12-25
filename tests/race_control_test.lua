@@ -544,9 +544,6 @@ for _, call in ipairs({ 'raceManager.feedSetControl(', 'raceManager.feedCopyCont
 end
 local doc = slurp('docs/REFERENCE.md')
 check(doc:find('### Race control page', 1, true) ~= nil, 'REFERENCE documents the race control page')
-local wf = slurp('.github/workflows/package.yml')
-check(wf:find('ui/modules/apps/RaceManager/control.html', 1, true) ~= nil,
-  'the release check requires the page in the package')
 
 print(string.format('race_control_test: %d checks, %d failures', checks, fails))
 os.exit(fails == 0 and 0 or 1)

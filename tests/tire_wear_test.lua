@@ -1302,13 +1302,6 @@ do
   if fh then fh:close() end
   check(text:find("'lua/vehicle/extensions/raceManager'", 1, true) ~= nil,
     'the vehicle extension is in the client zip')
-  fh = io.open('.github/workflows/package.yml', 'r')
-  text = fh and fh:read('*a') or ''
-  if fh then fh:close() end
-  check(text:find('lua/vehicle/extensions/raceManager/tireWear.lua', 1, true) ~= nil
-    and text:find('lua/vehicle/extensions/raceManager/tireThermals.lua', 1, true) ~= nil
-    and text:find('lua/ge/extensions/raceManager/tires.lua', 1, true) ~= nil,
-    'and the release checks all three files by name')
 end
 
 -- ===========================================================================

@@ -153,7 +153,7 @@ for event, handler in plugin:gmatch("MP%.RegisterEvent%s*%(%s*'([%w_]+)'%s*,%s*'
 end
 
 -- ---------------------------------------------------------------------------
--- 5. The nine build stamps must agree.
+-- 5. The build stamps on tools/release.py's list must agree.
 --
 -- This mod ships as three separately-deployed pieces -- the server plugin is
 -- copied to Resources/Server, the client zip is pushed by BeamMP, and BeamNG
@@ -167,36 +167,29 @@ end
 -- fixes shipped under one stamp, so the build line read as matching while a
 -- client was a fix behind). Checking it here is cheaper than remembering.
 -- ---------------------------------------------------------------------------
-local appJs   = readFile('ui/modules/apps/RaceManager/app.js')
-local appJson = readFile('ui/modules/apps/RaceManager/app.json')
-
--- FIVE places, not four. tools/deploy.py names the release zip after the
--- version too, and being outside the mod it was outside this check -- so the
--- build was already once produced as RaceManager-v0.9.0.zip from a 0.9.1 tree.
--- A zip whose name disagrees with the stamp inside it is exactly the confusion
--- the stamp exists to prevent.
-local stamps = {
-  ['tools/deploy.py']                      =
-    readFile('tools/deploy.py'):match("RELEASE_NAME%s*=%s*'PhoenixRM%-v([^']+)%.zip'"),
-  ['server/RaceManager/main.lua']          = server:match("RM_BUILD%s*=%s*'([^']+)'"),
-  ['lua/ge/extensions/raceManager.lua']    = client:match("RM_BUILD%s*=%s*'([^']+)'"),
-  ['ui/modules/apps/RaceManager/app.js']   = appJs:match("APP_BUILD%s*=%s*'([^']+)'"),
-  ['ui/modules/apps/RaceManager/app.json'] = appJson:match('"version"%s*:%s*"([^"]+)"'),
-  -- The Lights app ships in the same zip, so it carries the same number.
-  ['ui/modules/apps/RaceManagerLights/app.json'] =
-    readFile('ui/modules/apps/RaceManagerLights/app.json'):match('"version"%s*:%s*"([^"]+)"'),
-  ['ui/modules/apps/RaceManagerRadar/app.json'] =
-    readFile('ui/modules/apps/RaceManagerRadar/app.json'):match('"version"%s*:%s*"([^"]+)"'),
-  ['ui/modules/apps/RaceManagerMap/app.json'] =
-    readFile('ui/modules/apps/RaceManagerMap/app.json'):match('"version"%s*:%s*"([^"]+)"'),
-  ['ui/modules/apps/RaceManagerTires/app.json'] =
-    readFile('ui/modules/apps/RaceManagerTires/app.json'):match('"version"%s*:%s*"([^"]+)"'),
-}
+local release = readFile('tools/release.py')
+local list = release:match('\nSTAMPS = %[(.-)\n%]') or ''
+local stamps, listed = {}, 0
+for path in list:gmatch("%('([^']+)', r") do
+  listed = listed + 1
+  local text = readFile(path)
+  stamps[path] = text:match("RELEASE_NAME%s*=%s*'PhoenixRM%-v([^']+)%.zip'")
+    or text:match("RM_BUILD%s*=%s*'([^']+)'") or text:match("APP_BUILD%s*=%s*'([^']+)'")
+    or text:match('"version"%s*:%s*"([^"]+)"') or 'none'
+end
+-- Every HUD app has one, so a new app cannot ship without its line there.
+local git = assert(io.popen('git ls-files "ui/modules/apps/*/app.json"'))
+for path in git:lines() do
+  listed = listed - 1
+  expect(stamps[path] ~= nil, path .. ' is on the stamp list in tools/release.py')
+end
+git:close()
+expect(listed == 4, 'and beside the apps: the server, the client, app.js and the release zip ('
+  .. listed .. ')')
 
 local reference, referenceFrom = nil, nil
 for where, stamp in pairs(stamps) do
-  expect(stamp ~= nil, 'found a build stamp in ' .. where)
-  if stamp and not reference then reference, referenceFrom = stamp, where end
+  if not reference then reference, referenceFrom = stamp, where end
 end
 for where, stamp in pairs(stamps) do
   expect(stamp == reference,
@@ -211,6 +204,28 @@ end
 expect(reference ~= nil and reference:match('^%d+%.%d+%.%d+$') ~= nil,
   'the build stamp is a plain semver ("' .. tostring(reference)
     .. '"), matching the release tag it ships under')
+
+-- ---------------------------------------------------------------------------
+-- Everything git has for the client is in a folder deploy.py packs
+-- ---------------------------------------------------------------------------
+-- package.yml checks the same on the built zip, but only at a release.
+local trees = readFile('tools/deploy.py'):match('\nCLIENT_TREES = %[(.-)\n%]') or ''
+local files = 0
+git = assert(io.popen('git ls-files scripts lua ui locales'))
+for path in git:lines() do
+  files = files + 1
+  local packed = false
+  for tree in trees:gmatch("'([^']+)'") do
+    packed = packed or path:sub(1, #tree + 1) == tree .. '/'
+  end
+  expect(packed, path .. ' is in a folder on CLIENT_TREES (tools/deploy.py)')
+end
+git:close()
+expect(files > 0, 'git lists the client files')
+local workflow = readFile('.github/workflows/package.yml')
+expect(workflow:find('git ls-files scripts lua ui locales', 1, true)
+  and workflow:find("git ls-files 'server/RaceManager/*.lua'", 1, true),
+  'and the release compares both halves of the package with git')
 
 -- ---------------------------------------------------------------------------
 -- NO ENTRY POINT MAY BE DEFINED TWICE, IN ANY LAYER

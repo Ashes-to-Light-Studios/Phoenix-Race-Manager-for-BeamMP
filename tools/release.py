@@ -5,6 +5,7 @@
     python tools/release.py 0.28.5 "Short title" -m "What changed, for the log"
     python tools/release.py 0.28.5 "Short title" --dry-run     say what, write nothing
     python tools/release.py 0.28.5 "Short title" --no-commit   leave it for review
+    python tools/release.py --check                            print the version every stamp agrees on
 
 Stage the feature work first (git add): it goes into the release commit, so a
 feature and its release are one commit, not two. With nothing staged it is a
@@ -32,7 +33,8 @@ import sys
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
-# The nine stamps package.yml checks before it builds. (path, pattern, format)
+# Every build stamp. The one list: package.yml checks it with --check, and
+# tests/wiring_test.lua reads the paths from here. (path, pattern, format)
 STAMPS = [
     ('server/RaceManager/main.lua', r"^local RM_BUILD = '([^']*)'", "local RM_BUILD = '{v}'"),
     ('lua/ge/extensions/raceManager.lua', r"^local RM_BUILD = '([^']*)'", "local RM_BUILD = '{v}'"),
@@ -92,6 +94,19 @@ def stamped(version):
         current.add(hits[0])
         out[path] = rx.sub(lambda _m: fmt.format(v=version), text, count=1)
     return out, current
+
+
+def check():
+    """The version all the stamps agree on, or die naming each one."""
+    found = {}
+    for path, pattern, _ in STAMPS:
+        hits = re.findall(pattern, read(path), re.M)
+        if len(hits) != 1:
+            die(f'{path}: expected one version stamp, found {len(hits)}')
+        found[path] = hits[0]
+    if len(set(found.values())) != 1:
+        die('the build stamps disagree:\n' + '\n'.join(f'  {v}  {p}' for p, v in found.items()))
+    return hits[0]
 
 
 def fragments():
@@ -170,8 +185,9 @@ def left_out():
 def main():
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('version', help='X.Y.Z, as you want it released')
-    ap.add_argument('title', help='the release title, e.g. "Spectators see the race"')
+    ap.add_argument('version', nargs='?', help='X.Y.Z, as you want it released')
+    ap.add_argument('title', nargs='?', help='the release title, e.g. "Spectators see the race"')
+    ap.add_argument('--check', action='store_true', help='only check that the stamps agree')
     ap.add_argument('-m', '--message', action='append', default=[],
                     help='commit message body (repeatable, one paragraph each)')
     ap.add_argument('--dry-run', action='store_true', help='say what would change, write nothing')
@@ -179,6 +195,11 @@ def main():
     ap.add_argument('--no-tests', action='store_true', help='skip the test suite')
     ap.add_argument('--allow-main', action='store_true', help='commit straight onto main')
     a = ap.parse_args()
+    if a.check:
+        print(check())
+        return
+    if a.version is None or a.title is None:
+        ap.error('a release needs a version and a title')
 
     v, title = a.version.strip(), a.title.strip()
     if not re.fullmatch(r'\d+\.\d+\.\d+', v):

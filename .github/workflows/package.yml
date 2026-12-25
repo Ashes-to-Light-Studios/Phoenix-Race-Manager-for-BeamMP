@@ -111,31 +111,14 @@ jobs:
       # That is the failure the note in server/RaceManager/main.lua warns about,
       # reached by the one route nobody was watching.
       #
-      # So the source is the authority. RM_BUILD names the release, all nine
-      # stamps must agree before anything is built, and a tag that already
-      # exists on another commit is a hard stop rather than a silent overwrite.
+      # So the source is the authority. RM_BUILD names the release, every stamp
+      # on release.py's list must agree before anything is built, and a tag that
+      # already exists on another commit is a hard stop, not a silent overwrite.
       - name: Resolve and verify version
         id: version
         run: |
           fail() { echo "::error::$1"; exit 1; }
-          read_one() { sed -n "$1" "$2" | head -1; }
-          v=$(read_one "s/^local RM_BUILD = '\([^']*\)'.*/\1/p" server/RaceManager/main.lua)
-          c=$(read_one "s/^local RM_BUILD = '\([^']*\)'.*/\1/p" lua/ge/extensions/raceManager.lua)
-          a=$(read_one "s/.*APP_BUILD = '\([^']*\)';.*/\1/p"    ui/modules/apps/RaceManager/app.js)
-          j=$(read_one 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' ui/modules/apps/RaceManager/app.json)
-          l=$(read_one 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' ui/modules/apps/RaceManagerLights/app.json)
-          r=$(read_one 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' ui/modules/apps/RaceManagerRadar/app.json)
-          m=$(read_one 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' ui/modules/apps/RaceManagerMap/app.json)
-          t=$(read_one 's/.*"version"[[:space:]]*:[[:space:]]*"\([^"]*\)".*/\1/p' ui/modules/apps/RaceManagerTires/app.json)
-          d=$(read_one "s/.*RELEASE_NAME = 'PhoenixRM-v\([^']*\)\.zip'.*/\1/p" tools/deploy.py)
-          echo "server=$v client=$c app.js=$a app.json=$j lights=$l radar=$r map=$m tires=$t deploy.py=$d"
-          [ -n "$v" ] || fail "could not read RM_BUILD from server/RaceManager/main.lua"
-
-          # THE NINE THAT HAVE TO AGREE. A release whose pieces disagree shows a
-          # mismatch banner in the app and behaves like a stale install.
-          for other in "$c" "$a" "$j" "$l" "$r" "$m" "$t" "$d"; do
-            [ "$other" = "$v" ] || fail "build stamps disagree: server says '$v', another says '$other'"
-          done
+          v=$(python3 tools/release.py --check) || fail "the build stamps disagree or cannot be read (above)"
 
           tag="v$v"
           if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
@@ -192,23 +175,24 @@ jobs:
       # installed and are simply never read. It matched on Windows, which is
       # why it survived this long.
       #
-      # EVERY MODULE IS CHECKED BY NAME, not just the entry points. A missing
-      # module is the failure this whole step exists for: the mod mounts, the
-      # require throws, and the mod is absent with nothing to go on. Add a line
-      # here when a module is added -- discovery builds the package, but a
-      # release is worth one deliberate list of what must be in it.
+      # EVERY FILE IS CHECKED AGAINST GIT. A missing module is the failure this
+      # step exists for: the mod mounts, the require throws, and the mod is
+      # absent with nothing to go on. deploy.py lists its folders, so one added
+      # to the repo and not to deploy.py stops the release here.
       - name: Verify package layout
         run: |
           unzip -l PhoenixRM-${{ steps.version.outputs.new_tag }}.zip
           unzip -l "package/Client/PhoenixRM Client.zip"
           fail() { echo "::error::$1"; exit 1; }
-          test -f "package/Client/PhoenixRM Client.zip"      || fail "Client/PhoenixRM Client.zip missing (check the folder case)"
-          for f in lua/ge/extensions/raceManager.lua                    lua/ge/extensions/raceManager/derby.lua                    lua/ge/extensions/raceManager/drag.lua                    lua/ge/extensions/raceManager/maps.lua                    lua/ge/extensions/raceManager/records.lua                    lua/ge/extensions/raceManager/laps.lua                    lua/ge/extensions/raceManager/lights.lua                    lua/ge/extensions/raceManager/radar.lua                    lua/ge/extensions/raceManager/trackmap.lua                    lua/ge/extensions/raceManager/props.lua                    lua/ge/extensions/raceManager/render.lua                    lua/ge/extensions/raceManager/splash.lua                    lua/ge/extensions/raceManager/feed.lua                    lua/ge/extensions/raceManager/feedstyle.lua                    lua/ge/extensions/raceManager/feedmodes.lua                    lua/ge/extensions/raceManager/feedprlm.lua                    lua/ge/extensions/raceManager/contacts.lua                    lua/ge/extensions/raceManager/contactlab.lua                    lua/ge/extensions/raceManager/upload.lua                    lua/ge/extensions/raceManager/stock.lua                    lua/ge/extensions/raceManager/share.lua                    lua/ge/extensions/raceManager/tires.lua                    lua/ge/extensions/raceManager/draft.lua                    lua/vehicle/extensions/raceManager/tireWear.lua                    lua/vehicle/extensions/raceManager/tireThermals.lua                    lua/ge/extensions/core/input/actions/raceManager.json                    scripts/raceManager/modScript.lua                    ui/modules/apps/RaceManager/app.html                    ui/modules/apps/RaceManager/app.js                    ui/modules/apps/RaceManager/app.json                    ui/modules/apps/RaceManager/app.png                    ui/modules/apps/RaceManager/splash.png                    ui/modules/apps/RaceManager/overlay.html                    ui/modules/apps/RaceManager/style.html                    ui/modules/apps/RaceManager/control.html                    ui/modules/apps/RaceManager/prlm.html                    ui/modules/apps/RaceManagerLights/app.html                    ui/modules/apps/RaceManagerLights/app.js                    ui/modules/apps/RaceManagerLights/app.json                    ui/modules/apps/RaceManagerLights/app.png                    ui/modules/apps/RaceManagerRadar/app.html                    ui/modules/apps/RaceManagerRadar/app.js                    ui/modules/apps/RaceManagerRadar/app.json                    ui/modules/apps/RaceManagerRadar/app.png                    ui/modules/apps/RaceManagerMap/app.html                    ui/modules/apps/RaceManagerMap/app.js                    ui/modules/apps/RaceManagerMap/app.json                    ui/modules/apps/RaceManagerMap/app.png                    ui/modules/apps/RaceManagerTires/app.html                    ui/modules/apps/RaceManagerTires/app.js                    ui/modules/apps/RaceManagerTires/app.json                    ui/modules/apps/RaceManagerTires/app.png                    locales/translations/en-US/phoenixRM.translation.json; do
-            unzip -l "package/Client/PhoenixRM Client.zip" | grep -q " $f$"               || fail "$f is missing from the client zip: the mod will mount and then fail its require"
-          done
-          for f in main.lua derby.lua drag.lua maps.lua records.lua laps.lua update.lua discord.lua prlm.lua contacts.lua hits.lua incidents.lua review.lua teams.lua rules.lua looks.lua practice.lua console.lua hosttools.lua LICENSE; do
-            test -f "package/Server/PhoenixRM Server/$f"          || fail "Server/PhoenixRM Server/$f missing (check the folder case)"
-          done
+          test -f "package/Client/PhoenixRM Client.zip" || fail "Client/PhoenixRM Client.zip missing (check the folder case)"
+          want=$(git ls-files scripts lua ui locales | sort)
+          got=$(unzip -Z1 "package/Client/PhoenixRM Client.zip" | sort)
+          [ -n "$want" ] && [ "$got" = "$want" ] || { diff <(echo "$want") <(echo "$got") || true
+            fail "the client zip is not what git has (< missing, > extra): the mod can mount and then fail its require"; }
+          want=$( { git ls-files 'server/RaceManager/*.lua' | sed 's|.*/||'; echo LICENSE; } | sort)
+          got=$(ls "package/Server/PhoenixRM Server" | sort)
+          [ "$got" = "$want" ] || { diff <(echo "$want") <(echo "$got") || true
+            fail "Server/PhoenixRM Server is not what git has (< missing, > extra; check the folder case)"; }
           # The pre-0.24.0 names must not ship beside the new ones: BeamMP would
           # load both plugins and send players both client mods.
           [ ! -e package/Client/RaceManager.zip ] && [ ! -e package/Server/RaceManager ] \
