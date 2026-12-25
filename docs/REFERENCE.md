@@ -1132,6 +1132,15 @@ promised not to score.) And a driver who never comes round (parked, in the
 pits, never left the grid) is bounded by a **3 minute grace**, after which
 the stragglers are taken where they stand and the session closes normally.
 
+**A driver who disconnects keeps their time.** They have it again when they are
+back, on whatever player id, whether they dropped out before the grid or a race
+later. While they are away they are on no grid and in no heat draw. Back once the
+grid has formed, they are a late arrival: press **Generate Grid** again to put
+them where their time does. A guest has theirs once an admin
+[names or assigns them](#who-is-who). Everybody's times go with the next
+qualifying, **Reset** and a map switch, and a driver who comes back more than six
+hours after qualifying no longer has one.
+
 #### Invisible ghosts
 
 With **Ghost quali** and **Invisible ghosts** both on, each driver's game
@@ -1754,10 +1763,9 @@ them straight back; assign them again to undo it. A disconnect changes nothing.
 - **Nor a result.** What a driver did in a session stays theirs after they
   leave, whoever has their id by then: the board, the results, cup points, a
   qualifying time, a heat transfer, a late ruling. Back on another id, they have
-  it all again, as on the same one. The exception is a qualifying time once
-  qualifying is over: disconnecting before the grid forms loses it. A guest's
-  name changes with every join, so a guest who reconnects is a new driver until
-  an admin [names or assigns them](#who-is-who).
+  it all again, as on the same one. A guest's name changes with every join, so a
+  guest who reconnects is a new driver until an admin
+  [names or assigns them](#who-is-who).
 - **Race and derby** - names show on the race leaderboard, the derby standings
   and the derby winner announcement.
 - **Results files** - both the race and derby exports record the name the driver
@@ -6192,8 +6200,9 @@ changes that setting in the running server:
 2. The server's map is set, then everyone is disconnected with a message to
    rejoin now. They rejoin straight onto the new map; the server list shows it
    within a few seconds.
-3. The old map's track, start grid and derby arena are cleared, as a restart
-   would have cleared them. Load a layout for the new map as usual.
+3. The old map's track, start grid, derby arena and qualifying times are
+   cleared, as a restart would have cleared them. Load a layout for the new map
+   as usual.
 
 **Not loaded yet: a restart.** BeamMP lists and hashes the client mods once, at
 startup, so a map waiting in `custom_maps/` cannot be offered to players until
