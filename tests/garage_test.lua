@@ -1315,6 +1315,7 @@ do
     isOwn = function (id) return id == VEH_ID end,
     getVehicles = function () return {} end,
     onServerVehicleSpawned = function (...) return spawnHandler(...) end,
+    onServerVehicleEdited = function (...) return 'edited', ... end,
   }
 
   -- The poll installs the watch.
@@ -1377,6 +1378,19 @@ do
   settle(); clearLog(); RM.whitelistCurrentVehicle()
   check(whitelisted() and whitelisted().partsSig ~= withLivery,
     'and swapping the engine does')
+
+  -- An edit fires its own event, and the spawn one never again.
+  local answer, first = MPVehicleGE.onServerVehicleEdited(0, {
+    vid = VEH_ID,
+    vcf = { parts = { racetruck_body = 'pro4', racetruck_engine = 'v8' } },
+  })
+  check(answer == 'edited' and first == 0, 'an edit still reaches BeamMP, and its answer comes back')
+  RM.onVehicleSpawned(VEH_ID)   -- the game rebuilds an edited car
+  advance(20)
+  RM.onVehicleDigest('0:0:0:0', '15:120:9876:5432')
+  settle(); clearLog(); RM.whitelistCurrentVehicle()
+  check(whitelisted() and whitelisted().partsSig == withLivery,
+    'and the parts it carries replace the ones the car spawned with')
 
   MPVehicleGE = realMP
 end
