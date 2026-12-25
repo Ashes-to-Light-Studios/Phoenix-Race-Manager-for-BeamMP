@@ -178,10 +178,15 @@ fails `tests/console_test.lua` until it has a name in `SETTINGS`.
 value returned from a Lua state with an event timer can crash the server.
 
 **Every setting is one line in `settings.lua`**: its key, what it may be, its
-limits and what it ships as. `main.lua` builds `CFG` from it, reads and writes
-`config.json` with it and starts `race` on it; `rules.lua` keeps the `RULES` half
-over a restart and in rulesets. It is the one module `main.lua` cannot start
-without, and it holds no state, so a hot reload of `main.lua` reads it again.
+limits and what it ships as. `main.lua` builds `CFG` from it and starts `race` on
+it; `config.lua` reads and writes `config.json` with it; `rules.lua` keeps the
+`RULES` half over a restart and in rulesets. It holds no state, so a hot reload of
+`main.lua` reads it again.
+
+**`main.lua` does not start without** `settings.lua`, `config.lua`, `caution.lua`,
+`penalties.lua`, `garage.lua`, `results.lua`, `roster.lua`, `cup.lua`, `derby.lua`
+and `drag.lua`. The rest go through a `pcall`: without the file, the console
+says what is off and the race still runs.
 
 **Race rules are found changed, not reported.** They live in `race`, set by a
 dozen handlers, and every one of those ends in `broadcastState`, which calls

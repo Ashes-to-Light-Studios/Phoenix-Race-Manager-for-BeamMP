@@ -324,7 +324,7 @@ field is decided when the grid forms. Leaving a race you are already in is
 retiring, above.
 
 > The server ships with a **default admin password of `phoenix`** and **no
-> moderator password** (both at the top of `server/RaceManager/main.lua`).
+> moderator password** (both in `server/RaceManager/settings.lua`).
 > **Change the admin one before your first public session:** log in, then use
 > the **Admin password** bar in the **Admin** panel - it takes effect immediately and
 > is written to `config.json`, so it survives a restart. Until you do, the server
@@ -2774,15 +2774,15 @@ ghost.
 | Setting | Default | What it does |
 |---|---|---|
 | `ghostOnReset` | `true` | Master switch. `false` disables reset ghosting entirely |
-| `ghostMinDurationSec` | `5.0` | How long a ghost lasts, from the moment the car is placed and settled |
-| `ghostMaxDurationSec` | `15.0` | Ceiling on the timer when a driver resets repeatedly |
+| `ghostMinSeconds` | `5.0` | How long a ghost lasts, from the moment the car is placed and settled |
+| `ghostMaxSeconds` | `15.0` | Ceiling on the timer when a driver resets repeatedly |
 | `ghostAlpha` | `0.35` | How translucent a ghosted car looks to everyone else |
 | `ghostFadeOutSec` | `1.0` | Seconds spent fading back to solid before contact resumes |
 | `ghostOverlapMargin` | `0.25` | Meters of clearance required around a car before it goes solid |
 | `ghostOverlapWarnSec` | `10.0` | How long a driver may sit blocked before being told to move clear |
 
-The first three are **server** settings (near the top of
-`server/RaceManager/main.lua`) because they are a league rule - a client running
+The first three are **server** settings (in
+`server/RaceManager/settings.lua`) because they are a league rule - a client running
 a five-second ghost in a field running eight is a field where two cars disagree
 about whether they can touch, so the server broadcasts them and every client
 obeys. The last four are **client** settings (the `TUNE` table in
@@ -2814,7 +2814,7 @@ ghost cannot weld to anything and counting it would deadlock two overlapping
 ghosts against each other forever.
 
 Resetting again while already ghosted **restarts** the timer rather than adding
-a second ghost, up to `ghostMaxDurationSec`. That cap is on the timer only and
+a second ghost, up to `ghostMaxSeconds`. That cap is on the timer only and
 never shortens the occupancy check.
 
 Every ghost is logged server-side with the driver, the race time, their running
@@ -3479,7 +3479,9 @@ hand: it is rewritten once, whenever what is on disk is not what the plugin woul
 write, so it gains **every setting added since it was written** as well as the
 layout. A settings file listing only some of the knobs cannot tell you what is
 tunable. A key the plugin does not recognise is dropped and named in the
-log &mdash; it was already being ignored, so this only makes it visible.
+log &mdash; it was already being ignored, so this only makes it visible. A
+fraction in a whole-number setting is cut to the whole number: `"totalLaps": 7.8`
+is 7 laps.
 
 The root of a file never collapses to one line, however scalar it is. A
 checkpoint stays on one line on purpose: fully expanded, a twelve-gate track
