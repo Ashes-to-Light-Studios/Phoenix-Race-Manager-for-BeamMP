@@ -1,5 +1,5 @@
 -- Headless test for RACE CONTROL'S LAP AND TIME PENALTY, in
--- server/RaceManager/main.lua (race.adjustDriverLaps, race.adjustPenalty).
+-- race.adjustDriverLaps (main.lua) and penalties.adjust (penalties.lua).
 --
 -- Race control picks one driver and gives them a lap (one the free pass or laps
 -- back did not hand over), takes one away, or adds or takes off seconds of time

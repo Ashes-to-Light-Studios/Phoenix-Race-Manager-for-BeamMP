@@ -1,5 +1,5 @@
--- Headless test for THE RESET PENALTY, in server/RaceManager/main.lua
--- (race.resetPenaltyFor and the functions beside it) and
+-- Headless test for THE RESET PENALTY, in server/RaceManager/penalties.lua
+-- (penalties.resetFor and the functions beside it) and
 -- lua/ge/extensions/raceManager.lua.
 --
 -- A reset in a race with the rule on costs seconds under green, served in a

@@ -1,5 +1,5 @@
 -- Headless test for SERVING PENALTY SECONDS IN THE PITS, in
--- server/RaceManager/main.lua and lua/ge/extensions/raceManager.lua.
+-- server/RaceManager/penalties.lua and lua/ge/extensions/raceManager.lua.
 --
 -- A checkpoint-skip penalty is seconds on the race time. With Serve in pits on,
 -- a driver who owes seconds and stops in a stall is held for them on top of the

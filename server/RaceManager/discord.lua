@@ -326,7 +326,7 @@ function M.build.race(data)
       else
         time = host.fmtLap(flagTime(rec))
       end
-      -- Said as the results file says it (race.penaltyNote): every time
+      -- Said as the results file says it (penalties.note): every time
       -- penalty as one total, checkpoint skips and missed pit stops added up.
       local pen, pit = rec.penaltySeconds or 0, rec.pitStopPenalty or 0
       local note

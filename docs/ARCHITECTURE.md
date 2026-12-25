@@ -83,9 +83,9 @@ Each is a FILE of its own beside `main.lua`, for Lua's 200-local ceiling:
 `prlm.lua`, `contacts.lua`, `hits.lua`, `incidents.lua`, `review.lua`, `roster.lua`,
 `cup.lua` and `config.lua`.
 
-Parts of the race itself are files as well, one topic each: `caution.lua`. They
-keep their state on `race` and on the drivers' records, because the board, the
-results file and `review.lua` read it there.
+Parts of the race itself are files as well, one topic each: `caution.lua` and
+`penalties.lua`. They keep their state on `race` and on the drivers' records,
+because the board, the results file and `review.lua` read it there.
 
 **BeamMP also runs every `.lua` in the plugin folder on its own**, alphabetically.
 A file whose name sorts after `main.lua` runs after it, so a global it defined at

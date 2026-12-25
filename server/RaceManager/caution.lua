@@ -11,7 +11,7 @@
 local M = {}
 
 -- main.lua's, from init().
-local race, players, progress, CFG
+local race, players, progress, CFG, penalties
 local adminPayload, broadcastState, displayName, isQualiSession, onTrack, paceLeader
 local raceClassification, raceDistance, raceOrderLess, requireAuth, sessionRunning
 
@@ -52,7 +52,7 @@ function M.thaw()
     if rec.lapsOwedNote then rec.lapsOwedNote.forfeit = true end
     rec.lapsOwed, rec.lapsOwedWhy, rec.lapsOwedNote = nil, nil, nil
     rec.tailSeen, rec.tailBehind = nil, nil
-    -- A reset's trip to the tail (race.resetToTail), placed or still due.
+    -- A reset's trip to the tail (penalties.resetToTail), placed or still due.
     rec.resetTail, rec.resetTailDue, rec.cautionTail = nil, nil, nil
     -- And a stop under it not rejoined yet (M.pitted).
     rec.pitRejoin, rec.pitFrom, rec.pitNote = nil, nil, nil
@@ -232,11 +232,11 @@ function M.checkTail(final)
         rec.tailBehind = nil
         rec.tailSeen = rec.tailSeen or race.time
         if final or race.time - rec.tailSeen >= CONFIRM then
-          if rec.lapsOwed then M.takeOwedLaps(rec) else race.resetAtTail(rec) end
+          if rec.lapsOwed then M.takeOwedLaps(rec) else penalties.resetAtTail(rec) end
         end
       end
       if final and rec.lapsOwed then M.forfeitOwedLaps(rec) end
-      if final and rec.resetTail then race.resetTailMissed(rec) end
+      if final and rec.resetTail then penalties.resetTailMissed(rec) end
     end
   end
 end
@@ -458,7 +458,7 @@ function M.pitRejoinSlot(rec, final)
     .. 'under caution.', displayName(rec), behind and ('behind ' .. behind) or 'at the head of their lap'))
   -- Reset before the stop or during it: the tail of its lap, from here, and
   -- not told to hold the place it rejoined in.
-  if rec.resetTailDue then race.sendToTail(rec) return end
+  if rec.resetTailDue then penalties.sendToTail(rec) return end
   MP.SendChatMessage(rec.id, behind
     and string.format('[PhoenixRM] REJOINED behind %s: that is your place for the restart. '
       .. 'Hold it until the green.', behind)
@@ -518,7 +518,7 @@ function M.lock(rec, completed)
   rec.cautionDown = down
   -- Reset racing back to the line: its place is the tail of its lap. Any
   -- other car locking now goes ahead of the cars already sent there.
-  if rec.resetTailDue then race.sendToTail(rec) else race.keepTailBehind() end
+  if rec.resetTailDue then penalties.sendToTail(rec) else penalties.keepTailBehind() end
   for _, other in pairs(players) do
     if onTrack(other) and not other.cautionPos then return end
   end
@@ -1137,7 +1137,7 @@ local function installHandlers()
     if race.cautionMode == 'call' then
       M.freezeAtCall(who, underRed)
       -- The cars that reset in the crash it was called for: to the tail.
-      race.resetCautionCalled()
+      penalties.resetCautionCalled()
       return
     end
     -- CALLED, NOT FROZEN: official when the LEADER takes the line (RM_onLap).
@@ -1149,7 +1149,7 @@ local function installHandlers()
         .. 'By %s.', tostring(who)))
       print(string.format('[PhoenixRM] CAUTION #%d called by %s at %.1fs under the red: '
         .. 'racing back to the line once it is lifted', race.cautionCount, tostring(who), race.time))
-      race.resetCautionCalled()
+      penalties.resetCautionCalled()
       broadcastState()
       return
     end
@@ -1160,7 +1160,7 @@ local function installHandlers()
       M.speedLine(), tostring(who)))
     print(string.format('[PhoenixRM] CAUTION #%d called by %s at %.1fs: racing back to the line',
       race.cautionCount, tostring(who), race.time))
-    race.resetCautionCalled()
+    penalties.resetCautionCalled()
     broadcastState()
   end
 
@@ -1338,6 +1338,7 @@ end
 
 function M.init(h)
   race, players, progress, CFG = h.race, h.players, h.progress, h.CFG
+  penalties = h.penalties
   adminPayload, broadcastState, displayName = h.adminPayload, h.broadcastState, h.displayName
   isQualiSession, onTrack, paceLeader = h.isQualiSession, h.onTrack, h.paceLeader
   raceClassification, raceDistance = h.raceClassification, h.raceDistance
