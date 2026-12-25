@@ -10,8 +10,8 @@ every file git sees (tracked and untracked, not ignored) in the git dir, so
 release.py and deploy.py skip a suite that already passed for the same tree.
 
 The fingerprint leaves out what a release rewrites (CHANGELOG.md, changes/,
-package/) and masks the eight version stamps: wiring_test only checks that
-they agree, and release.py sets all eight at once.
+package/) and masks the version stamps: wiring_test only checks that they agree,
+and release.py sets them all at once.
 
 Each test starts from an empty Resources/: server tests read back the Data
 folder an earlier test wrote, and a second run fails without this.
