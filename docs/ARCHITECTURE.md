@@ -70,7 +70,8 @@ Twenty parts of the plugin are self-contained: **Demo Derby**, **drag racing**,
 numbers**, **race rules and rulesets**, **saved overlay looks**, **auto
 practice**, the **server console**, the **League Manager link**, **contacts
 between cars**, **hits and takedowns**, **race control's contacts list**, **after
-the race**, the **driver roster**, the **cup** and the **settings file**.
+the race**, the **driver roster**, the **cup** and the
+**settings file**.
 Each has its own state tables, its own `RM_*` event namespace and its own
 broadcast channel (teams and rules excepted: see below), and none of them is
 reachable from the racing state machine except through a handful of named
@@ -81,6 +82,10 @@ Each is a FILE of its own beside `main.lua`, for Lua's 200-local ceiling:
 `discord.lua`, `teams.lua`, `rules.lua`, `looks.lua`, `practice.lua`, `console.lua`,
 `prlm.lua`, `contacts.lua`, `hits.lua`, `incidents.lua`, `review.lua`, `roster.lua`,
 `cup.lua` and `config.lua`.
+
+Parts of the race itself are files as well, one topic each: `caution.lua`. They
+keep their state on `race` and on the drivers' records, because the board, the
+results file and `review.lua` read it there.
 
 **BeamMP also runs every `.lua` in the plugin folder on its own**, alphabetically.
 A file whose name sorts after `main.lua` runs after it, so a global it defined at

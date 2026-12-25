@@ -1,5 +1,5 @@
 -- Headless test for NO FINISH UNDER CAUTION and race control's +1 / -1 lap, in
--- server/RaceManager/main.lua.
+-- server/RaceManager/caution.lua.
 --
 -- A race used to end under the yellow: the leader completed the last lap behind
 -- the field and took the checkered at caution speed. With cautionLastLaps N, a

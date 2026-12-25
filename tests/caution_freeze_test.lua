@@ -1,5 +1,5 @@
 -- Headless test for THE CAUTION RULE and PASSES UNDER CAUTION in
--- server/RaceManager/main.lua.
+-- server/RaceManager/caution.lua.
 --
 -- Two things a league asked for:
 --

@@ -265,7 +265,7 @@ M.RULES = {
   { 'cautionSpeedLimiter', 'bool', default = true },
   -- cautionSpeedLeader: a safety car. Only the leader is held at first; every
   -- other car once it has caught the car ahead, within cautionCatchGap metres
-  -- along the route (race.packWatch). Off: every car from its lock.
+  -- along the route (caution.packWatch). Off: every car from its lock.
   -- Not cautionPackGap: that key shipped at 50, which a close field already
   -- is, and config.json keeps whatever it last wrote.
   { 'cautionSpeedLeader', 'bool', default = false },

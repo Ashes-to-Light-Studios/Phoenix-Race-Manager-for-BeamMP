@@ -11846,7 +11846,7 @@ local function onLapCredit(rawData)
   session.localLap = lap
   -- From here on it is only said.
   lap = session.join.boardLap()
-  -- Credited once we are at the tail (the server's race.checkTail): we are in
+  -- Credited once we are at the tail (the server's caution.checkTail): we are in
   -- the place we restart in, on the lead lap.
   local pos = session.myPos and ('P' .. session.myPos) or 'at the tail'
   if data.reason == 'luckydog' then
