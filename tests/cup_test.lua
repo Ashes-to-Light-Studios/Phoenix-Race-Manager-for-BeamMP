@@ -1,4 +1,4 @@
--- Headless test for the cup / series points module in server/RaceManager/main.lua.
+-- Headless test for the cup / series points module in server/RaceManager/cup.lua.
 --
 -- The cup is a CONSUMER of race results: it reads the classification the
 -- results file is built from and never decides anything about a race. The
@@ -58,6 +58,14 @@ end
 removeTree('Resources')
 
 local check, done = dofile('tests/lib/check.lua')('cup_test')
+
+-- Run on its own, as BeamMP runs every file in the folder, it defines nothing.
+do
+  local before = {}
+  for k in pairs(_G) do before[k] = true end
+  dofile('server/RaceManager/cup.lua')
+  for k in pairs(_G) do check(before[k], 'cup.lua alone defines no globals (got ' .. tostring(k) .. ')') end
+end
 
 local CUP = 'Resources/Server/PhoenixRM Server/Data/cup.json'
 local function readCup()

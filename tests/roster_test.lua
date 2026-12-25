@@ -1,4 +1,4 @@
--- Headless test for the persistent driver roster in server/RaceManager/main.lua.
+-- Headless test for the persistent driver roster in server/RaceManager/roster.lua.
 --
 -- Display names used to last exactly as long as a connection did, and the
 -- reference documented that as a limitation. The roster is the anchor that was
@@ -63,6 +63,14 @@ end
 removeTree('Resources')
 
 local check, done = dofile('tests/lib/check.lua')('roster_test')
+
+-- Run on its own, as BeamMP runs every file in the folder, it defines nothing.
+do
+  local before = {}
+  for k in pairs(_G) do before[k] = true end
+  dofile('server/RaceManager/roster.lua')
+  for k in pairs(_G) do check(before[k], 'roster.lua alone defines no globals (got ' .. tostring(k) .. ')') end
+end
 
 local ROSTER = 'Resources/Server/PhoenixRM Server/Data/roster.json'
 local function readRoster()

@@ -74,26 +74,24 @@ the race**, the **driver roster** and the **cup**.
 Each has its own state tables, its own `RM_*` event namespace and its own
 broadcast channel (teams and rules excepted: see below), and none of them is
 reachable from the racing state machine except through a handful of named
-functions declared at the top of the file.
+functions.
 
-The first seventeen are separate FILES (`derby.lua`, `drag.lua`, `maps.lua`,
+Each is a FILE of its own (`derby.lua`, `drag.lua`, `maps.lua`,
 `records.lua`, `laps.lua`, `update.lua`, `discord.lua`, `teams.lua`, `rules.lua`,
 `looks.lua`, `practice.lua`, `console.lua`, `prlm.lua`, `contacts.lua`, `hits.lua`,
-`incidents.lua`, `review.lua`) required as siblings; the other two are `do ... end` blocks inside
-`main.lua`.
-Same isolation either way, reached two different ways for the same reason:
+`incidents.lua`, `review.lua`, `roster.lua`, `cup.lua`) required as siblings, for
 Lua's 200-local ceiling.
 
 **BeamMP runs every `.lua` in the plugin folder on its own**, alphabetically,
 before `main.lua` requires any of them. `derby.lua` and `drag.lua` sort before
 `main.lua`, so the copy `main.lua` initialises is the one whose global handlers
-win. `maps.lua`, `practice.lua`, `prlm.lua`, `records.lua`, `review.lua`, `rules.lua`,
+win. `maps.lua`, `practice.lua`, `prlm.lua`, `records.lua`, `review.lua`, `roster.lua`, `rules.lua`,
 `teams.lua` and `update.lua` sort after, so they define nothing global at file scope:
 their `RM_Map*`, `RM_SetAutoPractice`, `RM_Records*`, `RM_Report`, `RM_Review*`,
-`RM_Rules`, `RM_TeamsSet` and `RM_Update*` handlers are installed by `init()`, and each one's test checks that loading the file alone defines
+`RM_CupBindDriver`, `RM_RosterAdd`, `RM_Rules`, `RM_TeamsSet` and `RM_Update*` handlers are installed by `init()`, and each one's test checks that loading the file alone defines
 nothing. A new module must do the same unless its name sorts before `main`;
-`looks.lua`, `laps.lua`, `contacts.lua` and `hits.lua` sort before and do the same
-anyway (`RM_Looks`, `RM_LapsRequest`, `RM_Contact*`, `RM_SetHitRule` from `init()`).
+`looks.lua`, `laps.lua`, `contacts.lua`, `hits.lua` and `cup.lua` sort before and do the same
+anyway (`RM_Looks`, `RM_LapsRequest`, `RM_Contact*`, `RM_SetHitRule`, the other `RM_Cup*` from `init()`).
 `incidents.lua` has no handler at all.
 
 **A contact is measured in the game and judged on the server.** Each game sends
@@ -369,14 +367,8 @@ and every client measures its own launch against its own green. A tree driven
 from server ticks would measure the network. The server still owns the bracket,
 the ranking and the result.
 
-That is enforced rather than promised - the roster and cup live inside one
-installer function, so the only names crossing the boundary are the ones
-forward-declared outside it. (There is a second reason: Lua allows 200 locals
-per function, and this chunk is close enough to that ceiling that a module
-written at file level would not compile.)
-
-The cup is a **consumer of results**. It is entered from exactly two places
-the end of `finishSession` and the end of `finishDerby` - and reads the same
+The cup is a **consumer of results**. It is entered from three places, the ends
+of `finishSession`, of a derby and of a drag tournament, and reads the same
 classification the results file is built from. Nothing cup-shaped runs while
 cars are on track, which `tests/stress_test.lua` asserts by counting messages
 rather than by timing.
