@@ -975,7 +975,7 @@ local function lowETEntrant()
 end
 
 -- Built as text, then sent wherever the Admin panel's Save results row says
--- (main.lua's resultsOut.save): { name, text, path, sent, err }.
+-- (results.lua's save): { name, text, path, sent, err }.
 local function writeResults(cupRound)
   local buf = {}
   -- f:write adds to the text: the layout below is written as it always was.

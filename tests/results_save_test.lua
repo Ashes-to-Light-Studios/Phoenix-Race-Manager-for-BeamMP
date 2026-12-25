@@ -1,4 +1,4 @@
--- Headless test for SAVE RESULTS in server/RaceManager/main.lua: where a
+-- Headless test for SAVE RESULTS in server/RaceManager/results.lua: where a
 -- closing session's results go.
 --
 -- Every results file used to be written to the server's results folder AND
