@@ -30,6 +30,9 @@ local dirty = false
 
 local function pidOf(car) return tonumber(car:match('^(%d+)%-')) end
 
+-- A driver is their RECORD here, never the id their car was seen under: that one
+-- goes to the next player to join. The panel is sent the id the record has now.
+
 -- ---------------------------------------------------------------------------
 -- The running order, as it changes
 -- ---------------------------------------------------------------------------
@@ -37,18 +40,18 @@ local function pidOf(car) return tonumber(car:match('^(%d+)%-')) end
 -- place is what it was.
 function M.place(rec)
   if not S or S.over then return end
-  local t = S.places[rec.id]
+  local t = S.places[rec]
   if t and t[#t].pos == rec.position then return end
   t = t or {}
-  S.places[rec.id] = t
+  S.places[rec] = t
   t[#t + 1] = { at = contacts.now(), pos = rec.position, pit = rec.pitLane == true }
   if #t > 40 then table.remove(t, 1) end
 end
 
 -- Did it drop a place in the seconds after `at`? Not one lost in the pits.
-local function dropped(pid, at)
+local function dropped(rec, at)
   local before
-  for _, p in ipairs(S.places[pid] or {}) do
+  for _, p in ipairs(S.places[rec] or {}) do
     if p.at <= at + M.BEHIND then before = p.pos
     elseif p.at > at + S.seconds + M.BEHIND then return false
     elseif before and p.pos > before and not p.pit then return true end
@@ -73,13 +76,12 @@ local function judge(e)
   local c, why = e.c, {}
   if not c.confirmed then return end
   for _, f in ipairs(contacts.followed(c, S.seconds)) do
-    local rec = host.players[pidOf(f.car)]
+    local rec = f.car == c.a and e.recA or e.recB
     -- A stop in the pits is a pit stop.
-    if not (f.what == 'stop' and rec and rec.pitLane) then why[#why + 1] = f end
+    if not (f.what == 'stop' and rec.pitLane) then why[#why + 1] = f end
   end
-  for _, car in ipairs({ c.a, c.b }) do
-    if dropped(pidOf(car), c.at) then why[#why + 1] = { car = car, what = 'place' } end
-  end
+  if dropped(e.recA, c.at) then why[#why + 1] = { car = c.a, what = 'place' } end
+  if dropped(e.recB, c.at) then why[#why + 1] = { car = c.b, what = 'place' } end
   -- What was said once stays said, though the order may swap back.
   for _, f in ipairs(why) do
     local key = f.car .. f.what
@@ -104,7 +106,8 @@ function M.contact(c)
   local recA, recB = host.players[a], host.players[b]
   if not (recA and recB) then return end
   L.count = L.count + 1
-  local e = { c = c, n = L.count, a = a, b = b, nameA = host.displayName(recA), nameB = host.displayName(recB),
+  local e = { c = c, n = L.count, recA = recA, recB = recB,
+    nameA = host.displayName(recA), nameB = host.displayName(recB),
     time = math.max((race.time or 0) - (contacts.now() - c.at), 0), where = where(c), why = {}, seen = {} }
   table.insert(L.list, 1, e)
   L.list[M.KEEP + 1] = nil
@@ -171,9 +174,10 @@ function M.wire()
   for i = 1, math.min(#L.list, M.SHOW) do
     local e = L.list[i]
     local c = e.c
-    local by = c.confirmed and c.by and (c.by == c.a and e.a or e.b) or nil
+    local a, b = e.recA.id, e.recB.id
+    local by = c.confirmed and c.by and (c.by == c.a and a or b) or nil
     rows[i] = { n = e.n, time = math.floor(e.time), lapA = c.lapA, lapB = c.lapB, where = e.where,
-      a = e.a, b = e.b, nameA = e.nameA, nameB = e.nameB, sev = c.severity, ok = c.confirmed,
+      a = a, b = b, nameA = e.nameA, nameB = e.nameB, sev = c.severity, ok = c.confirmed,
       inc = e.incident or nil, by = by, why = e.why, cause = contacts.cause(c) }
   end
   return { on = true, count = L.count, incidents = L.incidents, list = rows }
@@ -192,12 +196,13 @@ function M.push()
   end
 end
 
--- For a report by one driver on another (review.lua): their last contact, or
--- their last on lap `lap` of the board. A line of text, or nil.
+-- For a report by one driver on another (review.lua), by the ids their records
+-- have now: their last contact, or their last on lap `lap` of the board. A line
+-- of text, or nil.
 function M.between(a, b, lap)
   for _, e in ipairs(L and L.list or {}) do
-    local c = e.c
-    if (e.a == a and e.b == b or e.a == b and e.b == a)
+    local c, one, two = e.c, e.recA.id, e.recB.id
+    if (one == a and two == b or one == b and two == a)
         and (not lap or c.lapA == lap or c.lapB == lap) then
       return string.format('#%d in the contacts list: %s%s%s', e.n, c.severity,
         c.lapA and ', lap ' .. c.lapA or '', e.where and ', ' .. e.where or '')

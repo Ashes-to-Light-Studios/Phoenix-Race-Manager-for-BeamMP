@@ -181,11 +181,11 @@ disconnect(3)
 connect(5, 'Cara')
 cars[5] = true
 RM_onRequestState(0)
-check(driver(3) and driver(3).status == 'dnf' and driver(3).away == true, 'Cara\'s old record is out and away')
-check(driver(5) and driver(5).status == 'waiting', 'her new connection is not in the race')
+check(driver(3) == nil, 'nothing of Cara\'s is left on the old id')
+check(driver(5) and driver(5).status == 'dnf' and driver(5).currentLap == 3 and not driver(5).away,
+  'her record is on the new one, still out')
 chatClear()
 putIn(5)
-check(driver(3) == nil, 'the old record is gone from the board')
 local c = driver(5)
 check(c and c.status == 'racing' and c.currentLap == 3 and c.joinOut == true,
   'and its laps are on her new id (lap ' .. tostring(c and c.currentLap) .. ')')

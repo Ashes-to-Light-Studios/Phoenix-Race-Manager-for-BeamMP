@@ -1201,7 +1201,8 @@ local function aliasOf(rec)
   if not rec then return nil end
   if rec.alias then return rec.alias end
   local owner = rec.id and players[rec.id]
-  return owner and owner.alias or nil
+  -- Only the same driver's: the id may have been given out again.
+  return owner and owner.name == rec.name and owner.alias or nil
 end
 
 -- Alias if set, else the real name; never nil or empty.
@@ -1229,15 +1230,17 @@ end
 
 -- Taken as somebody's alias OR real name? exceptAccount skips that BeamMP
 -- account's own records: one left offline by a reconnect still holds the name.
+-- And whose it is: somebody connected before somebody who has gone.
 local function aliasInUse(candidate, exceptPid, exceptAccount)
-  local lower = candidate:lower()
+  local lower, by = candidate:lower(), nil
   for pid, rec in pairs(players) do
-    if pid ~= exceptPid and not (exceptAccount and rec.account == exceptAccount) then
-      if rec.alias and rec.alias:lower() == lower then return true, rec end
-      if rec.name  and rec.name:lower()  == lower then return true, rec end
+    if pid ~= exceptPid and not (exceptAccount and rec.account == exceptAccount)
+        and ((rec.alias and rec.alias:lower() == lower) or (rec.name and rec.name:lower() == lower)) then
+      by = rec
+      if race.isHere(rec) then break end
     end
   end
-  return false
+  return by ~= nil, by
 end
 
 -- ---------------------------------------------------------------------------
@@ -1269,6 +1272,22 @@ local function onlinePlayers()
     end
   end
   return out
+end
+
+-- Is this record's driver connected? By name too: an id is given out again as
+-- soon as somebody starts to connect, long before their join event.
+function race.isHere(rec, online)
+  local name = (online or onlinePlayers())[rec.id]
+  return name ~= nil and (type(name) ~= 'string' or name == rec.name)
+end
+
+-- An id for a driver who has gone, once theirs is given out again. Far above
+-- any connection's, and never below 0: -1 is everybody to BeamMP.
+race.SPARE_IDS = 100000
+race.spareIds = race.SPARE_IDS
+function race.spareId()
+  race.spareIds = race.spareIds + 1
+  return race.spareIds
 end
 
 -- ---------------------------------------------------------------------------
@@ -1340,6 +1359,8 @@ local function identityFor(pid, name)
         pid, tostring(ident.name), tostring(name), ident.alias))
     end
     identities[pid] = nil
+    -- The heat is still theirs when they come back (race.heatBack).
+    if ident.heat then identities[race.spareId()] = ident end
     return nil
   end
   return ident
@@ -1348,6 +1369,9 @@ end
 -- Write the durable half of a record back, from everywhere it can change.
 local function rememberIdentity(rec)
   if not rec or not rec.id then return end
+  -- On an id of their own (race.spareId) only a heat is kept: nothing else is
+  -- looked for by name, and the ids are never given out again.
+  if rec.id > race.SPARE_IDS and not rec.heat then return end
   identities[rec.id] = {
     name   = rec.name,
     alias  = rec.alias,
@@ -1367,6 +1391,29 @@ local function rememberIdentity(rec)
     -- when they disconnect (RM_onPlayerDisconnect).
     adminEntry  = rec.adminEntry,
   }
+end
+
+-- A driver back on another id, or a guest named as they were: their heat and
+-- their transfer come with them. MOVED, not copied: a copy left behind would be
+-- out of date by the next heat.
+function race.heatBack(rec)
+  local alias = rec.alias and rec.alias:lower()
+  for id, o in pairs(identities) do
+    if id ~= rec.id and o.heat and (o.name == rec.name or (alias and o.alias and o.alias:lower() == alias)) then
+      rec.heat, rec.heatPos, rec.transferred = o.heat, o.heatPos, o.transferred
+      o.heat, o.heatPos, o.transferred = nil, nil, nil
+      if id > race.SPARE_IDS then identities[id] = nil end
+      return
+    end
+  end
+end
+
+-- A new draw, or no heats: what a driver who has gone was drawn in is no more.
+function race.forgetHeats()
+  for id, o in pairs(identities) do
+    o.heat, o.heatPos, o.transferred = nil, nil, nil
+    if id > race.SPARE_IDS then identities[id] = nil end
+  end
 end
 
 -- Put the whole field back in (Reset Session): clears every sit-out, on both the
@@ -1398,6 +1445,7 @@ local function ensurePlayer(pid)
       rec.account     = ident.account
       rec.adminEntry  = ident.adminEntry
     end
+    if rec.heat == nil then race.heatBack(rec) end
     -- Whether they have a car, from BeamMP: a fresh joiner has none.
     rec.noCar = (not race.hasCar(pid)) or nil
     players[pid] = rec
@@ -3692,7 +3740,8 @@ end
 local function respawnAll(source)
   local field = {}
   for _, rec in pairs(players) do
-    field[#field + 1] = rec
+    -- Not to a driver who has gone: BeamMP logs an error for each.
+    if not rec.away then field[#field + 1] = rec end
   end
   table.sort(field, function (a, b)
     return (a.gridPos or math.huge) < (b.gridPos or math.huge)
@@ -4417,8 +4466,8 @@ formGrid = function (kind, byName)
   -- would be gridded, never report a lap, and block the auto-finish. Through
   -- onlinePlayers(): mismatched keys once purged a whole grid.
   local online = onlinePlayers()
-  for id in pairs(players) do
-    if online[id] == nil then
+  for id, rec in pairs(players) do
+    if not race.isHere(rec, online) then
       players[id] = nil
       -- Or the next connection given this id inherits the driver.
       if rosterUnbind then rosterUnbind(id) end
@@ -5018,11 +5067,10 @@ local function applyAlias(rec, raw)
 
   local clean, why = sanitizeAlias(raw)
   if not clean then return false, 'Name rejected: ' .. why .. '.' end
-  if aliasInUse(clean, rec.id, rec.account) then
+  rec = race.giveName(rec, clean, rec.account)
+  if not rec then
     return false, 'Name rejected: "' .. clean .. '" is already in use.'
   end
-
-  rec.alias = clean
   -- Into the registry: the record is rebuilt next session.
   rememberIdentity(rec)
   -- And the roster, which outlives the process and rebinds a returning driver's
@@ -6144,6 +6192,7 @@ function RM_onSetHeats(pid, rawData)
     race.heatCurrent = 0
     race.heatsDrawn  = false
     race.heatLaps    = 0
+    race.forgetHeats()
     for _, rec in pairs(players) do
       rec.heat, rec.heatPos, rec.transferred = nil, nil, nil
       rememberIdentity(rec)
@@ -6231,6 +6280,7 @@ function RM_onDrawHeats(pid)
     end
   end
   local n = race.heatCount
+  race.forgetHeats()
   for i, rec in ipairs(field) do
     -- The serpentine as arithmetic over each pass of 2n drivers.
     local k = (i - 1) % (2 * n)
@@ -7422,6 +7472,7 @@ function RM_onResetLeaderboard(pid)
   race.heatsDrawn   = false
   race.heatLaps     = 0
   race.heatDraw     = 'quali'
+  race.forgetHeats()
   if race.gridMode == 'heats' then race.gridMode = 'quali' end
   race.finalLap     = false
   race.finalLapLeft = 0
@@ -9104,27 +9155,121 @@ function race.moveCautionPlace(rec, pos, why, by)
   return true
 end
 
+-- THE one way a record changes id: whatever holds the old one follows.
+function race.rekey(rec, id)
+  local was = rec.id
+  players[was], players[id] = nil, rec
+  rec.id = id
+  rec.wire = nil
+  if race.bestLapPid == was then race.bestLapPid = id end
+  if race.cautionLucky == was then race.cautionLucky = id end
+  for lap, pid in pairs(lapFirsts) do
+    if pid == was then lapFirsts[lap] = id end
+  end
+  for _, p in ipairs(race.cautionPasses) do
+    if p.passerId == was then p.passerId = id end
+    if p.passedId == was then p.passedId = id end
+  end
+  for _, o in pairs(players) do
+    if o.ucSeen then o.ucSeen[id], o.ucSeen[was] = o.ucSeen[was], nil end
+    if o.ucPass then o.ucPass[id], o.ucPass[was] = o.ucPass[was], nil end
+  end
+  if rosterUnbind then rosterUnbind(was) end
+  identities[was] = nil
+  rememberIdentity(rec)
+  -- Race control's lists point at drivers by id.
+  for admin in pairs(authenticatedPlayers) do
+    if race.incidentsSend then race.incidentsSend(admin) end
+    if race.reviewSend then race.reviewSend(admin) end
+  end
+end
+
+-- This driver has gone: as if told now where BeamMP never said so, or the race
+-- waits for them. True while their record is one that is kept.
+function race.hasGone(rec)
+  if not rec.away then RM_onPlayerDisconnect(rec.id) end
+  return players[rec.id] == rec
+end
+
+-- SOMEBODY ELSE HAS THIS DRIVER'S ID. What they did in the session stays theirs,
+-- on an id nobody is given: never the newcomer's, and never dropped (a leaver is
+-- in the results, the cup and the League Manager). The next grid clears it.
+function race.stepAside(rec)
+  if not race.hasGone(rec) then return end
+  print(string.format('[PhoenixRM] Session id %d reused: %s keeps their place in the session',
+    rec.id, rec.name))
+  race.rekey(rec, race.spareId())
+end
+
+-- The record this driver left on another connection, or nil.
+function race.leftBy(rec)
+  local online = onlinePlayers()
+  for _, o in pairs(players) do
+    if o ~= rec and o.name == rec.name and not race.isHere(o, online) then
+      return race.hasGone(o) and o or nil
+    end
+  end
+  return nil
+end
+
 -- A record left by a disconnect, moved onto the connection the driver came
 -- back on (another id): the session's facts are the old record's, the
 -- connection's its own. Returns the record now under the new id.
 function race.moveRecord(old, new)
-  local oldId, id = old.id, new.id
-  players[oldId] = nil
-  old.id = id
+  local id = new.id
   old.name     = new.name
   old.alias    = new.alias or old.alias
   old.account  = new.account or old.account
-  old.carLabel = new.carLabel or old.carLabel
-  old.noCar, old.carOk, old.adminEntry = new.noCar, new.carOk, new.adminEntry
-  old.practicing, old.practiceGhost, old.ownTrack = nil, nil, nil
-  old.wire = nil
-  players[id] = old
-  if race.bestLapPid == oldId then race.bestLapPid = id end
-  for lap, pid in pairs(lapFirsts) do
-    if pid == oldId then lapFirsts[lap] = id end
+  -- The car they have now, if it has been declared (RM_onVehicleConfig).
+  if new.carSig then
+    old.carSig, old.carPartsSig, old.carGame = new.carSig, new.carPartsSig, new.carGame
+    old.carLabel, old.class = new.carLabel, new.class
   end
-  rememberIdentity(old)
+  old.noCar, old.carOk, old.adminEntry = new.noCar, new.carOk, new.adminEntry
+  old.away, old.bystander = nil, new.bystander
+  old.practicing, old.practiceGhost, old.ownTrack = nil, nil, nil
+  race.rekey(old, id)
   return old
+end
+
+-- Back after leaving this session on a disconnect: race control can put them
+-- back in with the laps they had (race.putIn), and is told so.
+function race.tellBack(rec)
+  if not sessionRunning() or rec.status ~= 'dnf' then return false end
+  race.tellAdmins(string.format('%s is back (out on lap %d): Put in, under Race control, '
+    .. 'puts them back in the %s once they are in a car.', displayName(rec), race.boardLap(rec),
+    isQualiSession() and 'session' or 'race'))
+  return true
+end
+
+-- GIVE A DRIVER A DISPLAY NAME. Returns their record, or nil while the name is
+-- somebody else's. A guest has a new BeamMP name on every join, so naming one as
+-- a guest who has gone is race control saying who is back: they get the record
+-- they left, and their heat. With a part in the session already, they keep their
+-- own, and the one who has gone loses the name.
+function race.giveName(rec, name, account)
+  local used, by = aliasInUse(name, rec.id, account)
+  local back = false
+  if used then
+    -- Somebody logged in is known by their account when they are back.
+    if race.isHere(by) or by.account or (by.alias or ''):lower() ~= name:lower() then return nil end
+    back = rec.status == 'waiting'
+    if back then
+      -- Sitting out is their own choice, made since they came back.
+      local out = rec.spectating
+      rec = race.moveRecord(by, rec)
+      rec.spectating = out or rec.spectating
+    else
+      by.alias = nil
+      if rosterUnbind then rosterUnbind(by.id) end
+      rememberIdentity(by)
+    end
+  end
+  rec.alias = name
+  if rec.heat == nil then race.heatBack(rec) end
+  if back then race.tellBack(rec) end
+  race.dragEntryChanged()
+  return rec
 end
 
 -- The crossings a field makes before its first counted lap: the pace lap, or
@@ -9141,18 +9286,20 @@ end
 
 -- PUT IN: race control puts a connected driver into the session under way. A
 -- driver who left it (a disconnect, a retirement, a DNF) goes back in with the
--- laps they had: the same record if they kept their connection or came back on
--- the same id, else the one they left on another id (race.moveRecord). Anyone
+-- laps they had: their record is the one they left (RM_onPlayerJoin). Anyone
 -- else starts on lap 1. Either way the race resumes at the start/finish line:
 -- until they cross it (rec.joinOut) the car is a ghost and reports no
 -- progress, and that crossing starts their lap instead of completing one, so
 -- the part lap driven to it counts for nothing. A circuit only.
 function race.putIn(rec, by)
+  -- Back before their old connection was reported gone: the join could not give
+  -- them the record they left. First, for it may have been the last one running.
+  local left = rec.status == 'waiting' and race.isHere(rec) and race.leftBy(rec)
+  if left then rec = race.moveRecord(left, rec) end
   if not sessionRunning() then return nil, 'no session is running' end
   if race.pointToPoint then return nil, 'a point-to-point stage cannot be joined part way' end
   local name = displayName(rec)
-  local online = onlinePlayers()
-  if not online[rec.id] then return nil, name .. ' is not connected' end
+  if not race.isHere(rec) then return nil, name .. ' is not connected' end
   if onTrack(rec) then return nil, name .. ' is already in the session' end
   if rec.status == 'finished' then return nil, name .. ' has finished' end
   if rec.status == 'dsq' then return nil, name .. ' is disqualified' end
@@ -9161,15 +9308,6 @@ function race.putIn(rec, by)
   local heats = race.heatCount > 0 and race.heatCurrent > 0 and race.sessionKind == 'race'
   if heats and rec.heat and rec.heat ~= race.heatCurrent then
     return nil, string.format('%s is drawn in heat %d', name, rec.heat)
-  end
-  -- Back on another id: the record they left.
-  if rec.status ~= 'dnf' then
-    for id, o in pairs(players) do
-      if o ~= rec and not online[id] and o.status == 'dnf' and o.name == rec.name then
-        rec = race.moveRecord(o, rec)
-        break
-      end
-    end
   end
   local fresh = rec.status ~= 'dnf'
   local wasPos = rec.dnfPos or math.huge
@@ -13273,16 +13411,21 @@ local function rosterLinkAccount(entry, rec)
   entry.account = account
 end
 
--- Is this entry already claimed by somebody else who is connected right now?
+-- Is this entry already claimed by somebody else who is connected right now? A
+-- driver named after they had gone is bound too, and holds it against nobody.
 local function rosterClaimedBy(entryId, exceptPid)
   for pid, id in pairs(rosterBound) do
-    if id == entryId and pid ~= exceptPid then return pid end
+    if id == entryId and pid ~= exceptPid and (not players[pid] or isLive(players[pid])) then return pid end
   end
   return nil
 end
 
 rosterEntryFor = function (rec)
   if not rec then return nil end
+  -- A derby's own record keeps the id its driver left on: not once it, and the
+  -- binding with it, are somebody else's.
+  local owner = rec.id and players[rec.id]
+  if owner and owner.name ~= rec.name then return nil end
   return rosterById(rosterBound[rec.id])
 end
 
@@ -13387,14 +13530,14 @@ rosterBindTo = function (rec, entryId)
       .. (other and other.name or ('player ' .. tostring(heldBy)))
       .. ': unassign them first.'
   end
-  if aliasInUse(entry.name, rec.id, accountFor(rec)) then
+  rec = race.giveName(rec, entry.name, accountFor(rec))
+  if not rec then
     return false, 'The name "' .. entry.name .. '" is in use by somebody else on the server.'
   end
   local previous = rosterById(rosterBound[rec.id])
   if previous and previous.id ~= entry.id then
     rosterAbsorb(previous, entry)
   end
-  rec.alias = entry.name
   entry.guest = rec.name
   rosterLinkAccount(entry, rec)
   rosterBound[rec.id] = entry.id
@@ -14038,11 +14181,19 @@ broadcastCupState = function (targetPid)
     connected    = (function ()
       local out = {}
       for _, rec in pairs(players) do
+        local entry = rosterEntryFor and rosterEntryFor(rec)
+        -- Gone, so unbound: what they did still scores by name or account
+        -- (rosterEnsure).
+        if rec.away and not entry then
+          entry = rosterByName(rec.alias) or rosterByAccount(rec.account)
+        end
         out[#out + 1] = {
           pid = rec.id, guest = rec.name, alias = rec.alias,
-          entryId = rosterEntryFor and (rosterEntryFor(rec) or {}).id or nil,
+          entryId = entry and entry.id or nil,
           -- No BeamMP account: never recognized on join.
           isGuest = accountFor(rec) == nil,
+          -- Listed until the next grid, so their result can still be assigned.
+          away = rec.away,
         }
       end
       table.sort(out, function (a, b) return a.pid < b.pid end)
@@ -14053,6 +14204,12 @@ end
 
 function RM_onCupRequestState(pid)
   broadcastCupState(pid)
+end
+
+-- A join or a leave: who is on the server rides the cup broadcast, which goes
+-- out on a change to the cup. To the admins, whose lists name and assign them.
+function race.cupListSend()
+  for admin in pairs(authenticatedPlayers) do broadcastCupState(admin) end
 end
 
 -- ---------------------------------------------------------------------------
@@ -14339,11 +14496,12 @@ local function cupScoreDrag(classification, info)
     return
   end
   local round = cup.round + 1
-  -- The ladder calls its winner `champion`, a derby `winner`: both accepted.
-  local winnerPid = nil
+  -- The ladder calls its winner `champion`, a derby `winner`: both accepted. An
+  -- entrant who has left has no id, and is known by their own row instead.
+  local winner = nil
   for _, rec in ipairs(classification) do
     if rec.status == 'champion' or rec.status == 'winner' then
-      winnerPid = rec.id
+      winner = rec
       break
     end
   end
@@ -14360,17 +14518,17 @@ local function cupScoreDrag(classification, info)
         bonus   = {},
         -- 'winner' is the ladder taken, not the top of a half-run order. The ROW
         -- says 'winner' either way: cupEntryTotals counts on that word.
-        status  = rec.id == winnerPid and winnerPid ~= nil and 'winner' or 'out',
+        status  = rec == winner and 'winner' or 'out',
       }
       entry.rounds[#entry.rounds + 1] = row
       -- `classified` is the fastest-lap rule's (a race concept): true here.
-      byPid[rec.id] = { entry = entry, row = row, classified = true }
+      byPid[rec.id or rec] = { entry = entry, row = row, classified = true }
       scored = scored + 1
     end
   end
 
   cupAwardBonuses('drag', {
-    winnerPid = winnerPid,
+    winnerPid = winner and (winner.id or winner),
     -- The meeting's quickest single pass, often not the winner's.
     lowETPid  = info and info.lowETPid,
   }, byPid)
@@ -15086,30 +15244,26 @@ function RM_Tick()
 end
 
 function RM_onPlayerJoin(pid)
-  -- Session ids are recycled: a changed name on an existing record is a
-  -- DIFFERENT person, so the display identity must not carry over. Only display
-  -- fields are refreshed; Generate Grid purges the rest.
   pid = pidKey(pid)
   if not pid then return end
   local current = MP.GetPlayerName(pid)
+  -- Session ids are recycled: another name on the record is a DIFFERENT person,
+  -- who starts clean.
+  local existing = players[pid]
+  if existing and current and current ~= existing.name then
+    race.stepAside(existing)
+    existing = nil
+  end
   -- A name that no longer matches retires the stored identity. BEFORE
   -- ensurePlayer, or the new record would inherit it.
   identityFor(pid, current)
-  local existing = players[pid]
   -- The same driver back on the same id: their record is theirs to keep.
-  local returning = existing ~= nil and (current == nil or current == existing.name)
-  if existing then
-    if current and current ~= existing.name then
-      existing.name  = current
-      existing.alias = nil
-      existing.spectating = false
-      -- A different person: the old roster binding is not theirs.
-      if rosterUnbind then rosterUnbind(pid) end
-      rememberIdentity(existing)
-    end
-  end
+  local returning = existing ~= nil
   local rec = ensurePlayer(pid)
   if not rec then return end
+  -- Back on another id: the record they left, as if on the same one.
+  local old = race.leftBy(rec)
+  if old then rec, returning = race.moveRecord(old, rec), true end
   rec.away = nil
   -- Arriving with no car while a field is formed: left off it and on no board.
   -- Join is the way in once they spawn one (or an admin's Place or Add).
@@ -15119,6 +15273,8 @@ function RM_onPlayerJoin(pid)
   -- Guarded: a roster fault must not cost the player their join.
   local okRoster, rosterErr = pcall(race.rosterOnJoin, rec)
   if not okRoster then print('[PhoenixRM] Roster on join failed: ' .. tostring(rosterErr)) end
+  -- Their seat in a drag ladder too, by the name they have now.
+  pcall(race.dragEntryChanged)
   -- A fresh connection is not practising, whatever a recycled id carried.
   rec.practicing, rec.practiceGhost = nil, nil
   rec.ownTrack = nil
@@ -15126,30 +15282,16 @@ function RM_onPlayerJoin(pid)
   -- puts them in the field. NOT INTO A RUNNING SESSION (derby and drag pass
   -- included): no slot, no laps, so a ghosted bystander until the next grid.
   if sessionUnderWay() or race.derbyUnderWay() or race.dragUnderWay() then
-    -- Back on the same id after leaving it: classified as they left (a DNF
-    -- for a disconnect), not wiped to waiting, which dropped them from the
-    -- results.
+    -- Back after leaving it: classified as they left (a DNF for a disconnect),
+    -- not wiped to waiting, which dropped them from the results.
     local classified = returning and (rec.status == 'finished' or rec.status == 'dnf'
       or rec.status == 'dsq')
     if not classified then rec.status = 'waiting' end
     rec.bystander = true
-    -- Left this session on a disconnect, on this id or another: race control
-    -- can put them back in with the laps they had (race.putIn).
-    local left = sessionRunning() and returning and rec.status == 'dnf' and rec or nil
-    if sessionRunning() and not left then
-      local online = onlinePlayers()
-      for id, o in pairs(players) do
-        if o ~= rec and not online[id] and o.status == 'dnf' and o.name == rec.name then left = o break end
-      end
-    end
+    local left = returning and race.tellBack(rec)
     MP.SendChatMessage(pid, '[PhoenixRM] A session is already running: you are '
       .. 'a spectator until it ends, and your car is a ghost so you cannot '
       .. 'interfere with it.' .. (left and ' Race control can put you back in it.' or ''))
-    if left then
-      race.tellAdmins(string.format('%s is back (out on lap %d): Put in, under Race control, '
-        .. 'puts them back in the %s once they are in a car.', displayName(rec), race.boardLap(left),
-        isQualiSession() and 'session' or 'race'))
-    end
     print(string.format('[PhoenixRM] %s joined mid-session: bystander + ghosted%s',
       rec.name, left and ' (left it earlier: can be put back in)' or ''))
   elseif race.phase == 'qualifying' and isEntrant(rec) then
@@ -15162,6 +15304,7 @@ function RM_onPlayerJoin(pid)
   local okAuth, authErr = pcall(auth.signInAccount, pid)
   if not okAuth then print('[PhoenixRM] Account sign-in failed: ' .. tostring(authErr)) end
   broadcastState()
+  race.cupListSend()
 end
 
 function RM_onPlayerDisconnect(pid)
@@ -15200,6 +15343,8 @@ function RM_onPlayerDisconnect(pid)
   -- A record kept is one whose driver has gone: never put in (race.putIn)
   -- until they are back.
   if players[pid] then players[pid].away = true end
+  -- Guarded: it must not cost the race its ending.
+  pcall(race.cupListSend)
   -- If the last driver out on track just dropped, the session is over.
   if sessionRunning() then
     for _, r in pairs(players) do

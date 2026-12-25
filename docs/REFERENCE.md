@@ -1649,6 +1649,15 @@ admin actions:
   connected beside a dropdown of saved drivers. This is the better route when
   you cannot remember the exact spelling, or when a driver has no name yet.
 
+**Either one gives a returning guest the session they left**: the laps they had,
+their qualifying time, heat and transfer, and their seat in a drag tournament.
+Do it before pressing **Put in**. The driver who left stays on both lists,
+marked **(left)**, until the next grid; a guest who had no display name can be
+given one there first, then the same one on their new connection. Only a guest's
+name can be handed on like this: a logged-in driver gets everything back by
+their account, and naming somebody else as them is refused while they are in the
+session.
+
 The Drivers panel also warns how many connections are **not yet identified**, so
 a full grid does not quietly race an entire round as strangers. It marks each
 guest connection **(guest)**, and each saved driver tied to an account
@@ -1742,6 +1751,12 @@ them straight back; assign them again to undo it. A disconnect changes nothing.
 - **A recycled session id never inherits a name or a driver.** BeamMP hands ids
   out again after a disconnect; if a different player turns up on one, the
   display name and the saved driver are dropped rather than passed on.
+- **Nor a result.** What a driver did in a session stays theirs after they
+  leave, whoever has their id by then: the board, the results, cup points, a
+  qualifying time, a heat transfer, a late ruling. Back on another id, they have
+  it all again, as on the same one. A guest's name changes with every join, so a
+  guest who reconnects is a new driver until an admin
+  [names or assigns them](#who-is-who).
 - **Race and derby** - names show on the race leaderboard, the derby standings
   and the derby winner announcement.
 - **Results files** - both the race and derby exports record the name the driver
@@ -2345,8 +2360,9 @@ them `out, lap N`, and a driver who never entered `not in`. Once they are in a
 car, **Put in**:
 
 - **They carry on from the lap they left** with the laps, resets and joker runs
-  they had (a newcomer starts on lap 1), matched by name, so a reconnect on a
-  new player id still finds its record.
+  they had (a newcomer starts on lap 1), matched by name, whatever player id
+  they came back on. A guest comes back under a new name: give them their
+  [display name](#who-is-who) first, or they start as a newcomer.
 - **Their lap starts at the start/finish line.** They are told `YOU ARE IN` and
   drive to the line; the gates on the way count for nothing. The crossing starts
   the lap: nothing is completed or timed by it. In qualifying it starts a timed
@@ -3763,7 +3779,8 @@ Details:
 - **Transfers survive a disconnect.** Generate Grid purges every record that is
   not a connected player, so heat results are mirrored into the driver roster:
   a driver who drops out between heat two and the feature comes back with the
-  heat they were drawn into and the transfer they earned.
+  heat they were drawn into and the transfer they earned, on another player id
+  too. A new draw, no heats, or Reset forgets them.
 - **Qualifying is never split.** The draw is made *from* qualifying times, so a
   qualifying session that only let one heat out would be drawing heats from
   times set by the drivers it had already drawn. Qualifying always grids the
@@ -5538,7 +5555,8 @@ behave exactly as they do without the feature. Everything below lives on the
    logged in to BeamMP is, once assigned (see [Who is who](#who-is-who)). The
    Cup tab's **Drivers** panel warns you how many are unidentified. A driver who
    races unassigned still scores, into a placeholder; assigning them afterwards
-   moves those points onto them, so being late costs nothing.
+   moves those points onto them, so being late costs nothing. A guest who left
+   during a race gets that race back with it.
 3. Press **Start New Cup**, optionally naming it.
 4. Run races and derbies as normal. Each finished event banks a **round**.
 5. Watch the standings on the same tab.
@@ -7504,11 +7522,14 @@ not saved either: Generate Drag Grid again after a restart.
 What each run pass changed is saved with it, so a pass can still be rerun after
 a restart. A pass run on a server from before reruns existed cannot be.
 
-Entrants come back **by name**, because a BeamMP session id is not one. A
-restored entrant nobody on the server answers to is kept, shown offline, and can
-be withdrawn by hand - a ladder full of holes an admin cannot fix would be
-worse. This is a narrow, deliberate exception to the rule that a name is never
-an identity here; no championship points hang on it (see *Display names*).
+Entrants come back **by name**, because a BeamMP session id is not one, and a
+logged-in driver by their account too. They have their seat again as they join,
+after a restart or a dropped connection; a guest has it once an admin has given
+them their display name. A restored entrant nobody on the server answers to is
+kept, shown offline, and can be withdrawn by hand - a ladder full of holes an
+admin cannot fix would be worse. Matching a name is a narrow, deliberate
+exception to the rule that a name is never an identity here; no championship
+points hang on it (see *Display names*).
 
 ### Results
 
@@ -7593,7 +7614,9 @@ simply never called for another pass.
 ### Other things worth knowing
 
 - **A driver who disconnects mid-pass is DNF at once** rather than holding the
-  pass open until the limit expires. Their lane still appears on the board.
+  pass open until the limit expires. Their lane still appears on the board. Back
+  on the server, they are called for the passes they have left; **Wave Off**
+  before that one has run offers it to them again.
 - **Withdraw** pulls an entrant out for good; whoever else is in their remaining
   passes gets the walkover.
 - **The entry list is snapshotted when the ladder is built** and never re-read.
@@ -7739,7 +7762,8 @@ derby mode, and derby controls are not shown anywhere else - see
    the header reads *Formed up - held*. **Start Derby** then runs a synchronised
    3‑2‑1‑**GO!**, and that same broadcast releases every car at once, so nobody
    can creep away early. A driver with no slot placed for them is held where
-   they are rather than getting a free run at the field. **Abort Start** puts
+   they are rather than getting a free run at the field. A driver who
+   disconnects before **GO!** is out of the field. **Abort Start** puts
    everyone back if you formed up by mistake - no result is recorded.
 
    The arena, the timers and the entry mode are all **locked from Form Up

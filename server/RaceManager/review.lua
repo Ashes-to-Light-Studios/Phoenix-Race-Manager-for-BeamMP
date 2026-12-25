@@ -5,7 +5,11 @@
 -- AT THE FLAG M.open COPIES THE RACE: every record's fields, and what the
 -- results file and the posts read off `race`. A late ruling is worked out on the
 -- copy, never on the live race, which moves on: the next race's rules are set,
--- drivers leave, and a player who joins can take over a leaver's id and record.
+-- drivers leave, and a player who joins is given a leaver's id.
+--
+-- TWO IDS, NEVER MIXED: `d.id` is the driver's at the flag, which the copy, the
+-- rulings and race control's strip go by. `d.rec.id` is where they are now, for
+-- anything sent to them or by them. Another connection moves only the second.
 --
 -- THE RESULT IS THE COPY PLUS THE RULINGS, worked out again from the start each
 -- time, so any ruling can be undone. M.with then stands the copy in for the live
@@ -121,10 +125,16 @@ function M.with(fn)
   return out
 end
 
--- The live record of a driver, while it is still theirs.
+-- The live record of a driver, while the board still has it.
 local function liveOf(d)
-  local rec = players[d.id]
-  return rec == d.rec and rec.name == d.base.name and rec or nil
+  return players[d.rec.id] == d.rec and d.rec or nil
+end
+
+local function driverOf(rec)
+  for _, d in ipairs(S and S.drivers or {}) do
+    if d.rec == rec then return d end
+  end
+  return nil
 end
 
 -- ---------------------------------------------------------------------------
@@ -558,13 +568,26 @@ local function taking()
   return S ~= nil and race.phase == 'finished' and (S.state == 'provisional' or S.minutes == 0)
 end
 
-local function racer(pid)
-  if S then
-    local d = S.byId[pid]
-    return d and d.place and { rec = d.rec, name = d.name, there = liveOf(d) ~= nil } or nil
-  end
+local function racer(rec, d)
+  if S then return d and d.place and { rec = d.rec, name = d.name } or nil end
+  return rec and host.tookPart(rec) and { rec = rec, name = host.displayName(rec) } or nil
+end
+
+-- Who sends a report: the driver whose record is on this connection, never one
+-- who left it there.
+local function sender(pid)
   local rec = players[pid]
-  return rec and host.tookPart(rec) and { rec = rec, name = host.displayName(rec), there = true } or nil
+  return rec and not rec.away and racer(rec, driverOf(rec)) or nil
+end
+
+-- Who it is about. After the race by the id their record has now, else by the
+-- one at the flag: a panel can be a moment behind.
+local function accused(id)
+  local d = S and S.byId[id]
+  for _, o in ipairs(S and S.drivers or {}) do
+    if o.rec.id == id then d = o end
+  end
+  return racer(players[id], d)
 end
 
 -- One line of any language, without the ^ that colors chat.
@@ -593,8 +616,8 @@ function M.report(pid, raw)
     return no(race.driverReports and 'Reports are for a race, until its results are final.'
       or 'Reports are off on this server.')
   end
-  local by, about = racer(pid), racer(math.floor(tonumber(data.pid) or -1))
-  if not by or not by.there then return no('Only a driver in the race can report.') end
+  local by, about = sender(pid), accused(math.floor(tonumber(data.pid) or -1))
+  if not by then return no('Only a driver in the race can report.') end
   if not about then return no('Pick a driver who was in the race.') end
   if by.rec == about.rec then return no('That is you.') end
   R = R or { list = {}, seq = 0, from = {} }
@@ -615,11 +638,10 @@ function M.report(pid, raw)
     if lap < 1 then lap = nil end
   end
   R.seq = R.seq + 1
-  local e = { n = R.seq, by = pid, byRec = by.rec, byIs = by.rec.name, byName = by.name,
-    about = about.rec.id, aboutName = about.name, lap = lap, after = S ~= nil or nil,
-    note = noteOf(data.note), state = 'open' }
+  local e = { n = R.seq, by = by.rec, byName = by.name, about = about.rec, aboutName = about.name,
+    lap = lap, after = S ~= nil or nil, note = noteOf(data.note), state = 'open' }
   -- What race control's contacts list has on the two of them, when it is on.
-  e.contact = race.incidentsBetween and race.incidentsBetween(pid, e.about, S and lap or nil) or nil
+  e.contact = race.incidentsBetween and race.incidentsBetween(by.rec.id, about.rec.id, S and lap or nil) or nil
   table.insert(R.list, 1, e)
   local onLap = lap and (', lap ' .. lap) or ''
   race.tellRaceControl(string.format('[PhoenixRM] REPORT %d: %s reports %s%s%s%s', e.n, e.byName, e.aboutName,
@@ -629,8 +651,8 @@ function M.report(pid, raw)
 end
 
 local function tellReporter(e, text)
-  local rec = players[e.by]
-  if rec == e.byRec and rec.name == e.byIs and not rec.away then notice(e.by, 'YOUR REPORT ON ' .. e.aboutName, text) end
+  local rec = e.by
+  if players[rec.id] == rec and not rec.away then notice(rec.id, 'YOUR REPORT ON ' .. e.aboutName, text) end
 end
 
 -- A ruling was made off report `n` (RM_onSteward): that settles it.
@@ -673,7 +695,7 @@ function M.wire()
   if S and out.take then
     out.field = {}
     for _, d in ipairs(S.drivers) do
-      if d.place then out.field[#out.field + 1] = { id = d.id, name = d.name, place = d.place } end
+      if d.place then out.field[#out.field + 1] = { id = d.rec.id, name = d.name, place = d.place } end
     end
     table.sort(out.field, function (a, b) return a.place < b.place end)
   end
@@ -706,8 +728,12 @@ local function view()
   if R then
     out.list = {}
     for i, e in ipairs(R.list) do
-      out.list[i] = { n = e.n, by = e.byName, pid = e.about, name = e.aboutName, lap = e.lap, after = e.after,
-        note = e.note, state = e.state, outcome = e.outcome, contact = e.contact }
+      local rec, d = e.about, driverOf(e.about)
+      -- `pid`: what the strip in hand picks them by, the board's id until the race
+      -- is over. `at`: the id their car goes by now, for a camera.
+      out.list[i] = { n = e.n, by = e.byName, pid = d and d.id or rec.id, name = e.aboutName, lap = e.lap,
+        at = players[rec.id] == rec and rec.id or nil, after = e.after, note = e.note, state = e.state,
+        outcome = e.outcome, contact = e.contact }
     end
   end
   return out

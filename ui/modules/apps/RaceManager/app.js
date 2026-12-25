@@ -942,7 +942,7 @@ angular.module('beamng.apps')
         // up by hand (a guest name is random per join); a logged-in player once
         // paired is recognized on join by their BeamMP account (`linked`).
         roster: [],            // [{ id, name, guest, provisional, boundPid, linked }]
-        connected: [],         // [{ pid, guest, alias, entryId, isGuest }]
+        connected: [],         // [{ pid, guest, alias, entryId, isGuest, away }]
         standings: []          // [{ pos, name, rounds, racePts, ..., total }]
       };
       // Dot rule (ng-if). `points` and `quali` are edit buffers, re-seeded only
@@ -1470,6 +1470,12 @@ angular.module('beamng.apps')
 
       $scope.cupForgetDriver = function (entry) {
         bngApi.engineLua('raceManager.cupForgetDriver(' + entry.id + ')');
+      };
+      // The list has drivers who have left in it too, until the next grid.
+      $scope.cupHere = function () {
+        var n = 0;
+        $scope.cup.connected.forEach(function (c) { if (!c.away) { n++; } });
+        return n;
       };
       // Connections nobody has identified yet -- unassigned, or parked on a
       // placeholder. Both mean the same thing to an admin: their points are
@@ -2585,6 +2591,12 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         $scope.bcRowOf = byId;
       }
       $scope.bcRowOf = {};
+      // A derby row keeps the id its driver left on: not the row of whoever has
+      // it now.
+      $scope.bcRowFor = function (p) {
+        var r = $scope.bcRowOf[p.id];
+        return r && r.name === p.name ? r : null;
+      };
 
       // --- identity: the car number and the team color ---------------------
       // A driver's color: their own, else their team's, as the feed has it.
@@ -2646,10 +2658,12 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         var lead = $scope.bcRunning[0] || null;
         var fastRow = $scope.bestLapPid != null ? $scope.bcRowOf[$scope.bestLapPid] : null;
         var fastTime = fastRow ? (quali ? fastRow.qualiBest : fastRow.raceBest) : null;
-        var snap = { phase: phase, flag: $scope.flag, lead: lead && lead.id, fastPid: $scope.bestLapPid,
-                     fastTime: fastTime, byId: {} };
+        // Drivers by name: one who left and came back can have another id, and
+        // theirs go to somebody else.
+        var snap = { phase: phase, flag: $scope.flag, lead: lead && lead.id, leadName: lead && lead.name,
+                     fastName: fastRow && fastRow.name, fastTime: fastTime, byId: {} };
         $scope.drivers.forEach(function (r) {
-          snap.byId[r.id] = { status: r.status, pits: r.pitStops || 0, joker: r.jokerTaken || 0,
+          snap.byId[r.id] = { name: r.name, status: r.status, pits: r.pitStops || 0, joker: r.jokerTaken || 0,
                               pen: r.penaltySeconds || 0, black: r.blackFlag != null };
         });
         var p = bcRacePrev;
@@ -2677,7 +2691,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         }
         $scope.drivers.forEach(function (r) {
           var was = p.byId[r.id];
-          if (!was) { return; }
+          if (!was || was.name !== r.name) { return; }
           var name = $scope.driverName(r);
           if (r.status !== was.status) {
             if (r.status === 'dnf' || r.status === 'dsq') {
@@ -2697,13 +2711,13 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             say('penalty', 'Black flag: ' + name + (r.blackWhy ? ' (' + r.blackWhy + ')' : ''));
           }
         });
-        if (live && p.phase === phase && snap.lead != null && p.lead != null && snap.lead !== p.lead) {
+        if (live && p.phase === phase && snap.lead != null && p.lead != null && snap.leadName !== p.leadName) {
           var was = $scope.bcRowOf[p.lead];
           say('lead', $scope.driverName(lead) + (quali ? ' is on provisional pole'
             : ' leads' + (was ? ', from ' + $scope.driverName(was) : '')));
         }
         if (live && fastRow && typeof fastTime === 'number'
-            && (snap.fastPid !== p.fastPid || fastTime !== p.fastTime)) {
+            && (snap.fastName !== p.fastName || fastTime !== p.fastTime)) {
           say('fastest', 'Fastest lap: ' + $scope.driverName(fastRow) + ' ' + $scope.formatLap(fastTime));
         }
       }
@@ -7743,7 +7757,8 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         $scope.stewardUi.pid = e.pid;
         $scope.stewardUi.menu = $scope.stewardUi.confirm = false;
       };
-      $scope.reportWatch = function (e) { $scope.watchDriver({ id: e.pid }); };
+      // `at`, not `pid`: the id their car goes by now.
+      $scope.reportWatch = function (e) { $scope.watchDriver({ id: e.at }); };
 
       // The two settings.
       $scope.applyReviewMinutes = function () {
@@ -8272,9 +8287,9 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
             p.push(pc.labBy ? 'Contact Lab open for ' + pc.labBy : 'Contact Lab closed');
             break;
           case 'drivers':
-            var named = 0;
-            s.everyDriver.forEach(function (r) { if (r.alias) { named++; } });
-            p.push(plural(s.everyDriver.length, 'driver') + ' connected, ' + named + ' named');
+            var named = 0, here = s.everyDriver.filter(function (r) { return !r.away; });
+            here.forEach(function (r) { if (r.alias) { named++; } });
+            p.push(plural(here.length, 'driver') + ' connected, ' + named + ' named');
             p.push(plural(s.cup.roster.length, 'driver') + ' on the roster');
             p.push('nametags ' + (s.nametags ? 'on' : 'off'));
             break;

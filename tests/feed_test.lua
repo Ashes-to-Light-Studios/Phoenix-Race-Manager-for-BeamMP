@@ -709,6 +709,64 @@ check(findEvent(live(), 'go') ~= nil, 'GO')
 feed.feedState(race({ phase = 'racing' }))
 check(live().session.countdown == NULL, 'the number goes with the countdown')
 
+-- A driver who left comes back on another id, and theirs goes to somebody else
+-- (server main.lua, race.rekey). Nobody has done anything, so nothing is news:
+-- by id alone it was a new leader, a fastest lap, stops and penalties.
+do
+  -- What the next state makes news of, as 'type:name', in a fixed order.
+  local function news(state)
+    local seen, out = 0, {}
+    for _, e in ipairs(live().events) do seen = math.max(seen, e.seq) end
+    table.sort(state.drivers, function (x, y) return (x.position or 99) < (y.position or 99) end)
+    feed.feedState(state)
+    for _, e in ipairs(live().events) do
+      if e.seq > seen then out[#out + 1] = e.type .. ':' .. tostring(e.name) end
+    end
+    table.sort(out)
+    return table.concat(out, ' ')
+  end
+  local function quiet(state, what)
+    local got = news(state)
+    check(got == '', what .. ': no news (got ' .. got .. ')')
+  end
+
+  local was = race({ raceClock = 210 })
+  feed.feedState(was)
+  local moved = copy(was)
+  rowOf(moved, 1).id, moved.bestLapPid = 100001, 100001
+  quiet(moved, 'the leader on another id')
+  doc = live()
+  check(doc.drivers[1].name == 'Ace' and doc.session.fastestLap.id == 100001 and doc.session.fastestLap.name == 'Ace',
+    'who still leads, with the fastest lap')
+
+  -- And the id they left on is a newcomer's, who has done nothing yet.
+  local taken = copy(moved)
+  taken.drivers[#taken.drivers + 1] = { id = 1, name = 'Newcomer', status = 'waiting' }
+  quiet(taken, 'somebody on the id they left')
+
+  -- Two drivers back on each other's ids: every count goes up on one of them.
+  local swapped = copy(taken)
+  local ace, bob = rowOf(swapped, 100001), rowOf(swapped, 2)
+  ace.id, bob.id, swapped.bestLapPid = 2, 100001, 2
+  quiet(swapped, 'two drivers who swap ids')
+
+  -- Swapped back by the very state that has a new leader and a faster lap.
+  local both = copy(swapped)
+  ace, bob = rowOf(both, 2), rowOf(both, 100001)
+  ace.id, bob.id = 100001, 2
+  ace.position, bob.position = 2, 1
+  bob.raceBest, both.bestLapPid, both.bestLapTime = 81.5, 2, 81.5
+  local got = news(both)
+  check(got == 'fastest:Bob leader:Bob', 'a real new leader and faster lap are still news (got ' .. got .. ')')
+  check(findEvent(live(), 'leader').text == 'Bob leads, from Ace', 'from the driver who led, whatever their id')
+
+  local on = copy(both)
+  bob = rowOf(on, 2)
+  bob.pitStops, bob.lastLapOn, bob.lastLap, bob.penaltySeconds = 2, 3, 82, 5
+  got = news(on)
+  check(got == 'lap:Bob penalty:Bob pit:Bob', 'and so is what a driver does next (got ' .. got .. ')')
+end
+
 -- The ring holds 30.
 for i = 1, 40 do
   local t = race({ raceClock = 300 + i })
@@ -904,6 +962,27 @@ do
   local cara = byId(doc.derby.players, 3)
   check(cara.out == true and cara.posText == 'P3' and cara.outAtText == '00:30' and cara.lives == 0
     and cara.statusText == 'Demolished', 'the car out: its place, when, why, no lives')
+
+  -- Cara leaves, and somebody else gets the id: the derby row is still Cara's,
+  -- and not with their number, their color or the camera on their car.
+  local gone = copy(fin)
+  rowOf(gone, 3).number, rowOf(gone, 3).color = '33', '#112233'
+  feed.feedState(gone)
+  check(byId(live().derby.players, 3).number == '33', 'a car out keeps its number')
+  rowOf(gone, 3).name, rowOf(gone, 3).number, rowOf(gone, 3).color = 'Newcomer', '44', '#445566'
+  getPlayerVehicle = function () return { getID = function () return 103 end } end
+  MPVehicleGE = { getVehicleByGameID = function () return { ownerID = 3 } end }
+  feed.feedState(gone)
+  pump(5)
+  doc = live()
+  cara = byId(doc.derby.players, 3)
+  check(cara.name == 'Cara' and cara.number == NULL and cara.color == NULL,
+    'a derby row has nothing of whoever has its id now (got ' .. tostring(cara.number) .. ')')
+  check(cara.onCamera == false and doc.camera ~= NULL and doc.camera.name == 'Newcomer',
+    'and the camera on them names them')
+  getPlayerVehicle, MPVehicleGE = nil, nil
+  pump(5)
+  feed.feedState(fin)
   check(doc.derby.standing == 2 and doc.derby.entrants == 3 and doc.derby.timeText == '00:42',
     'two of three still in')
 
