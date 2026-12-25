@@ -1,0 +1,57 @@
+# Phoenix Race Manager (PRM)
+
+Racing for BeamMP servers: a server plugin that decides everything, a client
+extension that measures and draws, and Angular HUD apps.
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) says how they fit, what each module
+holds and what every data file is. Read it before a change that crosses parts.
+
+## Where things are
+
+| Path | What |
+|---|---|
+| `server/RaceManager/` | The plugin (Lua 5.3, `MP.*`). `main.lua` is the race itself; one file per other feature |
+| `lua/ge/extensions/raceManager.lua`, `raceManager/` | The client (LuaJIT, so Lua 5.1) |
+| `lua/vehicle/extensions/raceManager/` | Tire wear, inside the car |
+| `ui/modules/apps/RaceManager/` | The panel (AngularJS 1.5.8). The four apps beside it are small |
+| `tests/` | One plain Lua script per topic, with its own fake `MP` |
+| `docs/REFERENCE.md` | Every feature and setting, as a user sees it |
+| `changes/` | Changelog entries waiting for a release |
+
+**Never read these whole.** Grep, then read the range: `main.lua`,
+`raceManager.lua`, the panel's `app.js` and `app.html` (10,000 to 16,000 lines
+each), `docs/REFERENCE.md` (use its contents list), `CHANGELOG.md`.
+
+## Commands
+
+- `python tools/tests.py pit caution`: the tests with a word in their name, while working.
+- `python tools/tests.py`: all of them, before a PR. Skips a tree that already passed; `--force` reruns.
+- `node --check <file>`: after editing a UI script. The Lua tests do not catch a syntax error there.
+- `python tools/release.py --check`: the version, if every stamp agrees.
+- `python tools/parity.py before`, the refactor, then `python tools/parity.py after`: shows that nothing changed.
+- Deploying, pull requests, releases and dev logs each have a skill in `.claude/skills/`.
+
+## Traps
+
+- **Lua allows 200 locals at the top of a file**, and `main.lua` and
+  `raceManager.lua` are near it. One too many and the file does not load. Put a
+  new helper on an existing table (`race.` on the server) or in a module.
+- **BeamMP runs every plugin `.lua` on its own.** A module whose name sorts after
+  `main` defines nothing global at file scope: its `RM_*` handlers come from `init()`.
+- **Clients are not trusted.** An admin handler starts with `requireAuth`, and
+  every field from a payload is checked before use.
+- **An empty Lua list reaches the UI as `{}`.** Read lists through `toArray`.
+- **A race setting** needs its `SPEC` line in `rules.lua`, its `config.json`
+  default, its line in `console.lua` `SETTINGS` and its place in `docs/REFERENCE.md`.
+- **`package/` and `dist/` are built.** Never edit them. Only `tools/release.py`
+  changes a version stamp, to a number the user names.
+- **A new HUD app** also needs its line in `STAMPS` (`tools/release.py`) and in
+  `locales/`.
+
+## House rules
+
+- Comments are short and give the trap, not the history. No em dashes anywhere.
+- Code that nothing calls any more is marked as unused and kept, not deleted.
+- Users see "Phoenix Race Manager" or "PhoenixRM". `RaceManager` stays in ids,
+  paths and events.
+- Anything a driver or admin will notice gets a `changes/<topic>.md`, never an
+  edit to `CHANGELOG.md`, and its place in `docs/REFERENCE.md`.
