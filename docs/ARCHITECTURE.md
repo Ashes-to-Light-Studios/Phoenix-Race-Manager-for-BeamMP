@@ -65,34 +65,30 @@ routine housekeeping can destroy is not persistent in any sense that matters.
 
 ## Modules inside the server plugin
 
-Nineteen parts of the plugin are self-contained: **Demo Derby**, **drag racing**,
+Twenty parts of the plugin are self-contained: **Demo Derby**, **drag racing**,
 **map switching**, **lap records**, **lap history**, **updates**, **Discord**, **teams and car
 numbers**, **race rules and rulesets**, **saved overlay looks**, **auto
 practice**, the **server console**, the **League Manager link**, **contacts
 between cars**, **hits and takedowns**, **race control's contacts list**, **after
-the race**, the **driver roster** and the **cup**.
+the race**, the **driver roster**, the **cup** and the **settings file**.
 Each has its own state tables, its own `RM_*` event namespace and its own
 broadcast channel (teams and rules excepted: see below), and none of them is
 reachable from the racing state machine except through a handful of named
 functions.
 
-Each is a FILE of its own (`derby.lua`, `drag.lua`, `maps.lua`,
-`records.lua`, `laps.lua`, `update.lua`, `discord.lua`, `teams.lua`, `rules.lua`,
-`looks.lua`, `practice.lua`, `console.lua`, `prlm.lua`, `contacts.lua`, `hits.lua`,
-`incidents.lua`, `review.lua`, `roster.lua`, `cup.lua`) required as siblings, for
-Lua's 200-local ceiling.
+Each is a FILE of its own beside `main.lua`, for Lua's 200-local ceiling:
+`derby.lua`, `drag.lua`, `maps.lua`, `records.lua`, `laps.lua`, `update.lua`,
+`discord.lua`, `teams.lua`, `rules.lua`, `looks.lua`, `practice.lua`, `console.lua`,
+`prlm.lua`, `contacts.lua`, `hits.lua`, `incidents.lua`, `review.lua`, `roster.lua`,
+`cup.lua` and `config.lua`.
 
-**BeamMP runs every `.lua` in the plugin folder on its own**, alphabetically,
-before `main.lua` requires any of them. `derby.lua` and `drag.lua` sort before
-`main.lua`, so the copy `main.lua` initialises is the one whose global handlers
-win. `maps.lua`, `practice.lua`, `prlm.lua`, `records.lua`, `review.lua`, `roster.lua`, `rules.lua`,
-`teams.lua` and `update.lua` sort after, so they define nothing global at file scope:
-their `RM_Map*`, `RM_SetAutoPractice`, `RM_Records*`, `RM_Report`, `RM_Review*`,
-`RM_CupBindDriver`, `RM_RosterAdd`, `RM_Rules`, `RM_TeamsSet` and `RM_Update*` handlers are installed by `init()`, and each one's test checks that loading the file alone defines
-nothing. A new module must do the same unless its name sorts before `main`;
-`looks.lua`, `laps.lua`, `contacts.lua`, `hits.lua` and `cup.lua` sort before and do the same
-anyway (`RM_Looks`, `RM_LapsRequest`, `RM_Contact*`, `RM_SetHitRule`, the other `RM_Cup*` from `init()`).
-`incidents.lua` has no handler at all.
+**BeamMP also runs every `.lua` in the plugin folder on its own**, alphabetically.
+A file whose name sorts after `main.lua` runs after it, so a global it defined at
+file scope would replace the one `main.lua` initialised. A module therefore
+defines nothing global at file scope: its `RM_*` handlers come from `init()`, which
+is also handed everything it uses of `main.lua`'s. `tests/modules_test.lua` checks
+both for every file. Only `derby.lua` and `drag.lua` define their handlers at file
+scope, and both sort before `main.lua`.
 
 **A contact is measured in the game and judged on the server.** Each game sends
 one `RM_Contact` for each car its own car touches (`raceManager/contacts.lua`:

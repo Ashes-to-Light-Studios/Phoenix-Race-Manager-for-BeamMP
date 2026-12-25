@@ -445,7 +445,7 @@ end
 
 function CMD.admins()
   local function names(list) return #list > 0 and table.concat(list, ', ') or 'none' end
-  host.auth.reloadLists()
+  host.config.reloadLists()
   say('Signed in by their BeamMP account as they join:')
   row(column('Admins', 12) .. names(host.CFG.admins))
   row(column('Moderators', 12) .. names(host.CFG.moderators))

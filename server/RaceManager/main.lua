@@ -15,8 +15,7 @@
 -- Every number an admin might change, seeded from settings.lua and overridden
 -- from config.json at boot (written out on first run). SEEDED,
 -- NOT LIVE: the panel changes race.totalLaps, never this, and rules.lua keeps
--- the live rules in Data/rules.json. saveConfigToDisk is declared here because
--- the password handlers sit far above the writer.
+-- the live rules in Data/rules.json.
 --
 -- Make this plugin's folder importable: BeamMP does it, the test harness (which
 -- dofile()s this from the repo root) does not. Derived from this file's path.
@@ -26,12 +25,11 @@ do
   package.path = (src:match('^(.*)/[^/]+$') or '.') .. '/?.lua;' .. package.path
 end
 
-local saveConfigToDisk
-
 -- Every setting, at what it ships as until config.json is read (settings.lua).
 -- Read again each time: BeamMP reloads this file and keeps what it required.
 package.loaded.settings = nil
 local CFG = require('settings').defaults()
+local config = require('config')
 
 -- The display names an admin has given out, and the championship on them: see
 -- roster.init below. Every race, derby and drag meeting hands the cup its result.
@@ -333,7 +331,7 @@ local auth = {
   -- As shipped, and in the README: what a server still on it is told about.
   -- Read here, before config.json is loaded over it.
   DEFAULT = CFG.adminPassword,
-  -- Re-seeded from config.json by applyConfigToRace.
+  -- Re-seeded from config.json by config.toRace.
   adminPw = CFG.adminPassword,
   modPw   = CFG.moderatorPassword,
 }
@@ -429,28 +427,6 @@ function auth.accountOf(pid)
   if not ok or type(ids) ~= 'table' or ids.beammp == nil then return nil end
   local id = tostring(ids.beammp)
   return id ~= '' and id or nil
-end
-
--- A config.json list as kept: trimmed strings, whole numbers as digits. Nil
--- for anything that is not a list, which keeps the one in force.
-function auth.cleanList(v, key)
-  if type(v) ~= 'table' then
-    if v ~= nil then
-      print('[PhoenixRM] config.json: ' .. key .. ' must be a list of BeamMP names or ids, ignored')
-    end
-    return nil
-  end
-  local out = {}
-  for _, e in ipairs(v) do
-    if type(e) == 'number' and e == math.floor(e) then e = string.format('%.0f', e) end
-    if type(e) == 'string' then e = e:match('^%s*(.-)%s*$') end
-    if type(e) == 'string' and e ~= '' then
-      out[#out + 1] = e
-    else
-      print('[PhoenixRM] config.json: ' .. key .. ' has an entry that is not a name or id, skipped')
-    end
-  end
-  return out
 end
 
 function auth.listed(list, account, lname)
@@ -1876,9 +1852,9 @@ local function broadcastState(targetPid)
     resultsPath  = selfAdmin and resultsFolderPath() or nil,
     -- Full admins' sends only: config.json's moderator names, which turning
     -- the moderator login off asks about.
-    modAccounts  = selfRole == auth.ADMIN and auth.moderatorNames() or nil,
+    modAccounts  = selfRole == auth.ADMIN and config.moderatorNames() or nil,
     -- And the admins, for the panel's account lists.
-    adminAccounts = selfRole == auth.ADMIN and auth.adminNames() or nil,
+    adminAccounts = selfRole == auth.ADMIN and config.adminNames() or nil,
     -- And whether the admin password is still the shipped one. A table: `x and
     -- false or nil` never reaches the panel as false.
     defaultPassword = selfRole == auth.ADMIN and { on = auth.adminPw == auth.DEFAULT } or nil,
@@ -2140,7 +2116,7 @@ end
 function auth.signInAccount(pid)
   if authenticatedPlayers[pid] == auth.ADMIN or auth.declined[pid] then return nil end
   if not auth.accountOf(pid) then return nil end
-  auth.reloadLists()
+  config.reloadLists()
   local role = auth.grantAccount(pid)
   if role then auth.welcome(pid, role) end
   return role
@@ -2155,12 +2131,12 @@ function auth.rememberAccount(pid, role)
   local name = tostring(MP.GetPlayerName(pid) or ''):match('^%s*(.-)%s*$')
   local lname = name ~= '' and name:lower() or nil
   -- From disk first, or a hand edit since the last join is written over.
-  auth.reloadLists()
+  config.reloadLists()
   if auth.listed(CFG.admins, account, lname) then return end
   local key = role == auth.ADMIN and 'admins' or 'moderators'
   if auth.listed(CFG[key], account, lname) then return end
   table.insert(CFG[key], name ~= '' and name or account)
-  if saveConfigToDisk(true) then
+  if config.save(true) then
     print('[PhoenixRM] ' .. name .. ' (' .. account .. ') added to '
       .. key .. ' in config.json')
     MP.SendChatMessage(pid, '[PhoenixRM] Your BeamMP account is now on the ' .. key
@@ -2234,7 +2210,7 @@ function RM_onChangePassword(pid, rawData)
   -- was asked. Read from disk first, or a hand edit since the last join stays.
   local deleted = nil
   if off and decodeString(rawData, 'dropListed') == 'true' then
-    auth.reloadLists()
+    config.reloadLists()
     deleted = CFG.moderators
     CFG.moderators = {}
   end
@@ -2245,7 +2221,7 @@ function RM_onChangePassword(pid, rawData)
   if deleted and #deleted > 0 then
     label = label .. ', ' .. table.concat(deleted, ', ') .. ' deleted from the moderators list'
   end
-  if saveConfigToDisk(deleted ~= nil) then
+  if config.save(deleted ~= nil) then
     print('[PhoenixRM] ' .. label .. ' and saved to config.json')
   else
     print('[PhoenixRM] ' .. label .. ', but config.json could not be '
@@ -2316,7 +2292,7 @@ function RM_onSetAccount(pid, rawData)
     return n
   end
   -- From disk first, or a hand edit since the last join is written over.
-  auth.reloadLists()
+  config.reloadLists()
   local msg
   if remove then
     if drop(key) == 0 then return answer(false, name .. ' is not on the ' .. key .. ' list.') end
@@ -2327,7 +2303,7 @@ function RM_onSetAccount(pid, rawData)
     table.insert(CFG[key], name)
     msg = name .. ' added to ' .. key
   end
-  if not saveConfigToDisk(true) then
+  if not config.save(true) then
     return answer(false, 'config.json could not be written: nothing changed after a restart.')
   end
   print('[PhoenixRM] ' .. msg .. ' in config.json by ' .. tostring(MP.GetPlayerName(pid) or pid))
@@ -9131,7 +9107,7 @@ function RM_onSetResultsSave(pid, rawData)
     said[#said + 1] = 'every lap ' .. (data.laps and 'on' or 'off')
   end
   if #said > 0 then
-    local kept = saveConfigToDisk()
+    local kept = config.save()
     print('[PhoenixRM] Save results: ' .. table.concat(said, ', ') .. ' by '
       .. (MP.GetPlayerName(pid) or pid)
       .. (kept and '' or ' (config.json could not be written: it reverts on restart)'))
@@ -9170,7 +9146,7 @@ function RM_onSetOnlineFeatures(pid, rawData)
     return pushAdmins()
   end
   CFG.onlineFeatures = data.on
-  local kept = saveConfigToDisk()
+  local kept = config.save()
   local who = tostring(MP.GetPlayerName(pid) or pid)
   race.tellRaceControl(data.on
     and string.format('[PhoenixRM] Online features turned ON by %s: update checks, '
@@ -9561,220 +9537,12 @@ function race.adoptOldInstall()
 end
 
 -- ---------------------------------------------------------------------------
--- config.json: the settings file, beside layouts.json
+-- config.json (config.lua): the settings file, beside layouts.json
 -- ---------------------------------------------------------------------------
--- Read once at boot (written with the built-ins on first run). A key the file
--- omits keeps its built-in value and an unknown key is ignored, so a trimmed
--- file and an upgrade are both safe. Every value is validated: one bad line
--- costs that line, not the boot.
-local CONFIG_FILE = LAYOUTS_DIR .. '/config.json'
-
-local function applyConfigTable(data)
-  if type(data) ~= 'table' then return 0 end
-  local applied = 0
-  local function num(key, lo, hi)
-    local v = tonumber(data[key])
-    if v == nil then return end
-    if v < lo or v > hi then
-      print(string.format('[PhoenixRM] config.json: %s = %s is outside %s..%s, keeping %s',
-        key, tostring(data[key]), tostring(lo), tostring(hi), tostring(CFG[key])))
-      return
-    end
-    CFG[key] = v; applied = applied + 1
-  end
-  local function bool(key)
-    if type(data[key]) ~= 'boolean' then return end
-    CFG[key] = data[key]; applied = applied + 1
-  end
-  local function str(key, allowed)
-    local v = data[key]
-    if type(v) ~= 'string' or v == '' then return end
-    if allowed and not allowed[v] then
-      print('[PhoenixRM] config.json: ' .. key .. ' = "' .. v .. '" is not a valid value, ignored')
-      return
-    end
-    CFG[key] = v; applied = applied + 1
-  end
-
-  str('adminPassword')
-  -- Not str(): empty is how the moderator tier is turned OFF and must be obeyed.
-  if type(data.moderatorPassword) == 'string' then
-    CFG.moderatorPassword = data.moderatorPassword; applied = applied + 1
-  end
-  for _, key in ipairs({ 'admins', 'moderators' }) do
-    local list = auth.cleanList(data[key], key)
-    if list then CFG[key] = list; applied = applied + 1 end
-  end
-  for _, s in ipairs(require('settings').CONFIG) do
-    local key, kind = s[1], s[2]
-    if kind == 'bool' then
-      bool(key)
-    elseif type(kind) == 'table' then
-      str(key, kind)
-    elseif kind ~= 'own' then
-      local lo, hi = CFG[s[3]] or s[3], CFG[s[4]] or s[4]
-      num(key, lo, hi)
-      if kind == 'half' then
-        CFG[key] = race.halfStep(CFG[key], lo, hi)
-      elseif kind == 'int' then
-        CFG[key] = math.floor(CFG[key])   -- as rules.lua's clean() has it
-      end
-    end
-  end
-  -- owner/name and nothing else: it becomes part of a URL a download job runs.
-  if type(data.updateRepo) == 'string' then
-    local repo = data.updateRepo
-    -- The repo's old names. Every config.json saved before a move or rename
-    -- names one, and only GitHub's redirect still reaches it. A fork's own
-    -- repo is kept.
-    local was = repo:lower()
-    if was == 'aosjay13/beamng-race-manager-by-phoenix'
-        or was == 'ashes-to-light-studios/phoenix-race-manager-for-beamng' then
-      repo = 'Ashes-to-Light-Studios/Phoenix-Race-Manager-for-BeamMP'
-    end
-    if #repo <= 140 and repo:match('^[%w][%w%-]*/[%w%-%._]+$') and not repo:find('..', 1, true) then
-      CFG.updateRepo = repo; applied = applied + 1
-    else
-      print('[PhoenixRM] config.json: updateRepo is not owner/name, ignored')
-    end
-  end
-  -- min above max would ghost nobody: swapped.
-  if CFG.ghostMinSeconds > CFG.ghostMaxSeconds then
-    print('[PhoenixRM] config.json: ghostMinSeconds is above ghostMaxSeconds; swapping them')
-    CFG.ghostMinSeconds, CFG.ghostMaxSeconds = CFG.ghostMaxSeconds, CFG.ghostMinSeconds
-  end
-  -- The green threshold at or above the arming one fires at the release, so
-  -- paceArmAt is pushed clear (not swapped: the numbers mean different things).
-  if CFG.paceArmAt <= CFG.paceGreenAt then
-    CFG.paceArmAt = CFG.paceGreenAt * 2
-    print(string.format('[PhoenixRM] config.json: paceArmAt must be above '
-      .. 'paceGreenAt or the green falls at the release; raised it to %.0fm',
-      CFG.paceArmAt))
-  end
-  -- GET READY must come before the green can.
-  if CFG.paceGreenFar < CFG.paceGreenNear then
-    CFG.paceGreenNear, CFG.paceGreenFar = CFG.paceGreenFar, CFG.paceGreenNear
-  end
-  if CFG.paceReadyAt < CFG.paceGreenFar then
-    CFG.paceReadyAt = CFG.paceGreenFar
-    print(string.format('[PhoenixRM] config.json: paceReadyAt is inside the green '
-      .. 'zone, so GET READY could come after the green; raised it to %.0fm', CFG.paceReadyAt))
-  end
-  -- blueFlagClear at or below blueFlagWithin has no hysteresis and strobes:
-  -- pushed clear.
-  if CFG.blueFlagClear <= CFG.blueFlagWithin then
-    CFG.blueFlagClear = CFG.blueFlagWithin * 2
-    print(string.format('[PhoenixRM] config.json: blueFlagClear must be above '
-      .. 'blueFlagWithin or the flag strobes; raised it to %.1fs',
-      CFG.blueFlagClear))
-  end
-  return applied
-end
-
--- What config.json should say, defined once for the writer and the "already
--- this?" test in loadConfigFromDisk (a mismatch would rewrite it every boot).
-local function configFileText()
-  -- Every one, empty or not, so each can be found in the file.
-  local t = {}
-  for _, s in ipairs(require('settings').CONFIG) do t[s[1]] = CFG[s[1]] end
-  return jsonStringify(t)
-end
-
-saveConfigToDisk = function (listsSet)
-  ensureLayoutsDir()
-  -- The lists are edited by hand while the server runs: a save keeps the edit,
-  -- unless the caller has just changed them itself.
-  if not listsSet then auth.reloadLists() end
-  local f = io.open(CONFIG_FILE, 'w')
-  if not f then
-    print('[PhoenixRM] Could not write ' .. CONFIG_FILE)
-    return false
-  end
-  f:write(configFileText())
-  f:close()
-  return true
-end
-
--- Push config.json's values into `race`, which was built before the file was
--- read.
-local function applyConfigToRace()
-  for _, s in ipairs(require('settings').RULES) do
-    if not s.panel then race[s[1]] = CFG[s[1]] end
-  end
-  race.nametags       = CFG.nametags
-  race.endDelay       = CFG.endDelay
-  auth.adminPw        = CFG.adminPassword
-  auth.modPw          = CFG.moderatorPassword
-end
-
-local function loadConfigFromDisk()
-  local f = io.open(CONFIG_FILE, 'r')
-  if not f then
-    -- First run: write the shipped settings as a complete file to edit.
-    if saveConfigToDisk() then
-      print('[PhoenixRM] Wrote default settings to ' .. CONFIG_FILE)
-    end
-    return
-  end
-  local text = f:read('*a')
-  f:close()
-  local ok, data = pcall(jsonParse, text)
-  if not ok or type(data) ~= 'table' then
-    -- A broken file never stops the boot.
-    print('[PhoenixRM] ' .. CONFIG_FILE .. ' could not be read ('
-      .. tostring(data) .. '); using built-in defaults')
-    return
-  end
-  local n = applyConfigTable(data)
-  -- Rewritten ONCE if not already what we would write: config.json is otherwise
-  -- only written on first boot and a password change, so this is how an old file
-  -- gains the readable layout and every setting added since. Values are the ones
-  -- just loaded. Unknown keys are dropped, and named in the log.
-  local unknown = {}
-  for k in pairs(data) do
-    if CFG[k] == nil then unknown[#unknown + 1] = tostring(k) end
-  end
-  if #unknown > 0 then
-    table.sort(unknown)
-    print('[PhoenixRM] config.json: ' .. table.concat(unknown, ', ')
-      .. ' are not settings this plugin has; they do nothing and are not kept')
-  end
-  race.configCount = n
-  if text ~= configFileText() then
-    if saveConfigToDisk() then
-      print('[PhoenixRM] Rewrote ' .. CONFIG_FILE
-        .. ' with every setting, laid out to be edited')
-    end
-  end
-end
-
-
--- The account lists again, from disk: an edit counts from the next join
--- without a restart. A file that will not read keeps the lists in force.
-function auth.reloadLists()
-  local f = io.open(CONFIG_FILE, 'r')
-  if not f then return end
-  local text = f:read('*a')
-  f:close()
-  local ok, data = pcall(jsonParse, text)
-  if not ok or type(data) ~= 'table' then return end
-  for _, key in ipairs({ 'admins', 'moderators' }) do
-    local list = auth.cleanList(data[key], key)
-    if list then CFG[key] = list end
-  end
-end
-
--- The moderators list as on disk now.
-function auth.moderatorNames()
-  auth.reloadLists()
-  return CFG.moderators
-end
-
--- The admins list as on disk now.
-function auth.adminNames()
-  auth.reloadLists()
-  return CFG.admins
-end
+config.init({
+  DATA_DIR = LAYOUTS_DIR, auth = auth, CFG = CFG, race = race,
+  ensureDir = ensureLayoutsDir, jsonParse = jsonParse, jsonStringify = jsonStringify,
+})
 
 -- The file a map's tracks live in, sanitised (a map name comes from a path).
 local function layoutFileFor(map)
@@ -12005,7 +11773,7 @@ end
   if mod then
     mod.paths.data = DATA_DIR
     mod.init({
-      CFG = CFG, saveConfig = saveConfigToDisk,
+      CFG = CFG, saveConfig = config.save,
       -- Either tier: a switch is undone by switching back.
       requireAuth = requireAuth, isAdmin = isAuthenticated,
       notifyField = notifyField,
@@ -12508,7 +12276,7 @@ end)()
   local mod = race.optional('console', 'the prm commands on the server console are off')
   if not mod then return end
   mod.init({
-    RM_BUILD = RM_BUILD, CFG = CFG, race = race, auth = auth, DATA_DIR = DATA_DIR,
+    RM_BUILD = RM_BUILD, CFG = CFG, race = race, auth = auth, config = config, DATA_DIR = DATA_DIR,
     getCurrentMap = getCurrentMap, onlinePlayers = onlinePlayers,
     layouts = layoutsForCurrentMap, sessionUnderWay = sessionUnderWay, paceLap = paceLapArmed,
     raceLength = function () return raceLengthLabel() end,
@@ -12811,9 +12579,9 @@ function onInit()
   race.adoptOldInstall()
   migrateToDataFolder()
   -- Then the settings, pushed into the race table seeded at load
-  -- (applyConfigToRace).
-  loadConfigFromDisk()
-  applyConfigToRace()
+  -- (config.toRace).
+  config.load()
+  config.toRace()
   -- And the rules the server was last running, over config.json's (rules.lua).
   -- Before anything broadcasts, or the defaults would be written over them.
   if race.rulesWarm then race.rulesWarm() end

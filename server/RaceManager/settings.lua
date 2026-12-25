@@ -1,7 +1,7 @@
 -- PhoenixRM: EVERY SETTING, ONCE: its key, what it may be, and what it ships as.
 --
--- main.lua builds CFG from this, reads and writes config.json with it and starts
--- `race` on it. rules.lua keeps RULES over a restart and in rulesets. A new
+-- main.lua builds CFG from this and starts `race` on it; config.lua reads and
+-- writes config.json with it. rules.lua keeps RULES over a restart and in rulesets. A new
 -- setting is one line here; a race rule also goes in console.lua's SETTINGS
 -- (tests/console_test.lua fails without it) and in docs/REFERENCE.md.
 --
@@ -10,7 +10,7 @@
 --
 -- { key, kind, lo, hi, default = value }
 --   kind    'bool', 'int' (whole), 'half' (half seconds), 'num' (as typed), a
---           table of the words it may be, or 'own': main.lua checks it itself
+--           table of the words it may be, or 'own': config.lua checks it itself
 --   lo, hi  out of range in config.json is refused, not clamped. A name is a
 --           key of FIXED
 --   panel   set in the panel only: not read from config.json, nor written to it
