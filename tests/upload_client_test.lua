@@ -89,6 +89,7 @@ local U = dofile('lua/ge/extensions/raceManager/upload.lua')
 U.init({ inMultiplayer = function () return inMP end })
 U.MAX = 64 * 1024          -- so "too big" needs no 8 MB file
 local S = U.uploadDebug()
+package.path = 'server/RaceManager/?.lua;' .. package.path   -- as BeamMP has it
 local server = dofile('server/RaceManager/update.lua')
 local function lastPush() return pushes[#pushes] end
 local function uploads()

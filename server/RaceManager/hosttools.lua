@@ -1,7 +1,8 @@
 -- PhoenixRM: HOST TOOLS. Every process the server half starts, in one file:
 -- the restart after a map switch or an update, the map zips moved and the Map
--- line rewritten for it, sending to the League Manager, and the shell fallbacks
--- for a BeamMP build with no FS functions.
+-- line rewritten for it, sending to the League Manager, the background job
+-- update.lua and discord.lua start, and the shell fallbacks for a BeamMP build
+-- with no FS functions.
 --
 -- THE HOSTED RELEASE LEAVES THIS FILE OUT, with update.lua and discord.lua
 -- (tools/deploy.py, FULL_ONLY): some game hosts refuse a plugin that can start
@@ -13,6 +14,7 @@
 -- its own too.
 
 local H = {}
+local disk = require('disk')
 
 local IS_WINDOWS = package.config:sub(1, 1) == '\\'
 
@@ -21,6 +23,7 @@ local function shQuote(s) return "'" .. tostring(s):gsub("'", "'\\''") .. "'" en
 local function psQuote(s) return "'" .. tostring(s):gsub("'", "''") .. "'" end
 
 local function native(p) return IS_WINDOWS and (p:gsub('/', '\\')) or p end
+H.batQuote, H.shQuote, H.native = batQuote, shQuote, native
 
 -- ---------------------------------------------------------------------------
 -- For main.lua: what FS does on a current BeamMP
@@ -59,6 +62,46 @@ function H.cwd()
   return line
 end
 
+-- ---------------------------------------------------------------------------
+-- A job of its own: curl for prlm.lua, discord.lua and update.lua
+-- ---------------------------------------------------------------------------
+-- `M` is the module's own table: `sys` is its process calls, which its test
+-- stands in for, and `paths.root` a test's scratch folder.
+
+-- The server's folder, asked once. A test's absolute root stands in for it.
+function H.folder(M)
+  if M.cwdCache then return M.cwdCache end
+  local root = M.paths.root
+  if root:match('^%a:') or root:sub(1, 1) == '/' then
+    M.cwdCache = root
+    return root
+  end
+  local ok, pipe = pcall(M.sys.popen, IS_WINDOWS and 'cd' or 'pwd')
+  if ok and pipe then
+    local line = pipe:read('l')
+    pipe:close()
+    if type(line) == 'string' and line:match('%S') then
+      M.cwdCache = (line:gsub('%s+$', ''):gsub([[\]], '/'))
+    end
+  end
+  return M.cwdCache
+end
+
+-- A script, left running by itself. On Windows through Start-Process, so it
+-- holds none of the server's sockets: see spawnRelauncher.
+function H.spawn(M, path, dir)
+  local ok, res
+  if IS_WINDOWS then
+    ok, res = pcall(M.sys.execute, 'powershell -NoProfile -NonInteractive -Command "'
+      .. 'Start-Process -FilePath ' .. psQuote(native(path))
+      .. ' -WorkingDirectory ' .. psQuote(native(dir)) .. ' -WindowStyle Hidden"')
+  else
+    ok, res = pcall(M.sys.execute, '(command -v bash >/dev/null && nohup bash ' .. shQuote(path)
+      .. ' || nohup sh ' .. shQuote(path) .. ') > /dev/null 2>&1 < /dev/null &')
+  end
+  return ok and res == true
+end
+
 -- ===========================================================================
 -- MAPS THAT NEED A RESTART
 -- ===========================================================================
@@ -75,7 +118,7 @@ end
 --   exit      exit() and let a service manager or panel start it again
 --   manual    stage the switch and wait for somebody to restart by hand
 function H.maps(M, k)
-  local at, readFile, exists, pause = k.at, k.readFile, k.exists, k.pause
+  local at, readFile, exists, pause = k.at, disk.read, disk.exists, disk.pause
   local rename, move, clientDir, storeDir = k.rename, k.move, k.clientDir, k.storeDir
   local dataPath, writeJson, boot, cfg = k.dataPath, k.writeJson, k.boot, k.cfg
   local fail, timerOff, writePin, pendingPath = k.fail, k.timerOff, k.writePin, k.pendingPath
@@ -549,29 +592,13 @@ end
 -- curl in a process of its own, as discord.lua does. Without this an admin's
 -- own PC sends the results.
 function H.prlm(M, k)
-  local at, jobDir, baseDir, writeFile = k.at, k.jobDir, k.baseDir, k.writeFile
+  local at, jobDir, baseDir, writeFile = k.at, k.jobDir, k.baseDir, disk.write
 
   -- Process calls, as a table so the tests can stand in for them.
   M.sys = { popen = io.popen, execute = os.execute }
   M.canSend = true
 
-  function M.cwd()
-    if M.cwdCache then return M.cwdCache end
-    local root = M.paths.root
-    if root:match('^%a:') or root:sub(1, 1) == '/' then
-      M.cwdCache = root
-      return root
-    end
-    local ok, pipe = pcall(M.sys.popen, IS_WINDOWS and 'cd' or 'pwd')
-    if ok and pipe then
-      local line = pipe:read('l')
-      pipe:close()
-      if type(line) == 'string' and line:match('%S') then
-        M.cwdCache = (line:gsub('%s+$', ''):gsub([[\]], '/'))
-      end
-    end
-    return M.cwdCache
-  end
+  function M.cwd() return H.folder(M) end
 
   local JOB_FILES = { 'send.cfg', 'payload.json', 'send.code', 'send.resp', 'send.err',
                       'send.done', 'send.cmd', 'send.sh' }
@@ -615,18 +642,7 @@ function H.prlm(M, k)
     }, '\n')
   end
 
-  function M.spawn(path, dir)
-    local ok, res
-    if IS_WINDOWS then
-      ok, res = pcall(M.sys.execute, 'powershell -NoProfile -NonInteractive -Command "'
-        .. 'Start-Process -FilePath ' .. psQuote(native(path))
-        .. ' -WorkingDirectory ' .. psQuote(native(dir)) .. ' -WindowStyle Hidden"')
-    else
-      ok, res = pcall(M.sys.execute, '(command -v bash >/dev/null && nohup bash ' .. shQuote(path)
-        .. ' || nohup sh ' .. shQuote(path) .. ') > /dev/null 2>&1 < /dev/null &')
-    end
-    return ok and res == true
-  end
+  function M.spawn(path, dir) return H.spawn(M, path, dir) end
 
   M.CURL = {
     [6]    = 'could not look up the League Manager (is the server offline?)',

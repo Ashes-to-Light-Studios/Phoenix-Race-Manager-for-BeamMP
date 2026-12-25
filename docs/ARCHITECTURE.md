@@ -157,7 +157,8 @@ over a leaver's id.
 **One file starts other programs for the game server's own sake:
 `hosttools.lua`.** It holds the process probe, the restart helper, the zip moves
 and the League Manager's curl, and puts them onto `maps.lua` and `prlm.lua` when
-it loads. `update.lua` and `discord.lua` start their own. Those three are
+it loads. `update.lua` and `discord.lua` start theirs through its `spawn`. The file
+helpers all five share are `disk.lua`'s, which the hosted zip has. Those three are
 `FULL_ONLY` in `tools/deploy.py`, and the hosted zip is the release without them,
 for game hosts that refuse a plugin able to start programs. Nothing else may name
 a shell call, in a comment either: `tests/hosted_test.lua` reads every other
