@@ -276,13 +276,12 @@ local function derbyClassification()
   local list = {}
   for _, rec in pairs(derbyPlayers) do
     -- The display name, re-read each time (a stamped one would outlive a
-    -- cleared name). With no racing record (a driver who left) the last known
-    -- name stays, or the cup would score them against nobody.
+    -- cleared name), and the BeamMP account, which finds an unnamed driver's own
+    -- cup entry. Only from the same driver: with no racing record (they left),
+    -- or somebody else on their id, the last known stay, or the cup would score
+    -- them against nobody.
     local owner = players[rec.id]
-    if owner then rec.alias = owner.alias end
-    -- The BeamMP account, which finds an unnamed driver's own cup entry. Only
-    -- from the same connection: the id may have been handed on.
-    if owner and owner.name == rec.name then rec.account = owner.account end
+    if owner and owner.name == rec.name then rec.alias, rec.account = owner.alias, owner.account end
     list[#list + 1] = rec
   end
   table.sort(list, function (a, b)
@@ -1486,8 +1485,9 @@ function RM_Derby_onPlayerDisconnect(pid)
   if derby.phase == 'running' and derbyPlayers[pid]
       and derbyPlayers[pid].status == 'alive' then
     derbyEliminate(pid, 'Disqualified')
-  elseif derby.phase == 'forming' and derbyPlayers[pid] then
-    -- Gone before the lights: out of the field, not a car-less participant.
+  elseif (derby.phase == 'forming' or derby.phase == 'countdown') and derbyPlayers[pid] then
+    -- Gone before GO: out of the field, not a car-less participant. One left in
+    -- at the countdown was never counted out, and could be the last standing.
     derbyPlayers[pid] = nil
     -- THE LAST ONE OUT STANDS IT DOWN. A formed-up derby with nobody in it is
     -- a derby nobody can start or see, and it used to sit there: every
@@ -1499,7 +1499,7 @@ function RM_Derby_onPlayerDisconnect(pid)
       return
     end
     broadcastDerbyState()
-    derby.announceIfAllReady()
+    if derby.phase == 'forming' then derby.announceIfAllReady() end
   end
 end
 

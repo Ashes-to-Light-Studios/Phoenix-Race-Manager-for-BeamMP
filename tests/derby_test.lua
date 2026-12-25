@@ -1009,6 +1009,32 @@ do
   check(lastCountdown == -1, 'and the hold is released, as End Derby does')
   check(lastDerby.winner == nil, 'with no result')
 
+  -- The countdown is before GO too: a driver who drops out in it is not in the
+  -- derby, where they were never counted out and won it as the last standing.
+  RM_onDerbyFormUp(1)
+  RM_onDerbyStart(1)
+  check(lastDerby.derbyPhase == 'countdown', 'counting down')
+  lastChat = nil
+  RM_Derby_onPlayerDisconnect(3)
+  check(#lastDerby.players == 2 and derbyPlayer('Cara') == nil, 'a leaver in the countdown is out of the field')
+  check(lastDerby.derbyPhase == 'countdown' and lastChat == nil, 'which goes on, with nobody told to start it')
+  for _ = 1, DERBY_COUNTDOWN_STEPS do RM_DerbyCountdownTick() end
+  check(lastDerby.derbyPhase == 'running', 'GO, for the two still here')
+  RM_onDerbyDemolished(3)                -- whoever has the id now
+  check(lastDerby.derbyOver ~= true, 'and nobody on their old id is in it')
+  RM_onDerbyDemolished(2)
+  check(lastDerby.derbyOver == true and lastDerby.winner == 'Alice', 'the last one standing is one who is here (got '
+    .. tostring(lastDerby.winner) .. ')')
+  RM_onDerbyEnd(1)
+  RM_onDerbyEnd(1)
+
+  RM_onDerbyFormUp(1)
+  RM_onDerbyStart(1)
+  for id = 1, 3 do RM_Derby_onPlayerDisconnect(id) end
+  check(lastDerby.derbyPhase == 'idle' and lastCountdown == -1, 'everyone gone in the countdown stands it down as well')
+  RM_DerbyCountdownTick()
+  check(lastDerby.derbyPhase == 'idle', 'and no GO follows')
+
   -- A race grid is not formed over a formed-up derby...
   RM_onDerbyFormUp(1)
   check(lastDerby.derbyPhase == 'forming', 'formed up again')

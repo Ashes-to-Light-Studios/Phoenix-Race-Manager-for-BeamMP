@@ -3039,7 +3039,7 @@
       <button class="rm-btn rm-btn-mini" ng-click="cupToggleDrivers()">
         {{ cupUi.showDrivers ? '▾' : '▸' }} Drivers
       </button>
-      <span class="rm-setting-val">{{ cup.roster.length }} saved · {{ cup.connected.length }} connected</span>
+      <span class="rm-setting-val">{{ cup.roster.length }} saved · {{ cupHere() }} connected</span>
       <span class="rm-cup-pending" ng-if="cupUnclaimed()">
         ⚠ {{ cupUnclaimed() }} unassigned: their points will be kept separately until you assign them
       </span>
@@ -3050,7 +3050,9 @@
       <div class="rm-cup-hint" ng-if="!cup.connected.length">Nobody is connected.</div>
       <div class="rm-cup-row" ng-repeat="c in cup.connected track by c.pid">
         <label title="This connection's BeamMP name">{{ c.guest }}<span class="rm-cup-off" ng-if="c.isGuest"
-               title="Not logged in to BeamMP: assign them again after every reconnect"> (guest)</span></label>
+               title="Not logged in to BeamMP: assign them again after every reconnect"> (guest)</span><span
+               class="rm-cup-off" ng-if="c.away"
+               title="Disconnected. Listed until the next grid, so their result can still be assigned"> (left)</span></label>
         <span class="rm-cup-racingas" ng-if="cupConnLabel(c)">racing as <b>{{ cupConnLabel(c) }}</b></span>
         <span class="rm-cup-racingas rm-cup-off" ng-if="!cupConnLabel(c)">unassigned</span>
         <!-- Custom menu, not a native <select>: in BeamNG's CEF UI a select
@@ -3076,7 +3078,7 @@
         </div>
         <button class="rm-btn rm-btn-mini" ng-click="cupApplyBind(c)"
                 ng-disabled="!cupUi.bindTo[c.pid]">Assign</button>
-        <button class="rm-btn rm-btn-mini rm-btn-end" ng-if="c.entryId"
+        <button class="rm-btn rm-btn-mini rm-btn-end" ng-if="c.entryId && !c.away"
                 ng-click="cupUnbind(c)"
                 title="Detach this connection from that driver. The driver, and every point they have, stays.">
           Unassign
@@ -5967,7 +5969,8 @@
         <span class="rm-alias-current" ng-if="nametags">guest1234 <b>(Name)</b></span>
       </div>
       <div class="rm-alias-row" ng-repeat="row in everyDriver track by row.id">
-        <span class="rm-alias-real" title="Real BeamMP name for this session">{{ row.name }}</span>
+        <span class="rm-alias-real" title="Real BeamMP name for this session">{{ row.name }}<span
+              class="rm-cup-off" ng-if="row.away" title="Disconnected. Listed until the next grid"> (left)</span></span>
         <input type="text" class="rm-alias-input" maxlength="20"
                placeholder="Display name…"
                ng-model="aliasUi.input[row.id]"
@@ -7060,7 +7063,7 @@
           <td class="rm-bc-col-pos"><span class="rm-pos" ng-class="{'rm-pos-leader': p.status === 'winner'}">{{ p.status === 'winner' ? 1 : derby.byPoints &amp;&amp; derby.phase === 'finished' ? bcDerbyPlace[p.id] : '&middot;' }}</span></td>
           <td class="rm-bc-col-name rm-bc-pick" ng-click="watchDriver(p)"
               title="Watch {{ driverName(p) }}">
-            <span class="rm-bc-eye" ng-if="isWatching(p)">&#x1F441;</span><span class="rm-bc-teambar" ng-if="bcColor(bcRowOf[p.id])" ng-style="{'background-color': bcColor(bcRowOf[p.id])}"></span><span class="rm-bc-carno" ng-if="bcNumber(bcRowOf[p.id])" ng-style="bcChip(bcRowOf[p.id])">{{ bcNumber(bcRowOf[p.id]) }}</span>{{ driverName(p) }}
+            <span class="rm-bc-eye" ng-if="isWatching(p)">&#x1F441;</span><span class="rm-bc-teambar" ng-if="bcColor(bcRowFor(p))" ng-style="{'background-color': bcColor(bcRowFor(p))}"></span><span class="rm-bc-carno" ng-if="bcNumber(bcRowFor(p))" ng-style="bcChip(bcRowFor(p))">{{ bcNumber(bcRowFor(p)) }}</span>{{ driverName(p) }}
           </td>
           <td class="rm-bc-col-lives" ng-if="derbyLivesOn()" title="{{ p.lives }} of {{ derby.lives }}">{{ bcLives(p, true) }}<span class="rm-bc-lost">{{ bcLives(p, false) }}</span></td>
           <td class="rm-bc-col-lap" ng-if="derby.maxResets > 0">{{ p.resets || 0 }}/{{ derby.maxResets }}</td>
@@ -7082,7 +7085,7 @@
             <td class="rm-bc-col-pos" title="Where they finished">P{{ bcDerbyPlace[p.id] }}</td>
             <td class="rm-bc-col-name rm-bc-pick" ng-click="watchDriver(p)"
                 title="Watch {{ driverName(p) }}">
-              <span class="rm-bc-eye" ng-if="isWatching(p)">&#x1F441;</span><span class="rm-bc-carno" ng-if="bcNumber(bcRowOf[p.id])" ng-style="bcChip(bcRowOf[p.id])">{{ bcNumber(bcRowOf[p.id]) }}</span>{{ driverName(p) }}
+              <span class="rm-bc-eye" ng-if="isWatching(p)">&#x1F441;</span><span class="rm-bc-carno" ng-if="bcNumber(bcRowFor(p))" ng-style="bcChip(bcRowFor(p))">{{ bcNumber(bcRowFor(p)) }}</span>{{ driverName(p) }}
             </td>
             <td class="rm-bc-col-time" title="When they went out">{{ formatDerbyTime(p.elimTime) }}</td>
             <td class="rm-bc-col-lap" ng-if="derby.hitsOn" title="Takedowns">{{ hitNum(p, 't') }}</td>

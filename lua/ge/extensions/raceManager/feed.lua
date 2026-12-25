@@ -745,7 +745,8 @@ end
 D.buildModel = buildModel
 
 -- A derby player's or drag entrant's number, team and color, from their race
--- row (every connected player has one, spectators included).
+-- row (every connected player has one, spectators included). False when the id
+-- is somebody else's now: a derby row keeps the one its driver left on.
 local function identityFor(data, teams)
   local byId = {}
   local rows = type(data) == 'table' and type(data.drivers) == 'table' and data.drivers or {}
@@ -754,9 +755,12 @@ local function identityFor(data, teams)
   end
   return function (d, id)
     local src = id ~= nil and byId[tostring(id)] or nil
+    local theirs = not (src and d.account) or src.name == d.account
+    if not theirs then src = nil end
     local number = src and type(src.number) == 'string' and src.number:match('^%d%d?%d?$') or nil
     local team = src and teams and teams.byId[num(src.team) or -1] or nil
     teamFields(d, team, number, src and src.color)
+    return theirs
   end
 end
 
@@ -827,9 +831,17 @@ local function diff(prev, cur)
     add('caution', { state = 'withdrawn', laps = 0, text = 'Caution withdrawn' })
   end
 
+  -- A driver who left and came back can have another id, and theirs go to
+  -- somebody else: a row is compared with its own driver's or not at all.
+  local function same(was, is)
+    local a, b = prev.byId[was], cur.byId[is]
+    if a and b then return a.account == b.account end
+    return was == is
+  end
+
   for _, d in ipairs(cur.drivers) do
     local p = d.id ~= nil and prev.byId[d.id] or nil
-    if p then
+    if p and p.account == d.account then
       if d.lastLapOn and d.lastLapOn ~= p.lastLapOn then
         local n = d.lastLapOn - ((cur.quali and cur.outRule or cur.paced) and 1 or 0)
         if n >= 1 then
@@ -866,7 +878,7 @@ local function diff(prev, cur)
   end
 
   local pf, cf = ps.fastestLap, cs.fastestLap
-  if cf and cf.time and (not pf or pf.time ~= cf.time or pf.id ~= cf.id) then
+  if cf and cf.time and (not pf or pf.time ~= cf.time or not same(pf.id, cf.id)) then
     local who = cur.byId[cf.id]
     add('fastest', { time = cf.time, timeText = cf.text,
       text = 'Fastest lap: ' .. ((who and who.name) or '') .. ' ' .. cf.text },
@@ -875,7 +887,7 @@ local function diff(prev, cur)
 
   local live = cs.phase == 'racing' or cs.phase == 'qualifying'
   if live and ps.phase == cs.phase and cur.leaderId ~= nil and prev.leaderId ~= nil
-      and cur.leaderId ~= prev.leaderId then
+      and not same(prev.leaderId, cur.leaderId) then
     local who, was = cur.byId[cur.leaderId], prev.byId[prev.leaderId]
     if who then
       add('leader', { prevId = prev.leaderId, prevName = was and was.name or '',

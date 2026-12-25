@@ -974,6 +974,164 @@ end
 RM_onDragClear(ADMIN)
 check(#lastDrag.entrants == 0, 'clearing the ladder empties it')
 
+-- ---------------------------------------------------------------------------
+print('--- an entrant who never comes back after it ---')
+-- ---------------------------------------------------------------------------
+-- An unnamed driver's cup entry is found by their BeamMP account. One who is out
+-- of the ladder and gone has no record to read it from: the ladder has it.
+-- Drivers new to the cup, so no entry of theirs is from before the accounts.
+local ACCOUNTS = { Ash = '701', Bea = '702', Cam = '703', Dot = '704' }
+MP.GetPlayerIdentifiers = function (pid) return { beammp = ACCOUNTS[connected[pid]] } end
+local function four()
+  for pid = 1, 16 do RM_onPlayerDisconnect(pid) end
+  connected = { 'Ash', 'Bea', 'Cam', 'Dot' }
+  for pid = 1, 4 do RM_onPlayerJoin(pid) end
+  login(ADMIN)
+end
+local LADDER = 'Resources/Server/PhoenixRM Server/Data/dragLadder.json'
+local function onEntries(name)
+  local n = 0
+  for _, e in ipairs(lastCup.roster) do if e.name == name then n = n + 1 end end
+  return n
+end
+-- The server down half way through a tournament of four, and only the two
+-- finalists back, on other ids.
+local function restartHalfWay(change)
+  four()
+  RM_onLoadLayout(ADMIN, '{"name":"Test Strip"}')
+  build()
+  pass(byLane) pass(byLane)
+  if change then
+    local from = assert(io.open(LADDER, 'r'))
+    local text = change(from:read('*a'))
+    from:close()
+    local to = assert(io.open(LADDER, 'w'))
+    to:write(text)
+    to:close()
+  end
+  package.loaded.drag = nil
+  connected = {}
+  dofile('server/RaceManager/main.lua')
+  onInit()
+  connected = { 'Bea', 'Ash' }
+  for pid = 1, 2 do RM_onPlayerJoin(pid) end
+  login(ADMIN)
+  RM_onDragRequestState(ADMIN)
+  seedToPid = { [1] = 2, [2] = 1 }
+  check(#lastDrag.entrants == 4 and lastDrag.round == 2 and lastDrag.dragPhase ~= 'complete',
+    'the ladder is back, at the final')
+end
+four()
+RM_onCupSetEnabled(ADMIN, '{"enabled":true}')
+RM_onCupStart(ADMIN, '{"name":"Accounts"}')
+RM_onCupSetScoring(ADMIN, '{"drag":[10,8,6,4]}')
+config('{"format":"single","lanes":2,"advance":1,"seed":"order","holdResult":0}')
+build()
+pass(byLane) pass(byLane) pass(byLane)
+check(lastDrag.dragPhase == 'complete' and onEntries('Cam') == 1, 'everyone has a cup entry from the first tournament')
+
+local banked = lastCup.round
+restartHalfWay()
+laneAssign = {}
+RM_onDragStage(ADMIN)
+check(laneAssign[1] and laneAssign[2] and laneAssign[1].lane == 2 and laneAssign[2].lane == 1,
+  'and both finalists are called to their lanes, on the ids they have now')
+RM_onDragAbort(ADMIN)
+pass(byLane)
+check(lastDrag.dragPhase == 'complete' and lastCup.round == banked + 1, 'which is run, and banked')
+check(onEntries('Cam') == 1 and onEntries('Dot') == 1, 'the two who never came back score on the entries they had')
+
+-- A ladder saved by a version that did not keep it: from whoever does come back.
+restartHalfWay(function (text)
+  local out, n = text:gsub('"account"%s*:%s*"%d+"%s*,?', '')
+  check(n == 4, 'four accounts are saved in it (got ' .. n .. ')')
+  return out
+end)
+RM_onDragStage(ADMIN)
+RM_onDragRun(ADMIN)
+runTree()
+reportRun(1, byLane(1, 1))
+reportRun(2, byLane(2, 2))
+RM_Drag_onPlayerDisconnect(1)
+RM_onPlayerDisconnect(1)
+connected[1] = nil
+clearResult()
+check(lastDrag.dragPhase == 'complete', 'the runner-up leaves as the final ends')
+RM_onCupRequestState(2)
+check(onEntries('Bea') == 1, 'and scores on the entry they had (' .. onEntries('Bea') .. ')')
+
+-- ---------------------------------------------------------------------------
+print('--- an entrant who drops out and comes back ---')
+-- ---------------------------------------------------------------------------
+local function gone(pid)
+  RM_Drag_onPlayerDisconnect(pid)
+  RM_onPlayerDisconnect(pid)
+  connected[pid] = nil
+end
+local function back(pid, name)
+  connected[pid] = name
+  RM_onPlayerJoin(pid)
+end
+local function seated(name)
+  for _, e in ipairs(lastDrag.entrants) do if e.name == name then return e.online == true end end
+end
+local function names(pid, name) RM_onSetAlias(ADMIN, string.format('{"target":%d,"alias":"%s"}', pid, name)) end
+local function toStrip()
+  laneAssign = {}
+  RM_onDragStage(ADMIN)
+end
+four()
+back(5, 'guest500')
+names(5, 'Speedy')
+RM_onLoadLayout(ADMIN, '{"name":"Test Strip"}')
+config('{"format":"points","rounds":3,"lanes":2,"advance":1,"seed":"order","holdResult":0,"timeout":10}')
+build()
+check(#lastDrag.entrants == 5 and seated('Bea') and seated('Speedy'), 'five in a shootout, everyone in every round')
+gone(2)
+check(not seated('Bea'), 'Bea drops out before their pass')
+back(7, 'Bea')
+check(seated('Bea'), 'and has their seat as soon as they are back, on another id')
+
+-- The pass with Bea in it, whichever the draw made it.
+local function toBea()
+  for _ = 1, 9 do
+    toStrip()
+    for _, l in ipairs(current().lanes) do if l.name == 'Bea' then return true end end
+    RM_onDragRun(ADMIN)
+    runTree()
+    for _ = 1, 80 do if lastDrag.dragPhase ~= 'running' then break end RM_DragTick() end
+    clearResult()
+  end
+end
+check(toBea() and laneAssign[7] and laneAssign[7].lane and not laneAssign[2], 'and is called to their lane')
+
+gone(7)
+check(not seated('Bea'), 'the board shows it when they drop out of the pass on the strip')
+back(8, 'Bea')
+check(not seated('Bea'), 'which is a DNF in it, back or not')
+RM_onDragAbort(ADMIN)
+check(seated('Bea'), 'until it is waved off')
+toStrip()
+check(laneAssign[8] and laneAssign[8].lane, 'when they are called again')
+gone(8)
+back(9, 'Bea')
+RM_onDragRun(ADMIN)
+runTree()
+for _ = 1, 80 do if lastDrag.dragPhase ~= 'running' then break end RM_DragTick() end
+check(lastDrag.dragPhase == 'result' and not seated('Bea'), 'or it is run without them')
+clearResult()
+check(seated('Bea'), 'and they are in the next one')
+
+names(9, 'Queen')
+gone(9)
+back(10, 'Bea')
+check(seated('Bea'), 'renamed since the draw, they are known by their account')
+gone(5)
+back(11, 'guest1100')
+check(not seated('Speedy'), 'a guest has a new name each time')
+names(11, 'Speedy')
+check(seated('Speedy'), 'so has their seat once they are given theirs')
+
 print()
 print(string.format('drag_test: %d checks, %d failures', checks, fails))
 os.exit(fails == 0 and 0 or 1)

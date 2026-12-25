@@ -105,7 +105,8 @@ end
 
 -- ---------------------------------------------------------------------------
 -- The derby. `ctx.identity(d, id)` puts the player's number, team and color on
--- `d` from their race row; `ctx.camera` is the player id the camera is on.
+-- `d` from their race row, false when the id is somebody else's now; `ctx.camera`
+-- is the player id the camera is on.
 -- ---------------------------------------------------------------------------
 function F.idleDerby()
   local o = H.keyed(F.DERBY_KEYS)
@@ -163,8 +164,8 @@ function F.derby(raw, ctx, countdown)
       else p.statusText = 'In arena' end
       if not p.out then standing = standing + 1 end
       if status == 'winner' then winner = p end
-      ctx.identity(p, p.id)
-      p.onCamera = ctx.camera ~= nil and p.id ~= nil and tostring(p.id) == ctx.camera
+      local theirs = ctx.identity(p, p.id)
+      p.onCamera = theirs and ctx.camera ~= nil and p.id ~= nil and tostring(p.id) == ctx.camera
       o.players[#o.players + 1] = p
       if p.id ~= nil then o.byId[p.id] = p end
     end

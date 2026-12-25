@@ -286,7 +286,7 @@ function M.onSession(kind)
     local t = tonumber(rec.raceBest)
     if t and t > 0 then
       -- Disqualified is out of the classification, and off the board with it.
-      laps[#laps + 1] = { pid = rec.id, counts = rec.status ~= 'dsq', row = {
+      laps[#laps + 1] = { pid = rec.id, away = rec.away, counts = rec.status ~= 'dsq', row = {
         driver = host.displayName(rec), time = ms(t), date = date, session = kind,
         car = rec.bestCar or rec.carLabel,
       } }
@@ -328,7 +328,7 @@ function M.onSession(kind)
   end
   for _, l in ipairs(improved) do
     local _, pos = find(board, l.row.driver)
-    if pos and not (record and pos == 1) then
+    if pos and not l.away and not (record and pos == 1) then
       MP.SendChatMessage(l.pid, string.format(
         '[PhoenixRM] Your best on "%s": %s, P%d of %d on the lap records.',
         board.name, host.fmtLap(l.row.time), pos, #board.laps))
