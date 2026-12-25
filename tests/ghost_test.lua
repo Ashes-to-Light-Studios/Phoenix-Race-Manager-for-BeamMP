@@ -985,6 +985,196 @@ handlers['RM_ReleaseSpectate']({ source = 'race' })
 frames(1.0)
 
 -- ===========================================================================
+-- A LISTED DRIVER'S CAR THAT TURNS UP LATER
+-- ===========================================================================
+-- The server lists a driver who joined mid-race from the moment they are in.
+-- Their car comes after: they have to spawn it, and BeamMP holds it back on a
+-- racer's PC until that racer has all but stopped. Only a car that was there
+-- before its driver was listed was ever ghosted, so a joiner's came up solid
+-- for the very drivers it must not touch.
+do
+  local PID, OTHER_PID = 9, 10
+  local CAR, SWAP, WALKER, TRAILER, BARRIER, OTHER = 90, 91, 92, 93, 94, 95
+  -- BeamMP's own records, in the order it hands them out: -1 while a car waits.
+  local filed = {}
+  local wasCars, wasVehicles = MPVehicleGE.getVehicles, core_vehicles
+  MPVehicleGE.getVehicles = function ()
+    local list = {}
+    for _, r in ipairs(filed) do list[#list + 1] = r end
+    for _, r in ipairs(wasCars()) do
+      if r.ownerID then list[#list + 1] = r end
+    end
+    return list
+  end
+  -- The types the game gives them. Its walker is a Prop, like a barrier.
+  local TYPES = { unicycle = 'Prop', barrier = 'Prop', tsfb = 'Trailer' }
+  core_vehicles = { attachedCouplers = {}, getModel = function (model)
+    return { model = { Type = TYPES[model] or 'Car' } }
+  end }
+  local function queued(pid, first)
+    local rec = { ownerID = pid, gameVehicleID = -1, isSpawned = false }
+    table.insert(filed, first and 1 or #filed + 1, rec)
+    return rec
+  end
+  -- The game makes the car and calls its hook. Only then does BeamMP file it.
+  local function spawns(rec, id, x, model)
+    local v = makeVehicle(id, x, 0)
+    local queue = v.queueLuaCommand
+    v.told = 0
+    function v:queueLuaCommand(cmd)
+      if cmd:find('setGhostEnabled', 1, true) then self.told = self.told + 1 end
+      return queue(self, cmd)
+    end
+    function v:getJBeamFilename() return model or 'covet' end
+    world[id] = v
+    RM.onVehicleSpawned(id)
+    rec.gameVehicleID, rec.isSpawned = id, true
+    return v
+  end
+  local function removed(rec)
+    world[rec.gameVehicleID] = nil
+    RM.onVehicleDestroyed(rec.gameVehicleID)
+    for i, r in ipairs(filed) do
+      if r == rec then table.remove(filed, i) break end
+    end
+  end
+  local function listed(...)
+    serverState({ phase = 'racing', ghostQuali = false, maxResets = -1, totalLaps = 3,
+      ghosts = {}, ghostFinished = { ... },
+      drivers = { { id = OWN_PID, name = 'Me', status = 'racing' } } })
+  end
+
+  own.x, own.y, rival.x, rival.y = 0, 0, 700, 0
+  listed(PID)
+  frames(3)
+  -- BeamMP does not hold a walker back, so they can be on foot here first.
+  local early = queued(PID)
+  local first = spawns(early, WALKER, 310, 'unicycle')
+  frames(0.1)
+  check(first.ghosted == true, 'a listed driver on foot is a ghost, with no car here yet')
+  local rec = queued(PID)
+  listed(PID)
+  frames(3)
+  local joiner = spawns(rec, CAR, 300)
+  frames(0.1)
+  check(joiner.ghosted == true, 'a car that turns up after its driver was listed is a ghost by the next frame')
+  check(joiner.alpha > 0 and joiner.alpha < 1, 'and a racer sees that it is')
+  check(own.ghosted ~= true and rival.ghosted ~= true, 'the cars racing are not')
+  removed(early)
+  joiner.told = 0
+  for _ = 1, 5 do listed(PID) end
+  check(joiner.told == 0, 'it is told once, not on every broadcast (got ' .. joiner.told .. ')')
+
+  -- On foot they have two: BeamNG's walker is a vehicle beside the car.
+  for _, first in ipairs({ false, true }) do
+    local where = first and ' (the walker filed first)' or ''
+    local foot = queued(PID, first)
+    local walker = spawns(foot, WALKER, 310, 'unicycle')
+    frames(0.1)
+    listed(PID)
+    check(walker.ghosted == true and joiner.ghosted == true, 'out of the car, both are ghosts' .. where)
+    removed(foot)
+    frames(0.1)
+    listed(PID)
+    check(joiner.ghosted == true, 'and the car still is once they are back in it' .. where)
+  end
+
+  -- Another car in place of the first, which the game may give the same id.
+  for _, id in ipairs({ CAR, SWAP }) do
+    removed(rec)
+    rec = queued(PID)
+    joiner = spawns(rec, id, 300)
+    frames(0.1)
+    check(joiner.ghosted == true, 'the car they swap to is a ghost too'
+      .. (id == CAR and ', on the id of the old one' or ''))
+  end
+
+  -- What they have put out for the course is not a car, whichever came first.
+  for _, pid in ipairs({ PID, OTHER_PID }) do
+    local block = queued(pid)
+    local barrier = spawns(block, BARRIER, 400, 'barrier')
+    frames(3)
+    listed(PID, OTHER_PID)
+    frames(3)
+    check(barrier.ghosted ~= true, 'a barrier they have put out still stops a car'
+      .. (pid == OTHER_PID and ', though it was there before they were listed' or ''))
+    removed(block)
+    listed(PID)
+  end
+
+  -- Only their own cars, whatever BeamMP still has on file: it keeps a car this
+  -- player deleted under the id it had, which the game can give to another.
+  local gone = queued(PID)
+  gone.gameVehicleID = RIVAL_ID
+  listed(PID)
+  frames(3)
+  check(rival.ghosted ~= true, 'a car deleted here does not ghost whoever has its id now')
+  table.remove(filed)
+  listed(PID, OWN_PID)
+  frames(0.1)
+  check(own.ghosted ~= true, 'and our own car is not this list\'s to ghost')
+
+  -- BeamMP with no answer for a moment is not everybody gone.
+  local answers = MPVehicleGE.getVehicles
+  MPVehicleGE.getVehicles = function () error('not now') end
+  joiner.told = 0
+  listed(PID)
+  check(joiner.ghosted == true and joiner.told == 0, 'a lookup that fails leaves the ghosts as they are')
+  MPVehicleGE.getVehicles = answers
+
+  -- Off the list (put in, or the next grid): solid, once nobody is inside. A
+  -- second driver's car is on its own.
+  local other = queued(OTHER_PID)
+  local another = spawns(other, OTHER, 500)
+  listed(PID, OTHER_PID)
+  frames(0.1)
+  rival.x = 300
+  listed(OTHER_PID)
+  frames(1)
+  check(joiner.ghosted == true, 'off the list with a racer inside: a ghost for now')
+  rival.x = 700
+  frames(0.5)
+  check(joiner.ghosted == false and joiner.alpha == 1, 'and solid once the space is clear')
+  check(another.ghosted == true, 'the driver still listed is still a ghost')
+
+  -- A trailer goes with the car, and comes back with it: left behind since, it
+  -- kept a ghost nothing took off.
+  removed(rec)
+  local hitch = queued(PID)
+  local trailer = spawns(hitch, TRAILER, 305, 'tsfb')
+  rec = queued(PID)
+  joiner = spawns(rec, CAR, 300)
+  frames(0.1)
+  listed(PID, OTHER_PID)
+  check(joiner.ghosted == true and trailer.ghosted ~= true, 'a trailer on its own is not a car')
+  core_vehicles.attachedCouplers = { { CAR, TRAILER, 1, 2 } }
+  listed(PID, OTHER_PID)
+  check(trailer.ghosted == true, 'hitched up, it is a ghost with the car')
+  core_vehicles.attachedCouplers = { { CAR, RIVAL_ID, 1, 2 } }
+  listed(PID, OTHER_PID)
+  frames(3)
+  check(rival.ghosted ~= true, 'a car still racing is not, even on their hook')
+  core_vehicles.attachedCouplers = {}
+  trailer.x = 330
+  listed(PID, OTHER_PID)
+  frames(0.1)
+  check(trailer.ghosted == true, 'and stays one when it is left behind')
+  listed(OTHER_PID)
+  frames(0.5)
+  check(joiner.ghosted == false and trailer.ghosted == false, 'both are solid when their driver is off the list')
+
+  -- Nothing is left to ghost from once we are off the server.
+  RM.onBeamMPServerLeave()
+  frames(3)
+  check(another.ghosted == false, 'leaving the server lets go of the list')
+
+  for _, r in ipairs({ rec, hitch, other }) do removed(r) end
+  MPVehicleGE.getVehicles, core_vehicles = wasCars, wasVehicles
+  serverState({ phase = 'waiting', maxResets = -1, totalLaps = 3, drivers = {} })
+  frames(1)
+end
+
+-- ===========================================================================
 -- ORDINAL SUFFIXES on the placement message
 -- ===========================================================================
 -- 1st, 2nd, 3rd, 4th. The teens are the trap: 11th, 12th and 13th take "th"

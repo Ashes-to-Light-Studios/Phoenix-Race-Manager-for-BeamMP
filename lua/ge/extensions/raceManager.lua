@@ -704,9 +704,11 @@ local ghost = {
   -- Our own car's id while we are a finished driver, so alphaFor keeps it
   -- unfaded and the reason comes off that car even after a reset into another.
   finishedOwn = nil,
-  -- Other finished cars: [tostring(pid)] = gameVehId (true until it appears).
-  -- A pid missing from the server list ends its ghost (disconnect mid-ghost).
+  -- Everyone else's cars that are out of the race: [gameVehId] = tostring(pid)
+  -- of the driver it went on for, and the server's last list of those drivers.
+  -- A pid missing from the list ends the ghost (disconnect mid-ghost).
   finishedRemote = {},
+  finishedList = {},
   -- Practice ghosts (ghost.practiceSync): our own car while we practise
   -- ghosted, the server's list of everyone else who is, and
   -- [tostring(pid)] = gameVehId (false until their car appears).
@@ -1244,6 +1246,12 @@ function towed.is(veh)
   local is = (kind == 'Trailer' or kind == 'Prop')
   towed.cache[model] = is
   return is
+end
+
+-- A driver on foot. The game files its walker as a Prop, so towed.is says yes.
+function towed.walker(veh)
+  local ok, model = pcall(function () return tostring(veh:getJBeamFilename()) end)
+  return ok and model == 'unicycle'
 end
 
 -- `id`: the car this driver last sat in. A search over owned vehicles answers
@@ -6623,6 +6631,8 @@ function M.onVehicleSpawned(vehId)
   if isOwnVehicle(vehId) then branch.skipQuiet() end
   if not holdWanted then pit.wear.onSpawned(vehId) end
   if vehId ~= nil then ghost.born[vehId] = localTime end
+  -- Whose it is BeamMP files only after this hook: the sweep asks next frame.
+  ghost.refresh = 0
   -- A car appearing under a field-wide ghost is ghosted now, not at the next
   -- sweep: a mass respawn is exactly when cars appear.
   if next(ghost.field) ~= nil and not isOwnVehicle(vehId) then
@@ -6679,6 +6689,7 @@ function M.onVehicleDestroyed(vehId)
   ghost.off[vehId]     = nil
   ghost.waking[vehId]  = nil
   ghost.born[vehId]    = nil
+  ghost.finishedRemote[vehId] = nil
   for pid, id in pairs(ghost.remoteVeh) do
     if id == vehId then ghost.remoteVeh[pid] = nil end
   end
@@ -7393,14 +7404,17 @@ local function forEachVehicle(skipId, fn)
   end
 end
 
+-- BeamMP's records of everybody's cars, or {} when it has none to give.
+function ghost.mpCars()
+  if not (MPVehicleGE and type(MPVehicleGE.getVehicles) == 'function') then return {} end
+  local ok, list = pcall(MPVehicleGE.getVehicles)
+  return ok and type(list) == 'table' and list or {}
+end
+
 -- Which local vehicle belongs to a player id (different on every client).
 function ghost.vehicleForPid(pid)
-  if pid == nil or not (MPVehicleGE and type(MPVehicleGE.getVehicles) == 'function') then
-    return nil, nil
-  end
-  local ok, list = pcall(MPVehicleGE.getVehicles)
-  if not ok or type(list) ~= 'table' then return nil, nil end
-  for _, v in pairs(list) do
+  if pid == nil then return nil, nil end
+  for _, v in pairs(ghost.mpCars()) do
     if type(v) == 'table' and tostring(v.ownerID) == tostring(pid) and v.gameVehicleID then
       local got, obj = pcall(getObjectByID, v.gameVehicleID)
       if got and obj then return obj, v.gameVehicleID end
@@ -7831,6 +7845,7 @@ local function clearGhostReasons()
   ghost.own = { settling = false, left = 0, total = 0, blocked = 0, warned = false }
   ghost.finishedOwn = nil
   ghost.finishedRemote = {}
+  ghost.finishedList = {}
   ghost.practiceOwn = nil
   ghost.practiceList = {}
   ghost.practiceRemote = {}
@@ -7963,30 +7978,45 @@ function ghost.setFinished(on)
   end
 end
 
--- Everyone else's finished cars, from the broadcast's authoritative list: a
--- client that missed the moment still converges.
+-- Everyone else out of the race (finished, retired, waiting, sitting out), from
+-- the broadcast's authoritative list, or the last one again: a client that
+-- missed the moment still converges.
+-- BY CAR, EVERY ONE THEY HAVE, EVERY TIME: a car usually turns up after its
+-- driver was listed (BeamMP holds a joiner's back until this player has all but
+-- stopped), and a driver on foot has two.
 function ghost.applyFinishedRoster(list)
-  local mine = localServerId()
-  local seen = {}
-  for _, pid in ipairs(list or {}) do
-    if pid ~= nil and tostring(pid) ~= tostring(mine) then
-      seen[tostring(pid)] = true
-      local veh, vehId = ghost.vehicleForPid(pid)
-      ghost.remoteVeh[pid] = vehId
-      if vehId and not (ghost.finishedRemote[tostring(pid)]) then
-        ghost.reasonRig(vehId, 'finished', true, veh)
+  if type(list) == 'table' then ghost.finishedList = list end
+  local mine, listed = tostring(localServerId()), {}
+  for _, pid in ipairs(ghost.finishedList) do
+    if tostring(pid) ~= mine then listed[tostring(pid)] = true end
+  end
+  for _, v in pairs(ghost.mpCars()) do
+    local key = type(v) == 'table' and tostring(v.ownerID) or nil
+    -- isSpawned false: still queued, or deleted here and its id free for another.
+    if key and listed[key] and v.gameVehicleID and v.isSpawned ~= false then
+      local got, veh = pcall(getObjectByID, v.gameVehicleID)
+      -- Not a barrier they have put out.
+      if got and veh and (towed.walker(veh) or not towed.is(veh)) then
+        ghost.finishedRemote[v.gameVehicleID] = key
+        ghost.reason(v.gameVehicleID, 'finished', true, veh)
+        -- Its trailer with it, which hitches up after the car is a ghost. Never
+        -- another car: that one may still be racing.
+        for id in pairs(ghost.rigMates(v.gameVehicleID)) do
+          local found, mate = pcall(getObjectByID, id)
+          if found and mate and towed.is(mate) then
+            ghost.finishedRemote[id] = key
+            ghost.reason(id, 'finished', true, mate)
+          end
+        end
       end
-      ghost.finishedRemote[tostring(pid)] = vehId or true
     end
   end
-  -- Walked off what we applied, so a disconnect is noticed.
-  for pid, vehId in pairs(ghost.finishedRemote) do
-    if not seen[pid] then
-      ghost.finishedRemote[pid] = nil
-      if type(vehId) == 'number' then
-        local got, found = pcall(getObjectByID, vehId)
-        ghost.reasonRig(vehId, 'finished', false, got and found or nil)
-      end
+  -- Walked off what we applied, so a disconnect is noticed, and a trailer left
+  -- behind since is not forgotten.
+  for vehId, key in pairs(ghost.finishedRemote) do
+    if not listed[key] then
+      ghost.finishedRemote[vehId] = nil
+      ghost.reason(vehId, 'finished', false)
     end
   end
 end
@@ -8260,6 +8290,7 @@ local function ghostUpdate(dt)
   -- A spectator's car spawned since, or one whose ownership was unresolved.
   if ghost.ownOut() then ghost.syncBystander() end
   for pid, endsAt in pairs(ghost.remote) do ghost.applyRemote(pid, endsAt) end
+  ghost.applyFinishedRoster()
   ghost.practiceSync()
   -- EVERY GHOSTED CAR, re-issued: a reload we never heard about (a reset hook
   -- that did not fire for a rival's copy) left a car solid for the rest of the
