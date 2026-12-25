@@ -519,6 +519,43 @@ do
       .. 'go on offering a driver a name the server has already taken back')
 end
 
+-- ---------------------------------------------------------------------------
+-- FORGETTING A DRIVER takes the entry and its points, and nobody else's
+-- ---------------------------------------------------------------------------
+do
+  local gone, kept = entryNamed('Ryder').id, entryNamed('Phoenix Rising').id
+  assign(1, gone); assign(0, kept)
+  RM_onCupStart(9, '{"name":"Forget Cup"}')
+  RM_onCupSetScoring(9, '{"race":[30,27,25]}')
+  RM_onSetTotalLaps(9, '{"laps":1}')
+  RM_onGenerateGrid(9)
+  RM_onStartCountdown(9)
+  for _ = 1, 4 do RM_CountdownTick() end
+  RM_Tick(); RM_onLap(1, '{"lapTime":60.0}')
+  RM_Tick(); RM_onLap(0, '{"lapTime":61.0}')
+  RM_Tick(); RM_onLap(2, '{"lapTime":62.0}')
+  for _ = 1, 70 do RM_Tick() end
+  local points, keptPoints, names = cupTotal(gone), cupTotal(kept), #readRoster().entries
+  check(points == 30 and keptPoints == 27, 'two saved drivers hold points in the cup')
+
+  RM_onCupForgetDriver(1, '{"entryId":' .. gone .. '}')
+  check(entryNamed('Ryder') ~= nil and cupTotal(gone) == points, 'a driver cannot do it')
+  RM_onCupForgetDriver(9, '{"entryId":99999}')
+  check(#readRoster().entries == names and cupTotal(gone) == points, 'an entry that is not there takes nothing')
+
+  assign(1, gone)
+  check(driver(1).alias == 'Ryder', 'somebody is on the entry')
+  lastCup = nil
+  RM_onCupForgetDriver(9, '{"entryId":' .. gone .. '}')
+  check(entryNamed('Ryder') == nil and #readRoster().entries == names - 1, 'an admin takes it out of roster.json')
+  check(cupTotal(gone) == nil, 'and its points out of cup.json')
+  check(cupTotal(kept) == keptPoints, "and leaves everybody else's")
+  check(driver(1).alias == nil, 'whoever was on it loses the name')
+  local shown = false
+  for _, e in ipairs(lastCup and lastCup.roster or {}) do shown = shown or e.id == gone end
+  check(lastCup ~= nil and not shown, 'and the panel is sent a list without it')
+end
+
 removeTree('Resources')
 
 if fails == 0 then

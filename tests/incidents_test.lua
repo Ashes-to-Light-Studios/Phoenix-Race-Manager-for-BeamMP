@@ -241,7 +241,17 @@ check(last('RM_Update', -1).flag == 'green', 'the race is green again')
 RM_onGhostStart(1, '{"duration":10}'); go(2)
 hit(1, 0, 60); go(1)
 check(list().count == n + 1, 'nor one with a ghost')
+-- A ghost that cannot end because a car is in its space: a line in the log.
+printed = {}
+RM_onGhostBlocked(1, '{"seconds":12.5}')
+check(#printed == 1 and printed[1]:find('Bob is still ghosted', 1, true) and printed[1]:find('12.5s', 1, true),
+  'a blocked ghost is logged with how long')
+hit(1, 0, 60); go(1)
+check(list().count == n + 1, 'and is left a ghost: forcing it solid would weld the cars')
 RM_onGhostEnd(1, '')
+printed = {}
+RM_onGhostBlocked(1, '{"seconds":1}')
+check(#printed == 0, 'one who is no ghost is not')
 
 -- ---------------------------------------------------------------------------
 -- 5. It only lists

@@ -1072,5 +1072,73 @@ do
   RM_onDerbyEnd(1)
 end
 
+-- ---------------------------------------------------------------------------
+-- A BLOCKED RESET is the client's doing, and costs nothing here
+-- ---------------------------------------------------------------------------
+do
+  RM_onDerbySetConfig(1, '{"mode":"dm","lives":1,"maxResets":1}')
+  startDerby(1)
+  RM_onDerbyVehicleReset(2)
+  check(derbyPlayer('Bob').resets == 1, 'one reset spent')
+  RM_onDerbyResetDenied(2)
+  RM_onDerbyResetDenied(77)              -- nobody in the derby
+  check(derbyPlayer('Bob').resets == 1 and derbyPlayer('Bob').status == 'alive',
+    'a reset the client blocked spends nothing and puts nobody out')
+  RM_onDerbyEnd(1)
+  RM_onDerbyEnd(1)
+end
+
+-- ---------------------------------------------------------------------------
+-- CLEAR EVERYTHING: no track and no arena left loaded, and nothing saved lost
+-- ---------------------------------------------------------------------------
+do
+  local sent = MP.TriggerClientEvent
+  local cleared, tracks = 0, nil
+  MP.TriggerClientEvent = function (target, event, payload)
+    if event == 'RM_ClearTrack' then cleared = cleared + 1 end
+    if event == 'RM_Layouts' then tracks = payload end
+    sent(target, event, payload)
+  end
+  RM_onSaveLayout(1, '{"name":"Oval","width":10,"checkpoints":[{"x":1,"y":2,"z":0,"hx":0,"hy":1},'
+    .. '{"x":9,"y":2,"z":0,"hx":0,"hy":1}]}')
+  RM_onLoadLayout(1, '{"name":"Oval"}')
+  RM_onDerbySaveLayout(1, '{"name":"Bowl","boundary":[{"x":0,"y":0,"z":0},{"x":9,"y":0,"z":0},{"x":9,"y":9,"z":0}],'
+    .. '"startPositions":[{"x":1,"y":1,"z":0,"hx":0,"hy":1}]}')
+  RM_onDerbyLoadLayout(1, '{"name":"Bowl"}')
+  local function loaded()
+    RM_onRequestState(1)
+    return lastState.layoutName == 'Oval' and #lastDerby.boundary == 3 and #lastDerby.startPositions == 1
+  end
+  check(loaded(), 'a track and an arena are both loaded')
+
+  cleared = 0
+  RM_onLogout(3)
+  RM_onClearEverything(3)
+  check(loaded() and cleared == 0, 'a driver cannot clear them')
+
+  RM_onGenerateGrid(1)
+  RM_onStartCountdown(1)
+  lastChat = nil
+  RM_onClearEverything(1)
+  check(loaded() and cleared == 0, 'nor an admin while a session runs')
+  check(lastChat and lastChat:find('end it first', 1, true) ~= nil, 'who is told why')
+  RM_onEndRace(1)
+
+  cleared = 0
+  RM_onClearEverything(1)
+  RM_onRequestState(1)
+  check(cleared > 0 and lastState.layoutName == '', 'between sessions the track is unloaded for everyone')
+  check(#lastDerby.boundary == 0 and #lastDerby.startPositions == 0, 'and so is the arena')
+  RM_onRequestLayouts(1)
+  RM_onDerbyRequestLayouts(1)
+  local function has(list, name)
+    for _, l in ipairs(list or {}) do if (l.name or l) == name then return true end end
+    return false
+  end
+  check(has(tracks and tracks.layouts, 'Oval') and has(lastArenas and lastArenas.layouts, 'Bowl'),
+    'the saved copies of both are still there to load')
+  MP.TriggerClientEvent = sent
+end
+
 print(string.format('derby_test: %d checks, %d failures', checks, fails))
 os.exit(fails == 0 and 0 or 1)
