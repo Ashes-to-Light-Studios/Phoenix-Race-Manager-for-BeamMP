@@ -246,6 +246,22 @@ do
   check(bobRow:find('(+65.0s pen incl. 60.0s pit)', 1, true) ~= nil,
     'the Discord post says the same total (' .. bobRow .. ')')
 end
+
+-- Race control takes time off a car already home: the cut's seconds first,
+-- then the missed stops'.
+startRace()
+lap(2)
+RM_onCheckpointSkip(2, '{"lap":2,"to":2,"skipped":1}')
+for _ = 1, 7 do lap(2) end
+check(driver(2).status == 'finished' and driver(2).penaltySeconds == 5
+  and driver(2).pitStopPenalty == 60, 'Bob is home with 5 s and 60 s')
+RM_onSteward(0, '{"pid":2,"action":"time","seconds":-25}')
+check(driver(2).penaltySeconds == nil and driver(2).pitStopPenalty == 40,
+  '25 s off: all of the cut\'s 5 s, and 20 s of the stops\' (got '
+    .. tostring(driver(2).pitStopPenalty) .. ')')
+RM_onSteward(0, '{"pid":2,"action":"time","seconds":-40}')
+check(driver(2).pitStopPenalty == nil, 'and the rest: none left')
+endRace()
 -- Back as shipped (off, 1 warning): the suite shares one rules.json.
 RM_onSetCheckpointSkip(0, '{"enabled":false,"warnings":1}')
 
