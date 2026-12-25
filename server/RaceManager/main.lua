@@ -1359,8 +1359,8 @@ local function identityFor(pid, name)
         pid, tostring(ident.name), tostring(name), ident.alias))
     end
     identities[pid] = nil
-    -- The heat is still theirs when they come back (race.heatBack).
-    if ident.heat then identities[race.spareId()] = ident end
+    -- Their heat and their time are still theirs when they are back (race.giveBack).
+    if ident.heat or ident.qualiRec then identities[race.spareId()] = ident end
     return nil
   end
   return ident
@@ -1369,9 +1369,9 @@ end
 -- Write the durable half of a record back, from everywhere it can change.
 local function rememberIdentity(rec)
   if not rec or not rec.id then return end
-  -- On an id of their own (race.spareId) only a heat is kept: nothing else is
-  -- looked for by name, and the ids are never given out again.
-  if rec.id > race.SPARE_IDS and not rec.heat then return end
+  -- On an id of their own (race.spareId) only a heat or a time is kept: nothing
+  -- else is looked for by name, and the ids are never given out again.
+  if rec.id > race.SPARE_IDS and not rec.heat and not rec.qualiRec then return end
   identities[rec.id] = {
     name   = rec.name,
     alias  = rec.alias,
@@ -1383,6 +1383,9 @@ local function rememberIdentity(rec)
     heatPos     = rec.heatPos,
     class       = rec.class,
     transferred = rec.transferred,
+    -- The record their qualifying is on, once it is over (finishSession): a
+    -- driver waiting for the grid has none kept for them.
+    qualiRec    = rec.qualiRec,
     -- The car's name, for lap records: a client only declares it on a change.
     car         = rec.carLabel,
     -- BeamMP account (nil for a guest), read once at join.
@@ -1393,28 +1396,56 @@ local function rememberIdentity(rec)
   }
 end
 
--- A driver back on another id, or a guest named as they were: their heat and
--- their transfer come with them. MOVED, not copied: a copy left behind would be
--- out of date by the next heat.
-function race.heatBack(rec)
-  local alias = rec.alias and rec.alias:lower()
+-- A driver back, or a guest named as they were: their heat, their transfer and
+-- their qualifying come with them, off whatever id. MOVED, not copied: a copy left
+-- behind would be out of date by the next heat. Not while the record they left is
+-- still in the session, or both would be listed.
+function race.giveBack(rec)
+  local alias, given = rec.alias and rec.alias:lower(), false
   for id, o in pairs(identities) do
-    if id ~= rec.id and o.heat and (o.name == rec.name or (alias and o.alias and o.alias:lower() == alias)) then
-      rec.heat, rec.heatPos, rec.transferred = o.heat, o.heatPos, o.transferred
-      o.heat, o.heatPos, o.transferred = nil, nil, nil
+    if not players[id] and (o.name == rec.name or (alias and o.alias and o.alias:lower() == alias)) then
+      if o.heat and rec.heat == nil then
+        rec.heat, rec.heatPos, rec.transferred = o.heat, o.heatPos, o.transferred
+        o.heat, o.heatPos, o.transferred = nil, nil, nil
+        given = true
+      end
+      if o.qualiRec and not rec.qualiRec then
+        local q = o.qualiRec
+        rec.qualiBest, rec.qualiLaps, rec.qualiCutLaps = q.qualiBest, q.qualiLaps, q.qualiCutLaps
+        rec.qualiRec, o.qualiRec = q, nil
+        given = true
+      end
       if id > race.SPARE_IDS then identities[id] = nil end
-      return
     end
   end
+  if given then rememberIdentity(rec) end
 end
 
 -- A new draw, or no heats: what a driver who has gone was drawn in is no more.
 function race.forgetHeats()
   for id, o in pairs(identities) do
     o.heat, o.heatPos, o.transferred = nil, nil, nil
-    if id > race.SPARE_IDS then identities[id] = nil end
+    if id > race.SPARE_IDS and not o.qualiRec then identities[id] = nil end
   end
 end
+
+-- Nobody's qualifying any more: a new one, a Reset, another map. An old time must
+-- not seed a grid. `gone`: those here keep theirs.
+function race.forgetQuali(gone)
+  for id, o in pairs(identities) do
+    o.qualiRec = nil
+    if id > race.SPARE_IDS and not o.heat then identities[id] = nil end
+  end
+  for _, rec in pairs(players) do
+    if not gone or rec.away then
+      rec.qualiBest, rec.qualiLaps, rec.qualiCutLaps, rec.qualiRec = nil, 0, 0, nil
+    end
+  end
+end
+
+-- Seconds after qualifying that a driver who has left can come back to their
+-- time: an evening. A server nobody restarts has another one tomorrow.
+race.QUALI_KEPT = 6 * 3600
 
 -- Put the whole field back in (Reset Session): clears every sit-out, on both the
 -- record and the registry. Display names stay.
@@ -1445,7 +1476,7 @@ local function ensurePlayer(pid)
       rec.account     = ident.account
       rec.adminEntry  = ident.adminEntry
     end
-    if rec.heat == nil then race.heatBack(rec) end
+    race.giveBack(rec)
     -- Whether they have a car, from BeamMP: a fresh joiner has none.
     rec.noCar = (not race.hasCar(pid)) or nil
     players[pid] = rec
@@ -3808,8 +3839,21 @@ local function finishSession(reason)
     -- Qualifying drops back to waiting: Generate Grid comes next, ordered by these
     -- times.
     race.phase = 'waiting'
+    race.qualiOver = os.time()
+    local field = {}
     for _, rec in pairs(players) do
       if onTrack(rec) then rec.status = 'waiting' end
+      -- Kept from here for a driver who leaves. No sooner: one on two
+      -- connections would have their time on both.
+      if (rec.qualiLaps or 0) > 0 then rec.qualiRec = rec end
+      rememberIdentity(rec)
+      field[#field + 1] = rec
+    end
+    -- Back before their old connection was gone, and no laps since: the record
+    -- they left is theirs.
+    for _, rec in ipairs(field) do
+      local left = not rec.qualiRec and race.isHere(rec) and race.leftBy(rec)
+      if left then race.moveRecord(left, rec) end
     end
     -- Qualifying points are held for the race's round (no-op without a cup).
     if cupOnSessionComplete then
@@ -3950,6 +3994,7 @@ function RM_onStartQualifying(pid)
   race.appendTo = nil
   MP.CancelEventTimer('RM_CountdownTick')
   wipe(players)
+  race.forgetQuali()
   wipe(lapFirsts)
   race.bestLapTime, race.bestLapPid = nil, nil
   race.time = 0.0
@@ -4473,8 +4518,9 @@ formGrid = function (kind, byName)
       if rosterUnbind then rosterUnbind(id) end
     end
   end
-  -- Every connected player gets a record, identity restored by ensurePlayer.
-  for id in pairs(online) do ensurePlayer(id) end
+  -- Every connected player gets a record, identity restored by ensurePlayer, and
+  -- what the records just purged held of theirs.
+  for id in pairs(online) do race.giveBack(ensurePlayer(id)) end
   -- Who has a car NOW: no car, no slot (race.carOut).
   race.refreshCars()
 
@@ -7473,6 +7519,7 @@ function RM_onResetLeaderboard(pid)
   race.heatLaps     = 0
   race.heatDraw     = 'quali'
   race.forgetHeats()
+  race.forgetQuali()
   if race.gridMode == 'heats' then race.gridMode = 'quali' end
   race.finalLap     = false
   race.finalLapLeft = 0
@@ -9245,8 +9292,8 @@ end
 -- GIVE A DRIVER A DISPLAY NAME. Returns their record, or nil while the name is
 -- somebody else's. A guest has a new BeamMP name on every join, so naming one as
 -- a guest who has gone is race control saying who is back: they get the record
--- they left, and their heat. With a part in the session already, they keep their
--- own, and the one who has gone loses the name.
+-- they left, their heat and their time. With a part in the session already, they
+-- keep their own, and the one who has gone loses the name.
 function race.giveName(rec, name, account)
   local used, by = aliasInUse(name, rec.id, account)
   local back = false
@@ -9266,7 +9313,7 @@ function race.giveName(rec, name, account)
     end
   end
   rec.alias = name
-  if rec.heat == nil then race.heatBack(rec) end
+  race.giveBack(rec)
   if back then race.tellBack(rec) end
   race.dragEntryChanged()
   return rec
@@ -12760,12 +12807,13 @@ end
       leaving = function (why) if race.reviewClose then race.reviewClose(why) end end,
       -- A switch with no restart: what belonged to the old map goes, as a
       -- restart would have dropped it. The track (gates, grid, joker, pit), the
-      -- start slots and the derby arena.
+      -- start slots, the derby arena and the qualifying times.
       mapChanged = function (why)
         clearTrackState(why)
         race.startSlots, race.startPositions = 0, {}
         race.pointToPoint, race.dragStrip = false, false
         if derbyMod and derbyMod.clearArena then derbyMod.clearArena(why) end
+        race.forgetQuali()
         broadcastState()
         -- The track the new map was last on (practice.lua).
         if race.practiceRestore then race.practiceRestore() end
@@ -15254,6 +15302,10 @@ function RM_onPlayerJoin(pid)
     race.stepAside(existing)
     existing = nil
   end
+  -- Not in a race: a leaver's time is part of its results.
+  if race.qualiOver and os.time() - race.qualiOver > race.QUALI_KEPT and not sessionUnderWay() then
+    race.forgetQuali(true)
+  end
   -- A name that no longer matches retires the stored identity. BEFORE
   -- ensurePlayer, or the new record would inherit it.
   identityFor(pid, current)
@@ -15338,6 +15390,10 @@ function RM_onPlayerDisconnect(pid)
     -- Called and never placed is never having started: no DNF for it.
     local wasCalled = rec.status == 'called'
     players[pid] = nil
+    -- Back on another connection before this one was gone: theirs there.
+    for _, o in pairs(players) do
+      if o.name == rec.name then race.giveBack(o) end
+    end
     if wasCalled then race.announceIfAllReady() end
   end
   -- A record kept is one whose driver has gone: never put in (race.putIn)

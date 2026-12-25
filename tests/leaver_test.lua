@@ -144,7 +144,7 @@ end
 local function kept(name)
   local n, i, up, ids = 0, 1, nil, nil
   repeat
-    up, ids = debug.getupvalue(race.heatBack, i)
+    up, ids = debug.getupvalue(race.giveBack, i)
     if up == 'identities' then
       for id, o in pairs(ids) do
         if name and o.name == name and o.heat or not name and id > race.SPARE_IDS then n = n + 1 end
@@ -494,6 +494,7 @@ end
 -- 10. Heats: the heat, and the transfer taken out of it
 -- ---------------------------------------------------------------------------
 idle()
+RM_onResetLeaderboard(0)                  -- no times: a draw in join order
 do
   RM_onSetHeats(0, '{"count":2,"transfer":1}')
   RM_onSetHeatDraw(0, '{"mode":"quali"}')
@@ -997,6 +998,427 @@ do
   names(4, 'SPEEDY')
   check(driver(4).heat == 1 and driver(4).transferred == true, 'until named: heat 1, and through to the feature')
   RM_onSetHeats(0, '{"count":0,"transfer":0}')
+end
+
+-- ---------------------------------------------------------------------------
+-- 17. Between qualifying and the grid
+-- ---------------------------------------------------------------------------
+-- A driver waiting for a grid has no result for a record to be kept for: it is
+-- dropped as they go, and the time has to come back by their name.
+
+-- A whole qualifying: Dan quickest, then Alice, Bob and whoever has 3. Dan cuts
+-- the second lap.
+local function qualify(during)
+  RM_onStartQualifying(0)
+  RM_onStartCountdown(0)
+  for _ = 1, 4 do RM_CountdownTick() end
+  check(state.phase == 'qualifying', 'qualifying is running (it is ' .. state.phase .. ')')
+  laps(1, 1, 2, 3, 4)                     -- the out lap
+  lap(1, 61) lap(2, 62) lap(3, 63) lap(4, 50) go(0.5)
+  RM_onLap(4, '{"lapTime":49,"cut":true}') lap(1, 64) lap(2, 65) lap(3, 66) go(0.5)
+  if during then during() end
+  RM_onEndRace(0)
+  go(1)
+  check(state.phase == 'waiting', 'qualifying is over (it is ' .. state.phase .. ')')
+end
+local function qualified(during) idle() qualify(during) end
+-- The next race's grid by BeamMP name, as "Dan Alice": formed, and stood down.
+local function grid()
+  RM_onGenerateGrid(0)
+  local out = {}
+  for _, d in ipairs(state.drivers) do if d.status == 'gridded' then out[d.gridPos] = d.name end end
+  for i = 1, 9 do out[i] = out[i] or '' end
+  RM_onEndRace(0)
+  return (table.concat(out, ' '):gsub('%s+$', ''))
+end
+local function has(pid, best, n)
+  local d = driver(pid)
+  return d.qualiBest == best and (d.qualiLaps or 0) == n
+end
+local function got(pid) return ' (got ' .. tostring(driver(pid).qualiBest) .. ', ' .. tostring(driver(pid).qualiLaps) .. ' laps)' end
+-- The drivers of the last results file's laps, in order.
+local function qualiLapsOf(race)
+  local out = {}
+  local part = resultsText():match(race and '%-%-%- LAP TIMES %-%-%-(.-)%-%-%- LAP CHART'
+    or '%-%-%- QUALIFYING LAPS %-%-%-(.-)%-%-%- LAP TIMES') or ''
+  for name in part:gmatch('\n(%a[%w ]-)\n  1:') do out[#out + 1] = name end
+  return table.concat(out, ', ')
+end
+
+RM_onSetGridMode(0, '{"mode":"quali"}')
+RM_onSetCheckpointSkip(0, '{"enabled":true,"warnings":9,"type":"time","seconds":1}')
+
+-- On the same id, and on another with somebody else on theirs.
+qualified()
+do
+  check(has(4, 50, 2), 'Dan is quickest' .. got(4))
+  leaves(4)
+  check(#rows('Dan') == 0 and grid() == 'Alice Bob Cara', 'a driver who is away has no row and no place on the grid')
+  arrives(4, 'Dan')
+  check(has(4, 50, 2), 'back on the same id they have their time' .. got(4))
+  leaves(4)
+  arrives(4, 'Gil')
+  check(has(4, nil, 0), 'whoever gets the id does not' .. got(4))
+  local g = grid()
+  check(g == 'Alice Bob Cara Gil', 'and starts from the back (got ' .. g .. ')')
+  arrives(6, 'Dan')
+  check(has(6, 50, 2) and has(4, nil, 0), 'back on another id, Dan has it' .. got(6))
+  check(kept() == 0, 'and no copy is left behind (' .. kept() .. ')')
+  g = grid()
+  check(g == 'Dan Alice Bob Cara Gil', 'and starts from pole (got ' .. g .. ')')
+
+  -- What the results file and the League Manager have of it.
+  local sent0 = race.prlmSession
+  local quali
+  race.prlmSession = function (kind, d)
+    for _, s in ipairs(require('prlm').build[kind](d) or {}) do if s.kind == 'qualifying' then quali = s end end
+    return sent0(kind, d)
+  end
+  green()
+  laps(3, 6, 1, 2, 3, 4)
+  over()
+  race.prlmSession = sent0
+  check(resultsText():find('P1%s+Dan Dare%s+%S+%s+2%s+%(1 cut, not timed%)%s+%[Dan%]%s+<< POLE POSITION'),
+    'the results file has their pole, both laps and the cut one')
+  check(qualiLapsOf() == 'Dan Dare, Alice, Bob, Cara', 'and their qualifying laps (got ' .. qualiLapsOf() .. ')')
+  check(qualiLapsOf(true) == 'Dan Dare, Alice, Bob, Cara, Gilly', 'and their race\'s, in its order (got '
+    .. qualiLapsOf(true) .. ')')
+  local top = quali and quali.rows[1] or {}
+  check(top.best_lap_ms == 50000 and top.laps == 2 and top.lap_times_ms and #top.lap_times_ms == 2,
+    'so does the League Manager (' .. tostring(top.best_lap_ms) .. ', ' .. tostring(top.lap_times_ms and #top.lap_times_ms) .. ' laps)')
+
+  -- Out of the race, and off the board with the next grid: still theirs after it.
+  green()
+  laps(1, 6, 1, 2, 3, 4)
+  leaves(6)
+  arrives(6, 'Hal')
+  laps(2, 1, 2, 3, 4)
+  over()
+  g = grid()
+  check(g == 'Alice Bob Cara Gil Hal' and #rows('Dan') == 0, 'the next race does without them (got ' .. g .. ')')
+  arrives(5, 'Dan')
+  check(has(5, 50, 2) and driver(5).status == 'waiting', 'the one after has their time again' .. got(5))
+  g = grid()
+  check(g == 'Dan Alice Bob Cara Gil Hal', 'and their pole (got ' .. g .. ')')
+end
+
+-- Back, and then given another name: whoever has the old one next is not them.
+qualified()
+do
+  names(4, 'Rocket')
+  leaves(4)
+  arrives(6, 'Dan')
+  check(names(6, 'Comet') and has(6, 50, 2), 'Dan has a new name, and their time' .. got(6))
+  arrives(4, 'guest898')
+  check(names(4, 'Rocket') and has(4, nil, 0), 'and a guest the old one, with none' .. got(4))
+  leaves(4)
+  names(6, 'Dan Dare')
+end
+
+-- With the ready check on: gone while the grid is called, and back in it.
+qualified()
+do
+  RM_onSetReadyCheck(0, '{"on":true}')
+  RM_onGenerateGrid(0)
+  check(driver(4).status == 'called' and driver(4).gridPos == 1, 'Dan is called to pole (' .. tostring(driver(4).status) .. ')')
+  leaves(4)
+  arrives(6, 'Dan')
+  RM_onSetSpectating(6, '{"spectating":true}')
+  RM_onSetSpectating(6, '{"spectating":false}')
+  check(has(6, 50, 2) and driver(6).gridPos ~= 1, 'back while it is, they are a late arrival (got P'
+    .. tostring(driver(6).gridPos) .. ')' .. got(6))
+  RM_onGenerateGrid(0)
+  check(driver(6).gridPos == 1 and driver(1).gridPos == 2, 'and on pole when it is formed again (got P'
+    .. tostring(driver(6).gridPos) .. ')')
+  RM_onEndRace(0)
+  RM_onSetReadyCheck(0, '{"on":false}')
+end
+
+-- A dropout: everybody leaves, and is back in another order.
+qualified()
+do
+  for pid = 1, 4 do leaves(pid) end
+  arrives(1, 'Dan') arrives(2, 'Cara') arrives(3, 'Alice') arrives(4, 'Bob')
+  check(has(1, 50, 2) and has(2, 63, 2) and has(3, 61, 2) and has(4, 62, 2), 'each has their own time')
+  local g = grid()
+  check(g == 'Dan Alice Bob Cara', 'and their own place (got ' .. g .. ')')
+  green()
+  laps(3, 1, 2, 3, 4)
+  over()
+  check(qualiLapsOf() == 'Dan Dare, Alice, Bob, Cara', 'and the file has everybody\'s qualifying laps (got '
+    .. qualiLapsOf() .. ')')
+end
+
+-- Out during qualifying, their id given out, and not back for the first race.
+qualified(function () leaves(4) arrives(4, 'Gil') end)
+do
+  local g = grid()
+  check(g == 'Alice Bob Cara Gil' and #rows('Dan') == 0, 'out of it since qualifying (got ' .. g .. ')')
+  arrives(6, 'Dan')
+  g = grid()
+  check(has(6, 50, 2) and g == 'Dan Alice Bob Cara Gil', 'Dan is on the next grid\'s pole (got ' .. g .. ')')
+end
+
+-- Back before BeamMP has dropped the old connection: one time, one driver.
+qualified()
+do
+  arrives(6, 'Dan')
+  leaves(4)
+  check(has(6, 50, 2) and #rows('Dan') == 1, 'theirs once the old connection is gone' .. got(6))
+  connected[3], cars[3] = nil, nil        -- never reported gone
+  arrives(3, 'Hal')
+  arrives(5, 'Cara')
+  check(has(5, 63, 2) and has(3, nil, 0), 'or never reported at all' .. got(5))
+  connected[2], cars[2] = nil, nil
+  arrives(7, 'Bob')
+  check(has(7, 62, 2) and #rows('Bob') == 1, 'whoever has the id, or nobody' .. got(7))
+  lost = {}
+  local g = grid()
+  check(g == 'Dan Alice Bob Cara Hal', 'the grid has each once (got ' .. g .. ')')
+end
+qualified(function () arrives(6, 'Dan') check(has(6, nil, 0), 'not on two rows while it runs' .. got(6)) leaves(4) end)
+check(has(6, 50, 2) and #rows('Dan') == 1, 'back during it, never put in: theirs as it ends' .. got(6))
+qualified(function () arrives(6, 'Dan') end)
+leaves(4)
+check(has(6, 50, 2) and #rows('Dan') == 1, 'and where the old connection outlives it' .. got(6))
+-- Put in on the new one with the old still there: no laps, or laps of their own.
+qualified(function () arrives(6, 'Dan') putIn(6) leaves(4) leaves(6) end)
+check(#rows('Dan') == 2 and rows('Dan')[1].away and rows('Dan')[2].away, 'gone twice, they are not here')
+arrives(5, 'Dan')
+check(grid() == 'Dan Alice Bob Cara' and has(5, 50, 2) and #rows('Dan') == 1, 'and back a third time, on pole' .. got(5))
+qualified(function ()
+  arrives(6, 'Dan')
+  putIn(6)
+  leaves(4)
+  lap(6) go(0.5)                          -- the line
+  lap(6, 55) go(0.5)
+end)
+do
+  check(driver(6).qualiBest == 55, 'their own laps are kept' .. got(6))
+  local g = grid()
+  check(driver(6).qualiBest == 55 and g == 'Dan Alice Bob Cara', 'and the grid has them once (got ' .. g .. ')' .. got(6))
+end
+-- In the race: the record they left has it until the next grid, in the file too.
+qualified()
+do
+  green()
+  laps(1, 1, 2, 3, 4)
+  arrives(6, 'Dan')
+  leaves(4)
+  laps(2, 1, 2, 3)
+  over()
+  local _, n = resultsText():match('QUALIFYING RESULTS(.-)RACE RESULTS'):gsub('Dan Dare', '')
+  check(n == 1, 'one place in the qualifying results (got ' .. n .. ')')
+  local g = grid()
+  check(has(6, 50, 2) and g == 'Dan Alice Bob Cara', 'and pole for the next race (got ' .. g .. ')')
+end
+
+-- Heats: the draw, and the grid of each.
+qualified()
+do
+  RM_onSetHeats(0, '{"count":2,"transfer":1}')
+  RM_onSetHeatDraw(0, '{"mode":"quali"}')
+  leaves(4)
+  RM_onDrawHeats(0)
+  check(driver(1).heat == 1 and driver(2).heat == 2 and driver(3).heat == 2, 'a driver who is away is in no draw')
+  arrives(6, 'Dan')
+  check(driver(6).heat == nil and has(6, 50, 2), 'and is in none when they are back, with their time' .. got(6))
+  RM_onDrawHeats(0)
+  check(driver(6).heat == 1 and driver(1).heat == 2 and driver(2).heat == 2 and driver(3).heat == 1,
+    'the next draw is made from it')
+  green()
+  laps(1, 6, 3)
+  leaves(1)                               -- waiting for heat 2
+  arrives(1, 'Hal')
+  laps(2, 6, 3)
+  over()
+  arrives(7, 'Alice')
+  check(driver(7).heat == 2 and has(7, 61, 2) and driver(1).heat == nil and has(1, nil, 0),
+    'the heat and the time come back together' .. got(7))
+  RM_onSetHeatCurrent(0, '{"heat":2}')
+  local g = grid()
+  check(g == 'Alice Bob', 'and heat 2 starts in qualifying order (got ' .. g .. ')')
+  -- On two connections in it: the heat is with the record that drives it.
+  green()
+  laps(1, 7, 2)
+  arrives(9, 'Alice')
+  leaves(7)
+  check(row('Alice').status == 'dnf' and driver(9).heat == nil, 'Alice is out of heat 2 on the old one')
+  laps(2, 2)
+  over()
+  RM_onSetHeatCurrent(0, '{"heat":1}')
+  grid()
+  check(driver(9).heat == 2 and driver(9).heatPos == 2 and has(9, 61, 2),
+    'and has what they made of it with the next grid (heat ' .. tostring(driver(9).heat) .. ', P'
+      .. tostring(driver(9).heatPos) .. ')' .. got(9))
+  leaves(9)
+  arrives(7, 'Alice')
+  -- The heats go; qualifying does not.
+  leaves(7)
+  arrives(7, 'Ivy')
+  RM_onDrawHeats(0)
+  RM_onSetHeats(0, '{"count":0,"transfer":0}')
+  arrives(8, 'Alice')
+  check(driver(8).heat == nil and has(8, 61, 2), 'no more heats is not no more times' .. got(8))
+  -- And the other way round.
+  RM_onSetHeats(0, '{"count":2,"transfer":1}')
+  RM_onDrawHeats(0)
+  local h = driver(8).heat
+  leaves(8)
+  arrives(8, 'Gil')
+  RM_onStartQualifying(0)
+  RM_onStartCountdown(0)
+  for _ = 1, 4 do RM_CountdownTick() end
+  laps(3, 2, 3, 6)
+  RM_onEndRace(0)
+  arrives(5, 'Alice')
+  check(h ~= nil and driver(5).heat == h and has(5, nil, 0), 'a new qualifying is not a new draw (heat '
+    .. tostring(driver(5).heat) .. ')' .. got(5))
+  RM_onSetHeats(0, '{"count":0,"transfer":0}')
+end
+
+-- A guest: once race control says who they are.
+idle()
+leaves(4)
+arrives(4, 'guest343')
+names(4, 'Flash')
+qualify()
+do
+  leaves(4)
+  arrives(4, 'guest454')
+  check(has(4, nil, 0), 'nobody knows this guest set a time' .. got(4))
+  check(names(4, 'FLASH') and has(4, 50, 2), 'until they have the name they had' .. got(4))
+  leaves(4)
+  arrives(4, 'Gil')
+  arrives(6, 'guest565')
+  RM_onCupBindDriver(0, '{"pid":6,"entryId":' .. saved('FLASH').id .. '}')
+  check(last('RM_AliasResult', 0).success and has(6, 50, 2) and has(4, nil, 0), 'or are assigned their saved driver' .. got(6))
+  local g = grid()
+  check(g == 'guest565 Alice Bob Cara Gil', 'and they are on pole (got ' .. g .. ')')
+  -- With a time of their own: a name brings nobody else's.
+  arrives(8, 'guest676')
+  RM_onStartQualifying(0)
+  RM_onStartCountdown(0)
+  for _ = 1, 4 do RM_CountdownTick() end
+  laps(1, 1, 6, 8)
+  lap(1, 61) lap(6, 50) lap(8, 58) go(0.5)
+  RM_onEndRace(0)
+  leaves(6)
+  check(names(8, 'FLASH') and has(8, 58, 1), 'a driver with a time keeps it, whatever they are called' .. got(8))
+  -- Nor their heat, in one already.
+  RM_onSetHeats(0, '{"count":2,"transfer":1}')
+  RM_onDrawHeats(0)
+  local h = driver(8).heat
+  RM_onSetHeatCurrent(0, '{"heat":' .. 3 - h .. '}')
+  green()
+  leaves(8)
+  arrives(7, 'guest787')
+  putIn(7)
+  check(names(7, 'FLASH') and driver(7).heat == 3 - h, 'nor does one in a heat change to another (got '
+    .. tostring(driver(7).heat) .. ')')
+  RM_onEndRace(0) go(8)
+  RM_onSetHeats(0, '{"count":0,"transfer":0}')
+end
+
+-- No time, but laps: every one of them cut.
+idle()
+do
+  RM_onStartQualifying(0)
+  RM_onStartCountdown(0)
+  for _ = 1, 4 do RM_CountdownTick() end
+  laps(1, 1, 2, 3, 4)
+  for _ = 1, 2 do
+    lap(1, 61) lap(2, 62) lap(3, 63) RM_onLap(4, '{"lapTime":49,"cut":true}') go(0.5)
+  end
+  RM_onEndRace(0)
+  leaves(4)
+  arrives(6, 'Dan')
+  check(has(6, nil, 2), 'laps with no time are kept as that' .. got(6))
+  local g = grid()
+  check(g == 'Alice Bob Cara Dan', 'and start from the back (got ' .. g .. ')')
+  green()
+  laps(3, 6, 1, 2, 3)
+  over()
+  check(resultsText():find('Dan Dare +[^\n%d]- 2 +%(2 cut, not timed%)'), 'the results file says why')
+end
+
+-- It goes where everybody's does: with the next qualifying.
+qualified()
+do
+  leaves(4)
+  arrives(4, 'Gil')                       -- on an id of its own, and on theirs
+  leaves(3)
+  arrives(5, 'Hal')
+  RM_onSetSpectating(2, '{"spectating":true}')
+  RM_onStartQualifying(0)
+  check(has(1, nil, 0) and has(2, nil, 0), 'a new qualifying starts with no times, a spectator\'s neither' .. got(2))
+  RM_onStartCountdown(0)
+  for _ = 1, 4 do RM_CountdownTick() end
+  laps(2, 1, 4, 5)
+  arrives(3, 'Cara')
+  check(has(3, nil, 0), 'Cara, back during it, has nothing from the last one' .. got(3))
+  RM_onEndRace(0)
+  arrives(6, 'Dan')
+  check(has(6, nil, 0), 'nor has Dan, back after it' .. got(6))
+  RM_onSetSpectating(2, '{"spectating":false}')
+  check(kept() == 0, 'and nothing is kept of the last one (' .. kept() .. ')')
+end
+-- With a Reset.
+qualified()
+do
+  leaves(4)
+  arrives(4, 'Gil')
+  leaves(3)
+  RM_onResetLeaderboard(0)
+  check(kept() == 0 and has(1, nil, 0), 'a reset clears the times of everybody here' .. got(1))
+  arrives(6, 'Dan')
+  arrives(3, 'Cara')
+  check(has(6, nil, 0) and has(3, nil, 0), 'and of everybody who has gone' .. got(6))
+  local g = grid()
+  check(g == 'Alice Bob Cara Gil Dan', 'so nobody starts on an old one (got ' .. g .. ')')
+end
+-- With the map: a switch with no restart leaves nothing of the old track.
+qualified()
+do
+  leaves(4)
+  arrives(4, 'Gil')
+  green()
+  laps(3, 1, 2, 3, 4)
+  over()
+  leaves(3)
+  require('maps').host.mapChanged('map switched to Utah')
+  check(has(1, nil, 0) and has(2, nil, 0) and kept() == 0, 'another map clears the times of everybody here' .. got(1))
+  leaves(1) leaves(2) leaves(4)
+  arrives(1, 'Cara') arrives(2, 'Bob') arrives(3, 'Dan')
+  check(has(1, nil, 0) and has(2, nil, 0) and has(3, nil, 0), 'and of everybody who has gone' .. got(3))
+  RM_onLoadLayout(0, '{"name":"Square"}')
+end
+-- With the evening: a server nobody restarts has another one tomorrow.
+qualified()
+do
+  leaves(2) leaves(3) leaves(4)
+  now = now + 5 * 3600
+  arrives(6, 'Dan')
+  check(has(6, 50, 2), 'a time is kept for the evening' .. got(6))
+  now = now + 2 * 3600
+  arrives(3, 'Cara') arrives(7, 'Bob')
+  check(has(3, nil, 0) and has(7, nil, 0), 'and not for the next one, on whatever id' .. got(3) .. got(7))
+  check(has(1, 61, 2) and has(6, 50, 2), 'but nobody here loses theirs' .. got(1))
+end
+-- The same for the record of one who left a race. While it runs, it is a result.
+qualified()
+do
+  green()
+  laps(1, 1, 2, 3, 4)
+  leaves(4)
+  now = now + 7 * 3600
+  arrives(6, 'Gil')
+  laps(2, 1, 2, 3)
+  over()
+  check(resultsText():find('P1%s+Dan Dare%s+0:50%.000'), 'a race that long still has its pole')
+  arrives(4, 'Dan')
+  check(has(4, nil, 0), 'which is no time for the next evening' .. got(4))
+  check(has(1, 61, 2), 'except of those who stayed for it' .. got(1))
 end
 
 -- ---------------------------------------------------------------------------

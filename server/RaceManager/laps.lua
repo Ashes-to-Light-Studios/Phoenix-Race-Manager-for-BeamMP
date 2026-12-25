@@ -71,6 +71,12 @@ local function carOf(s, rec)
   return car
 end
 
+-- Their car in a session, or nil. A driver back since qualifying is on a new
+-- record, which has the one they drove it on (race.giveBack).
+local function carIn(s, rec)
+  return s.byRec[s.kind == 'quali' and rec.qualiRec or rec]
+end
+
 local function nameOf()
   if (race.heatCount or 0) > 0 then
     return (race.heatCurrent or 0) > 0 and 'Heat ' .. race.heatCurrent or 'Feature'
@@ -304,7 +310,7 @@ end
 local function ordered(s, list)
   local out, seen = {}, {}
   for _, rec in ipairs(list) do
-    local car = s.byRec[rec]
+    local car = carIn(s, rec)
     if car and not seen[car] then
       seen[car] = true
       out[#out + 1] = car
@@ -365,7 +371,7 @@ end
 -- server's; 0 is one given, not driven.
 function M.league(rec, kind)
   local s = latest(kind)
-  local car = s and s.byRec[rec]
+  local car = s and carIn(s, rec)
   if not car or car.done == 0 then return nil end
   local times, marks, places = {}, {}, {}
   for n = 1, car.done do
