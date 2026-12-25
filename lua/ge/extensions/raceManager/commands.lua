@@ -385,6 +385,14 @@ function M.setQualiLimits(laps, seconds)
   end
 end
 
+-- Saved rulesets: op is save, load, delete or defaults. The server owns the
+-- names and every refusal.
+function M.rulesetAction(op, name)
+  if inMultiplayer() then
+    TriggerServerEvent('RM_Rules', jsonEncode({ op = tostring(op or ''), name = tostring(name or '') }))
+  end
+end
+
 -- --- Starting grid ---------------------------------------------------------
 -- How the server fills the grid.
 function M.setGridMode(mode)

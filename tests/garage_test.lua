@@ -683,7 +683,7 @@ check(whitelisted() and whitelisted().sig == untouched.sig,
 -- answers and another way when this side reads a parts table, stops matching
 -- the entry it was whitelisted under, and is deleted for nothing.
 do
-  local src = readFile('lua/ge/extensions/raceManager.lua')
+  local src = readFile('lua/ge/extensions/raceManager/garage.lua')
   local chunk = src:match('%[==%[(.-)%]==%]')
   check(chunk ~= nil, 'the vehicle-side chunk is still there to be checked')
   check(chunk and chunk:find('local function rmDigest', 1, true) ~= nil,
@@ -891,7 +891,7 @@ check(whitelisted() and whitelisted().partsSig ~= liveryBase.partsSig,
 -- a car digests differently depending on which side answered, stops matching
 -- its own entry, and is deleted for a paint job.
 do
-  local src = readFile('lua/ge/extensions/raceManager.lua')
+  local src = readFile('lua/ge/extensions/raceManager/garage.lua')
   local chunk = src:match('%[==%[(.-)%]==%]')
   local vehBody = chunk and chunk:match('(local function rmCosmetic.-\n        end)')
   local geBody  = src:match('(local function isCosmeticSlot.-\nend)')
@@ -1035,7 +1035,7 @@ end
 -- And the parts are a TREE, not a flat table, so `cfg.parts` found nothing even
 -- once it parsed. The parser is lifted out and run on the real shape.
 do
-  local src = readFile('lua/ge/extensions/raceManager.lua')
+  local src = readFile('lua/ge/extensions/raceManager/garage.lua')
   local treeFn = src:match('(local function collectPartsTree.-\nend)')
   local parseFn = src:match('(local function partsFromConfigString.-\n  return cfg%.parts\nend)')
   check(treeFn ~= nil and parseFn ~= nil, 'the config parser is there to check')
@@ -1285,7 +1285,7 @@ do
 
   -- The vehicle-side copy has to quantize identically, or the two sources
   -- disagree about a car that has not changed.
-  local src = readFile('lua/ge/extensions/raceManager.lua')
+  local src = readFile('lua/ge/extensions/raceManager/garage.lua')
   local chunk = src:match('%[==%[(.-)%]==%]')
   check(chunk and chunk:find('%.3f', 1, true) ~= nil,
     'the vehicle-side digest quantizes to the same three decimals')
