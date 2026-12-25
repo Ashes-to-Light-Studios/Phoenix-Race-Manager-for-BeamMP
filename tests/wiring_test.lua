@@ -39,10 +39,9 @@ local server = readFile('server/RaceManager/main.lua')
 -- Concatenated rather than searched file by file, because the question this
 -- test asks is "does a global by this name exist anywhere in the plugin", and
 -- that is exactly what BeamMP asks when the event fires.
-local serverModules = { 'derby', 'drag', 'maps', 'records', 'laps', 'update', 'discord', 'prlm', 'contacts', 'hits', 'incidents', 'review', 'teams', 'rules', 'looks', 'practice', 'console', 'hosttools' }
 local plugin = server
-for _, m in ipairs(serverModules) do
-  plugin = plugin .. readFile('server/RaceManager/' .. m .. '.lua')
+for _, path in ipairs(dofile('tests/lib/modules.lua')('server/RaceManager')) do
+  if path ~= 'server/RaceManager/main.lua' then plugin = plugin .. readFile(path) end
 end
 local client = readFile('lua/ge/extensions/raceManager.lua')
 local ui     = readFile('ui/modules/apps/RaceManager/app.js')
