@@ -18,7 +18,7 @@ holds and what every data file is. Read it before a change that crosses parts.
 | `changes/` | Changelog entries waiting for a release |
 
 **Never read these whole.** Grep, then read the range: `main.lua`,
-`raceManager.lua`, the panel's `app.js` and `app.html` (10,000 to 16,000 lines
+`raceManager.lua`, the panel's `app.js` and `app.html` (9,000 to 16,000 lines
 each), `docs/REFERENCE.md` (use its contents list), `CHANGELOG.md`.
 
 ## Commands
@@ -32,8 +32,8 @@ each), `docs/REFERENCE.md` (use its contents list), `CHANGELOG.md`.
 
 ## Traps
 
-- **Lua allows 200 locals at the top of a file**, and `main.lua` and
-  `raceManager.lua` are near it. One too many and the file does not load. Put a
+- **Lua allows 200 locals at the top of a file**: `raceManager.lua` is near it,
+  `main.lua` has about 60 left. One too many and the file does not load. Put a
   new helper on an existing table (`race.` on the server) or in a module.
 - **BeamMP runs every plugin `.lua` on its own.** A module whose name sorts after
   `main` defines nothing global at file scope: its `RM_*` handlers come from `init()`.
