@@ -23,10 +23,8 @@ version bump publishes (see the release skill).
 
 3. **Tests.** `python3 tools/tests.py` (skips a tree that already passed;
    `--force` reruns). Every file must pass.
-   - One file alone: `rm -rf Resources && lua tests/<name>_test.lua`. A
+   - One file alone: `python3 tools/tests.py <name>`. Not `lua` by hand: a
      `Resources/` left by an earlier run fails unrelated tests.
-   - `race_bench_test` is a timing budget: rerun it alone before calling it a
-     failure.
 
 4. **Commit and push**: `git push -u origin <branch>`.
 
