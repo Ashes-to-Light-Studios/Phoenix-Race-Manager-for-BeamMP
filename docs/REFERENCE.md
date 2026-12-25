@@ -2795,6 +2795,12 @@ leader into a wall before they have finished reading the message telling them no
 to. The ghost lasts exactly as long as they are outside the session; forming the
 next grid clears it and puts them in the race properly.
 
+It covers every car they have, from the moment it appears: one they spawn later,
+a second one, a trailer on its hitch, and their character on foot. **A barrier or
+another prop they spawn stays solid**, and so does a trailer left on its own.
+The same goes for everybody else who is out of the session: finished, retired,
+sitting it out or waiting for another heat.
+
 **On their own screen, only their car is a ghost.** They see it normally, and
 the race stays solid and opaque, so they watch it with its contact and damage.
 
