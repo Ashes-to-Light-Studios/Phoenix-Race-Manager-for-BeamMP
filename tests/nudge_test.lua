@@ -1,4 +1,4 @@
--- Headless test for NUDGE MODE in lua/ge/extensions/raceManager.lua: moving and
+-- Headless test for PLACE MODE (nudge) in lua/ge/extensions/raceManager/placemode.lua: moving and
 -- turning placed gates with the mouse from free cam.
 --
 -- Run from the repo root: lua5.3 tests/nudge_test.lua
