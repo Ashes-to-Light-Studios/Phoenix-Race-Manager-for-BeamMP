@@ -1754,9 +1754,10 @@ them straight back; assign them again to undo it. A disconnect changes nothing.
 - **Nor a result.** What a driver did in a session stays theirs after they
   leave, whoever has their id by then: the board, the results, cup points, a
   qualifying time, a heat transfer, a late ruling. Back on another id, they have
-  it all again, as on the same one. A guest's name changes with every join, so a
-  guest who reconnects is a new driver until an admin
-  [names or assigns them](#who-is-who).
+  it all again, as on the same one. The exception is a qualifying time once
+  qualifying is over: disconnecting before the grid forms loses it. A guest's
+  name changes with every join, so a guest who reconnects is a new driver until
+  an admin [names or assigns them](#who-is-who).
 - **Race and derby** - names show on the race leaderboard, the derby standings
   and the derby winner announcement.
 - **Results files** - both the race and derby exports record the name the driver

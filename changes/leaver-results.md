@@ -7,9 +7,9 @@
   none of them. Now the result stays with the driver who drove it, and the
   newcomer starts with nothing.
 - **Drivers who reconnect in another order no longer swap results.** After a
-  dropout, each driver gets their own laps, qualifying time, heat transfer or
-  disqualification back, whichever slot they come back on. **Put in** then
-  carries on from their own lap.
+  dropout during a session, each driver gets their own laps, qualifying time,
+  heat transfer or disqualification back, whichever slot they come back on.
+  **Put in** then carries on from their own lap.
 - **A guest who reconnects can have their race back.** BeamMP gives a guest a new
   name on every join, so the server cannot know them. Set their display name
   again, or assign them on the Cup tab, and they have the laps they left with;
