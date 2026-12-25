@@ -1,5 +1,5 @@
--- Headless test for NO REFUEL ON RESET in lua/ge/extensions/raceManager.lua
--- (session.refuel, the server's resetRefuel).
+-- Headless test for NO REFUEL ON RESET in lua/ge/extensions/raceManager/pitstop.lua
+-- (refuel, the server's resetRefuel).
 --
 -- BeamNG's reset puts the tanks back to the car's starting fuel. With the
 -- rule off, a reset in a session must not refuel: the client reads the car's

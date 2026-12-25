@@ -1,4 +1,4 @@
--- Headless test for pit stalls in lua/ge/extensions/raceManager.lua.
+-- Headless test for pit stalls in lua/ge/extensions/raceManager/pitstop.lua.
 --
 -- A pit stall is an AREA a driver may choose to drive into, not a checkpoint
 -- they must pass in order. Driving into one holds the car, repairs it in place

@@ -1,4 +1,4 @@
--- Headless test for PIT SERVICES in lua/ge/extensions/raceManager.lua.
+-- Headless test for PIT SERVICES in lua/ge/extensions/raceManager/pitstop.lua.
 --
 -- A driver picks what a stop does: Fuel, Tires, Repair, any of them or none.
 -- Repair is BeamNG's reset, and so are Tires with tire wear off (here): it

@@ -1,4 +1,4 @@
--- Headless test for ASSIGNED PIT STALLS in lua/ge/extensions/raceManager.lua.
+-- Headless test for ASSIGNED PIT STALLS in lua/ge/extensions/raceManager/pitstop.lua.
 -- Run from the repo root: lua5.3 tests/pit_assign_client_test.lua
 --
 -- The server sends each driver row's pitStall (teams.lua) and the seconds a

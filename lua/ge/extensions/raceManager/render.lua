@@ -10,7 +10,8 @@
 --   track, session, edit   the models, by reference
 --   marker, nudge, branch, pit   subsystem tables, by reference
 --   TUNE                   tuning constants
---   gateDims, sampledVehicle, sessionRunning, jokerClosed   plain functions
+--   gateDims, sampledVehicle, sessionRunning, jokerClosed, pitDims, pitInside
+--                          plain functions
 --
 -- Nothing here writes host state.
 
@@ -18,7 +19,7 @@ local R = {}
 
 -- Assigned by init; declared here so every function below closes over them.
 local track, session, edit, TUNE, marker, nudge, branch, pit
-local gateDims, sampledVehicle, sessionRunning, jokerClosed
+local gateDims, sampledVehicle, sessionRunning, jokerClosed, pitDims, pitInside
 
 function R.init(h)
   track, session, edit = h.track, h.session, h.edit
@@ -29,6 +30,7 @@ function R.init(h)
   sessionRunning = h.sessionRunning
   -- The host's joker rule, so the gate is drawn on the terms it is enforced on.
   jokerClosed    = h.jokerClosed
+  pitDims, pitInside = h.pitDims, h.pitInside
 end
 
 local PALETTE = nil
@@ -546,7 +548,7 @@ function paint.markerPanel(wp, lineCol, fill)
   debugDrawer:drawCylinder(g.postC, g.postD, TUNE.POLE_RADIUS, lineCol)
 end
 
--- THE PIT STALL: a car-sized box (pit.dims) on the ground, opaque outline,
+-- THE PIT STALL: a car-sized box (pitstop.dims) on the ground, opaque outline,
 -- walls on both sides and the front fading upward, the rear open as the way in,
 -- a white stop bar, and green while the car is in it. (A translucent floor
 -- read as tarmac; poles did not say where to stop.) Geometry cached per stall.
@@ -562,7 +564,7 @@ local function stallGround(x, y, z)
 end
 
 local function pitGeometry(wp)
-  local w, len = pit.dims(wp)
+  local w, len = pitDims(wp)
   local _, gh = gateDims(wp)     -- only for the retired poles, below
   local g = pitCache[wp]
   if g and g.w == w and g.len == len and g.h == gh
@@ -769,7 +771,7 @@ local function drawDriverGate(derbyLive)
       if not ppos or dx * dx + dy * dy <= r2 then
         local inBox = false
         if i == focus or i == best then
-          inBox = (pit.active and pit.stall == i) or (ppos ~= nil and not pit.active and pit.inside(wp, ppos))
+          inBox = (pit.active and pit.stall == i) or (ppos ~= nil and not pit.active and pitInside(wp, ppos))
         end
         if inBox then paint.pitBox(wp, sets.inbox, true)
         elseif i == focus then paint.pitBox(wp, sets.near, true)
