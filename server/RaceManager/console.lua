@@ -23,7 +23,7 @@ local host
 -- ---------------------------------------------------------------------------
 -- Settings
 -- ---------------------------------------------------------------------------
--- { group, what it is }, then in each: { name to type, rule in rules.lua, what
+-- { group, what it is }, then in each: { name to type, rule in settings.lua, what
 -- it does, unit }. tests/console_test.lua fails a rule that is not in here.
 M.GROUPS = {
   { 'race',     'length, flags, and what happens after it' },

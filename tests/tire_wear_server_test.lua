@@ -212,25 +212,24 @@ check(lastState.tireWear.on == false and chatTo(ADMIN, 'locked') ~= nil, 'locked
 RM_onSetTireWear(ADMIN, NEW_ON)
 check(allNew(false, 85), 'and so is every newer tire setting')
 
--- A ruleset carries it.
+-- A ruleset carries it, held to its range.
 do
-  local fh = io.open('server/RaceManager/rules.lua', 'r')
-  local text = fh and fh:read('*a') or ''
-  if fh then fh:close() end
-  check(text:find("{ 'tireWear', 'bool' }", 1, true) ~= nil
-    and text:find("{ 'tireWearRate', 'int', 10, 1000 }", 1, true) ~= nil
-    and text:find("{ 'tireWearGrip', 'int', 50, 99 }", 1, true) ~= nil, 'rulesets keep the three settings')
-  check(text:find("{ 'tireWarmup', 'bool' }", 1, true) ~= nil
-    and text:find("{ 'tireWarmupRate', 'int', 25, 400 }", 1, true) ~= nil
-    and text:find("{ 'tireColdGrip', 'int', 50, 99 }", 1, true) ~= nil, 'and the warm-up')
-  check(text:find("{ 'tireOptOut', 'bool' }", 1, true) ~= nil, 'and whether drivers may switch them off')
-  check(text:find("{ 'tireWearFlat', 'bool' }", 1, true) ~= nil, 'and whether worn-out tires go flat')
-  check(text:find("{ 'pitTireSetSeconds', 'half', 0, 60 }", 1, true) ~= nil
-    and text:find("{ 'pitAllowFuel', 'bool' }", 1, true) ~= nil
-    and text:find("{ 'pitAllowTires', 'bool' }", 1, true) ~= nil
-    and text:find("{ 'pitAllowRepair', 'bool' }", 1, true) ~= nil
-    and text:find("{ 'pitTireChange',", 1, true) ~= nil, 'and the pit services allowed')
-  check(text:find("{ 'pitLockPlan', 'bool' }", 1, true) ~= nil, 'and the strategy lock')
+  local rule = {}
+  for _, s in ipairs(require('rules').SPEC) do rule[s[1]] = s end
+  local function carries(key, kind, lo, hi)
+    local s = rule[key]
+    return s ~= nil and (kind == nil or s[2] == kind) and s[3] == lo and s[4] == hi
+  end
+  check(carries('tireWear', 'bool') and carries('tireWearRate', 'int', 10, 1000)
+    and carries('tireWearGrip', 'int', 50, 99), 'rulesets keep the three settings')
+  check(carries('tireWarmup', 'bool') and carries('tireWarmupRate', 'int', 25, 400)
+    and carries('tireColdGrip', 'int', 50, 99), 'and the warm-up')
+  check(carries('tireOptOut', 'bool'), 'and whether drivers may switch them off')
+  check(carries('tireWearFlat', 'bool'), 'and whether worn-out tires go flat')
+  check(carries('pitTireSetSeconds', 'half', 0, 60) and carries('pitAllowFuel', 'bool')
+    and carries('pitAllowTires', 'bool') and carries('pitAllowRepair', 'bool')
+    and carries('pitTireChange'), 'and the pit services allowed')
+  check(carries('pitLockPlan', 'bool'), 'and the strategy lock')
 end
 
 -- config.json: every setting written, read back, held to its range, and a file

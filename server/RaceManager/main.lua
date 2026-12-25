@@ -12,8 +12,8 @@
 -- ---------------------------------------------------------------------------
 -- SERVER CONFIGURATION
 -- ---------------------------------------------------------------------------
--- Every number an admin might change, seeded here and overridden from
--- config.json beside layouts.json at boot (written out on first run). SEEDED,
+-- Every number an admin might change, seeded from settings.lua and overridden
+-- from config.json at boot (written out on first run). SEEDED,
 -- NOT LIVE: the panel changes race.totalLaps, never this, and rules.lua keeps
 -- the live rules in Data/rules.json. saveConfigToDisk is declared here because
 -- the password handlers sit far above the writer.
@@ -28,296 +28,11 @@ end
 
 local saveConfigToDisk
 
-local CFG = {
-  -- The admin password, persisted so a change survives a restart. The FULL
-  -- tier: an upgraded server's adminPassword keeps every right it had.
-  adminPassword = 'phoenix',
+-- Every setting, at what it ships as until config.json is read (settings.lua).
+-- Read again each time: BeamMP reloads this file and keeps what it required.
+package.loaded.settings = nil
+local CFG = require('settings').defaults()
 
-  -- The race director's password: everything except changing passwords,
-  -- clearing results and deleting a layout (see requireAdmin). EMPTY MEANS OFF,
-  -- as shipped, and an empty password never matches.
-  moderatorPassword = '',
-
-  -- Signed in on join with no password: BeamMP account names or account ids
-  -- (auth.accountRole). Guests never match. Re-read from disk on every join.
-  admins     = {},
-  moderators = {},
-
-  -- What a race starts as.
-  totalLaps     = 5,
-  raceTimeLimit = 0,         -- seconds, 0 = run to a lap count instead
-  maxResets     = -1,        -- -1 unlimited, 0 none, N per driver per session
-  resetMode     = 'inplace', -- 'inplace' | 'checkpoint'
-  -- A reset during a session puts the tanks back to the car's starting fuel
-  -- (BeamNG's own reset does). false: each client puts back the fuel the car
-  -- had, so only a pit stop refuels.
-  resetRefuel   = true,
-  nametags      = false,
-  countdownFrom = 3,         -- 3, 2, 1, GO!
-  endDelay      = 5,         -- seconds the results are held after the last car home
-  -- A lap time this many seconds quicker than the server measured line to line
-  -- sets nothing (race.lapTooQuick). 0 is off.
-  lapTimeSlack  = 5,
-  -- THE FINISH COUNTDOWN: once finishAfter cars have completed the race, the
-  -- race closes finishTimer seconds later. Lapped cars race on until then and
-  -- are classified by laps completed. 0 seconds waits for every car.
-  finishAfter   = 1,
-  finishTimer   = 60,
-
-  -- THE PACE LAP: released under yellow, green as the leader returns to the line
-  -- (paceLapArmed, RM_onStartRace).
-  paceLap       = false,
-  -- The fallback green point (meters before the line, as the leader ARRIVES) on
-  -- a track the server holds no route for.
-  paceGreenAt   = 10.0,
-  -- With a route: GET READY within paceReadyAt of the line on the final sector,
-  -- the green at a random point between paceGreenNear and paceGreenFar, drawn
-  -- per pace lap and restart so the field cannot learn it.
-  paceReadyAt   = 50.0,
-  paceGreenNear = 5.0,
-  paceGreenFar  = 15.0,
-  -- How far the leader must first get AWAY from the line: the field starts the
-  -- pace lap standing on it.
-  paceArmAt     = 50.0,
-
-  -- THE FREE PASS ("lucky dog"): the highest-placed lapped car gets its lap back
-  -- before the restart. Off by default, like every scoring rule.
-  luckyDog      = false,
-  -- LAPS BACK: under a caution EVERY lapped car takes all its laps back and
-  -- restarts at the tail of the lead lap. Covers the free pass. Off by default.
-  lapsBack      = false,
-  -- HOW A CAUTION FREEZES THE ORDER. 'line': the field races back to the line
-  -- and each car locks as it completes the leader's lap. 'call': frozen where
-  -- the field is the moment Caution is pressed, for leagues that do not race
-  -- back.
-  cautionMode   = 'line',
-  -- THE CAUTION SPEED: what the pace lap and a caution hold the field to, in
-  -- the unit it was set in ('mph' or 'kmh'). Each client shows it in its own
-  -- driver's units. cautionSpeedWarn: tell a car over it to slow down.
-  -- cautionSpeedLimiter: and hold it there with BeamNG's own speed limiter,
-  -- which each client switches on in its own car (the server cannot touch a
-  -- car). Only where the warning is on.
-  cautionSpeed     = 50,
-  cautionSpeedUnit = 'mph',
-  cautionSpeedWarn = true,
-  cautionSpeedLimiter = true,
-  -- cautionSpeedLeader: a safety car. Only the leader is held at first; every
-  -- other car once it has caught the car ahead, within cautionCatchGap metres
-  -- along the route (race.packWatch). Off: every car from its lock.
-  -- Not cautionPackGap: that key shipped at 50, which a close field already
-  -- is, and config.json keeps whatever it last wrote.
-  cautionSpeedLeader = false,
-  cautionCatchGap    = 20,
-  -- cautionLeaderOnly, with cautionSpeedLeader: only the front car is ever
-  -- held. Every other car is left free to close up and is never held, as it
-  -- catches up or after. No overtaking still stands.
-  cautionLeaderOnly  = false,
-  -- THE PIT LANE SPEED: from the pit entry to the pit exit, held by the same
-  -- limiter, in the unit it was set in. pitSpeedLimiter off (as shipped): the
-  -- pit lane has no speed. Off by default because a layout without both a pit
-  -- entry and a pit exit has its pit lane within pitLaneRadius metres of a
-  -- stall instead, which reaches a track that runs closer past the stalls.
-  pitSpeed        = 40,
-  pitSpeedUnit    = 'mph',
-  pitSpeedLimiter = false,
-  pitLaneRadius   = 15,
-  -- NO FINISH UNDER CAUTION: a lap the leader completes under caution within
-  -- the last cautionLastLaps laps does not count, and the race goes a lap
-  -- further for each, so it ends green. 0 is off, as shipped.
-  cautionLastLaps  = 0,
-  -- GREEN-WHITE-CHECKERED: a caution that would end the race goes on until a
-  -- restart leaves a green lap and a white flag lap, at most gwcAttempts times.
-  -- After the last, the race can end under caution. 0 is off; while on it
-  -- replaces cautionLastLaps.
-  gwcAttempts      = 0,
-  -- Laps a heat runs; 0 is the race's distance.
-  heatLaps      = 0,
-
-  -- CHECKPOINT SKIPS (a track cut). Off as shipped, like every scoring rule: a
-  -- cut then leaves the car armed on the gate it missed until it drives back.
-  -- On, the car is moved on past the gate it crossed, and the skip costs a
-  -- warning, then the penalty: 'time' (seconds on the race time), 'lift' (lift
-  -- off the throttle for liftSeconds within liftWindow seconds of green
-  -- running, or the time instead) or 'liftAndTime' (both).
-  enableCheckpointSkipPenalty   = false,
-  checkpointSkipWarningsAllowed = 1,      -- warnings before penalties; 0 = none
-  checkpointSkipPenaltyType     = 'time', -- 'time' | 'lift' | 'liftAndTime'
-  checkpointSkipPenaltySeconds  = 5,      -- per penalised skip, and per unserved lift
-  checkpointSkipLiftSeconds     = 3,      -- seconds off the throttle per penalised skip
-  checkpointSkipLiftWindow      = 30,     -- seconds of green running to serve a lift
-  -- Penalty seconds served in a pit stall: 'off' (they go on the race time),
-  -- 'optional' (a stop may clear them) or 'required' (a stop within pitLaps
-  -- laps, or disqualified at the flag).
-  checkpointSkipPitServe        = 'off',
-  checkpointSkipPitLaps         = 3,
-  -- What a lift not served in its window becomes: 'time' (the seconds above)
-  -- or 'black' (a black flag; the seconds where the layout has no stalls).
-  checkpointSkipLiftUnserved    = 'time',
-  -- MANDATORY PIT STOPS in a race: how many (0 = off), at most one per lap,
-  -- and what a finisher short of them gets: 'dsq' (disqualified at the flag)
-  -- or 'time' (pitStopPenaltySeconds per missing stop). Needs stalls.
-  pitStopsRequired      = 0,
-  pitStopMissed         = 'dsq',
-  pitStopPenaltySeconds = 30,
-  -- A JOKER RUN AFTER THE FIRST in a race: 'time' (jokerExtraSeconds on the
-  -- race time for each one, 0 = no penalty) or 'dsq' (disqualified at the flag).
-  jokerExtra            = 'time',
-  jokerExtraSeconds     = 30,
-  -- The joker open on racing lap 1 as well. Off, lap 1 is closed to it.
-  jokerLap1             = false,
-  -- A FREE START: the grid is not frozen through the countdown, so a driver
-  -- holds the car on the brakes and launches on GO. Rolling off before GO is a
-  -- jump start: 'time' (jumpStartSeconds on the race time) or 'joker' (the
-  -- joker owed twice, time where the race cannot take both). Races only.
-  freeStart             = false,
-  jumpStartPenalty      = 'time',
-  jumpStartSeconds      = 5,
-  -- A RESET PENALTY in a race, off as shipped. A reset under green costs
-  -- resetPenaltySeconds on the race time, served in a pit stall as
-  -- resetPenaltyServe says: 'required' (within resetPenaltyLaps laps, or
-  -- disqualified at the flag), 'optional' or 'off' (on the race time). Under a
-  -- caution with resetPenaltyTail on, it costs the tail of the car's own lap
-  -- instead, and so do resets in the resetTailBefore seconds before the call:
-  -- the crash that brought the caution out.
-  resetPenalty          = false,
-  resetPenaltySeconds   = 5,
-  resetPenaltyServe     = 'required',
-  resetPenaltyLaps      = 1,
-  resetPenaltyTail      = true,
-  resetTailBefore       = 10,
-  -- ASSIGNED PIT STALLS (Teams panel): a driver with a stall of their own who
-  -- stops in another driver's is held this many seconds longer, in a race or
-  -- qualifying. 0 turns it off. A stall nobody has is free for anyone.
-  pitWrongStallSeconds  = 5,
-  -- PIT SERVICES: a stop holds for what the driver chose to have done (the
-  -- racer app, or a key). Repair is BeamNG's reset, and so is the fix for a
-  -- flat, so a stop also pays for what a reset fixes: the repair on a damaged
-  -- car, a tire for each flat. pitTireSeconds is per tire changed,
-  -- pitTireSetSeconds a whole set at once. Fuel fills every tank and battery:
-  -- pitFuelSeconds once any goes in, plus pitFuelTankSeconds for a whole
-  -- tank, prorated. 0 is free. pitFuelLimit: the most fuel, in liters, a stop
-  -- fills a car to, every fuel tank together (not batteries); a car already
-  -- holding more keeps it. 0 is no limit.
-  pitRepairSeconds      = 5,
-  pitTireSeconds        = 1.5,
-  pitTireSetSeconds     = 6,
-  pitFuelSeconds        = 2,
-  pitFuelTankSeconds    = 15,
-  pitFuelLimit          = 0,
-  -- What a driver may pit for. With repairs off nothing resets a car at a
-  -- stop, so a flat stays flat. pitTireChange: how finely tires may be
-  -- changed with tire wear on, 'set' (all of them), 'pair' (or fronts, rears,
-  -- lefts, rights) or 'single' (or one tire).
-  pitAllowFuel          = true,
-  pitAllowTires         = true,
-  pitAllowRepair        = true,
-  pitTireChange         = 'single',
-  -- Race control's strategy: every stop gets every allowed service, all four
-  -- tires, and drivers cannot change it.
-  pitLockPlan           = false,
-  -- TIRE WEAR: every driver's own tires wear as they are worked and lose grip,
-  -- in and out of sessions. tireWearRate is how fast (100 normal, 200 twice
-  -- as fast), tireWearGrip the grip a worn-out tire keeps (%), tireWearFlat
-  -- whether a tire worn to 0% goes flat. TIRE WARM-UP:
-  -- tires grip less cold and warm as they are worked; tireWarmupRate how much
-  -- heat sliding makes (100 normal), tireColdGrip the grip of a cold tire (%). Fresh tires are cold.
-  tireWear              = false,
-  tireWearRate          = 100,
-  tireWearGrip          = 85,
-  tireWearFlat          = false,
-  tireWarmup            = false,
-  tireWarmupRate        = 100,
-  tireColdGrip          = 90,
-  -- A reset during a session or practice fits fresh, cold tires too. Off, wear
-  -- and heat stay through it. Outside them a reset always does.
-  tireResetFresh        = false,
-  -- With warm-up on: hot brakes warm the tires.
-  tireBrakeHeat         = false,
-  -- With wear and warm-up on: an overheated tire wears faster.
-  tireHeatWear          = false,
-  -- With warm-up on: a tire above its working heat loses grip, down to
-  -- tireHotGrip (%).
-  tireOverheat          = false,
-  tireHotGrip           = 85,
-  -- Drivers may set their own car's front and rear brake cooling.
-  brakeCooling          = false,
-  -- Drivers may switch every tire feature above off for their own car between
-  -- events (no session, no started practice). Every event runs on the above.
-  tireOptOut            = false,
-  -- Furthest ahead (gates) a crossing still counts as a skip; further is
-  -- ignored, as it always was. config.json only, never the panel.
-  checkpointSkipMaxGates        = 2,
-
-  -- BLACK FLAGS, raised by race control or an unserved lift: stop in a pit
-  -- stall for blackFlagSeconds on top of the usual stop, within blackFlagLaps
-  -- laps, or be disqualified. Needs stalls on the loaded layout.
-  blackFlagSeconds = 10,
-  blackFlagLaps    = 3,
-
-  -- THE BLUE FLAG: shown within blueFlagWithin seconds, cleared past
-  -- blueFlagClear. Two numbers, so a car hovering at one threshold does not make
-  -- the flag strobe. blueFlags is the admin's switch (Race settings).
-  -- blueFlagRearm: seconds a car's flag stays down once it cleared, so two cars
-  -- side by side do not light it again with every swap of the order.
-  blueFlags      = true,
-  blueFlagWithin = 2.0,
-  blueFlagClear  = 4.0,
-  blueFlagRearm  = 8,
-
-  -- Qualifying, as a session starts.
-  qualiLapLimit  = 0,        -- timed laps per driver, 0 = unlimited
-  qualiTimeLimit = 0,        -- seconds, 0 = no limit
-  finalLapGrace  = 180,      -- seconds a final lap may take before it is closed
-
-  -- Reset ghosting.
-  ghostOnReset     = true,
-  ghostMinSeconds  = 5.0,
-  ghostMaxSeconds  = 15.0,
-
-  -- The standing-start hold.
-  holdTolerance    = 0.5,    -- meters a held car may drift off its slot
-  holdCorrectEvery = 0.5,    -- seconds between corrections for one driver
-
-  -- ADVANCED: plugin behaviour, with limits that keep a typo from becoming a hang.
-  tickMs          = 100,     -- server clock resolution
-  pushEveryTicks  = 3,       -- broadcasts are one in this many ticks
-  maxTotalLaps    = 500,
-  maxResetLimit   = 99,
-  maxHeats        = 12,      -- ceiling on the heat count, so a typo is not a hang
-  maxQualiLaps    = 99,
-  maxQualiTime    = 7200,    -- seconds (2 h)
-  maxRaceTime     = 21600,   -- seconds (6 h), so an endurance race is expressible
-  unlimitedResets = -1,      -- the sentinel, not a preference: do not change
-
-  -- Forming a grid, a derby form-up and a drag pass call the drivers, and each
-  -- presses Ready to be placed. false places everyone at once (pre-0.17.2).
-  readyCheck      = true,
-
-  -- WHERE RESULTS GO as a race, derby or drag tournament closes: a file in the
-  -- server's results folder, and a copy to the PC of every admin logged in. Both
-  -- OFF as shipped, so an admin chooses (the Admin panel's Save results row).
-  -- Discord is its own setting, in Data/discord.json.
-  saveResultsOnServer = false,
-  copyResultsToAdmins = false,
-  -- Every lap and a lap chart, at the end of each race's results file (laps.lua).
-  lapsInResults       = true,
-
-  -- Map switching and voting. See maps.lua.
-  mapRestart      = 'auto',  -- auto | watch | relaunch | exit | manual
-  mapRestartGrace = 90,      -- seconds to wait for an outside restart (watch)
-  mapVoting       = true,    -- drivers may call a map vote; admins always can
-  mapVotePercent  = 60,      -- share of everyone connected who must vote yes
-
-  -- THE SERVER GOES ONLINE BY ITSELF only with this on: update checks, Update
-  -- and restart, Discord posts. Off as shipped: a game host cut a server off the
-  -- internet after its startup update check, BeamMP's player login included, and
-  -- nothing tells such a host apart. The Admin panel's Online features row sets
-  -- it too (admin tier, asks first, saved here): RM_onSetOnlineFeatures.
-  onlineFeatures  = false,
-  -- Updates from GitHub. See update.lua. false never contacts GitHub at all.
-  updateCheck     = true,
-  updateRepo      = 'Ashes-to-Light-Studios/Phoenix-Race-Manager-for-BeamMP',  -- owner/name
-}
 -- Forward declarations: the layout store's validators are needed by the grid
 -- hold code above them.
 local sanitizeCheckpoints
@@ -326,7 +41,7 @@ local sanitizeBranches
 -- ---------------------------------------------------------------------------
 -- State
 -- ---------------------------------------------------------------------------
-local race = {
+local race = {   -- and every race rule beside these (settings.RULES, below)
   phase        = 'waiting',  -- waiting | grid | countdown | qualifying | racing | finished
   -- Which session the ONE lifecycle is running: only the lap target and how a
   -- lap is scored differ.
@@ -334,24 +49,6 @@ local race = {
   -- Display names on BeamMP nametags too. Off by default (RM_onSetNametags).
   nametags     = false,
   time         = 0.0,        -- seconds since GO (advanced by RM_Tick while a session runs)
-  totalLaps    = CFG.totalLaps,
-  maxResets    = CFG.unlimitedResets,  -- vehicle resets allowed per driver per session
-  resetMode    = 'inplace',  -- what a legal reset does: 'inplace' | 'checkpoint'
-  resetRefuel  = true,       -- a reset refuels (BeamNG's own), or keeps the fuel
-  jokerEnabled = false,      -- rallycross joker lap required exactly once per race
-  jokerExtra        = CFG.jokerExtra,         -- a second run: 'time' | 'dsq'
-  jokerExtraSeconds = CFG.jokerExtraSeconds,  -- per extra run under 'time'
-  jokerLap1         = CFG.jokerLap1,          -- the joker open on racing lap 1
-  freeStart         = CFG.freeStart,          -- no freeze through the countdown
-  jumpStartPenalty  = CFG.jumpStartPenalty,   -- 'time' | 'joker'
-  jumpStartSeconds  = CFG.jumpStartSeconds,
-  -- The reset penalty (race.resetPenaltyFor): see CFG.resetPenalty.
-  resetPenalty        = CFG.resetPenalty,
-  resetPenaltySeconds = CFG.resetPenaltySeconds,
-  resetPenaltyServe   = CFG.resetPenaltyServe,   -- 'required' | 'optional' | 'off'
-  resetPenaltyLaps    = CFG.resetPenaltyLaps,
-  resetPenaltyTail    = CFG.resetPenaltyTail,    -- under caution: the tail instead
-  resetTailBefore     = CFG.resetTailBefore,     -- seconds before a call that count
   -- ---------------------------------------------------------------------
   -- THE PACE LAP
   -- ---------------------------------------------------------------------
@@ -360,7 +57,6 @@ local race = {
   -- that care. Mechanically a pace lap is an OUT LAP (outLapOwed): per driver,
   -- so the green falls once for everyone and each driver's own crossing starts
   -- their race.
-  paceLap      = CFG.paceLap,
   pacing       = false,
   -- Has the leader got away from the line yet (CFG.paceArmAt)?
   paceArmed    = false,
@@ -389,42 +85,18 @@ local race = {
   -- Order cars have taken the line since the caution went official: the frozen
   -- order within a lap.
   cautionSeq   = 0,
-  -- The free pass: the admin's switch, and the driver awarded it this caution
-  -- (ONE per caution).
-  luckyDog     = CFG.luckyDog,
+  -- The driver awarded the free pass this caution (ONE per caution).
   cautionLucky = nil,
-  -- Laps back: the admin's switch. Every lapped car, every caution.
-  lapsBack     = CFG.lapsBack,
-  -- Blue flags: the admin's switch. Off, nobody is shown one.
-  blueFlags    = CFG.blueFlags,
-  -- 'line' or 'call' (CFG.cautionMode). Fixed for a caution once it is out.
-  cautionMode  = CFG.cautionMode,
-  -- The caution speed and its warning (CFG.cautionSpeed). Never locked: it
-  -- scores nothing.
-  cautionSpeed     = CFG.cautionSpeed,
-  cautionSpeedUnit = CFG.cautionSpeedUnit,
-  cautionSpeedWarn = CFG.cautionSpeedWarn,
-  cautionSpeedLimiter = CFG.cautionSpeedLimiter,
-  cautionSpeedLeader  = CFG.cautionSpeedLeader,
-  cautionCatchGap     = CFG.cautionCatchGap,
-  cautionLeaderOnly   = CFG.cautionLeaderOnly,
-  -- The pit lane speed and its limiter (CFG.pitSpeed). Never locked either.
-  pitSpeed        = CFG.pitSpeed,
-  pitSpeedUnit    = CFG.pitSpeedUnit,
-  pitSpeedLimiter = CFG.pitSpeedLimiter,
-  pitLaneRadius   = CFG.pitLaneRadius,
   -- Laps run under every caution this race, for the results file (cautionLaps
   -- is the current caution's alone, which the panel shows).
   cautionLapsTotal = 0,
-  -- The rule (CFG.cautionLastLaps), and the laps this race has had added to
-  -- its distance: extraCaution by it, the rest (extraLaps - extraCaution) by
-  -- race control's +1 / -1. Both cleared as a session starts.
-  cautionLastLaps  = CFG.cautionLastLaps,
+  -- The laps this race has had added to its distance: extraCaution by
+  -- cautionLastLaps, the rest (extraLaps - extraCaution) by race control's
+  -- +1 / -1. Both cleared as a session starts.
   extraLaps        = 0,
   extraCaution     = 0,
-  -- Green-white-checkered (CFG.gwcAttempts): restarts it may take, restarts
-  -- taken this race, and the laps it added (inside extraLaps).
-  gwcAttempts      = CFG.gwcAttempts,
+  -- Green-white-checkered: restarts taken this race, and the laps it added
+  -- (inside extraLaps).
   gwcTried         = 0,
   extraGwc         = 0,
   -- The leader's lap when the caution was called: green until the call, so its
@@ -433,54 +105,9 @@ local race = {
   -- The lap restartWatch dropped the green on, short of the line, until the
   -- leader completes it: a lap under caution, as at the line.
   restartLap       = nil,
-  -- ---------------------------------------------------------------------
-  -- CHECKPOINT SKIPS: the live rules (CFG holds the boot defaults). Locked
-  -- while a session is under way (RM_onSetCheckpointSkip). The look-ahead
-  -- window stays CFG.checkpointSkipMaxGates: config.json only.
-  -- ---------------------------------------------------------------------
-  enableCheckpointSkipPenalty   = CFG.enableCheckpointSkipPenalty,
-  checkpointSkipWarningsAllowed = CFG.checkpointSkipWarningsAllowed,
-  checkpointSkipPenaltyType     = CFG.checkpointSkipPenaltyType,
-  checkpointSkipPenaltySeconds  = CFG.checkpointSkipPenaltySeconds,
-  checkpointSkipLiftSeconds     = CFG.checkpointSkipLiftSeconds,
-  checkpointSkipLiftWindow      = CFG.checkpointSkipLiftWindow,
-  checkpointSkipPitServe        = CFG.checkpointSkipPitServe,
-  checkpointSkipPitLaps         = CFG.checkpointSkipPitLaps,
-  checkpointSkipLiftUnserved    = CFG.checkpointSkipLiftUnserved,
-  blackFlagSeconds              = CFG.blackFlagSeconds,
-  blackFlagLaps                 = CFG.blackFlagLaps,
   -- Black flags and disqualifications this session, for the results file:
   -- { lap, name, what }. Cleared with the grid.
   stewardLog = {},
-  pitStopsRequired      = CFG.pitStopsRequired,
-  pitStopMissed         = CFG.pitStopMissed,
-  pitStopPenaltySeconds = CFG.pitStopPenaltySeconds,
-  pitWrongStallSeconds  = CFG.pitWrongStallSeconds,
-  pitRepairSeconds      = CFG.pitRepairSeconds,
-  pitTireSeconds        = CFG.pitTireSeconds,
-  pitFuelSeconds        = CFG.pitFuelSeconds,
-  pitFuelTankSeconds    = CFG.pitFuelTankSeconds,
-  pitFuelLimit          = CFG.pitFuelLimit,
-  pitTireSetSeconds     = CFG.pitTireSetSeconds,
-  pitAllowFuel          = CFG.pitAllowFuel,
-  pitAllowTires         = CFG.pitAllowTires,
-  pitAllowRepair        = CFG.pitAllowRepair,
-  pitTireChange         = CFG.pitTireChange,
-  pitLockPlan           = CFG.pitLockPlan,
-  tireWear              = CFG.tireWear,
-  tireWearRate          = CFG.tireWearRate,
-  tireWearGrip          = CFG.tireWearGrip,
-  tireWearFlat          = CFG.tireWearFlat,
-  tireWarmup            = CFG.tireWarmup,
-  tireWarmupRate        = CFG.tireWarmupRate,
-  tireColdGrip          = CFG.tireColdGrip,
-  tireResetFresh        = CFG.tireResetFresh,
-  tireBrakeHeat         = CFG.tireBrakeHeat,
-  tireHeatWear          = CFG.tireHeatWear,
-  tireOverheat          = CFG.tireOverheat,
-  tireHotGrip           = CFG.tireHotGrip,
-  brakeCooling          = CFG.brakeCooling,
-  tireOptOut            = CFG.tireOptOut,
   -- The mandatory pit stop rule as the race started under it (set at GO):
   -- { required, missed, seconds }. required 0 is no rule. Counting, the
   -- ruling at the flag and the results file read this, not the settings.
@@ -507,21 +134,10 @@ local race = {
   -- ---------------------------------------------------------------------
   -- THE HEAT PROGRAM
   -- ---------------------------------------------------------------------
-  -- Several short heats then a feature; a heat IS an ordinary race run by a
-  -- subset of the field.
-  --   heatCount     heats in the night; 0 = no program and every rule inert
-  --   heatTransfer  drivers who transfer from each heat, ahead of the rest
   --   heatCurrent   heat being set up or run; 0 = the feature (or a race)
   --   heatsDrawn    whether the field has been split
-  --   heatLaps      laps a heat runs; 0 = the race's distance
-  --   heatDraw      what the serpentine draw is seeded on: 'quali' (default,
-  --                 spreads the quick drivers), 'random', or 'points'
-  heatCount    = 0,
-  heatTransfer = 0,
   heatCurrent  = 0,
   heatsDrawn   = false,
-  heatLaps     = CFG.heatLaps,
-  heatDraw     = 'quali',
   -- race.time at the green. The session clock is never wound back (ghost end
   -- times are on it); the pace lap is subtracted where it must not count.
   greenAt      = 0.0,
@@ -531,16 +147,8 @@ local race = {
   -- the session goes yellow and back to green with nothing ended. Advisory: it
   -- is shown, announced and recorded, and polices nothing.
   flag         = 'green',
-  -- Race entry: 'all' (default) grids everyone connected, 'join' only those who
-  -- pressed Join Race. 'all' fails safe: a wrong 'join' grids nobody, a wrong
-  -- 'all' is undone with Leave.
-  -- How the grid is filled: quali, reverse, random, custom (RM_SetDriverGrid),
-  -- heats, points, pointsrev.
-  gridMode     = 'quali',
   startSlots   = 0,          -- start positions the loaded track layout has
-  -- Ready check: forming the grid gives each driver a slot, placed when they
-  -- press Ready. gridSize is the last slot handed out (a late arrival goes last).
-  readyCheck   = CFG.readyCheck,
+  -- The last slot handed out on the grid (a late arrival goes last).
   gridSize     = 0,
   -- A point-to-point sprint stage: driven once, the last gate a finish.
   pointToPoint = false,
@@ -566,10 +174,8 @@ local race = {
   endsAt       = nil,
   endReason    = nil,
   endDelay     = 5,
-  -- THE FINISH COUNTDOWN (CFG.finishAfter / finishTimer): `closeAt` is the
-  -- race.time the race closes at, nil until enough cars are home. Races only.
-  finishAfter  = CFG.finishAfter,
-  finishTimer  = CFG.finishTimer,
+  -- THE FINISH COUNTDOWN (finishAfter, finishTimer): `closeAt` is the race.time
+  -- the race closes at, nil until enough cars are home. Races only.
   closeAt      = nil,
   -- A car has taken the checkered flag at the line: a timed race's clock is
   -- moot from here, and End Race classifies the cars still out.
@@ -590,29 +196,9 @@ local race = {
   -- Where the start positions are, { x, y, z, hx, hy } per slot: reported by a
   -- client or set from a loaded layout. Policing the hold needs coordinates.
   startPositions = {},
-  -- START FROM THE PIT STALLS, per session kind: stall n is Pn. Only when the
-  -- loaded layout has a stall for every driver and the pit start's first
-  -- checkpoint runs between none of them (race.pitGridProblem); otherwise
-  -- the track grid, and chat says why. Not saved: off after a restart, as the
-  -- other session switches are.
-  qualiFromPits  = false,
-  raceFromPits   = false,
-  -- Which car starts in which stall: 'grid' (stall n is Pn) or 'assigned'
-  -- (each car in its own, race.pitStartPlan). Per session kind.
-  qualiPitOrder  = 'grid',
-  racePitOrder   = 'grid',
   -- Which grid the field was formed on: 'grid' (the start positions) or
   -- 'pits' (the stalls). Decided by formGrid, read by the hold and late calls.
   gridKind       = 'grid',
-  -- Qualifying session rules.
-  ghostQuali     = false,    -- rivals are ghosts during qualifying
-  ghostQualiInvisible = false, -- ...switched off instead of see-through
-  -- BeamNG's drafting (core_interAero), which every client runs for its own
-  -- car. Locked while a session is under way, as tire wear is.
-  drafting       = true,
-  -- qualiLapLimit counts TIMED laps: the out lap is extra.
-  qualiLapLimit  = 0,        -- timed laps allowed per driver (0 = unlimited)
-  qualiTimeLimit = 0,        -- seconds the session runs for (0 = unlimited)
   qualiTime      = 0.0,      -- seconds elapsed in the current quali session
   -- Did the qualifying behind the board give an out lap away? A RECORD for the
   -- results file, written after the live rule has moved on.
@@ -644,16 +230,11 @@ local race = {
   --   finalLap     the NEXT crossing is terminal for all: qualifying's expired
   --                clock, and a timed race whose leader never came back. A race
   --                won normally never sets it (the finish countdown ends those)
-  -- raceMode names which limits are live (endurance has both):
-  --   'laps'       a fixed distance; raceTimeLimit is 0
-  --   'timed'      a clock plus one lap; totalLaps is inert
-  --   'endurance'  whichever comes first
-  raceMode       = 'laps',
-  raceTimeLimit  = CFG.raceTimeLimit,
   raceExpired    = false,    -- clock out, waiting on the leader
   raceExpiredAt  = nil,      -- race.time it expired, for the stuck-field valve
   lastLapNum     = nil,      -- the lap number that is the final one
 }
+for _, s in ipairs(require('settings').RULES) do race[s[1]] = s.default end
 local players = {}          -- [playerID] = per-player record
 
 -- Release a frozen caution order. Declared beside `players`: finishSession,
@@ -10046,144 +9627,22 @@ local function applyConfigTable(data)
     local list = auth.cleanList(data[key], key)
     if list then CFG[key] = list; applied = applied + 1 end
   end
-  num('totalLaps', 1, CFG.maxTotalLaps)
-  num('maxResets', -1, CFG.maxResetLimit)
-  str('resetMode', { inplace = true, checkpoint = true })
-  bool('resetRefuel')
-  bool('nametags')
-  num('countdownFrom', 1, 60)
-  num('endDelay', 0, 120)
-  num('lapTimeSlack', 0, 60)
-  num('finishAfter', 1, 99)
-  num('finishTimer', 0, 3600)
-  bool('paceLap')
-  -- paceGreenAt is bounded below paceArmAt (see the ordering checks below).
-  num('paceGreenAt', 1, 100)
-  num('paceReadyAt', 1, 2000)
-  num('paceGreenNear', 0.5, 1000)
-  num('paceGreenFar', 0.5, 1000)
-  num('paceArmAt', 20, 1000)
-  bool('luckyDog')
-  bool('lapsBack')
-  bool('blueFlags')
-  num('blueFlagRearm', 0, 120)
-  num('cautionLastLaps', 0, 50)
-  num('gwcAttempts', 0, 10)
-  str('cautionMode', { line = true, call = true })
-  num('cautionSpeed', 10, 200)
-  str('cautionSpeedUnit', { mph = true, kmh = true })
-  bool('cautionSpeedWarn')
-  bool('cautionSpeedLimiter')
-  bool('cautionSpeedLeader')
-  num('cautionCatchGap', 10, 200)
-  bool('cautionLeaderOnly')
-  num('pitSpeed', 10, 200)
-  str('pitSpeedUnit', { mph = true, kmh = true })
-  bool('pitSpeedLimiter')
-  num('pitLaneRadius', 5, 100)
-  -- 0 means a heat runs the race distance.
-  num('heatLaps', 0, CFG.maxTotalLaps)
-  bool('enableCheckpointSkipPenalty')
-  num('checkpointSkipWarningsAllowed', 0, 99)
-  str('checkpointSkipPenaltyType', { time = true, lift = true, liftAndTime = true })
-  num('checkpointSkipPenaltySeconds', 0.5, 300)
-  num('checkpointSkipLiftSeconds', 0.5, 30)
-  num('checkpointSkipLiftWindow', 5, 300)
-  num('checkpointSkipMaxGates', 1, 5)
-  str('checkpointSkipPitServe', { off = true, optional = true, required = true })
-  num('checkpointSkipPitLaps', 1, 20)
-  str('checkpointSkipLiftUnserved', { time = true, black = true })
-  num('blackFlagSeconds', 0, 120)
-  num('blackFlagLaps', 1, 20)
-  num('pitStopsRequired', 0, 10)
-  str('pitStopMissed', { dsq = true, time = true })
-  num('pitStopPenaltySeconds', 1, 600)
-  num('pitWrongStallSeconds', 0, 60)
-  num('pitRepairSeconds', 0, 120)
-  num('pitTireSeconds', 0, 30)
-  num('pitFuelSeconds', 0, 60)
-  num('pitFuelTankSeconds', 0, 300)
-  num('pitFuelLimit', 0, 2000)
-  num('pitTireSetSeconds', 0, 60)
-  bool('pitAllowFuel')
-  bool('pitAllowTires')
-  bool('pitAllowRepair')
-  str('pitTireChange', { set = true, pair = true, single = true })
-  bool('pitLockPlan')
-  bool('tireWear')
-  num('tireWearRate', 10, 1000)
-  num('tireWearGrip', 50, 99)
-  bool('tireWearFlat')
-  bool('tireWarmup')
-  num('tireWarmupRate', 25, 400)
-  num('tireColdGrip', 50, 99)
-  bool('tireResetFresh')
-  bool('tireBrakeHeat')
-  bool('tireHeatWear')
-  bool('tireOverheat')
-  num('tireHotGrip', 50, 99)
-  bool('brakeCooling')
-  bool('tireOptOut')
-  str('jokerExtra', { dsq = true, time = true })
-  num('jokerExtraSeconds', 0, 300)
-  bool('jokerLap1')
-  bool('freeStart')
-  str('jumpStartPenalty', { time = true, joker = true })
-  num('jumpStartSeconds', 0, 60)
-  bool('resetPenalty')
-  num('resetPenaltySeconds', 0, 60)
-  str('resetPenaltyServe', { required = true, optional = true, off = true })
-  num('resetPenaltyLaps', 1, 20)
-  bool('resetPenaltyTail')
-  num('resetTailBefore', 0, 60)
-  CFG.resetPenaltySeconds   = race.halfStep(CFG.resetPenaltySeconds, 0, 60)
-  CFG.resetPenaltyLaps      = math.floor(CFG.resetPenaltyLaps)
-  CFG.resetTailBefore       = math.floor(CFG.resetTailBefore)
-  CFG.jokerExtraSeconds     = race.halfStep(CFG.jokerExtraSeconds, 0, 300)
-  CFG.jumpStartSeconds      = race.halfStep(CFG.jumpStartSeconds, 0, 60)
-  CFG.pitStopsRequired      = math.floor(CFG.pitStopsRequired)
-  CFG.pitStopPenaltySeconds = race.halfStep(CFG.pitStopPenaltySeconds, 1, 600)
-  CFG.pitWrongStallSeconds  = race.halfStep(CFG.pitWrongStallSeconds, 0, 60)
-  CFG.pitRepairSeconds      = race.halfStep(CFG.pitRepairSeconds, 0, 120)
-  CFG.pitTireSeconds        = race.halfStep(CFG.pitTireSeconds, 0, 30)
-  CFG.pitFuelSeconds        = race.halfStep(CFG.pitFuelSeconds, 0, 60)
-  CFG.pitFuelTankSeconds    = race.halfStep(CFG.pitFuelTankSeconds, 0, 300)
-  CFG.pitFuelLimit          = math.floor(CFG.pitFuelLimit + 0.5)
-  CFG.pitTireSetSeconds     = race.halfStep(CFG.pitTireSetSeconds, 0, 60)
-  CFG.tireWearRate          = math.floor(CFG.tireWearRate + 0.5)
-  CFG.tireWearGrip          = math.floor(CFG.tireWearGrip + 0.5)
-  CFG.tireWarmupRate        = math.floor(CFG.tireWarmupRate + 0.5)
-  CFG.tireColdGrip          = math.floor(CFG.tireColdGrip + 0.5)
-  CFG.tireHotGrip           = math.floor(CFG.tireHotGrip + 0.5)
-  -- Whole numbers where a count is meant, and half seconds where a time is.
-  CFG.blackFlagSeconds              = math.floor(CFG.blackFlagSeconds)
-  CFG.blackFlagLaps                 = math.floor(CFG.blackFlagLaps)
-  CFG.checkpointSkipPitLaps         = math.floor(CFG.checkpointSkipPitLaps)
-  CFG.checkpointSkipWarningsAllowed = math.floor(CFG.checkpointSkipWarningsAllowed)
-  CFG.checkpointSkipLiftWindow      = math.floor(CFG.checkpointSkipLiftWindow)
-  CFG.checkpointSkipMaxGates        = math.floor(CFG.checkpointSkipMaxGates)
-  CFG.checkpointSkipPenaltySeconds  = race.halfStep(CFG.checkpointSkipPenaltySeconds, 0.5, 300)
-  CFG.checkpointSkipLiftSeconds     = race.halfStep(CFG.checkpointSkipLiftSeconds, 0.5, 30)
-  num('blueFlagWithin', 0.2, 60)
-  num('blueFlagClear', 0.2, 120)
-  num('qualiLapLimit', 0, CFG.maxQualiLaps)
-  num('qualiTimeLimit', 0, CFG.maxQualiTime)
-  num('finalLapGrace', 10, 3600)
-  bool('ghostOnReset')
-  num('ghostMinSeconds', 0, 120)
-  num('ghostMaxSeconds', 0, 300)
-  num('holdTolerance', 0.1, 10)
-  num('holdCorrectEvery', 0.05, 5)
-  bool('readyCheck')
-  bool('saveResultsOnServer')
-  bool('copyResultsToAdmins')
-  bool('lapsInResults')
-  str('mapRestart',{ auto = true, watch = true, relaunch = true, exit = true, manual = true })
-  num('mapRestartGrace', 10, 3600)
-  bool('mapVoting')
-  num('mapVotePercent', 1, 100)
-  bool('onlineFeatures')
-  bool('updateCheck')
+  for _, s in ipairs(require('settings').CONFIG) do
+    local key, kind = s[1], s[2]
+    if kind == 'bool' then
+      bool(key)
+    elseif type(kind) == 'table' then
+      str(key, kind)
+    elseif kind ~= 'own' then
+      local lo, hi = CFG[s[3]] or s[3], CFG[s[4]] or s[4]
+      num(key, lo, hi)
+      if kind == 'half' then
+        CFG[key] = race.halfStep(CFG[key], lo, hi)
+      elseif kind == 'int' then
+        CFG[key] = math.floor(CFG[key])   -- as rules.lua's clean() has it
+      end
+    end
+  end
   -- owner/name and nothing else: it becomes part of a URL a download job runs.
   if type(data.updateRepo) == 'string' then
     local repo = data.updateRepo
@@ -10231,140 +9690,15 @@ local function applyConfigTable(data)
       .. 'blueFlagWithin or the flag strobes; raised it to %.1fs',
       CFG.blueFlagClear))
   end
-  -- The rules only rules.lua lists (the hit rules).
-  for _, s in ipairs(race.rules and race.rules.OWN or {}) do
-    local key, lo, hi = s[1], s[3], s[4]
-    if s[2] == 'bool' then
-      bool(key)
-    else
-      num(key, lo, hi)
-      CFG[key] = s[2] == 'half' and race.halfStep(CFG[key], lo, hi) or math.floor(CFG[key] + 0.5)
-    end
-  end
   return applied
 end
 
 -- What config.json should say, defined once for the writer and the "already
 -- this?" test in loadConfigFromDisk (a mismatch would rewrite it every boot).
 local function configFileText()
-  local t = {
-    adminPassword  = CFG.adminPassword,
-    -- Written even when empty, so the tier can be found.
-    moderatorPassword = CFG.moderatorPassword,
-    -- Written even when empty, so the lists can be found.
-    admins         = CFG.admins,
-    moderators     = CFG.moderators,
-    totalLaps      = CFG.totalLaps,
-    maxResets      = CFG.maxResets,
-    resetMode      = CFG.resetMode,
-    resetRefuel    = CFG.resetRefuel,
-    nametags       = CFG.nametags,
-    countdownFrom  = CFG.countdownFrom,
-    endDelay       = CFG.endDelay,
-    lapTimeSlack   = CFG.lapTimeSlack,
-    finishAfter    = CFG.finishAfter,
-    finishTimer    = CFG.finishTimer,
-    paceLap        = CFG.paceLap,
-    paceGreenAt    = CFG.paceGreenAt,
-    paceReadyAt    = CFG.paceReadyAt,
-    paceGreenNear  = CFG.paceGreenNear,
-    paceGreenFar   = CFG.paceGreenFar,
-    paceArmAt      = CFG.paceArmAt,
-    luckyDog       = CFG.luckyDog,
-    lapsBack       = CFG.lapsBack,
-    cautionMode    = CFG.cautionMode,
-    cautionSpeed     = CFG.cautionSpeed,
-    cautionSpeedUnit = CFG.cautionSpeedUnit,
-    cautionSpeedWarn = CFG.cautionSpeedWarn,
-    cautionSpeedLimiter = CFG.cautionSpeedLimiter,
-    cautionSpeedLeader  = CFG.cautionSpeedLeader,
-    cautionCatchGap     = CFG.cautionCatchGap,
-    cautionLeaderOnly   = CFG.cautionLeaderOnly,
-    pitSpeed         = CFG.pitSpeed,
-    pitSpeedUnit     = CFG.pitSpeedUnit,
-    pitSpeedLimiter  = CFG.pitSpeedLimiter,
-    pitLaneRadius    = CFG.pitLaneRadius,
-    cautionLastLaps  = CFG.cautionLastLaps,
-    gwcAttempts      = CFG.gwcAttempts,
-    heatLaps       = CFG.heatLaps,
-    enableCheckpointSkipPenalty   = CFG.enableCheckpointSkipPenalty,
-    checkpointSkipWarningsAllowed = CFG.checkpointSkipWarningsAllowed,
-    checkpointSkipPenaltyType     = CFG.checkpointSkipPenaltyType,
-    checkpointSkipPenaltySeconds  = CFG.checkpointSkipPenaltySeconds,
-    checkpointSkipLiftSeconds     = CFG.checkpointSkipLiftSeconds,
-    checkpointSkipLiftWindow      = CFG.checkpointSkipLiftWindow,
-    checkpointSkipPitServe        = CFG.checkpointSkipPitServe,
-    checkpointSkipPitLaps         = CFG.checkpointSkipPitLaps,
-    checkpointSkipLiftUnserved    = CFG.checkpointSkipLiftUnserved,
-    checkpointSkipMaxGates        = CFG.checkpointSkipMaxGates,
-    blackFlagSeconds              = CFG.blackFlagSeconds,
-    blackFlagLaps                 = CFG.blackFlagLaps,
-    pitStopsRequired      = CFG.pitStopsRequired,
-    pitStopMissed         = CFG.pitStopMissed,
-    pitStopPenaltySeconds = CFG.pitStopPenaltySeconds,
-    pitWrongStallSeconds  = CFG.pitWrongStallSeconds,
-    pitRepairSeconds      = CFG.pitRepairSeconds,
-    pitTireSeconds        = CFG.pitTireSeconds,
-    pitFuelSeconds        = CFG.pitFuelSeconds,
-    pitFuelTankSeconds    = CFG.pitFuelTankSeconds,
-    pitFuelLimit          = CFG.pitFuelLimit,
-    pitTireSetSeconds     = CFG.pitTireSetSeconds,
-    pitAllowFuel          = CFG.pitAllowFuel,
-    pitAllowTires         = CFG.pitAllowTires,
-    pitAllowRepair        = CFG.pitAllowRepair,
-    pitTireChange         = CFG.pitTireChange,
-    pitLockPlan           = CFG.pitLockPlan,
-    tireWear              = CFG.tireWear,
-    tireWearRate          = CFG.tireWearRate,
-    tireWearGrip          = CFG.tireWearGrip,
-    tireWearFlat          = CFG.tireWearFlat,
-    tireWarmup            = CFG.tireWarmup,
-    tireWarmupRate        = CFG.tireWarmupRate,
-    tireColdGrip          = CFG.tireColdGrip,
-    tireResetFresh        = CFG.tireResetFresh,
-    tireBrakeHeat         = CFG.tireBrakeHeat,
-    tireHeatWear          = CFG.tireHeatWear,
-    tireOverheat          = CFG.tireOverheat,
-    tireHotGrip           = CFG.tireHotGrip,
-    brakeCooling          = CFG.brakeCooling,
-    tireOptOut            = CFG.tireOptOut,
-    jokerExtra            = CFG.jokerExtra,
-    jokerExtraSeconds     = CFG.jokerExtraSeconds,
-    jokerLap1             = CFG.jokerLap1,
-    freeStart             = CFG.freeStart,
-    jumpStartPenalty      = CFG.jumpStartPenalty,
-    jumpStartSeconds      = CFG.jumpStartSeconds,
-    resetPenalty          = CFG.resetPenalty,
-    resetPenaltySeconds   = CFG.resetPenaltySeconds,
-    resetPenaltyServe     = CFG.resetPenaltyServe,
-    resetPenaltyLaps      = CFG.resetPenaltyLaps,
-    resetPenaltyTail      = CFG.resetPenaltyTail,
-    resetTailBefore       = CFG.resetTailBefore,
-    blueFlags      = CFG.blueFlags,
-    blueFlagWithin = CFG.blueFlagWithin,
-    blueFlagClear  = CFG.blueFlagClear,
-    blueFlagRearm  = CFG.blueFlagRearm,
-    qualiLapLimit  = CFG.qualiLapLimit,
-    qualiTimeLimit = CFG.qualiTimeLimit,
-    finalLapGrace  = CFG.finalLapGrace,
-    ghostOnReset   = CFG.ghostOnReset,
-    ghostMinSeconds = CFG.ghostMinSeconds,
-    ghostMaxSeconds = CFG.ghostMaxSeconds,
-    holdTolerance   = CFG.holdTolerance,
-    holdCorrectEvery = CFG.holdCorrectEvery,
-    readyCheck      = CFG.readyCheck,
-    saveResultsOnServer = CFG.saveResultsOnServer,
-    copyResultsToAdmins = CFG.copyResultsToAdmins,
-    lapsInResults       = CFG.lapsInResults,
-    mapRestart      = CFG.mapRestart,
-    mapRestartGrace = CFG.mapRestartGrace,
-    mapVoting       = CFG.mapVoting,
-    mapVotePercent  = CFG.mapVotePercent,
-    onlineFeatures  = CFG.onlineFeatures,
-    updateCheck     = CFG.updateCheck,
-    updateRepo      = CFG.updateRepo,
-  }
-  for _, s in ipairs(race.rules and race.rules.OWN or {}) do t[s[1]] = CFG[s[1]] end
+  -- Every one, empty or not, so each can be found in the file.
+  local t = {}
+  for _, s in ipairs(require('settings').CONFIG) do t[s[1]] = CFG[s[1]] end
   return jsonStringify(t)
 end
 
@@ -10386,89 +9720,11 @@ end
 -- Push config.json's values into `race`, which was built before the file was
 -- read.
 local function applyConfigToRace()
-  for _, s in ipairs(race.rules and race.rules.OWN or {}) do race[s[1]] = CFG[s[1]] end
-  race.totalLaps      = CFG.totalLaps
-  race.maxResets      = CFG.maxResets
-  race.resetMode      = CFG.resetMode
-  race.resetRefuel    = CFG.resetRefuel
+  for _, s in ipairs(require('settings').RULES) do
+    if not s.panel then race[s[1]] = CFG[s[1]] end
+  end
   race.nametags       = CFG.nametags
   race.endDelay       = CFG.endDelay
-  race.finishAfter    = math.floor(CFG.finishAfter)
-  race.finishTimer    = math.floor(CFG.finishTimer)
-  race.paceLap        = CFG.paceLap
-  race.luckyDog       = CFG.luckyDog
-  race.lapsBack       = CFG.lapsBack
-  race.blueFlags      = CFG.blueFlags
-  race.cautionMode    = CFG.cautionMode
-  race.cautionSpeed     = math.floor(CFG.cautionSpeed + 0.5)
-  race.cautionSpeedUnit = CFG.cautionSpeedUnit
-  race.cautionSpeedWarn = CFG.cautionSpeedWarn
-  race.cautionSpeedLimiter = CFG.cautionSpeedLimiter
-  race.cautionSpeedLeader  = CFG.cautionSpeedLeader
-  race.cautionCatchGap     = math.floor(CFG.cautionCatchGap + 0.5)
-  race.cautionLeaderOnly   = CFG.cautionLeaderOnly
-  race.pitSpeed         = math.floor(CFG.pitSpeed + 0.5)
-  race.pitSpeedUnit     = CFG.pitSpeedUnit
-  race.pitSpeedLimiter  = CFG.pitSpeedLimiter
-  race.pitLaneRadius    = math.floor(CFG.pitLaneRadius + 0.5)
-  race.cautionLastLaps  = math.floor(CFG.cautionLastLaps)
-  race.gwcAttempts      = math.floor(CFG.gwcAttempts)
-  race.heatLaps       = CFG.heatLaps
-  race.enableCheckpointSkipPenalty   = CFG.enableCheckpointSkipPenalty
-  race.checkpointSkipWarningsAllowed = CFG.checkpointSkipWarningsAllowed
-  race.checkpointSkipPenaltyType     = CFG.checkpointSkipPenaltyType
-  race.checkpointSkipPenaltySeconds  = CFG.checkpointSkipPenaltySeconds
-  race.checkpointSkipLiftSeconds     = CFG.checkpointSkipLiftSeconds
-  race.checkpointSkipLiftWindow      = CFG.checkpointSkipLiftWindow
-  race.checkpointSkipPitServe        = CFG.checkpointSkipPitServe
-  race.checkpointSkipPitLaps         = CFG.checkpointSkipPitLaps
-  race.checkpointSkipLiftUnserved    = CFG.checkpointSkipLiftUnserved
-  race.blackFlagSeconds              = CFG.blackFlagSeconds
-  race.blackFlagLaps                 = CFG.blackFlagLaps
-  race.pitStopsRequired      = CFG.pitStopsRequired
-  race.pitStopMissed         = CFG.pitStopMissed
-  race.pitStopPenaltySeconds = CFG.pitStopPenaltySeconds
-  race.pitWrongStallSeconds  = CFG.pitWrongStallSeconds
-  race.pitRepairSeconds      = CFG.pitRepairSeconds
-  race.pitTireSeconds        = CFG.pitTireSeconds
-  race.pitFuelSeconds        = CFG.pitFuelSeconds
-  race.pitFuelTankSeconds    = CFG.pitFuelTankSeconds
-  race.pitFuelLimit          = CFG.pitFuelLimit
-  race.pitTireSetSeconds     = CFG.pitTireSetSeconds
-  race.pitAllowFuel          = CFG.pitAllowFuel
-  race.pitAllowTires         = CFG.pitAllowTires
-  race.pitAllowRepair        = CFG.pitAllowRepair
-  race.pitTireChange         = CFG.pitTireChange
-  race.pitLockPlan           = CFG.pitLockPlan
-  race.tireWear              = CFG.tireWear
-  race.tireWearRate          = CFG.tireWearRate
-  race.tireWearGrip          = CFG.tireWearGrip
-  race.tireWearFlat          = CFG.tireWearFlat
-  race.tireWarmup            = CFG.tireWarmup
-  race.tireWarmupRate        = CFG.tireWarmupRate
-  race.tireColdGrip          = CFG.tireColdGrip
-  race.tireResetFresh        = CFG.tireResetFresh
-  race.tireBrakeHeat         = CFG.tireBrakeHeat
-  race.tireHeatWear          = CFG.tireHeatWear
-  race.tireOverheat          = CFG.tireOverheat
-  race.tireHotGrip           = CFG.tireHotGrip
-  race.brakeCooling          = CFG.brakeCooling
-  race.tireOptOut            = CFG.tireOptOut
-  race.jokerExtra            = CFG.jokerExtra
-  race.jokerExtraSeconds     = CFG.jokerExtraSeconds
-  race.jokerLap1             = CFG.jokerLap1
-  race.freeStart             = CFG.freeStart
-  race.jumpStartPenalty      = CFG.jumpStartPenalty
-  race.jumpStartSeconds      = CFG.jumpStartSeconds
-  race.resetPenalty          = CFG.resetPenalty
-  race.resetPenaltySeconds   = CFG.resetPenaltySeconds
-  race.resetPenaltyServe     = CFG.resetPenaltyServe
-  race.resetPenaltyLaps      = CFG.resetPenaltyLaps
-  race.resetPenaltyTail      = CFG.resetPenaltyTail
-  race.resetTailBefore       = CFG.resetTailBefore
-  race.qualiLapLimit  = CFG.qualiLapLimit
-  race.qualiTimeLimit = CFG.qualiTimeLimit
-  race.readyCheck     = CFG.readyCheck
   auth.adminPw        = CFG.adminPassword
   auth.modPw          = CFG.moderatorPassword
 end

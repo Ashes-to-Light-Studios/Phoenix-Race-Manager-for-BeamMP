@@ -171,17 +171,23 @@ ones refuse a release with no `update.lua`.
 `console.lua` runs the same `RM_on*` handlers the panel's events reach, as
 `auth.CONSOLE`, an id that passes the admin check only while a console command is
 running. What those handlers would send to that id is collected and printed. So a
-check added to a handler covers both, and a rule added to `rules.lua`'s `SPEC`
+check added to a handler covers both, and a rule added to `settings.lua`'s `RULES`
 fails `tests/console_test.lua` until it has a name in `SETTINGS`.
 **`onConsoleInput` returns a value only on BeamMP 3.9.3 or newer**: before that, a
 value returned from a Lua state with an event timer can crash the server.
+
+**Every setting is one line in `settings.lua`**: its key, what it may be, its
+limits and what it ships as. `main.lua` builds `CFG` from it, reads and writes
+`config.json` with it and starts `race` on it; `rules.lua` keeps the `RULES` half
+over a restart and in rulesets. It is the one module `main.lua` cannot start
+without, and it holds no state, so a hot reload of `main.lua` reads it again.
 
 **Race rules are found changed, not reported.** They live in `race`, set by a
 dozen handlers, and every one of those ends in `broadcastState`, which calls
 `race.rulesSync` first: the live rules against what `rules.json` last got, a
 write on a difference. So the automatic switch-offs (the joker on a track with
 no route, the pace lap on a sprint, Reset ending the heats) are kept too, and a
-rule added later needs no call of its own, only a line in `rules.lua`'s `SPEC`.
+rule added later needs no call of its own, only a line in `settings.lua`'s `RULES`.
 `onInit` restores the file right after `applyConfigToRace`, before anything
 broadcasts, except for each rule whose `config.json` value has changed since
 the file was written: a hand edit there is newer than the file. The saved names

@@ -212,10 +212,9 @@ do
   RM_onSetPitStopRule(ADMIN, '{"fuelLimit":-5}')
   check(lastState.pitStopRule.fuelLimit == 0, 'and 0 at least: off')
   RM_onSetPitStopRule(ADMIN, '{"fuel":2,"fuelLimit":0}')
-  local fh = io.open('server/RaceManager/rules.lua', 'r')
-  local text = fh and fh:read('*a') or ''
-  if fh then fh:close() end
-  check(text:find("{ 'pitFuelLimit', 'int', 0, 2000 }", 1, true) ~= nil, 'a ruleset keeps it')
+  local kept
+  for _, s in ipairs(require('rules').SPEC) do kept = kept or (s[1] == 'pitFuelLimit' and s) end
+  check(kept and kept[2] == 'int' and kept[3] == 0 and kept[4] == 2000, 'a ruleset keeps it')
 end
 
 -- ---------------------------------------------------------------------------

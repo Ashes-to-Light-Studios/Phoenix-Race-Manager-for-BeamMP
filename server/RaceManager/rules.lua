@@ -40,133 +40,8 @@ local active, atDefaults = nil, false  -- the set (or defaults) the live rules e
 local wireCache = nil
 local dirty = false
 
--- Every rule a ruleset holds, with what a value may be. `lo`/`hi` naming a
--- string are CFG ceilings. `default` is for a rule config.json does not seed.
-local SPEC = {
-  { 'raceMode', { laps = true, timed = true, endurance = true }, default = 'laps' },
-  { 'totalLaps', 'int', 1, 'maxTotalLaps' },
-  { 'raceTimeLimit', 'int', 0, 'maxRaceTime' },
-  { 'finishAfter', 'int', 1, 99 },
-  { 'finishTimer', 'int', 0, 3600 },
-  { 'maxResets', 'int', -1, 'maxResetLimit' },
-  { 'resetMode', { inplace = true, checkpoint = true } },
-  { 'resetRefuel', 'bool' },
-  { 'enableCheckpointSkipPenalty', 'bool' },
-  { 'checkpointSkipWarningsAllowed', 'int', 0, 99 },
-  { 'checkpointSkipPenaltyType', { time = true, lift = true, liftAndTime = true } },
-  { 'checkpointSkipPenaltySeconds', 'half', 0.5, 300 },
-  { 'checkpointSkipLiftSeconds', 'half', 0.5, 30 },
-  { 'checkpointSkipLiftWindow', 'int', 5, 300 },
-  { 'checkpointSkipPitServe', { off = true, optional = true, required = true } },
-  { 'checkpointSkipPitLaps', 'int', 1, 20 },
-  { 'checkpointSkipLiftUnserved', { time = true, black = true } },
-  { 'blackFlagSeconds', 'int', 0, 120 },
-  { 'blackFlagLaps', 'int', 1, 20 },
-  { 'pitStopsRequired', 'int', 0, 10 },
-  { 'pitStopMissed', { dsq = true, time = true } },
-  { 'pitStopPenaltySeconds', 'half', 1, 600 },
-  { 'pitWrongStallSeconds', 'half', 0, 60 },
-  { 'pitRepairSeconds', 'half', 0, 120 },
-  { 'pitTireSeconds', 'half', 0, 30 },
-  { 'pitFuelSeconds', 'half', 0, 60 },
-  { 'pitFuelTankSeconds', 'half', 0, 300 },
-  { 'pitFuelLimit', 'int', 0, 2000 },
-  { 'pitTireSetSeconds', 'half', 0, 60 },
-  { 'pitAllowFuel', 'bool' },
-  { 'pitAllowTires', 'bool' },
-  { 'pitAllowRepair', 'bool' },
-  { 'pitTireChange', { set = true, pair = true, single = true } },
-  { 'pitLockPlan', 'bool' },
-  { 'tireWear', 'bool' },
-  { 'tireWearRate', 'int', 10, 1000 },
-  { 'tireWearGrip', 'int', 50, 99 },
-  { 'tireWearFlat', 'bool' },
-  { 'tireWarmup', 'bool' },
-  { 'tireWarmupRate', 'int', 25, 400 },
-  { 'tireColdGrip', 'int', 50, 99 },
-  { 'tireResetFresh', 'bool' },
-  { 'tireBrakeHeat', 'bool' },
-  { 'tireHeatWear', 'bool' },
-  { 'tireOverheat', 'bool' },
-  { 'tireHotGrip', 'int', 50, 99 },
-  { 'brakeCooling', 'bool' },
-  { 'tireOptOut', 'bool' },
-  { 'paceLap', 'bool' },
-  { 'luckyDog', 'bool' },
-  { 'lapsBack', 'bool' },
-  { 'blueFlags', 'bool' },
-  { 'cautionMode', { line = true, call = true } },
-  { 'cautionSpeed', 'int', 10, 200 },
-  { 'cautionSpeedUnit', { mph = true, kmh = true } },
-  { 'cautionSpeedWarn', 'bool' },
-  { 'cautionSpeedLimiter', 'bool' },
-  { 'cautionSpeedLeader', 'bool' },
-  { 'cautionCatchGap', 'int', 10, 200 },
-  { 'cautionLeaderOnly', 'bool' },
-  { 'pitSpeed', 'int', 10, 200 },
-  { 'pitSpeedUnit', { mph = true, kmh = true } },
-  { 'pitSpeedLimiter', 'bool' },
-  { 'pitLaneRadius', 'int', 5, 100 },
-  { 'cautionLastLaps', 'int', 0, 50 },
-  { 'gwcAttempts', 'int', 0, 10 },
-  { 'jokerEnabled', 'bool', default = false },
-  { 'jokerExtra', { time = true, dsq = true } },
-  { 'jokerExtraSeconds', 'half', 0, 300 },
-  { 'jokerLap1', 'bool' },
-  { 'freeStart', 'bool' },
-  { 'jumpStartPenalty', { time = true, joker = true } },
-  { 'jumpStartSeconds', 'half', 0, 60 },
-  { 'resetPenalty', 'bool' },
-  { 'resetPenaltySeconds', 'half', 0, 60 },
-  { 'resetPenaltyServe', { required = true, optional = true, off = true } },
-  { 'resetPenaltyLaps', 'int', 1, 20 },
-  { 'resetPenaltyTail', 'bool' },
-  { 'resetTailBefore', 'int', 0, 60 },
-  { 'ghostQuali', 'bool', default = false },
-  { 'ghostQualiInvisible', 'bool', default = false },
-  { 'drafting', 'bool', default = true },
-  { 'qualiFromPits', 'bool', default = false },
-  { 'raceFromPits', 'bool', default = false },
-  { 'qualiPitOrder', { grid = true, assigned = true }, default = 'grid' },
-  { 'racePitOrder', { grid = true, assigned = true }, default = 'grid' },
-  { 'qualiLapLimit', 'int', 0, 'maxQualiLaps' },
-  { 'qualiTimeLimit', 'int', 0, 'maxQualiTime' },
-  { 'heatCount', 'int', 0, 'maxHeats', default = 0 },
-  { 'heatTransfer', 'int', 0, 99, default = 0 },
-  { 'heatLaps', 'int', 0, 'maxTotalLaps' },
-  { 'heatDraw', { quali = true, random = true, points = true }, default = 'quali' },
-  { 'gridMode', { quali = true, reverse = true, random = true, heats = true,
-    points = true, pointsrev = true }, default = 'quali' },
-  { 'readyCheck', 'bool' },
-  -- Hits between cars, scored (hits.lua). A mutual hit gives each car
-  -- hitMutual percent; the two windows are in seconds.
-  { 'hitsDerby', 'bool', default = false },
-  { 'hitsRace', 'bool', default = false },
-  { 'hitLight', 'half', 0, 100, default = 1 },
-  { 'hitMedium', 'half', 0, 100, default = 3 },
-  { 'hitHeavy', 'half', 0, 100, default = 5 },
-  { 'hitMutual', 'int', 0, 100, default = 50 },
-  { 'hitTakedown', 'half', 0, 100, default = 10 },
-  { 'hitOut', 'half', 0, 100, default = 0 },
-  { 'hitRepeatSeconds', 'int', 0, 60, default = 5 },
-  { 'hitTakedownSeconds', 'int', 1, 30, default = 5 },
-  { 'hitDerbyWinner', 'bool', default = false },
-  { 'hitCup', 'bool', default = false },
-  { 'hitDoorFoul', 'bool', default = false },
-  -- The closing speed, in km/h, that makes a contact medium and heavy: for the
-  -- scores and for race control's list.
-  { 'hitMediumKph', 'int', 1, 300, default = 20 },
-  { 'hitHeavyKph', 'int', 1, 300, default = 45 },
-  -- Race control's list of contacts, and how long after one a spin, a stop or a
-  -- lost place makes it an incident (incidents.lua).
-  { 'incidentList', 'bool', default = false },
-  { 'incidentSeconds', 'int', 1, 15, default = 5 },
-  -- After the race (review.lua): how many minutes its results stay provisional,
-  -- 0 for final at the flag, and whether drivers may report one another.
-  { 'reviewMinutes', 'int', 0, 120, default = 0 },
-  { 'driverReports', 'bool', default = false },
-}
-M.SPEC = SPEC
+-- Every rule a ruleset holds, and what a value may be: settings.lua's RULES.
+local SPEC
 
 -- The rules about contacts: set from the panel by key, and in config.json.
 function M.aboutContacts(key) return key:match('^hit') ~= nil or key:match('^incident') ~= nil end
@@ -567,19 +442,10 @@ function M.count() return #sets end
 -- The RM_onRules global, installed here and not at file scope: see the top.
 function M.init(h)
   host, race, CFG = h, h.race, h.CFG
+  SPEC = require('settings').RULES
+  M.SPEC = SPEC
   loaded, dirty = false, false
   sets, written, active, atDefaults, wireCache = {}, {}, nil, false, nil
-  -- The contact rules and review.lua's, which main.lua's own tables do not carry:
-  -- it reads and writes them in config.json from this list. The other rules with
-  -- a `default` are not in config.json, and stay out of it.
-  M.OWN = {}
-  for _, s in ipairs(SPEC) do
-    if M.aboutContacts(s[1]) or M.aboutReview(s[1]) then
-      M.OWN[#M.OWN + 1] = s
-      if CFG[s[1]] == nil then CFG[s[1]] = s.default end
-    end
-    if race[s[1]] == nil then race[s[1]] = s.default end
-  end
   function RM_onRules(pid, raw) M.handle(pid, raw) end
 end
 

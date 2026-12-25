@@ -21,4 +21,4 @@
 - [ ] Changelog entry in `changes/<topic>.md`, not `CHANGELOG.md`
 - [ ] `docs/REFERENCE.md` and `README.md` updated for anything a driver or admin will notice
 - [ ] Forum guides in `docs/forum/` updated if the change makes one wrong (each stays one post)
-- [ ] New settings are saved with the rules (`rules.lua`) and documented as `config.json` keys
+- [ ] New settings are in `settings.lua` and documented as `config.json` keys

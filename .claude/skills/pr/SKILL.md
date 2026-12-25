@@ -18,7 +18,7 @@ version bump publishes (see the release skill).
      in `changes/README.md`), never `CHANGELOG.md`.
    - `docs/REFERENCE.md` and `README.md` for the same; a guide in `docs/forum/`
      if the change makes it wrong.
-   - New settings in `server/RaceManager/rules.lua` SPEC, and documented as
+   - New settings in `server/RaceManager/settings.lua`, and documented as
      `config.json` keys.
 
 3. **Tests.** `python3 tools/tests.py` (skips a tree that already passed;
