@@ -6452,11 +6452,11 @@ function M.onUpdate(dt)
   reportProgress(dt)        -- live position telemetry (distance to next gate)
   drawGates(derby.derbyState.phase == 'running')
   drawStartPositions()      -- starting grid slots
-  placemode.update(dt)          -- mouse editing, only while the mode is on
+  placemode.update(dt)      -- mouse editing, only while the mode is on
   fieldUpdate(dt)           -- ghosted, staggered grid placement / mass respawn
   holdUpdate(dt)            -- grid hold: verify it is holding, report position
   hold.jumpUpdate()         -- a free start: a roll off before GO is a jump
-  pitstop.update(dt)            -- pit stalls: hold, repair in place, release
+  pitstop.update(dt)        -- pit stalls: hold, repair in place, release
   pitstop.refuel.update(dt) -- no refuel on reset: the car's fuel, read and put back
   pit.wear.update(dt)       -- tire wear: our car carries it while it is on
   pitlane.limiter.update(dt) -- the speed limiter on our car: on, off, or put back
@@ -6472,7 +6472,7 @@ function M.onUpdate(dt)
     or derby.derbyState.phase == 'countdown' or derby.derbyState.phase == 'running')
   ghostUpdate(dt)           -- ghost mode qualifying
   ghost.respawnUpdate(dt)   -- derby respawn ghosts, on the local clock
-  garage.update(dt)   -- Module 4: declare setup changes to the server
+  garage.update(dt)         -- Module 4: declare setup changes to the server
   derby.derbyUpdate(dt)
   derby.derbyDrawBoundary()
   -- The drag pass: the tree, the launch, the finish line and the trap speed.

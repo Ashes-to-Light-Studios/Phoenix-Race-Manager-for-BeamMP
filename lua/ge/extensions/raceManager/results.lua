@@ -15,7 +15,7 @@ local pushNotice
 function D.init(h) pushNotice = h.pushNotice end
 
 -- This client's results copies, inside BeamNG's user folder: exploreFolder
--- refuses anything outside the virtual filesystem. On M for the locals ceiling.
+-- refuses anything outside the virtual filesystem.
 M.RESULTS_LOCAL_DIR = 'settings/raceManager/results'
 -- The server never sends over 60000 bytes (MAX_RESULTS_PUSH), so anything
 -- bigger is not a results file and does not reach the disk.
