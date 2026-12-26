@@ -146,14 +146,8 @@ def sha_file(path):
 def build(write=True, package=False):
     """Build the client zip in memory, then dist/ from it, and package/ if asked.
 
-    `write=False` builds and reports without touching the working tree, which
-    is what --dry-run needs. It used to build unconditionally, so a dry run
-    quietly rewrote dist/ and package/ while printing "nothing written" -- and
-    since package/ is version-controlled build output, a throwaway file dropped
-    in server/RaceManager to test module discovery ended up committed.
-
-    `package=True` is --build-only, for a release. A plain deploy leaves
-    package/ alone, or every test build lands in the next commit.
+    `write=False` is --dry-run: it reports and touches no file. `package=True` is
+    --build-only, for a release.
     """
     files = client_files()
     if not os.path.exists(SERVER_PLUGIN):

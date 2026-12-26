@@ -47,7 +47,7 @@ list), `CHANGELOG.md`.
 - **An empty Lua list reaches the UI as `{}`.** Read lists through `toArray`.
 - **A setting** is one line in `settings.lua` (limits, default, `config.json`). A race
   rule also needs its line in `console.lua` `SETTINGS`. Both go in `docs/REFERENCE.md`.
-- **`package/` and `dist/` are built.** Never edit them. Only `tools/release.py`
+- **`package/` and `dist/` are built** and not in git. Only `tools/release.py`
   changes a version stamp, to a number the user names.
 - **A new HUD app** also needs its line in `STAMPS` (`tools/release.py`) and in
   `locales/`.

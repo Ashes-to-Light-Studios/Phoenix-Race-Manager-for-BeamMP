@@ -13,9 +13,9 @@ The user names the version. Never pick or suggest one; jumps are normal.
    python tools/release.py X.Y.Z "Short title" -m "What changed"
    ```
 
-   One commit: the staged work, the nine stamps, the changelog section
-   (`## Unreleased` plus `changes/*.md`) and `package/`. The suite runs only if
-   this tree has not already passed. It refuses unstaged or untracked files the
+   One commit: the staged work, the nine stamps and the changelog section
+   (`## Unreleased` plus `changes/*.md`). It builds the package to see that it
+   does, and runs the suite only if this tree has not already passed. It refuses unstaged or untracked files the
    tests would see. `--dry-run` previews.
 
 2. Push, then `gh pr merge N --merge`. Merge `origin/main` into the branch only

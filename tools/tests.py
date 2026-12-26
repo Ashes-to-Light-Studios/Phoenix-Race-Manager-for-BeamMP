@@ -11,8 +11,8 @@ Prints failures and one summary line. A full pass records a fingerprint of
 every file git sees (tracked and untracked, not ignored) in the git dir, so
 release.py and deploy.py skip a suite that already passed for the same tree.
 
-The fingerprint leaves out what a release rewrites (CHANGELOG.md, changes/,
-package/) and masks the version stamps: wiring_test only checks that they agree,
+The fingerprint leaves out what a release rewrites (CHANGELOG.md, changes/) and
+masks the version stamps: wiring_test only checks that they agree,
 and release.py sets them all at once.
 
 The files run side by side, each worker in its own copy of the tree with an empty
@@ -35,7 +35,7 @@ from queue import Empty, Queue
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # Never read by a test. Everything else is in the fingerprint, so a test that
 # starts reading a new file is still covered.
-NOT_INPUTS = ('CHANGELOG.md', 'changes/', 'package/', '.claude/', 'site/')
+NOT_INPUTS = ('CHANGELOG.md', 'changes/', '.claude/', 'site/')
 
 # Longest first, or the run waits for it at the end.
 FIRST = 'stress_test.lua'
