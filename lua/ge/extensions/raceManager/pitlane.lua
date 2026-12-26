@@ -59,11 +59,13 @@ end
 
 -- In or out of the lane through its gates, the way each gate faces (the way
 -- the car was driven through it when it was placed). Backwards through the
--- entry is out; backwards through the exit is in.
+-- entry is out; backwards through the exit is in. EVERY WAY IN STARTS THE GATE
+-- COUNT OVER: the gates driven since the last visit read as an exit missed, and
+-- a car out for more than a lap was put straight back out.
 local function throughGates(prev, cur, inside)
   for _, wp in ipairs(track.pitEntry) do
     local c, back = crossing(wp, prev, cur)
-    if c and not back then inside = true end
+    if c and not back then inside, lane.gates = true, 0 end
     c, back = crossing(wp, prev, cur, TUNE.PIT_LANE_SLACK)
     if c and back then inside = false end
   end
@@ -72,7 +74,7 @@ local function throughGates(prev, cur, inside)
     local c, back = crossing(wp, prev, cur, side)
     if c and not back then inside = false end
     c, back = crossing(wp, prev, cur)
-    if c and back then inside = true end
+    if c and back then inside, lane.gates = true, 0 end
   end
   return inside
 end

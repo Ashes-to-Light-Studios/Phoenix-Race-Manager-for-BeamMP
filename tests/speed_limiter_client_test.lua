@@ -401,6 +401,30 @@ circuit()
 check(vc.active == true, 'a lap on the track with neither exit crossed: still counted in')
 circuit()
 check(vc.active == false, 'but not for a second one')
+
+-- OUT FOR MORE THAN A LAP, THEN IN: the gates counted since the last exit are
+-- not this visit's.
+circuit()
+circuit()
+check(vc.active == false, '(two more laps on the track)')
+veh.x, veh.y = -50, -30
+frames(0.1)
+notices = {}
+drive(-50, 20)
+check(vc.active == true and noticed('PIT LANE') ~= nil, 'in through the entry after laps on the track: limiter on, and told')
+frames(0.4)
+check(toldPit() == true, 'and the server is told')
+-- The exit missed, a lap on the track, then in again: a fresh visit too.
+drive(0, 60)
+circuit()
+veh.x, veh.y = -50, -30
+frames(0.1)
+drive(-50, 20)
+drive(0, 60)
+drive(0, 320, 30)
+check(vc.active == true, 'in again without having gone out: the count starts over at the entry')
+circuit()
+circuit()
 handlers['RM_ApplyLayout'](GATED)
 veh.x, veh.y = 0, 20
 frames(0.2)
