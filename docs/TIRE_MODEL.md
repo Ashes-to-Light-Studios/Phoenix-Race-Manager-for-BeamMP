@@ -11,6 +11,62 @@ alone; `tireWear.lua` beside it reads the car, keeps each tire's state and write
 the grip and the brake cooling. It runs only in the driver's own car, and nothing
 about a tire is sent to the server or to other drivers.
 
+## The short version
+
+For admins who want to know what the settings do to the numbers. Every formula is
+in the sections below.
+
+**Wear comes from sliding.** The game measures the work a sliding tire does, and
+each tire adds it up. At 100% **Rate**, 13.3 million joules of it wear out a sport
+tire on pavement. Rolling straight adds next to nothing. The rest is multiplying:
+
+| What | Wears the tire |
+|---|---|
+| **Rate** 200%, 50% | Twice as fast, half as fast |
+| A race slick, a standard road tire | 20% faster, 10% slower than a sport tire |
+| Dirt; sand, gravel or grass; mud, snow or ice | 0.6, 0.5 and 0.3 of pavement |
+| **Heat changes wear** on, 10, 20 or 40 °C over the window | 1.1, 1.5 or 3 times as fast |
+
+**Setting the Rate.** Drive three laps at race pace and read the tread left on the
+worst tire. 70% left is 30% gone, 10% a lap, so a set lasts 10 laps. Then:
+
+```
+new Rate = Rate now × laps a set lasts now ÷ laps you want
+```
+
+At 100% and 10 laps a set, 20 laps want 50%.
+
+**Grip is two figures multiplied**, one for the tread and one for the heat. With
+**Worn grip** at 85%:
+
+| Tread left | 100% | 75% | 50% | 25% | 0% |
+|---|---|---|---|---|---|
+| Grip | 100% | 96% | 92.5% | 89% | 85% |
+
+And a sport tire, best from 73 to 93 °C, on a 15 °C day with **Cold grip** at 90% and
+**Hot grip** at 85%:
+
+| Tire | 15 °C | 44 °C | 73 to 93 °C | 103 °C | 113 °C | 133 °C and over |
+|---|---|---|---|---|---|---|
+| Grip | 90% | 95% | 100% | 96% | 92% | 85% |
+
+The last three need **Overheating** on: without it a hot tire keeps 100%. So a
+half-worn tire at 113 °C has 0.925 × 0.92, 85% of its grip.
+
+**What it comes to.** Three hard laps of Hirochi Raceway's short circuit in a
+Bruckell Bastion on sport tires, everything at its shipped figure:
+
+| | Front tread worn | Rear tread worn | Lowest front grip left by heat, once warm |
+|---|---|---|---|
+| Wear and warm-up | 31% | 16% | 99% |
+| With Overheating, Heat changes wear and Brake heat too | 58% | 14% | 85% |
+
+The fronts slid 28% more in the second run, and the heat wore them about 45% more
+for the same sliding.
+
+**Not in it:** tire pressure, and a choice of compound. The car's own tires decide
+how soft they are and where they work best.
+
 ## Four temperatures
 
 Each tire has four, in °C: **inner**, **center** and **outer** across the
@@ -190,6 +246,9 @@ two laps at other settings:
 | 100% | 238 | 171 | 101.4 °C |
 | 125% | 211 | 153 | 0.7 °C cooler |
 | 150% | 189 | 139 | 1.2 °C cooler |
+
+Measured in the game since, with the brakes off, the same car's discs lost heat at
+about half the stock rate at 50% and one and a half times it at 150%.
 
 How much that matters is up to the pads. The braking the game's pads give, by the
 temperature of the disc's face:

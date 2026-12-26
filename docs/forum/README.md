@@ -21,4 +21,5 @@ pasted into Discord as it stands: Discord markdown, no front matter.
 | `place-mode.md` | Using Place Mode |
 | `rented-servers.md` | Rented servers and the server console |
 | `sharing-layouts.md` | Sharing layouts |
+| `tire-wear.md` | Tire Wear Guide |
 | `updating-prm.md` | Updating PRM |
