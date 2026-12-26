@@ -152,19 +152,15 @@ end
 -- ---------------------------------------------------------------------------
 -- THE RESET PENALTY (race.resetPenalty)
 -- ---------------------------------------------------------------------------
--- A reset is a repair and a refuel for nothing, wherever the car stood. In a
--- race with this rule on, one under green costs resetPenaltySeconds on the
--- race time, served in a pit stall as the rule says (by default within a lap,
--- or disqualified at the flag): the stop it would have needed for the repair,
--- and then some. Under a caution it costs the TAIL OF ITS OWN LAP instead,
--- which is what the seconds would be worth with the field bunched up.
+-- A reset is a repair and a refuel for nothing. With this rule on, one under green
+-- costs resetPenaltySeconds on the race time, served in a pit stall as the rule says.
+-- Under a caution it costs the TAIL OF ITS OWN LAP instead: what the seconds would
+-- be worth with the field bunched up.
 --
--- The seconds join penaltySeconds, so the board, the classification, the
--- results and Discord all count them as they count every other. resetOwed is
--- the part still to serve UNDER THIS RULE, with its own window
--- (resetServeBy): serving a track cut's seconds is the checkpoint-skip rule's
--- business, and turning a reset rule on must not start disqualifying cuts.
--- A stop serves resetOwed, or every second owed where the cut rule serves too.
+-- The seconds join penaltySeconds, so everything counts them as any other. resetOwed
+-- is the part still to serve UNDER THIS RULE, with its own window (resetServeBy):
+-- turning a reset rule on must not start disqualifying track cuts. A stop serves
+-- resetOwed, or every second owed where the cut rule serves too.
 
 -- The serving in force: 'required' needs a stall to stop in, so without one
 -- it runs as 'optional', as the cut rule does. 'off' with no seconds to serve.

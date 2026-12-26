@@ -1,18 +1,13 @@
--- PhoenixRM: DRAG RACING, as its own module.
+-- PhoenixRM: DRAG RACING, a tournament ladder down a drag strip: its own state,
+-- events (RM_Drag*), broadcast channel (RM_DragUpdate), saved ladder and results.
 --
--- A tournament ladder down a drag strip: its own state, events (RM_Drag*),
--- broadcast channel (RM_DragUpdate), persistence and results, isolated from
--- the racing state machine as the derby is (and for Lua's 200-locals ceiling).
+-- THE STRIP IS THE LOADED TRACK LAYOUT (docs/ARCHITECTURE.md): point-to-point, its
+-- LAST gate the finish, its START POSITIONS the lanes. The timing arrives from the
+-- clients that measured it.
 --
--- THE STRIP IS THE LOADED TRACK LAYOUT: a point-to-point layout is driven once,
--- its LAST gate is the finish (the client detects crossings) and its START
--- POSITIONS are the lanes. No strip editor: a two-gate sprint stage with two to
--- eight start positions is a drag strip. This file owns the tournament; the
--- timing arrives from the clients that measured it.
---
--- THE CONTRACT: everything arrives once through init(host), stable tables or
--- plain functions. Back out go warm (boot-time ladder load) and
--- entryListChanged; the RM_Drag* handlers are globals, registered by NAME.
+-- THE CONTRACT, through init(host): stable tables or plain functions. Back out go
+-- warm (boot-time ladder load) and entryListChanged; the RM_Drag* handlers are
+-- globals.
 
 local D = {}
 

@@ -1,16 +1,11 @@
--- PhoenixRM: THE DEMO DERBY, as its own module.
+-- PhoenixRM: THE DEMO DERBY: its own state, events (RM_Derby*) and broadcast
+-- channel, sharing nothing of the racing state machine.
 --
--- Last car standing on an arena floor: its own state, events (RM_Derby*) and
--- broadcast channel, sharing nothing of the racing state machine. Moved out of
--- main.lua for Lua's 200-locals ceiling (BeamMP puts each plugin folder on
--- package.path, so main.lua can require a sibling).
---
--- THE CONTRACT: names arrive once through init(host), each a stable table
--- (cleared in place, never replaced) or a plain function. The cup hooks arrive
--- later through setCupHooks; nil means no cup, so their guards are
--- load-bearing. Back out go getDerbyLayouts and two functions the host installs
--- (entryListChanged, underWay, lateEntry); the RM_Derby* handlers are globals, registered
--- by NAME. This module writes no host state.
+-- THE CONTRACT, through init(host): each name a stable table (cleared in place,
+-- never replaced) or a plain function. The cup hooks arrive later through
+-- setCupHooks; nil means no cup, so their guards are load-bearing. Back out go
+-- getDerbyLayouts and the functions the host installs (entryListChanged, underWay,
+-- lateEntry); the RM_Derby* handlers are globals. This writes no host state.
 
 local D = {}
 

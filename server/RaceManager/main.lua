@@ -815,20 +815,17 @@ end
 -- ---------------------------------------------------------------------------
 -- NO CAR, NO GRID
 -- ---------------------------------------------------------------------------
--- A player with no car spawned is left out of every field that forms (grid,
--- qualifying, derby, drag, heat draw) unless an admin added them. Three flags
--- on the record, none of which makes isEntrant ask BeamMP (it runs per
--- broadcast):
---   noCar       no car right now: set on a new record, refreshed by every
---               selection (race.refreshCars), kept current by the spawn and
---               delete events
+-- A player with no car spawned is left out of every field that forms unless an admin
+-- added them. Flags on the record, so isEntrant (run per broadcast) never asks
+-- BeamMP:
+--   noCar       no car right now: refreshed by every selection (race.refreshCars),
+--               kept current by the spawn and delete events
 --   adminEntry  an admin's Add: in the field with or without a car, until they
 --               leave (in the identity registry, so a wipe keeps it)
---   leftOff     the grid or session in hand formed without them. A car
---               spawned later does NOT put them in: they press Join, or an
---               admin places them. Until then they are on no board
+--   leftOff     the field in hand formed without them. A car spawned later does NOT
+--               put them in: they press Join, or an admin places them
 -- A slot already handed out is never taken back over a car: deleting and
--- respawning on the grid keeps it. On `race`: the locals ceiling.
+-- respawning on the grid keeps it.
 
 -- Does this connection have a car spawned? BeamMP's own list, so it needs
 -- nothing from the client. A unicycle (BeamMP's walking mode) is not a car.
@@ -1440,21 +1437,9 @@ end
 -- copy of this plugin installed alongside).
 local RM_PROTOCOL = 2
 
--- Build stamp, so the separately deployed halves can be compared at a glance (a
--- stale app.js silently ignores a missing scope function). It IS the released
--- package version. Bump it in ALL EIGHT places on every change that needs
--- redeploying:
---
---   server/RaceManager/main.lua          RM_BUILD   (here)
---   lua/ge/extensions/raceManager.lua    RM_BUILD
---   ui/modules/apps/RaceManager/app.js   APP_BUILD
---   ui/modules/apps/RaceManager/app.json version
---   ui/modules/apps/RaceManagerLights/app.json version
---   ui/modules/apps/RaceManagerRadar/app.json version
---   ui/modules/apps/RaceManagerMap/app.json version
---   tools/deploy.py                      RELEASE_NAME
---
--- tests/wiring_test.lua fails if they disagree.
+-- Build stamp: the released version, and how the separately deployed halves are
+-- compared at a glance. Never edited by hand: tools/release.py sets every stamp on
+-- its list, and tests/wiring_test.lua fails if they disagree.
 local RM_BUILD = '0.39.0'
 
 -- The ghost roster on the wire: absolute END times on race.time, so a late
@@ -5697,19 +5682,16 @@ function race.stewardReason(raw)
   return s ~= '' and s or nil
 end
 
--- RACE CONTROL'S LAP: a lap given to one driver (a lap back the free pass or
--- laps back did not hand over), or taken away. A circuit race, a car on track.
+-- RACE CONTROL'S LAP: a lap given to one driver, or taken away. A circuit race, a
+-- car on track.
 --
--- Under green it is credited at once: the lap counter moves, the client is told
--- the lap it now owns (RM_LapCredit), and the car is placed by its new race
--- distance. UNDER A CAUTION a lap given is AWARDED as the free pass is, never
--- credited where the car stands: a lapped car is wherever it is on the road,
--- often right behind the leader, and a lap it never drove would put it in the
--- lead by race distance at the green, with every lead-lap car it is now "ahead
--- of" reported as passed. So it takes the tail of its new lap on the board and
--- the lap is owed until it is there (caution.checkTail), as the free pass's is. A
--- lap is taken only under green: the frozen board has no place for a car to
--- drop to that the road agrees with.
+-- Under green it is credited at once and the client is told the lap it now owns
+-- (RM_LapCredit). UNDER A CAUTION a lap given is AWARDED as the free pass is, never
+-- credited where the car stands: a lapped car often sits right behind the leader,
+-- and a lap it never drove would put it in the lead at the green, with every
+-- lead-lap car reported as passed. It takes the tail of its new lap on the board and
+-- is owed the lap until it is there (caution.checkTail). A lap is taken only under
+-- green: the frozen board has no place to drop to that the road agrees with.
 -- true, or nil and why not.
 function race.adjustDriverLaps(rec, laps, why, by)
   if race.sessionKind ~= 'race' or not sessionRunning() then
@@ -6046,19 +6028,14 @@ results.init({
   raceLengthLabel = raceLengthLabel, raceOrderLess = raceOrderLess, removeFile = removeFile,
 })
 
--- ONLINE FEATURES: whether the server goes online by itself (update checks,
--- Update and restart, Discord posts). Off as shipped, for the reason under
--- Game hosts in the REFERENCE: on one host the startup update check cut the
--- server off BeamMP's own login, every join was refused, and only config.json
--- could turn it back off. So:
---   * ADMIN ONLY, as installing an update is, and the panel asks first, saying
---     why. Written to config.json, so it survives a restart.
---   * Switching it ON reaches nothing by itself. The network is next used by an
---     admin's Check now or login, a Discord post as a session closes, or the
---     check at the next start.
---   * Switching it OFF is refused only while an update is under way, which is
---     using the network until it is done or stopped. A Discord post queued
---     behind it is dropped (discord.lua), and a check still waiting to start
+-- ONLINE FEATURES: whether the server goes online by itself (update checks, Update
+-- and restart, Discord posts). Off as shipped: on one host the startup check cut the
+-- server off BeamMP's own login (docs/REFERENCE.md, "Game hosts").
+--   * ADMIN ONLY, as installing an update is, and the panel asks first, saying why.
+--     Written to config.json, so it survives a restart.
+--   * Switching it ON reaches nothing by itself.
+--   * Switching it OFF is refused only while an update is under way. A Discord post
+--     queued behind it is dropped (discord.lua), and a check still waiting to start
 --     refuses itself (update.lua, M.online).
 function RM_onSetOnlineFeatures(pid, rawData)
   if not auth.requireFull(pid) then return end
@@ -6360,19 +6337,14 @@ local function migrateToDataFolder()
   end
 end
 
--- THE RENAME (0.24.0). The plugin was Resources/Server/RaceManager and the
--- client mod Resources/Client/RaceManager.zip; they are now "PhoenixRM Server"
--- and "PhoenixRM Client.zip". The installers clean up behind themselves, but a
--- release unzipped by hand over Resources/ leaves the old pair in place, and
--- BeamMP loads EVERY plugin folder and sends players EVERY client zip: two
--- copies. So at boot, before anything is read:
---   1. the old Data folder (tracks, cup, garage, settings, results) is MOVED
---      here, whole, if this folder has none yet; if it cannot be moved, what
---      PhoenixRM keeps is copied and the original stays as a backup;
---   2. the old plugin's .lua files and the old client zip go to _attic/, so the
---      next start loads one PhoenixRM. THIS start already loaded both, and
---      listed the old zip for players, so the console and every admin who logs
---      in are told to restart once (race.oldInstallNote).
+-- AN INSTALL FROM BEFORE 0.24.0 (Resources/Server/RaceManager and RaceManager.zip)
+-- left beside this one by a release unzipped by hand. BeamMP loads EVERY plugin
+-- folder and sends players EVERY client zip, so at boot, before anything is read:
+--   1. the old Data folder is MOVED here, whole, if this folder has none yet; if it
+--      cannot be moved, what PhoenixRM keeps is copied and the original stays;
+--   2. the old plugin's .lua files and the old client zip go to _attic/. THIS start
+--      already loaded both, so the console and every admin who logs in are told to
+--      restart once (race.oldInstallNote).
 -- Only files that are PhoenixRM's are touched: the old main.lua must carry
 -- RM_BUILD and the [RaceManager] tag, and the old zip the client extension.
 function race.adoptOldInstall()

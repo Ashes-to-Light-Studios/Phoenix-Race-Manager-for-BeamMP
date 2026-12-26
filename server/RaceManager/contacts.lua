@@ -1,23 +1,18 @@
--- PhoenixRM: CONTACTS, server side (docs/REFERENCE.md, "Contacts between cars").
+-- PhoenixRM: CONTACTS, server side (docs/REFERENCE.md, "Contacts between cars";
+-- docs/ARCHITECTURE.md).
 --
--- Each game reports its OWN car's contacts (contacts.lua on the GE side): which
--- car, how long ago, how fast each was closing, the side each was hit on, the
--- damage it took. A report from A about B and one from B about A close together
--- in time is one contact both games saw: CONFIRMED. A report the other game
--- never matched is unconfirmed (lag can make a hit that only happened on one
--- screen): it is written down and never scores or counts against anyone.
+-- Each game reports its OWN car's contacts. A report from A about B and one from B
+-- about A close together in time is one contact both games saw: CONFIRMED. One the
+-- other game never matched is unconfirmed (lag can make a hit that only happened on
+-- one screen): it is written down and never scores or counts against anyone.
 --
--- Two ways to run it, both off at boot and a full admin's to start:
+-- Two ways to run it, both off at boot and a full admin's to start, and neither
+-- changes anything about a race:
 --   log  every player's car against every other's, to a CSV in Data/contacts.
---   lab  the Contact Lab (contactlab.lua): one admin's own cars against each
---        other, alone on the server, on the scoreboard kept here and nowhere
---        else. Never results, the cup, Discord or the League Manager.
--- Neither changes anything about a race. hits.lua and incidents.lua run the same
--- detection through a session that scores hits or lists its contacts (M.score),
--- beside the log or without it.
+--   lab  the Contact Lab (contactlab.lua): one admin's own cars, alone on the server.
+-- hits.lua and incidents.lua run the same detection through a session (M.score).
 --
--- Loaded with pcall(require) and installed through M.init, like prlm.lua: the
--- RM_* globals are defined there, not at file scope.
+-- The RM_* globals are defined in M.init, not at file scope.
 
 local M = {}
 local host

@@ -1,39 +1,21 @@
--- PhoenixRM: TEAMS AND CAR NUMBERS, league-wide.
+-- PhoenixRM: TEAMS AND CAR NUMBERS, league-wide (docs/ARCHITECTURE.md).
+-- Data/teams.json, cached: it is read on every broadcast. A file that does not parse
+-- is never written over, and edits are refused until it is fixed.
 --
--- An admin names the teams (name, a short code, a color and a logo link) and
--- gives drivers a team and a car number, once, on the server. Every client gets
--- them: each driver row carries its `team` id and `number`, and the list of
--- teams rides RM_Update on the sends that need it. The broadcast feed turns
--- them into team colors, number chips and team logos on stream.
+-- MATCHED BY NAME: the name an admin gave them first, then their BeamMP name, case
+-- insensitively. Resolved per driver row and memoized on the record.
 --
--- NOTHING GLOBAL AT FILE SCOPE. "teams" sorts after "main", so BeamMP runs this
--- file on its own after main.lua has loaded it, and a file-scope handler would
--- replace the initialised one. RM_onTeamsSet comes from init().
+-- THE LIST IS NOT ON EVERY BROADCAST. The 3 Hz pushes carry each row's team id and
+-- number; the teams go on targeted sends and the one broadcast after an edit. No new
+-- server-to-client event: clients bind those once per session.
 --
--- MATCHED BY NAME, display name first. A driver is found by the name an admin
--- gave them (their alias, the roster's spelling), then by their BeamMP name,
--- case-insensitively. Resolved per driver row in main.lua's driverForWire and
--- memoized on the record, so a rename is seen at the next broadcast and a
--- settled one costs a comparison.
+-- The driver's own wins over their team's:
+--   color     (rec.color, nil when unset) on the stream and the Mini-Map
+--   pit stall (rec.pitStall): clients guide a driver to it, and hold a car stopped in
+--             another driver's longer (pitWrongStallSeconds). A number past the
+--             loaded layout's stalls is the same as none
 --
--- THE LIST IS NOT ON EVERY BROADCAST. The 3 Hz race pushes carry only each
--- row's team id and number; the teams themselves go on targeted sends (a
--- client asking for the state, a login) and on the one broadcast after an
--- edit. No new server-to-client event: clients bind those once per session.
---
--- DRIVER COLORS. A driver can have a color of their own, no team needed: it
--- wins over their team's on the stream (feed.lua's `color`) and the Mini-Map.
--- Sent on the driver row (rec.color), nil when unset.
---
--- PIT STALLS. A team and a driver can each have a stall number; the driver's
--- own wins over the team's. Resolved with the team and number (rec.pitStall)
--- and sent on each driver row: clients guide a driver to it, label it, and
--- hold a car stopped in another driver's stall longer (main.lua's
--- pitWrongStallSeconds), and Start in pits can place each car in its own.
--- A number past the loaded layout's stalls is the same as none.
---
--- Data/teams.json, cached: it is read on every broadcast. A file that does not
--- parse is never written over, and edits are refused until it is fixed.
+-- NOTHING GLOBAL AT FILE SCOPE: RM_onTeamsSet comes from init().
 
 local M = {}
 local host
