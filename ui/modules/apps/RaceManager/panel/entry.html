@@ -93,7 +93,7 @@
     <!-- Hidden while a session runs: the server refuses both, and a pair of
          dead buttons is a row of width over a race. Retire is on this row too
          and stays -- it is the one entry control that means anything mid-race. -->
-    <span class="rm-entryset" ng-if="!sessionUnderWay()">
+    <span class="rm-entryset" ng-if="entryOpen()">
       <button class="rm-btn rm-btn-mini" ng-class="{'rm-flag-on': !spectating}"
               ng-click="setSpectating(false)" ng-disabled="sessionUnderWay()"
               title="{{ sessionUnderWay()

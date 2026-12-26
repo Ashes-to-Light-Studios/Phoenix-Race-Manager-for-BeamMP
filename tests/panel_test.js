@@ -37,6 +37,50 @@ const sentBy = (p, fn) => { const n = p.sent.length; fn(); return p.sent.slice(n
 }
 
 // ---------------------------------------------------------------------------
+// Tags. A browser says nothing about one left open: it closes it at the end of
+// the block, and everything after it goes where it goes.
+// ---------------------------------------------------------------------------
+{
+  const PANEL = 'ui/modules/apps/RaceManager/panel/';
+  const VOID = new Set(['input', 'br', 'hr', 'img']);
+  // Every tag with the ones it stands in: { tag, attrs, line, inside, wrong }.
+  const walk = (html) => {
+    const open = [], tags = [];
+    const code = html.replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ' '));
+    let wrong = null;
+    for (const m of code.matchAll(/<(\/?)([a-zA-Z][\w-]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/g)) {
+      const at = { tag: m[2].toLowerCase(), attrs: m[3], line: code.slice(0, m.index).split('\n').length };
+      if (m[1]) {
+        const last = open.pop();
+        if (!last || last.tag !== at.tag) {
+          wrong = wrong || '</' + at.tag + '> on line ' + at.line + ' closes '
+            + (last ? '<' + last.tag + '> from line ' + last.line : 'nothing');
+        }
+        continue;
+      }
+      at.inside = open.slice();
+      tags.push(at);
+      if (!VOID.has(at.tag) && !m[3].endsWith('/')) open.push(at);
+    }
+    return { tags, wrong: wrong || (open.length ? '<' + open[0].tag + '> from line ' + open[0].line + ' is left open' : null) };
+  };
+  const parts = require('fs').readdirSync(PANEL).filter((f) => f.endsWith('.html'));
+  check(parts.length > 20, 'the template has parts (' + parts.length + ')');
+  for (const f of parts) same(walk(require('fs').readFileSync(PANEL + f, 'utf8')).wrong, null, f + ' closes every tag it opens');
+
+  // The timing row is up only while a clock runs, so nothing else may be in it.
+  for (const [f, name] of [['driverbar.html', 'the driver bar'], ['header.html', 'the header']]) {
+    const { tags } = walk(require('fs').readFileSync(PANEL + f, 'utf8'));
+    const inTiming = (t) => t.inside.some((o) => /class="rm-timing"/.test(o.attrs));
+    const buttons = tags.filter((t) => ['button', 'input'].includes(t.tag));
+    check(tags.some((t) => /class="rm-timing"/.test(t.attrs)) && buttons.length > 5, name + ' has a timing row and buttons');
+    same(buttons.filter(inTiming).length, 0, name + ': no button or slider is in the timing row');
+    check(tags.some((t) => /class="rm-bar-corner"/.test(t.attrs) && !inTiming(t)), name + ': nor is its corner');
+    check(tags.some((t) => /class="rm-laptime"/.test(t.attrs) && inTiming(t)), name + ': the lap time is');
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Nothing the game sends breaks the panel. An empty Lua list arrives as {}.
 // ---------------------------------------------------------------------------
 for (const name of EVENTS) {
@@ -126,6 +170,27 @@ function luaStrings(code) {
   p.scope.cupUi.name = "O'Neil \"x\"";
   p.call('cupStart');
   same(luaStrings(p.last()), ["O'Neil x"], 'a cup name loses its double quotes');
+}
+
+// ---------------------------------------------------------------------------
+// Race and Spectate: not offered to a driver still in a derby, who is refused
+// ---------------------------------------------------------------------------
+{
+  const p = mount();
+  const derby = (derbyPhase, status) => p.emit('RaceManagerDerby',
+    { derbyPhase, players: [car(1, 'alive'), car(2, status)], boundary: {} });
+  p.emit('RaceManagerUpdate', { phase: 'waiting', myPid: 2, drivers: [] });
+  check(p.scope.entryOpen(), 'between sessions a driver can sit out');
+  derby('forming', 'alive');
+  check(!p.scope.entryOpen(), 'not from the derby grid');
+  derby('running', 'alive');
+  check(!p.scope.entryOpen(), 'nor while they are in it');
+  derby('running', 'demolished');
+  check(p.scope.entryOpen(), 'but once they are out of it, for the next');
+  derby('idle', 'alive');
+  check(p.scope.entryOpen(), 'and when it is over');
+  p.emit('RaceManagerUpdate', { phase: 'racing', myPid: 2, drivers: [] });
+  check(!p.scope.entryOpen(), 'and never during a race');
 }
 
 // ---------------------------------------------------------------------------

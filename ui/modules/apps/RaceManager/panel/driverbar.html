@@ -89,6 +89,7 @@
         LAP {{ formatLapLive(lapElapsed()) }}
       </span>
     </span>
+    </span>
     <!-- ================= End of the first row =========================
          The same layout the header uses, for the same reason: the flag and the
          window controls sit hard right in the corner, at the same place
@@ -241,7 +242,7 @@
       <button class="rm-driverbar-btn" ng-class="{'rm-flag-on': reportUi.open}" ng-click="reportToggle()"
               title="Tell race control about another driver. Only they see it.">Report</button>
     </span>
-    <span class="rm-driverbar-act" ng-if="!sessionUnderWay()">
+    <span class="rm-driverbar-act" ng-if="entryOpen()">
       <!-- The same absolute pair as the full panel: see the Race Entry row. -->
       <button class="rm-driverbar-btn" ng-class="{'rm-flag-on': !spectating}"
               ng-click="setSpectating(false)"

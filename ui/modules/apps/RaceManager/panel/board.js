@@ -91,6 +91,12 @@
         return $scope.phase === 'countdown' || $scope.phase === 'racing'
           || $scope.phase === 'qualifying';
       };
+      // Race and Spectate: not during a race, nor for a driver still in a derby.
+      // The server refuses both.
+      $scope.entryOpen = function () {
+        return !$scope.sessionUnderWay() && !($scope.derbyActive()
+          && $scope.derby.players.some(function (p) { return p.id === $scope.myPid && p.status === 'alive'; }));
+      };
       // Generate Grid is NOT gated on that: it supersedes qualifying (the
       // disabled button made it look like Start Quali). A live RACE is still
       // refused.
