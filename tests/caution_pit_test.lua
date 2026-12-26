@@ -1,5 +1,5 @@
--- Headless test for PITTING UNDER CAUTION in server/RaceManager/main.lua
--- (race.pitUnderCaution, race.checkPitRejoin, race.pitRejoinSlot).
+-- Headless test for PITTING UNDER CAUTION in server/RaceManager/caution.lua
+-- (caution.pitted, caution.checkPitRejoin, caution.pitRejoinSlot).
 --
 -- A stop in a stall while the order is frozen gives the car's place up, and it
 -- restarts WHERE IT REJOINS THE FIELD: behind every car of its lap that went by

@@ -3858,7 +3858,7 @@ function M.whitelistCurrentVehicle()
     return
   end
   -- The car travels with the capture. The server stores it but never puts it on
-  -- the state broadcast (garageSnapshot ships a flag).
+  -- the state broadcast (garage.snapshot ships a flag).
   TriggerServerEvent('RM_WhitelistVehicle', jsonEncode({
     model = cfg.model, label = cfg.label,
     sig = cfg.sig, partsSig = cfg.partsSig, game = gameVersion(),
@@ -5007,7 +5007,7 @@ function pit.owed()
   if practice.on or session.sessionKind ~= 'race' or not sessionRunning() then return 0 end
   if cr.missed then return 0 end
   if cs.enabled and cs.pitMode ~= 'off' then return cr.pen or 0 end
-  -- Only the reset penalty's seconds (the server's race.pitServable).
+  -- Only the reset penalty's seconds (the server's penalties.pitServable).
   if session.resetRule.mode == 'off' then return 0 end
   return math.min(cr.pen or 0, cr.resetOwed or 0)
 end
@@ -11846,7 +11846,7 @@ local function onLapCredit(rawData)
   session.localLap = lap
   -- From here on it is only said.
   lap = session.join.boardLap()
-  -- Credited once we are at the tail (the server's race.checkTail): we are in
+  -- Credited once we are at the tail (the server's caution.checkTail): we are in
   -- the place we restart in, on the lead lap.
   local pos = session.myPos and ('P' .. session.myPos) or 'at the tail'
   if data.reason == 'luckydog' then

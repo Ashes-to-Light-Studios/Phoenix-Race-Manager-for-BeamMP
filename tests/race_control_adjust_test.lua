@@ -1,5 +1,5 @@
 -- Headless test for RACE CONTROL'S LAP AND TIME PENALTY, in
--- server/RaceManager/main.lua (race.adjustDriverLaps, race.adjustPenalty).
+-- race.adjustDriverLaps (main.lua) and penalties.adjust (penalties.lua).
 --
 -- Race control picks one driver and gives them a lap (one the free pass or laps
 -- back did not hand over), takes one away, or adds or takes off seconds of time
@@ -139,6 +139,12 @@ steward(0, 3, 'lap', { laps = 1 })
 check(chatTo(0, 'only while a race is running') ~= nil, 'no lap is given before a race')
 steward(0, 3, 'time', { seconds = 5 })
 check(chatTo(0, 'only while a race is running') ~= nil, 'nor a time penalty')
+steward(0, 3, 'place', { pos = 1 })
+check(chatTo(0, 'a car is placed only while a race is running') ~= nil, 'nor is a car placed')
+steward(0, 3, 'dq')
+check(chatTo(0, 'disqualified only while a race is running') ~= nil, 'nor a driver ruled out')
+steward(0, 99, 'dq')
+check(chatTo(0, 'that driver is not in this session') ~= nil, 'nor anyone who is not here')
 
 startRace()
 check(lastState.phase == 'racing', 'a race is running')
@@ -213,6 +219,9 @@ check(lastState.cautionPending == true, 'the caution is called, the field races 
 steward(0, 4, 'lap', { laps = 1 })
 check(driver(4).currentLap == 2 and chatTo(0, 'racing back to the line') ~= nil,
   'no lap while the field is racing back to the line')
+chatClear()
+steward(0, 3, 'place', { pos = 1 })
+check(chatTo(0, 'racing back to the line: wait') ~= nil, 'nor is a car placed')
 
 lap(1)                          -- Alice: official
 lap(2); lap(3)                  -- Bob, Cara lock on the lead lap
@@ -221,6 +230,9 @@ chatClear()
 steward(0, 4, 'lap', { laps = 1 })
 check(driver(4).currentLap == 2 and chatTo(0, 'has not locked its caution place yet') ~= nil,
   'a car still to lock its place is refused, and told why')
+chatClear()
+steward(0, 4, 'place', { pos = 1 })
+check(chatTo(0, 'has not locked its caution place yet') ~= nil, 'nor can it be placed')
 lap(4)                          -- Dan locks three down
 check(driver(4).cautionDown == 3, 'Dan locks three laps down (got '
   .. tostring(driver(4).cautionDown) .. ')')
@@ -329,6 +341,8 @@ steward(0, 2, 'time', { seconds = 0 })
 check(chatTo(0, 'add or remove 0.1 to 600 seconds') ~= nil, 'no seconds is refused')
 steward(0, 2, 'time', { seconds = 601 })
 check(driver(2).penaltySeconds == nil, 'and more than 600')
+steward(0, 0, 'time', { seconds = 5 })
+check(chatTo(0, 'is not racing or home') ~= nil, 'and a spectator')
 
 -- It joins the other penalty seconds: a checkpoint skip's, served in the pits.
 endRace()

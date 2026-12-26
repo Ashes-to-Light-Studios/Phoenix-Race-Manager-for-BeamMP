@@ -65,36 +65,36 @@ routine housekeeping can destroy is not persistent in any sense that matters.
 
 ## Modules inside the server plugin
 
-Nineteen parts of the plugin are self-contained: **Demo Derby**, **drag racing**,
+Twenty-one parts of the plugin are self-contained: **Demo Derby**, **drag racing**,
 **map switching**, **lap records**, **lap history**, **updates**, **Discord**, **teams and car
 numbers**, **race rules and rulesets**, **saved overlay looks**, **auto
 practice**, the **server console**, the **League Manager link**, **contacts
 between cars**, **hits and takedowns**, **race control's contacts list**, **after
-the race**, the **driver roster** and the **cup**.
+the race**, the **driver roster**, the **cup**, the
+**Garage List** and the **settings file**.
 Each has its own state tables, its own `RM_*` event namespace and its own
 broadcast channel (teams and rules excepted: see below), and none of them is
 reachable from the racing state machine except through a handful of named
-functions declared at the top of the file.
+functions.
 
-The first seventeen are separate FILES (`derby.lua`, `drag.lua`, `maps.lua`,
-`records.lua`, `laps.lua`, `update.lua`, `discord.lua`, `teams.lua`, `rules.lua`,
-`looks.lua`, `practice.lua`, `console.lua`, `prlm.lua`, `contacts.lua`, `hits.lua`,
-`incidents.lua`, `review.lua`) required as siblings; the other two are `do ... end` blocks inside
-`main.lua`.
-Same isolation either way, reached two different ways for the same reason:
-Lua's 200-local ceiling.
+Each is a FILE of its own beside `main.lua`, for Lua's 200-local ceiling:
+`derby.lua`, `drag.lua`, `maps.lua`, `records.lua`, `laps.lua`, `update.lua`,
+`discord.lua`, `teams.lua`, `rules.lua`, `looks.lua`, `practice.lua`, `console.lua`,
+`prlm.lua`, `contacts.lua`, `hits.lua`, `incidents.lua`, `review.lua`, `roster.lua`,
+`cup.lua`, `garage.lua` and `config.lua`.
 
-**BeamMP runs every `.lua` in the plugin folder on its own**, alphabetically,
-before `main.lua` requires any of them. `derby.lua` and `drag.lua` sort before
-`main.lua`, so the copy `main.lua` initialises is the one whose global handlers
-win. `maps.lua`, `practice.lua`, `prlm.lua`, `records.lua`, `review.lua`, `rules.lua`,
-`teams.lua` and `update.lua` sort after, so they define nothing global at file scope:
-their `RM_Map*`, `RM_SetAutoPractice`, `RM_Records*`, `RM_Report`, `RM_Review*`,
-`RM_Rules`, `RM_TeamsSet` and `RM_Update*` handlers are installed by `init()`, and each one's test checks that loading the file alone defines
-nothing. A new module must do the same unless its name sorts before `main`;
-`looks.lua`, `laps.lua`, `contacts.lua` and `hits.lua` sort before and do the same
-anyway (`RM_Looks`, `RM_LapsRequest`, `RM_Contact*`, `RM_SetHitRule` from `init()`).
-`incidents.lua` has no handler at all.
+Parts of the race itself are files as well, one topic each: `caution.lua`,
+`penalties.lua` and `results.lua` (the classification, the results file and where
+it goes). They keep their state on `race` and on the drivers' records, because
+the board, the results file and `review.lua` read it there.
+
+**BeamMP also runs every `.lua` in the plugin folder on its own**, alphabetically.
+A file whose name sorts after `main.lua` runs after it, so a global it defined at
+file scope would replace the one `main.lua` initialised. A module therefore
+defines nothing global at file scope: its `RM_*` handlers come from `init()`, which
+is also handed everything it uses of `main.lua`'s. `tests/modules_test.lua` checks
+both for every file. Only `derby.lua` and `drag.lua` define their handlers at file
+scope, and both sort before `main.lua`.
 
 **A contact is measured in the game and judged on the server.** Each game sends
 one `RM_Contact` for each car its own car touches (`raceManager/contacts.lua`:
@@ -157,7 +157,8 @@ over a leaver's id.
 **One file starts other programs for the game server's own sake:
 `hosttools.lua`.** It holds the process probe, the restart helper, the zip moves
 and the League Manager's curl, and puts them onto `maps.lua` and `prlm.lua` when
-it loads. `update.lua` and `discord.lua` start their own. Those three are
+it loads. `update.lua` and `discord.lua` start theirs through its `spawn`. The file
+helpers all five share are `disk.lua`'s, which the hosted zip has. Those three are
 `FULL_ONLY` in `tools/deploy.py`, and the hosted zip is the release without them,
 for game hosts that refuse a plugin able to start programs. Nothing else may name
 a shell call, in a comment either: `tests/hosted_test.lua` reads every other
@@ -171,17 +172,28 @@ ones refuse a release with no `update.lua`.
 `console.lua` runs the same `RM_on*` handlers the panel's events reach, as
 `auth.CONSOLE`, an id that passes the admin check only while a console command is
 running. What those handlers would send to that id is collected and printed. So a
-check added to a handler covers both, and a rule added to `rules.lua`'s `SPEC`
+check added to a handler covers both, and a rule added to `settings.lua`'s `RULES`
 fails `tests/console_test.lua` until it has a name in `SETTINGS`.
 **`onConsoleInput` returns a value only on BeamMP 3.9.3 or newer**: before that, a
 value returned from a Lua state with an event timer can crash the server.
+
+**Every setting is one line in `settings.lua`**: its key, what it may be, its
+limits and what it ships as. `main.lua` builds `CFG` from it and starts `race` on
+it; `config.lua` reads and writes `config.json` with it; `rules.lua` keeps the
+`RULES` half over a restart and in rulesets. It holds no state, so a hot reload of
+`main.lua` reads it again.
+
+**`main.lua` does not start without** `settings.lua`, `config.lua`, `caution.lua`,
+`penalties.lua`, `garage.lua`, `results.lua`, `roster.lua`, `cup.lua`, `derby.lua`
+and `drag.lua`. The rest go through a `pcall`: without the file, the console
+says what is off and the race still runs.
 
 **Race rules are found changed, not reported.** They live in `race`, set by a
 dozen handlers, and every one of those ends in `broadcastState`, which calls
 `race.rulesSync` first: the live rules against what `rules.json` last got, a
 write on a difference. So the automatic switch-offs (the joker on a track with
 no route, the pace lap on a sprint, Reset ending the heats) are kept too, and a
-rule added later needs no call of its own, only a line in `rules.lua`'s `SPEC`.
+rule added later needs no call of its own, only a line in `settings.lua`'s `RULES`.
 `onInit` restores the file right after `applyConfigToRace`, before anything
 broadcasts, except for each rule whose `config.json` value has changed since
 the file was written: a hand edit there is newer than the file. The saved names
@@ -362,14 +374,8 @@ and every client measures its own launch against its own green. A tree driven
 from server ticks would measure the network. The server still owns the bracket,
 the ranking and the result.
 
-That is enforced rather than promised - the roster and cup live inside one
-installer function, so the only names crossing the boundary are the ones
-forward-declared outside it. (There is a second reason: Lua allows 200 locals
-per function, and this chunk is close enough to that ceiling that a module
-written at file level would not compile.)
-
-The cup is a **consumer of results**. It is entered from exactly two places
-the end of `finishSession` and the end of `finishDerby` - and reads the same
+The cup is a **consumer of results**. It is entered from three places, the ends
+of `finishSession`, of a derby and of a drag tournament, and reads the same
 classification the results file is built from. Nothing cup-shaped runs while
 cars are on track, which `tests/stress_test.lua` asserts by counting messages
 rather than by timing.

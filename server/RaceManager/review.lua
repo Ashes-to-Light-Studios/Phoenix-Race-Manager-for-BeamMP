@@ -152,7 +152,7 @@ local function apply(f, r)
       return
     end
     -- Off the penalty seconds first, then a missed stop's, never below none:
-    -- as race.adjustPenalty takes it off during the race.
+    -- as penalties.adjust takes it off during the race.
     local pen, pit = f.penaltySeconds or 0, f.pitStopPenalty or 0
     local fromPen = math.min(-r.value, pen)
     f.penaltySeconds = pen - fromPen

@@ -1,5 +1,5 @@
 -- Headless test for BLACK FLAGS AND DISQUALIFICATION, in
--- server/RaceManager/main.lua and lua/ge/extensions/raceManager.lua.
+-- server/RaceManager/penalties.lua and lua/ge/extensions/raceManager.lua.
 --
 -- Race control raises a black flag on one driver (RM_Steward), or an unserved
 -- lift does (checkpointSkipLiftUnserved 'black'). It is served by a stop in a

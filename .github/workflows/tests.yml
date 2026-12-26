@@ -62,4 +62,4 @@ jobs:
           exit $bad
 
       - name: Run the tests
-        run: python3 tools/tests.py --force
+        run: python3 tools/tests.py --force -j 4

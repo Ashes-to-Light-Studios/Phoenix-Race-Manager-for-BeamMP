@@ -389,7 +389,7 @@ local function buildDerbyResultsText(cupRound)
 end
 
 -- Wherever the Admin panel's Save results row sends them (main.lua's
--- resultsOut.save): { name, text, path, sent, err }.
+-- results.save): { name, text, path, sent, err }.
 local function writeDerbyResults(cupRound)
   return saveResults('derby_results', buildDerbyResultsText(cupRound))
 end

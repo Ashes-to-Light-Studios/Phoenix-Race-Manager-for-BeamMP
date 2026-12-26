@@ -68,7 +68,7 @@ inbox), then 4. Phase 1 is the foundation: the same JSON is what 2 to 5 send.
 
 ### Phase 1: `results_<date>_<time>.json` beside the text file
 
-`resultsOut.save` writes the `.txt` today; it writes a `.json` with the same
+`results.save` writes the `.txt` today; it writes a `.json` with the same
 name beside it, wherever Save results puts the text (server, admins' PCs), and
 `discord.lua` can attach it too. A restart adds its rerun to the same JSON as a
 second race session, as the text file does.

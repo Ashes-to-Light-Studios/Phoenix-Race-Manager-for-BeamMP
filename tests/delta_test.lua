@@ -20,107 +20,13 @@
 --
 -- Run from the repo root: lua5.3 tests/delta_test.lua
 
-local checks, fails = 0, 0
-local function check(cond, msg)
-  checks = checks + 1
-  if not cond then fails = fails + 1; print('FAIL: ' .. msg) end
-end
+local check, done = dofile('tests/lib/check.lua')('delta_test')
 local function near(a, b, tol)
   return a ~= nil and b ~= nil and math.abs(a - b) <= (tol or 0.02)
 end
 
--- ---------------------------------------------------------------------------
--- BeamNG / BeamMP stubs
--- ---------------------------------------------------------------------------
-local sent     = {}
-local hooks    = {}
-local handlers = {}
-
-local veh = { id = 7, x = 0, y = 0, z = 0, hx = 0, hy = 1 }
-function veh:getID() return self.id end
-function veh:getPosition() return { x = self.x, y = self.y, z = self.z } end
-function veh:getRotation() return { x = 0, y = 0, z = 0, w = 1 } end
-function veh:getDirectionVector() return { x = self.hx, y = self.hy, z = 0 } end
-function veh:getVelocity() return { x = 0, y = 0, z = 0 } end
-function veh:getJBeamFilename() return 'etk800' end
-function veh:setPositionRotation(x, y, z) self.x, self.y, self.z = x, y, z end
-function veh:queueLuaCommand() end
-function veh:setMeshAlpha() end
-
-be               = { getPlayerVehicle = function () return veh end }
-getPlayerVehicle = function (_) return veh end
-getAllVehicles   = function () return { veh } end
-beamng_version   = '0.39.0.0'
-
-vec3 = function (x, y, z) return { x = x, y = y, z = z } end
-quat = function (x, y, z, w) return { x = x, y = y, z = z, w = w } end
-log  = function () end
-guihooks = { trigger = function (e, p) hooks[#hooks + 1] = { event = e, payload = p } end }
--- debugDrawer is deliberately NOT stubbed. The draw path checks for it and
--- returns when it is absent, so leaving it nil keeps every frame here on the
--- logic under test instead of building gate geometry this file never looks at.
--- Stubbing it only half way is worse than not at all: the draw runs and then
--- reaches for ColorF, which is not here either.
-
-MPGameNetwork      = {}
-MPConfig           = { getPlayerServerID = function () return 1 end }
-TriggerServerEvent = function (e, p) sent[#sent + 1] = { event = e, payload = p } end
-AddEventHandler    = function (e, fn) handlers[e] = fn end
-jsonEncode = function (t) return t end
-jsonDecode = function (v) return v end
-math.atan2 = math.atan2 or function (y, x) return math.atan(y, x) end
-
-core_input_actionFilter = { setGroup = function () end, addAction = function () end }
-core_vehicle_partmgmt   = { getConfig = function ()
-  return { parts = {}, vars = {}, configName = 'Stock' }
-end }
-
-package.path = 'lua/ge/extensions/?.lua;' .. package.path
-local RM = dofile('lua/ge/extensions/raceManager.lua')
-RM.onExtensionLoaded()
-
--- ---------------------------------------------------------------------------
--- Harness helpers
--- ---------------------------------------------------------------------------
-local function serverState(t) t.rmProtocol = 2; handlers['RM_Update'](t) end
-local function frame(n)
-  for _ = 1, (n or 1) do RM.onUpdate(0.05) end
-end
-
--- Put the car somewhere and let a frame observe it there. Crossing detection
--- works on the SEGMENT between two frames, so a gate is cleared by being on
--- either side of it on consecutive frames -- teleporting past one in a single
--- step clears nothing, which is the same rule a real car obeys.
-local function moveTo(y, x)
-  veh.x, veh.y, veh.z = x or 0, y, 0
-  frame()
-end
-
--- A two-gate circuit. The LAST checkpoint is the start/finish line, so gate 2
--- at y=200 is the line and gate 1 at y=100 is the rest of the lap.
-local SF_Y = 200
-local function loadCircuit()
-  handlers['RM_ApplyLayout']({
-    name = 'oval', width = 40, height = 10, depth = 2,
-    checkpoints = {
-      { x = 0, y = 100,  z = 0, hx = 0, hy = 1 },
-      { x = 0, y = SF_Y, z = 0, hx = 0, hy = 1 },
-    },
-  })
-end
-
-local function startRace(laps)
-  -- RELEASE THE SPECTATOR LOCK FIRST. Nothing else clears it: resetLapTracking
-  -- does not, because in a real session the SERVER releases it when the session
-  -- ends. A block that finished a driver therefore leaves the lock standing,
-  -- and every approach check after it returns early on spectatorLock -- so the
-  -- next block's flags silently never fire and the failure looks like the
-  -- watcher being broken rather than the harness not ending the last race.
-  handlers['RM_ReleaseSpectate']({ source = 'race' })
-  loadCircuit()
-  serverState({ phase = 'racing', totalLaps = laps, maxResets = -1, drivers = {} })
-  moveTo(10)
-end
+local car = dofile('tests/lib/client.lua')
+local frame, moveTo, startRace = car.frame, car.moveTo, car.startRace
 
 -- ---------------------------------------------------------------------------
 -- Driving the circuit
@@ -158,13 +64,13 @@ local function lap(s1, s2)
 end
 
 local function lastHook(name)
-  for i = #hooks, 1, -1 do
-    if hooks[i].event == name then return hooks[i].payload end
+  for i = #car.hooks, 1, -1 do
+    if car.hooks[i].event == name then return car.hooks[i].payload end
   end
 end
 local function sectorHooks()
   local out = {}
-  for _, h in ipairs(hooks) do
+  for _, h in ipairs(car.hooks) do
     if h.event == 'RaceManagerSector' then out[#out + 1] = h.payload end
   end
   return out
@@ -177,7 +83,7 @@ startRace(9)
 -- ---------------------------------------------------------------------------
 -- nil, not zero. A delta of 0.000 on the first lap would read as "dead level
 -- with yourself", which is a statement about a lap that does not exist.
-hooks = {}
+car.hooks = {}
 lap(2.0, 2.0)
 local first = lastHook('RaceManagerLapDone')
 check(first ~= nil, 'the first lap is announced')
@@ -196,7 +102,7 @@ check(s[1].delta == nil and s[2].delta == nil,
 -- ---------------------------------------------------------------------------
 -- The sign is the whole point of this file. Faster is less time, so the number
 -- goes down, and that is what the UI paints green.
-hooks = {}
+car.hooks = {}
 lap(1.5, 1.5)
 local quicker = lastHook('RaceManagerLapDone')
 check(quicker.delta ~= nil, 'the second lap carries a delta')
@@ -211,7 +117,7 @@ check(s[1].best == true, 'and is flagged as a personal best for that sector')
 -- ---------------------------------------------------------------------------
 -- A SLOWER lap is a POSITIVE delta
 -- ---------------------------------------------------------------------------
-hooks = {}
+car.hooks = {}
 lap(2.5, 2.5)
 local slower = lastHook('RaceManagerLapDone')
 check(slower.delta > 0,
@@ -228,7 +134,7 @@ check(slower.delta > 0,
 --
 -- One baseline serving both would make these two agree, and every check above
 -- would still pass with the feature half wrong.
-hooks = {}
+car.hooks = {}
 lap(2.0, 2.0)
 local mixed = lastHook('RaceManagerLapDone')
 s = sectorHooks()
@@ -241,19 +147,14 @@ check(s[1].best ~= true, 'and it is not flagged as a best')
 -- ---------------------------------------------------------------------------
 -- The best only moves when it is beaten
 -- ---------------------------------------------------------------------------
-hooks = {}
+car.hooks = {}
 lap(1.2, 2.0)
 s = sectorHooks()
 check(s[1].best == true, 'a new quickest sector 1 is a best')
-hooks = {}
+car.hooks = {}
 lap(1.4, 2.0)
 s = sectorHooks()
 check(s[1].best ~= true, 'and a slower one afterwards is not')
 check(s[1].delta > 0, 'measured against the 1.2 that still stands')
 
-if fails == 0 then
-  print(('delta_test: %d checks, 0 failures'):format(checks))
-else
-  print(('delta_test: %d FAILURES of %d checks'):format(fails, checks))
-  os.exit(1)
-end
+done()

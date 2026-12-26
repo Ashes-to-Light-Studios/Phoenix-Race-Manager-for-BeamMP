@@ -1,6 +1,6 @@
 -- Headless test for WHERE A CAR REJOINS after the pits under a caution, in
--- server/RaceManager/main.lua (race.checkPitRejoin, race.pitPlaceKnown,
--- race.pitRejoinSlot), and what outlives the visit. caution_pit_test.lua
+-- server/RaceManager/caution.lua (caution.checkPitRejoin, caution.pitPlaceKnown,
+-- caution.pitRejoinSlot), and what outlives the visit. caution_pit_test.lua
 -- covers the ordinary stop; each case here starts its own race.
 --
 -- Run from the repo root: lua5.3 tests/caution_pit_rejoin_test.lua

@@ -1,4 +1,4 @@
--- Headless test for THE CAUTION and THE RESTART in server/RaceManager/main.lua.
+-- Headless test for THE CAUTION and THE RESTART in server/RaceManager/caution.lua.
 --
 -- A full-course yellow called mid-race, and one thing about it is the whole
 -- feature: IT FREEZES THE RUNNING ORDER.
@@ -459,7 +459,7 @@ check(lastState.cautionLucky == 4, 'the free pass goes to the highest-placed lap
 check(chatHas('FREE PASS'), 'and the whole field is told')
 check(driver(4).cautionDown == 0, 'Dan is back on the lead lap')
 -- Awarded, not credited: the lap is owed until he is behind the lead lap on
--- the road (race.checkTail), so his crossing cannot have spent it.
+-- the road (caution.checkTail), so his crossing cannot have spent it.
 check(driver(4).lapsOwed == 1 and lapCredits[4] == nil,
   'the lap is OWED until he is at the tail, not credited by the crossing')
 -- He crossed last, so he is the back of the field on the road.

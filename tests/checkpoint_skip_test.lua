@@ -1,5 +1,5 @@
 -- Headless test for CHECKPOINT SKIPS: the optional track-cut warning and
--- penalty, in server/RaceManager/main.lua and lua/ge/extensions/raceManager.lua.
+-- penalty, in server/RaceManager/penalties.lua and lua/ge/extensions/raceManager.lua.
 --
 -- A driver who cuts the track crosses a gate AHEAD of the one they are due.
 -- Without the rule nothing sees it: only the armed gate is tested, so the car

@@ -39,6 +39,7 @@
 
 local M = {}
 local host
+local disk = require('disk')
 
 M.FILE        = 'prlm.json'
 M.SCHEMA      = 'prm-results/1'
@@ -77,26 +78,7 @@ end
 -- ---------------------------------------------------------------------------
 -- Files
 -- ---------------------------------------------------------------------------
-local function at(p)
-  if M.paths.root == '' or p:match('^%a:') or p:sub(1, 1) == '/' then return p end
-  return M.paths.root .. '/' .. p
-end
-
-local function readFile(path)
-  local f = io.open(path, 'rb')
-  if not f then return nil end
-  local s = f:read('a')
-  f:close()
-  return s
-end
-
-local function writeFile(path, data)
-  local f = io.open(path, 'wb')
-  if not f then return false end
-  local ok = f:write(data)
-  f:close()
-  return ok ~= nil and readFile(path) == data
-end
+local function at(p) return disk.under(M.paths.root, p) end
 
 local function cfgPath() return M.paths.data .. '/' .. M.FILE end
 local function baseDir() return M.paths.data .. '/prlm' end
@@ -174,7 +156,7 @@ local cache = { text = nil }
 -- The link, or nil and why when a file is there but cannot be used. nil, nil
 -- when there is no file: this server is not linked and shows nothing.
 function M.link()
-  local text = readFile(at(cfgPath()))
+  local text = disk.read(at(cfgPath()))
   if not text then
     cache.text = nil
     return nil, nil
@@ -632,8 +614,8 @@ local function sent(job, why, again, never, body)
   if never then
     -- Kept for a manual import (Smart Import takes the file), never sent again.
     host.makeDirectory(at(refusedDir()))
-    local data = readFile(at(outboxDir() .. '/' .. name))
-    if data then writeFile(at(refusedDir() .. '/' .. name), data) end
+    local data = disk.read(at(outboxDir() .. '/' .. name))
+    if data then disk.write(at(refusedDir() .. '/' .. name), data) end
     os.remove(at(outboxDir() .. '/' .. name))
     M.tries[name] = nil
     M.last = { ok = false, what = job.what, at = os.time(), error = why }
@@ -658,7 +640,7 @@ end
 local function poll()
   local job = M.job
   local dir = jobDir()
-  local text = readFile(at(dir .. '/send.done'))
+  local text = disk.read(at(dir .. '/send.done'))
   local code = text and tonumber(text:match('%d+'))
   if not code then
     if os.time() - job.started <= M.SECONDS + 30 then return end
@@ -670,8 +652,8 @@ local function poll()
     return sent(job, why, true, false)
   end
   M.job = nil
-  local http = readFile(at(dir .. '/send.code'))
-  local body = readFile(at(dir .. '/send.resp'))
+  local http = disk.read(at(dir .. '/send.code'))
+  local body = disk.read(at(dir .. '/send.resp'))
   M.clearJob()
   local why, again, never = M.sendError(code, http and http:match('%d+'), body)
   if job.kind == 'ping' then return pinged(job, why, body) end
@@ -721,7 +703,7 @@ function M.tick()
     for _, t in pairs(M.tries) do if t.n < M.TRIES then return end end
     return timerOff()
   end
-  local body = readFile(at(outboxDir() .. '/' .. name))
+  local body = disk.read(at(outboxDir() .. '/' .. name))
   if not body then
     M.tries[name] = nil
     return
@@ -755,7 +737,7 @@ function M.enqueue(name, text)
   host.makeDirectory(at(outboxDir()))
   seq = seq + 1
   local file = string.format('%d_%03d_%s', os.time(), seq % 1000, name)
-  if not writeFile(at(outboxDir() .. '/' .. file), text) then
+  if not disk.write(at(outboxDir() .. '/' .. file), text) then
     tell('[PhoenixRM] League Manager: could not write to ' .. outboxDir()
       .. ', so these results are not sent.')
     return false
@@ -802,14 +784,14 @@ function M.session(kind, data)
   local kept = false
   -- 1. Beside the text file on the server.
   if type(data.file) == 'string' and data.file:match('%.txt$') then
-    if writeFile(data.file:gsub('%.txt$', '.json'), text) then kept = true end
+    if disk.write(data.file:gsub('%.txt$', '.json'), text) then kept = true end
   end
   if kind == 'race' then release() end
   if data.hold then
     host.makeDirectory(at(baseDir()))
     host.makeDirectory(at(heldDir()))
     held = name
-    return writeFile(at(heldDir() .. '/' .. name), text) or kept
+    return disk.write(at(heldDir() .. '/' .. name), text) or kept
   end
   -- 2. The admins' PCs: with the text copy, and always while the server
   -- cannot send it itself (the feed's League Manager page sends it from there).
@@ -939,7 +921,7 @@ function M.warm()
   -- leaves them where they are.
   for _, name in ipairs(listed(heldDir())) do
     if M.online() then
-      local text = readFile(at(heldDir() .. '/' .. name))
+      local text = disk.read(at(heldDir() .. '/' .. name))
       if text and M.enqueue(name, text) then os.remove(at(heldDir() .. '/' .. name)) end
     else
       print('[PhoenixRM] League Manager: ' .. name .. ' was not sent before the restart. It is in '
@@ -969,7 +951,7 @@ end
 -- The half that sends, when this install has it.
 local haveTools, tools = pcall(require, 'hosttools')
 if haveTools and type(tools) == 'table' and tools.prlm then
-  tools.prlm(M, { at = at, jobDir = jobDir, baseDir = baseDir, writeFile = writeFile })
+  tools.prlm(M, { at = at, jobDir = jobDir, baseDir = baseDir })
 end
 
 return M

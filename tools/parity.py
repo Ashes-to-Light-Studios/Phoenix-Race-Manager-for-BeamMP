@@ -27,8 +27,9 @@ was right.
 
 import os
 import re
-import subprocess
 import sys
+
+import tests
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STORE = os.path.join(HERE, ".parity")
@@ -76,32 +77,24 @@ CHATTER = re.compile(r"^\[(PhoenixRM|RaceManager)\]")
 
 
 def capture():
-    tests = sorted(
-        os.path.join("tests", f)
-        for f in os.listdir(os.path.join(HERE, "tests"))
-        if f.endswith(".lua")
-    )
     lines, ignored = [], []
-    for t in tests:
-        lines.append("=== %s ===" % os.path.basename(t))
-        try:
-            out = subprocess.run(
-                ["lua", t], cwd=HERE, capture_output=True, text=True, timeout=600
-            ).stdout
-        except subprocess.TimeoutExpired:
-            lines.append("  TIMED OUT")
-            continue
-        for line in out.splitlines():
+    done = tests.outputs(tests.names())
+    for t in sorted(done):
+        lines.append("=== %s ===" % t)
+        # A crash prints to stderr, and stops short of what it would have said.
+        if done[t].returncode != 0:
+            lines.append("  EXIT %d" % done[t].returncode)
+        for line in done[t].stdout.splitlines():
             if CHATTER.match(line):
                 continue
             noisy = next((why for rx, why in NOISE if rx.match(line)), None)
             if noisy:
-                ignored.append((os.path.basename(t), line.strip(), noisy))
+                ignored.append((t, line.strip(), noisy))
                 continue
             for rx, repl, why in NORMALIZE:
                 fixed = rx.sub(repl, line)
                 if fixed != line:
-                    ignored.append((os.path.basename(t), line.strip()[:90], why + " (normalized)"))
+                    ignored.append((t, line.strip()[:90], why + " (normalized)"))
                     line = fixed
             lines.append(line)
     return lines, ignored

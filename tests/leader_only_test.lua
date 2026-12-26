@@ -1,5 +1,5 @@
--- Headless test for LEADER ONLY in server/RaceManager/main.lua
--- (race.packWatch with cautionLeaderOnly): under a caution the front car is
+-- Headless test for LEADER ONLY in server/RaceManager/caution.lua
+-- (caution.packWatch with cautionLeaderOnly): under a caution the front car is
 -- the only one held to the caution speed, ever. Every other car is free to
 -- close up, however close it gets. The verdict is `inPack` on each row, as for
 -- the safety car (tests/safety_car_test.lua). On the pace lap Leader only holds

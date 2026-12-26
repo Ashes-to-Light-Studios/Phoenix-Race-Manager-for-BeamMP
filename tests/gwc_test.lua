@@ -1,5 +1,5 @@
 -- Headless test for GREEN-WHITE-CHECKERED and the flags a caution holds back,
--- in server/RaceManager/main.lua.
+-- in server/RaceManager/caution.lua.
 --
 -- With gwcAttempts N, a caution that would end the race goes on: under it the
 -- distance stays two laps past the leader, so the restart leaves a green lap

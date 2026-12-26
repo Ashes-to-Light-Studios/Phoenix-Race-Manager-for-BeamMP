@@ -1,4 +1,4 @@
--- Headless test for GARAGE DISPLAY NAMES in server/RaceManager/main.lua.
+-- Headless test for GARAGE DISPLAY NAMES in server/RaceManager/garage.lua.
 --
 -- A name is for people. The checks that matter are the ones that keep it out of
 -- the rule: renaming an entry must not change what it matches, what a set

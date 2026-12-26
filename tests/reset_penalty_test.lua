@@ -1,5 +1,5 @@
--- Headless test for THE RESET PENALTY, in server/RaceManager/main.lua
--- (race.resetPenaltyFor and the functions beside it) and
+-- Headless test for THE RESET PENALTY, in server/RaceManager/penalties.lua
+-- (penalties.resetFor and the functions beside it) and
 -- lua/ge/extensions/raceManager.lua.
 --
 -- A reset in a race with the rule on costs seconds under green, served in a
@@ -140,7 +140,11 @@ check(r.enabled == true and r.seconds == 60 and r.serve == 'required' and r.laps
 check(r.mode == 'required', 'required in force: the layout has a stall')
 setRule('{"seconds":5,"laps":30,"before":10}')
 check(lastState.resetRule.laps == 20, 'laps clamp at 20')
-setRule('{"laps":1}')
+setRule('{"serve":"optional"}')
+check(lastState.resetRule.mode == 'optional', 'optional is optional, stalls or not')
+setRule('{"serve":"off"}')
+check(lastState.resetRule.mode == 'off', 'and off is off')
+setRule('{"serve":"required","laps":1}')
 
 -- ---------------------------------------------------------------------------
 -- 2. Under green: seconds, served in the pits within the window
@@ -301,6 +305,28 @@ check(driver(1).resetTail == true and driver(1).tailBehind == 'Dan',
   'she still has to drop behind Dan (got ' .. tostring(driver(1).tailBehind) .. ')')
 endRace()
 
+-- An open pass on the car that resets is moot: it restarts behind everybody.
+loadLayout('Pit Lane', true)
+startRace()
+lap(1); lap(2); lap(3); lap(4)
+report(1, 2, 2, 100.0)
+report(2, 2, 1, 50.0)
+report(3, 2, 1, 300.0)
+seconds(0.5)
+RM_onCaution(0)
+report(3, 2, 2, 100.0)
+report(2, 2, 1, 40.0)
+seconds(1.5)
+check(driver(3).ucPassed == 'Bob', 'Cara passes Bob under caution (got '
+  .. tostring(driver(3).ucPassed) .. ')')
+clear()
+reset(2)
+check(chatTo(3, 'No need to give the place back to Bob: they reset and restart at the tail') ~= nil,
+  'Bob resets: Cara no longer has a place to give back')
+seconds(0.5)
+check(driver(3).ucPassed == nil, 'and is no longer shown as having passed him')
+endRace()
+
 -- ---------------------------------------------------------------------------
 -- 5. The crash the caution was called for
 -- ---------------------------------------------------------------------------
@@ -413,6 +439,28 @@ check(driver(1).penaltySeconds == 5 and driver(1).resetTail == nil,
   'tail off: a reset under caution costs the seconds')
 endRace()
 setRule('{"tail":true}')
+
+-- ---------------------------------------------------------------------------
+-- 5b. A cut's window and a reset's closing on the same lap: one ruling
+-- ---------------------------------------------------------------------------
+RM_onSetCheckpointSkip(0, '{"enabled":true,"warnings":0,"type":"time","penaltySec":5,'
+  .. '"pitServe":"required","pitLaps":1}')
+loadLayout('Pit Lane', true)
+startRace()
+lap(2)
+RM_onCheckpointSkip(2, '{"lap":2,"to":2,"skipped":1}')
+reset(2)
+d = driver(2)
+check(d.penaltySeconds == 10 and d.resetOwed == 5 and d.resetServeBy == 3 and d.pitServeBy == 3,
+  'Bob owes a cut\'s 5 s and a reset\'s, both by lap 3')
+clear()
+lap(2); lap(2)
+seconds(0.3)
+check(chatTo(2, '] Penalty not served in the pits within 1 lap: disqualified') ~= nil
+  and chatTo(2, 'Reset penalty not served') == nil, 'both missed: he is told once')
+check(driver(2).resetServeBy == nil and driver(2).pitServeBy == nil, 'and both windows are closed')
+endRace()
+RM_onSetCheckpointSkip(0, '{"enabled":false,"warnings":1,"pitServe":"off"}')
 
 -- ---------------------------------------------------------------------------
 -- 6. Serving without stalls, and the results file

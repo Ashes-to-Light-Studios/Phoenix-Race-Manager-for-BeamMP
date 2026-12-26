@@ -34,87 +34,27 @@ local function check(cond, msg)
   if not cond then fails = fails + 1; print('FAIL: ' .. msg) end
 end
 
-local FILES = {
-  'lua/ge/extensions/raceManager.lua',
-  'lua/ge/extensions/raceManager/derby.lua',
-  'lua/ge/extensions/raceManager/render.lua',
-  'lua/ge/extensions/raceManager/maps.lua',
-  'lua/ge/extensions/raceManager/records.lua',
-  'lua/ge/extensions/raceManager/laps.lua',
-  'lua/ge/extensions/raceManager/lights.lua',
-  'lua/ge/extensions/raceManager/radar.lua',
-  'lua/ge/extensions/raceManager/props.lua',
-  'lua/ge/extensions/raceManager/splash.lua',
-  'lua/ge/extensions/raceManager/feed.lua',
-  'lua/ge/extensions/raceManager/feedstyle.lua',
-  'lua/ge/extensions/raceManager/feedmodes.lua',
-  'lua/ge/extensions/raceManager/upload.lua',
-  'lua/ge/extensions/raceManager/stock.lua',
-  'lua/ge/extensions/raceManager/share.lua',
-  'lua/ge/extensions/raceManager/tires.lua',
-  'lua/ge/extensions/raceManager/draft.lua',
-  'lua/ge/extensions/raceManager/contacts.lua',
-  'lua/ge/extensions/raceManager/contactlab.lua',
-  'lua/vehicle/extensions/raceManager/tireWear.lua',
-  'lua/vehicle/extensions/raceManager/tireThermals.lua',
-  'server/RaceManager/main.lua',
-  'server/RaceManager/derby.lua',
-  'server/RaceManager/maps.lua',
-  'server/RaceManager/records.lua',
-  'server/RaceManager/laps.lua',
-  'server/RaceManager/update.lua',
-  'server/RaceManager/discord.lua',
-  'server/RaceManager/teams.lua',
-  'server/RaceManager/console.lua',
-  'server/RaceManager/hosttools.lua',
-  'server/RaceManager/contacts.lua',
-  'server/RaceManager/hits.lua',
-  'server/RaceManager/incidents.lua',
-  'server/RaceManager/review.lua',
-}
-
 -- Each host file, and the modules split out of it. Used by the orphan check
--- below; add a module here when it is created and both checks cover it.
+-- below.
 --
 -- BOTH SIDES, because both are splitting the same way for the same reason and
 -- the mistake is identical on either. The server pair arrived second and the
 -- server made it immediately.
-local HOSTS = {
-  { host = 'lua/ge/extensions/raceManager.lua', modules = {
-      'lua/ge/extensions/raceManager/derby.lua',
-      'lua/ge/extensions/raceManager/render.lua',
-      'lua/ge/extensions/raceManager/maps.lua',
-      'lua/ge/extensions/raceManager/records.lua',
-      'lua/ge/extensions/raceManager/laps.lua',
-      'lua/ge/extensions/raceManager/lights.lua',
-      'lua/ge/extensions/raceManager/radar.lua',
-      'lua/ge/extensions/raceManager/props.lua',
-      'lua/ge/extensions/raceManager/splash.lua',
-      'lua/ge/extensions/raceManager/feed.lua',
-      'lua/ge/extensions/raceManager/upload.lua',
-      'lua/ge/extensions/raceManager/stock.lua',
-      'lua/ge/extensions/raceManager/share.lua',
-      'lua/ge/extensions/raceManager/tires.lua',
-      'lua/ge/extensions/raceManager/draft.lua',
-      'lua/ge/extensions/raceManager/contacts.lua',
-      'lua/ge/extensions/raceManager/contactlab.lua',
-    } },
-  { host = 'server/RaceManager/main.lua', modules = {
-      'server/RaceManager/derby.lua',
-      'server/RaceManager/maps.lua',
-      'server/RaceManager/records.lua',
-      'server/RaceManager/laps.lua',
-      'server/RaceManager/update.lua',
-      'server/RaceManager/discord.lua',
-      'server/RaceManager/teams.lua',
-      'server/RaceManager/console.lua',
-      'server/RaceManager/hosttools.lua',
-      'server/RaceManager/contacts.lua',
-      'server/RaceManager/hits.lua',
-      'server/RaceManager/incidents.lua',
-      'server/RaceManager/review.lua',
-    } },
-}
+local modules = dofile('tests/lib/modules.lua')
+local FILES, HOSTS = modules('lua/vehicle/extensions/raceManager'), {}
+for _, h in ipairs({
+  { host = 'lua/ge/extensions/raceManager.lua', folder = 'lua/ge/extensions/raceManager' },
+  { host = 'server/RaceManager/main.lua', folder = 'server/RaceManager' },
+}) do
+  FILES[#FILES + 1] = h.host
+  h.modules = {}
+  for _, path in ipairs(modules(h.folder)) do
+    if path ~= h.host then
+      FILES[#FILES + 1], h.modules[#h.modules + 1] = path, path
+    end
+  end
+  HOSTS[#HOSTS + 1] = h
+end
 
 -- Comments and string literals are stripped first. Without that, a name
 -- mentioned in the prose above its own declaration reads as a use of it, and
@@ -227,8 +167,25 @@ end
 --
 -- Every future extraction can leave one of these, which is what makes it worth
 -- a test rather than a careful read.
+--
+-- A name the host declares anywhere, a parameter or a loop variable included, is
+-- taken to be that one: the modules have an `entry` and a `who` of their own.
+local function namesIn(code)
+  local named = {}
+  local function add(list)
+    for name in list:gmatch('[%a_][%w_]*') do named[name] = true end
+  end
+  for _, l in ipairs(code) do
+    for list in l:gmatch('%f[%w_]local%s+([%w_%s,]+)') do add(list) end
+    for list in l:gmatch('%f[%w_]for%s+([%w_%s,]-)%s+in%f[^%w_]') do add(list) end
+    for list in l:gmatch('%f[%w_]function[%s%w_%.:]*%(([^%)]*)%)') do add(list) end
+  end
+  return named
+end
+
 local function orphans(EXTENSION, MODULES)
-  local _, declared, _, hostUses = scan(EXTENSION)
+  local _, _, code, hostUses = scan(EXTENSION)
+  local declared = namesIn(code)
 
   local found = {}
   for _, mod in ipairs(MODULES) do

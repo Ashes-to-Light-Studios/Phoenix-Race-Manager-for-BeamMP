@@ -27,6 +27,11 @@
 
 local M = {}
 local host
+local disk = require('disk')
+-- Not require(): a hosted install has no hosttools.lua, and a copy of this file
+-- left there by a full one must still run on its own without an error.
+local haveTools, tools = pcall(require, 'hosttools')
+if not haveTools then tools = {} end
 
 local IS_WINDOWS = package.config:sub(1, 1) == '\\'
 
@@ -74,26 +79,7 @@ M.build  = {}
 -- ---------------------------------------------------------------------------
 -- Files
 -- ---------------------------------------------------------------------------
-local function at(p)
-  if M.paths.root == '' or p:match('^%a:') or p:sub(1, 1) == '/' then return p end
-  return M.paths.root .. '/' .. p
-end
-
-local function readFile(path)
-  local f = io.open(path, 'rb')
-  if not f then return nil end
-  local s = f:read('a')
-  f:close()
-  return s
-end
-
-local function writeFile(path, data)
-  local f = io.open(path, 'wb')
-  if not f then return false end
-  local ok = f:write(data)
-  f:close()
-  return ok ~= nil and readFile(path) == data
-end
+local function at(p) return disk.under(M.paths.root, p) end
 
 local function cfgPath() return M.paths.data .. '/' .. M.FILE end
 local function jobDir() return M.paths.data .. '/discord' end
@@ -200,7 +186,7 @@ local warnedText = nil
 function M.config()
   local cfg = { post = {}, attach = true, useWebhookName = false }
   for k, v in pairs(DEFAULT_POST) do cfg.post[k] = v end
-  local text = readFile(at(cfgPath()))
+  local text = disk.read(at(cfgPath()))
   if not text then return cfg, true end
   local ok, data = pcall(host.jsonParse, text)
   if not ok or type(data) ~= 'table' then
@@ -340,7 +326,7 @@ function M.build.race(data)
       else
         time = host.fmtLap(flagTime(rec))
       end
-      -- Said as the results file says it (race.penaltyNote): every time
+      -- Said as the results file says it (penalties.note): every time
       -- penalty as one total, checkpoint skips and missed pit stops added up.
       local pen, pit = rec.penaltySeconds or 0, rec.pitStopPenalty or 0
       local note
@@ -502,7 +488,7 @@ local function attachment(data)
   if type(data.results) == 'table' and type(data.results.text) == 'string' then
     name, text = data.results.name, data.results.text
   elseif type(data.file) == 'string' then
-    name, text = data.file, readFile(data.file)
+    name, text = data.file, disk.read(data.file)
   end
   if not text or text == '' then return nil end
   name = type(name) == 'string' and name or 'results.txt'
@@ -544,28 +530,9 @@ local function notice(pid, msg)
   end
 end
 
-local function shQuote(s) return "'" .. tostring(s):gsub("'", "'\\''") .. "'" end
-local function psQuote(s) return "'" .. tostring(s):gsub("'", "''") .. "'" end
-local function native(p) return IS_WINDOWS and (p:gsub('/', '\\')) or p end
+local shQuote = tools.shQuote
 
--- The server's folder, asked once. A test's absolute root stands in for it.
-function M.cwd()
-  if M.cwdCache then return M.cwdCache end
-  local root = M.paths.root
-  if root:match('^%a:') or root:sub(1, 1) == '/' then
-    M.cwdCache = root
-    return root
-  end
-  local ok, pipe = pcall(M.sys.popen, IS_WINDOWS and 'cd' or 'pwd')
-  if ok and pipe then
-    local line = pipe:read('l')
-    pipe:close()
-    if type(line) == 'string' and line:match('%S') then
-      M.cwdCache = (line:gsub('%s+$', ''):gsub([[\]], '/'))
-    end
-  end
-  return M.cwdCache
-end
+function M.cwd() return tools.folder(M) end
 
 local JOB_FILES = { 'post.cfg', 'payload.json', 'post.code', 'post.resp', 'post.err',
                     'post.done', 'post.cmd', 'post.sh' }
@@ -612,21 +579,9 @@ function M.jobScript(job)
   }, '\n')
 end
 
--- On Windows through Start-Process, so curl holds none of the server's
--- sockets. That costs the server a moment while PowerShell starts, which is
--- why it happens on the tick after a session closes and not inside it.
-function M.spawn(path, dir)
-  local ok, res
-  if IS_WINDOWS then
-    ok, res = pcall(M.sys.execute, 'powershell -NoProfile -NonInteractive -Command "'
-      .. 'Start-Process -FilePath ' .. psQuote(native(path))
-      .. ' -WorkingDirectory ' .. psQuote(native(dir)) .. ' -WindowStyle Hidden"')
-  else
-    ok, res = pcall(M.sys.execute, '(command -v bash >/dev/null && nohup bash ' .. shQuote(path)
-      .. ' || nohup sh ' .. shQuote(path) .. ') > /dev/null 2>&1 < /dev/null &')
-  end
-  return ok and res == true
-end
+-- PowerShell takes a moment to start, which is why this happens on the tick
+-- after a session closes and not inside it.
+function M.spawn(path, dir) return tools.spawn(M, path, dir) end
 
 local timerOn, timerOff
 
@@ -685,10 +640,10 @@ local function start(job, webhook)
   clearJob(job)
   local script = dir .. (IS_WINDOWS and '/post.cmd' or '/post.sh')
   job.webhook = webhook
-  local wrote = writeFile(at(dir .. '/post.cfg'), whereTo(job, webhook))
-    and writeFile(at(dir .. '/payload.json'), job.editing and job.edit or job.body)
-    and (not job.file or writeFile(at(dir .. '/' .. job.file.name), job.file.data))
-    and writeFile(at(script), M.jobScript(job))
+  local wrote = disk.write(at(dir .. '/post.cfg'), whereTo(job, webhook))
+    and disk.write(at(dir .. '/payload.json'), job.editing and job.edit or job.body)
+    and (not job.file or disk.write(at(dir .. '/' .. job.file.name), job.file.data))
+    and disk.write(at(script), M.jobScript(job))
   if not wrote then
     clearJob(job)
     return finish(job, false, 'could not write to ' .. dir)
@@ -743,7 +698,7 @@ end
 local function poll()
   local job = M.job
   local dir = jobDir()
-  local text = readFile(at(dir .. '/post.done'))
+  local text = disk.read(at(dir .. '/post.done'))
   local code = text and tonumber(text:match('%d+'))
   if not code then
     if os.time() - job.started <= M.SECONDS + 30 then return end
@@ -752,8 +707,8 @@ local function poll()
     return finish(job, false, 'no answer from curl after ' .. (M.SECONDS + 30) .. ' seconds')
   end
   M.job = nil
-  local http = readFile(at(dir .. '/post.code'))
-  local body = readFile(at(dir .. '/post.resp'))
+  local http = disk.read(at(dir .. '/post.code'))
+  local body = disk.read(at(dir .. '/post.resp'))
   clearJob(job)
   local why, again, wait = M.postError(code, http and http:match('%d+'), body)
   if not why then

@@ -17,110 +17,17 @@
 --
 -- Run from the repo root: lua5.3 tests/practice_test.lua
 
-local checks, fails = 0, 0
-local function check(cond, msg)
-  checks = checks + 1
-  if not cond then fails = fails + 1; print('FAIL: ' .. msg) end
-end
+local check, finish = dofile('tests/lib/check.lua')('practice_test')
 
--- ---------------------------------------------------------------------------
--- BeamNG / BeamMP stubs
--- ---------------------------------------------------------------------------
-local sent     = {}
-local hooks    = {}
-local handlers = {}
-
-local veh = { id = 7, x = 0, y = 0, z = 0, hx = 0, hy = 1 }
-function veh:getID() return self.id end
-function veh:getPosition() return { x = self.x, y = self.y, z = self.z } end
-function veh:getRotation() return { x = 0, y = 0, z = 0, w = 1 } end
-function veh:getDirectionVector() return { x = self.hx, y = self.hy, z = 0 } end
-function veh:getVelocity() return { x = 0, y = 0, z = 0 } end
-function veh:getJBeamFilename() return 'etk800' end
-function veh:setPositionRotation(x, y, z) self.x, self.y, self.z = x, y, z end
-function veh:queueLuaCommand() end
-function veh:setMeshAlpha() end
-
-be               = { getPlayerVehicle = function () return veh end }
-getPlayerVehicle = function (_) return veh end
-getAllVehicles   = function () return { veh } end
-beamng_version   = '0.39.0.0'
-
-vec3 = function (x, y, z) return { x = x, y = y, z = z } end
-quat = function (x, y, z, w) return { x = x, y = y, z = z, w = w } end
-log  = function () end
-guihooks = { trigger = function (e, p) hooks[#hooks + 1] = { event = e, payload = p } end }
--- debugDrawer is deliberately NOT stubbed. The draw path checks for it and
--- returns when it is absent, so leaving it nil keeps every frame here on the
--- logic under test instead of building gate geometry this file never looks at.
--- Stubbing it only half way is worse than not at all: the draw runs and then
--- reaches for ColorF, which is not here either.
-
-MPGameNetwork      = {}
-MPConfig           = { getPlayerServerID = function () return 1 end }
-TriggerServerEvent = function (e, p) sent[#sent + 1] = { event = e, payload = p } end
-AddEventHandler    = function (e, fn) handlers[e] = fn end
-jsonEncode = function (t) return t end
-jsonDecode = function (v) return v end
-math.atan2 = math.atan2 or function (y, x) return math.atan(y, x) end
-
-core_input_actionFilter = { setGroup = function () end, addAction = function () end }
-core_vehicle_partmgmt   = { getConfig = function ()
-  return { parts = {}, vars = {}, configName = 'Stock' }
-end }
-
-package.path = 'lua/ge/extensions/?.lua;' .. package.path
-local RM = dofile('lua/ge/extensions/raceManager.lua')
-RM.onExtensionLoaded()
-
--- ---------------------------------------------------------------------------
--- Harness helpers
--- ---------------------------------------------------------------------------
-local function serverState(t) t.rmProtocol = 2; handlers['RM_Update'](t) end
-local function frame(n)
-  for _ = 1, (n or 1) do RM.onUpdate(0.05) end
-end
-
--- Put the car somewhere and let a frame observe it there. Crossing detection
--- works on the SEGMENT between two frames, so a gate is cleared by being on
--- either side of it on consecutive frames -- teleporting past one in a single
--- step clears nothing, which is the same rule a real car obeys.
-local function moveTo(y, x)
-  veh.x, veh.y, veh.z = x or 0, y, 0
-  frame()
-end
-
--- A two-gate circuit. The LAST checkpoint is the start/finish line, so gate 2
--- at y=200 is the line and gate 1 at y=100 is the rest of the lap.
-local SF_Y = 200
-local function loadCircuit()
-  handlers['RM_ApplyLayout']({
-    name = 'oval', width = 40, height = 10, depth = 2,
-    checkpoints = {
-      { x = 0, y = 100,  z = 0, hx = 0, hy = 1 },
-      { x = 0, y = SF_Y, z = 0, hx = 0, hy = 1 },
-    },
-  })
-end
-
-local function startRace(laps)
-  -- RELEASE THE SPECTATOR LOCK FIRST. Nothing else clears it: resetLapTracking
-  -- does not, because in a real session the SERVER releases it when the session
-  -- ends. A block that finished a driver therefore leaves the lock standing,
-  -- and every approach check after it returns early on spectatorLock -- so the
-  -- next block's flags silently never fire and the failure looks like the
-  -- watcher being broken rather than the harness not ending the last race.
-  handlers['RM_ReleaseSpectate']({ source = 'race' })
-  loadCircuit()
-  serverState({ phase = 'racing', totalLaps = laps, maxResets = -1, drivers = {} })
-  moveTo(10)
-end
+local car = dofile('tests/lib/client.lua')
+local handlers, veh, RM, serverState = car.handlers, car.veh, car.RM, car.serverState
+local frame, moveTo, loadCircuit, startRace = car.frame, car.moveTo, car.loadCircuit, car.startRace
 
 
 -- The route the client currently holds, read back off the last panel push.
 local function routeWaypointsNow()
-  for i = #hooks, 1, -1 do
-    if hooks[i].event == 'RaceManagerRoute' then return hooks[i].payload.waypoints or {} end
+  for i = #car.hooks, 1, -1 do
+    if car.hooks[i].event == 'RaceManagerRoute' then return car.hooks[i].payload.waypoints or {} end
   end
   return {}
 end
@@ -143,12 +50,12 @@ local function lap()
 end
 local function sentCount(event)
   local n = 0
-  for _, s in ipairs(sent) do if s.event == event then n = n + 1 end end
+  for _, s in ipairs(car.sent) do if s.event == event then n = n + 1 end end
   return n
 end
 local function lastHook(name)
-  for i = #hooks, 1, -1 do
-    if hooks[i].event == name then return hooks[i].payload end
+  for i = #car.hooks, 1, -1 do
+    if car.hooks[i].event == name then return car.hooks[i].payload end
   end
 end
 
@@ -173,7 +80,7 @@ moveTo(10)
 -- The gates are still DRAWN -- a driver looking at a track wants to see where it
 -- goes -- but nothing is armed and no lap is taken. This is the behavior
 -- practice exists to change, so it is worth pinning before changing it.
-sent, hooks = {}, {}
+car.sent, car.hooks = {}, {}
 lap()
 check(sentCount('RM_Lap') == 0, 'an idle server reports no laps')
 check(lastHook('RaceManagerLapDone') == nil,
@@ -225,7 +132,7 @@ check(math.abs(veh.y - 10) < 2,
   'starting practice stands the car on start position 1 (y=10, got '
     .. tostring(veh.y) .. ')')
 
-sent, hooks = {}, {}
+car.sent, car.hooks = {}, {}
 lap()
 
 local done = lastHook('RaceManagerLapDone')
@@ -241,7 +148,7 @@ check(sentCount('RM_Progress') == 0,
 
 -- Sectors work the same way: timed locally, sent nowhere.
 local sectors = 0
-for _, h in ipairs(hooks) do
+for _, h in ipairs(car.hooks) do
   if h.event == 'RaceManagerSector' then sectors = sectors + 1 end
 end
 check(sectors == 2, 'both sectors are timed while practising (got ' .. sectors .. ')')
@@ -262,7 +169,7 @@ check(clock ~= nil and clock.outLap ~= true,
   'practice has no out lap: it starts when the driver says so')
 
 -- A second lap carries a delta, the same as a session lap would.
-sent, hooks = {}, {}
+car.sent, car.hooks = {}, {}
 lap()
 done = lastHook('RaceManagerLapDone')
 check(done ~= nil and done.lap == 2, 'the lap counter advances')
@@ -295,7 +202,7 @@ check(state == nil or state.phase ~= 'racing',
 -- ---------------------------------------------------------------------------
 -- Ending it stops the timing and leaves the track alone
 -- ---------------------------------------------------------------------------
-hooks = {}
+car.hooks = {}
 RM.endPractice()
 -- A frame so the clock notices, and deliberately NO hook reset afterwards: the
 -- checks below read the route push endPractice itself made, and with timing off
@@ -314,7 +221,7 @@ check(#routeWaypointsNow() > 0,
 local offRoute = lastHook('RaceManagerRoute')
 check(offRoute ~= nil and offRoute.practice ~= true, 'and the panel is told it is off')
 
-sent, hooks = {}, {}
+car.sent, car.hooks = {}, {}
 lap()
 check(lastHook('RaceManagerLapDone') == nil, 'ending practice stops the timing')
 check(sentCount('RM_Lap') == 0, 'and still reports nothing')
@@ -330,7 +237,7 @@ local function practiseFromGrid()
 end
 RM.setPracticeLaps(2)
 practiseFromGrid()
-sent, hooks = {}, {}
+car.sent, car.hooks = {}, {}
 lap()
 local mid = lastHook('RaceManagerRoute')
 check(mid ~= nil and mid.practice == true and mid.practiceLeft == 1,
@@ -347,7 +254,7 @@ check(lastHook('RaceManagerNotice') ~= nil
   'and the driver is told')
 check(sentCount('RM_PracticeEnd') == 1 and sentCount('RM_Lap') == 0,
   'the server hears practice ended, and still no lap')
-sent, hooks = {}, {}
+car.sent, car.hooks = {}, {}
 lap()
 check(lastHook('RaceManagerLapDone') == nil, 'nothing is timed after the target')
 RM.endPractice()
@@ -362,14 +269,14 @@ RM.setPracticeLaps(0)
 -- took the practice branch and returned before RM_Lap. A driver who forgot End
 -- Practice drove a whole race the server never heard about.
 practiseFromGrid()
-sent, hooks = {}, {}
+car.sent, car.hooks = {}, {}
 lap()
 check(sentCount('RM_Lap') == 0, 'practising: no lap reported')
 serverState({ phase = 'grid', totalLaps = 3, maxResets = -1, drivers = {} })
 local gridRoute = lastHook('RaceManagerRoute')
 check(gridRoute ~= nil and gridRoute.practice ~= true, 'the grid forming ends practice')
 startRace(3)
-sent, hooks = {}, {}
+car.sent, car.hooks = {}, {}
 lap()
 check(sentCount('RM_Lap') == 1,
   'and the first race lap is reported (got ' .. sentCount('RM_Lap') .. ')')
@@ -402,7 +309,7 @@ local function dragPass()
   moveTo(1); moveTo(200); moveTo(399); moveTo(401)
 end
 
-sent, hooks = {}, {}
+car.sent, car.hooks = {}, {}
 practiseStrip()
 local stripRoute = lastHook('RaceManagerRoute')
 check(stripRoute ~= nil and stripRoute.practiceDrag == true,
@@ -412,7 +319,7 @@ check(stripRoute ~= nil and stripRoute.pointToPoint == true and stripRoute.dragS
 check(math.abs(veh.y + 5) < 1,
   'the car rolls up from five metres behind lane 1 (y=-5, got ' .. tostring(veh.y) .. ')')
 
-sent, hooks = {}, {}
+car.sent, car.hooks = {}, {}
 dragPass()
 local run = lastHook('RaceManagerDragRun')
 check(run ~= nil and run.practice == true and run.pass == 1,
@@ -434,7 +341,7 @@ RM.setPracticeLaps(2)
 RM.practiceNextPass()
 frame(60)
 check(math.abs(veh.y + 5) < 1, 'Next pass puts the car back behind the line')
-sent, hooks = {}, {}
+car.sent, car.hooks = {}, {}
 dragPass()
 local fin2 = lastHook('RaceManagerRoute')
 check(fin2 ~= nil and fin2.practiceComplete == true and fin2.practiceDrag == true,
@@ -447,7 +354,7 @@ RM.setPracticeLaps(0)
 
 -- A ladder pass staging ends drag practice, as a derby forming does.
 practiseStrip()
-hooks = {}
+car.hooks = {}
 handlers['RM_DragUpdate']({ rmProtocol = 2, dragPhase = 'staging' })
 local yielded = lastHook('RaceManagerRoute')
 check(yielded ~= nil and yielded.practice ~= true, 'a drag pass staging ends practice')
@@ -456,9 +363,4 @@ check(lastHook('RaceManagerNotice') ~= nil
   'and says why')
 handlers['RM_DragUpdate']({ rmProtocol = 2, dragPhase = 'idle' })
 
-if fails == 0 then
-  print(('practice_test: %d checks, 0 failures'):format(checks))
-else
-  print(('practice_test: %d FAILURES of %d checks'):format(fails, checks))
-  os.exit(1)
-end
+finish()

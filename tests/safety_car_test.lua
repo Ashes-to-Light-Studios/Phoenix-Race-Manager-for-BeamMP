@@ -1,5 +1,5 @@
--- Headless test for THE SAFETY CAR in server/RaceManager/main.lua
--- (race.packWatch): under a caution only the leader is held to the caution
+-- Headless test for THE SAFETY CAR in server/RaceManager/caution.lua
+-- (caution.packWatch): under a caution only the leader is held to the caution
 -- speed at first, and every other locked car once it has caught the car ahead
 -- on the road. The verdict is `inPack` on each row; the client holds its own
 -- car on it (tests/safety_car_client_test.lua).

@@ -842,8 +842,8 @@ check(lastGarage.garageEnforce == true, 'still untouched on the way back')
 -- SWAPPING THE LIST RE-RULES THE CARS ALREADY OUT THERE
 -- ---------------------------------------------------------------------------
 -- The bug this pins, reported as "it didnt remove the wendover when I was on the
--- Off Road list". garageRejudge recorded a verdict and stopped: every
--- rejectVehicle call lived in the declaration and spawn handlers, and a client
+-- Off Road list". garage.rejudge recorded a verdict and stopped: every
+-- garage.reject call lived in the declaration and spawn handlers, and a client
 -- only re-declares when its OWN car changes. So a driver sitting still in a car
 -- the new list does not cover kept it, legally, while the panel promised
 -- "unapproved cars are deleted for everyone, admins included".
