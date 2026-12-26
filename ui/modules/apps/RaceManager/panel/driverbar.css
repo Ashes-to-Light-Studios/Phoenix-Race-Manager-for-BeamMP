@@ -30,6 +30,8 @@
   .rm-minimal .rm-notice,
   .rm-minimal .rm-flagband,
   .rm-minimal .rm-login,
+  .rm-minimal .rm-readybar,
+  .rm-minimal .rm-mapvote-live,
   .rm-minimal .rm-spectator-bar,
   .rm-minimal .rm-vehicle-error,
   .rm-minimal .rm-pit,
@@ -38,6 +40,19 @@
     width: var(--rm-lb-width, auto);
     max-width: 100%;
     box-sizing: border-box;
+  }
+  /* The root paints nothing here, so these bring the bar's fill or they are words
+     over the road. An image, so each keeps its own color underneath. Not the flag
+     band or the report, which have their own. */
+  .rm-minimal .rm-notice,
+  .rm-minimal .rm-login,
+  .rm-minimal .rm-readybar,
+  .rm-minimal .rm-mapvote-live,
+  .rm-minimal .rm-spectator-bar,
+  .rm-minimal .rm-vehicle-error,
+  .rm-minimal .rm-pit,
+  .rm-minimal .rm-ghost {
+    background-image: linear-gradient(var(--rm-panel-bg), var(--rm-panel-bg));
   }
   /* EVERY FULL-WINDOW OVERLAY IS CONFINED TO THE PANEL IN MINIMAL MODE.
      ONE RULE, LISTING ALL OF THEM: a new one belongs in this selector list, not in a

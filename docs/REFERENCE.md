@@ -4633,7 +4633,9 @@ instead - visible, and a shade under the gate actually being aimed at.
   background opacity so it does not obstruct the view. In minimal mode the
   grip and slider sit on the leaderboard and the driver bar; everywhere else
   (admins on any tab, and drivers between sessions) they sit on the whole app
-  panel and in the header, with ⤢ to undo a drag.
+  panel and in the header, with ⤢ to undo a drag. The rows above the driver bar
+  (login, Ready, the map vote, notices, pit and ghost clocks) have the bar's
+  background and the board's width.
 
   The opacity is one shared setting, so fading the HUD means the same thing in
   every view. The two sizes are stored separately - the leaderboard alone and

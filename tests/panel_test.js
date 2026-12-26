@@ -81,6 +81,27 @@ const sentBy = (p, fn) => { const n = p.sent.length; fn(); return p.sent.slice(n
 }
 
 // ---------------------------------------------------------------------------
+// The driver's view paints nothing behind itself, so each row that may show there
+// (menu.css puts those second) needs the board's width and a background.
+// ---------------------------------------------------------------------------
+{
+  const css = (f) => [...require('fs').readFileSync('ui/modules/apps/RaceManager/panel/' + f, 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .map((m) => ({ on: m[1].split(',').map((s) => s.trim()), body: m[2] }));
+  const second = css('menu.css').filter((r) => /(^|\s)order: 2;/.test(r.body)).flatMap((r) => r.on)
+    .map((s) => s.replace('.rm-root > ', ''))
+    .filter((s) => s !== '.rm-update-ask');   // full admins only, who never have this view
+  check(second.includes('.rm-login') && second.length > 8, 'the rows are found (' + second.length + ')');
+  const bar = css('driverbar.css');
+  const minimal = (row, what) => bar.some((r) => r.on.includes('.rm-minimal ' + row) && what.test(r.body));
+  same(second.filter((row) => !minimal(row, /width: var\(--rm-lb-width/)), [], 'every one is as wide as the board');
+  // A flag band has its own.
+  same(second.filter((row) => row !== '.rm-flagband' && !minimal(row, /background-image:[^;]*--rm-panel-bg/)), [],
+    'and has the bar\'s background');
+  check(!minimal('.rm-flagband', /background/), 'which is not painted over a flag band');
+}
+
+// ---------------------------------------------------------------------------
 // Nothing the game sends breaks the panel. An empty Lua list arrives as {}.
 // ---------------------------------------------------------------------------
 for (const name of EVENTS) {
