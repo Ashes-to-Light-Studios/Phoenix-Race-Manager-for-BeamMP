@@ -78,22 +78,7 @@ jobs:
       title: ${{ steps.notes.outputs.title }}
     steps:
       - name: Checkout
-        # NODE 24. All three actions in this file were on the Node 20 runtime,
-        # which GitHub deprecated in September 2025 -- the runner forced them
-        # onto Node 24 anyway and annotated every run to say so. Forced is not
-        # supported, so the majors are moved rather than left to be carried.
-        #
-        # Nothing in how they are CALLED changed. checkout v5 is the runtime
-        # move, v6 writes credentials to a separate file, v7 is ESM and blocks
-        # checking out fork PRs for pull_request_target and workflow_run -- and
-        # this workflow runs on dispatch and pushes to main only, so that last
-        # one cannot apply. upload-artifact v5 and v6 are the same runtime move twice over
-        # and v7 adds an optional `archive` input nothing here passes.
-        # action-gh-release v3 is a pure runtime move; tag_name and files are
-        # untouched.
-        #
-        # They need runner 2.327.1 or newer, which ubuntu-latest has long been
-        # past. A self-hosted runner would need checking first.
+        # A self-hosted runner needs 2.327.1 or newer for this file's actions (Node 24).
         uses: actions/checkout@v7
         with:
           # History for git describe; blob:none skips every old package/ zip.
@@ -102,18 +87,9 @@ jobs:
 
       # --- The version comes FROM THE SOURCE, and is checked, not invented ---
       #
-      # This step used to bump a tag with github-tag-action, which computes the
-      # next number from the newest existing tag and applies it to whatever
-      # commit it is running on. The build stamps inside the files are edited by
-      # hand. Nothing compared the two, and they diverged exactly as you would
-      # expect: v0.12.0 was tagged one commit early, onto a tree still stamped
-      # 0.11.0, and a release went out named for a version it did not contain.
-      # That is the failure the note in server/RaceManager/main.lua warns about,
-      # reached by the one route nobody was watching.
-      #
-      # So the source is the authority. RM_BUILD names the release, every stamp
-      # on release.py's list must agree before anything is built, and a tag that
-      # already exists on another commit is a hard stop, not a silent overwrite.
+      # RM_BUILD names the release, every stamp on release.py's list must agree before
+      # anything is built, and a tag that already exists on another commit is a hard
+      # stop, not a silent overwrite.
       - name: Resolve and verify version
         id: version
         run: |
@@ -130,16 +106,8 @@ jobs:
 
       # --- Build the package with the SAME tool the deploy uses ---
       #
-      # tools/deploy.py, not a file list written out again here. This step used
-      # to name every file it zipped, and by the time anybody looked it was
-      # missing three: lua/ge/extensions/raceManager/derby.lua and render.lua on
-      # the client, and server/RaceManager/derby.lua. A release built from it
-      # would have mounted, failed its first `require`, and left the mod simply
-      # absent -- no error a server owner could act on.
-      #
-      # deploy.py had already learned this and DISCOVERS the files. Two lists of
-      # the same thing is one list that goes stale, and this is the copy nobody
-      # runs day to day, so it is the copy that goes stale first.
+      # Never a file list written out here: it goes stale, and a release missing a
+      # module mounts, fails its first `require` and leaves the mod simply absent.
       #
       # --build-only writes package/ and dist/ and touches no server.
       - name: Build package
@@ -168,17 +136,11 @@ jobs:
 
       # --- Show what shipped, and fail if anything is missing ---
       #
-      # The paths in this package are install instructions: they are copied
-      # as-is into a server's Resources/. Client and Server are CAPITALISED,
-      # and that is not cosmetic -- Linux, where a good share of servers are
-      # hosted, cares, and lowercase folders drop into Resources/ looking
-      # installed and are simply never read. It matched on Windows, which is
-      # why it survived this long.
+      # Client and Server are CAPITALISED: on Linux, lowercase folders drop into
+      # Resources/ looking installed and are never read.
       #
-      # EVERY FILE IS CHECKED AGAINST GIT. A missing module is the failure this
-      # step exists for: the mod mounts, the require throws, and the mod is
-      # absent with nothing to go on. deploy.py lists its folders, so one added
-      # to the repo and not to deploy.py stops the release here.
+      # EVERY FILE IS CHECKED AGAINST GIT. deploy.py lists its folders, so one added to
+      # the repo and not to deploy.py stops the release here.
       - name: Verify package layout
         run: |
           unzip -l PhoenixRM-${{ steps.version.outputs.new_tag }}.zip
@@ -242,16 +204,12 @@ jobs:
 
       # --- The release notes are the CHANGELOG since the last release ---
       #
-      # Releases went out with an empty body, so the download page said nothing
-      # about what changed or that there was a new app to add. EVERY
-      # version since the previous release tag is included: versions deployed
-      # but never published would otherwise vanish from the notes of the one
-      # that was. A version with no CHANGELOG section stops here.
+      # EVERY version since the previous release tag is included: one deployed but never
+      # published would otherwise vanish. A version with no CHANGELOG section stops
+      # here.
       #
-      # THE CHANGES COME FIRST, with no install block: a release is posted to
-      # Discord, whose preview shows only the top of the notes. How to install
-      # is in the README. One line a paragraph: a release body shows every
-      # line break.
+      # THE CHANGES COME FIRST, with no install block: Discord's preview shows only the
+      # top of the notes. One line a paragraph: a release body shows every line break.
       - name: Release notes
         id: notes
         run: |

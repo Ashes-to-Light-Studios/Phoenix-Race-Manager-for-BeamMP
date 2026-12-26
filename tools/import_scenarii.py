@@ -4,54 +4,27 @@
     python tools/import_scenarii.py ~/Downloads/scenarii
     python tools/import_scenarii.py ~/Downloads/scenarii --out import
     python tools/import_scenarii.py ~/Downloads/scenarii --list
+    --merge PATH    fold an existing store in FIRST, so imports never displace what you
+                    built: a flat layouts.json, a derbyArenas.json, or a server's
+                    "PhoenixRM Server" (before 0.24.0, RaceManager) folder
 
-Writes, under --out (default `import/`), the two folders the server reads:
+Writes, under --out (default `import/`), the two folders the server reads, `Race
+Layout/<map>.json` and `Derby Arena/<map>.json`, and an INDEX.md of what came out.
+NOTHING IS INSTALLED: look at it, then copy it into the server's Data folder.
 
-    Race Layout/<map>.json    every race on that map, one file per map
-    Derby Arena/<map>.json    every derby arena on that map, likewise
-    INDEX.md                  a table of every map, race and arena that came out
+DUPLICATE NAMES ARE KEPT. The server matches a layout by name within a map, so an
+imported name that collides gets " (2)", " (3)" and so on.
 
-That IS the server's own layout store -- since the per-map migration these two
-folders are what it loads -- so the output can be copied straight into
-Resources/Server/PhoenixRM Server/Data/ once you have looked at it.
+A scenarii step is a list of waypoints that are alternatives: the first becomes a
+checkpoint and the rest BRANCH GATES on it, which is exact. Two things are
+approximations, called out per race in the index:
 
-NOTHING IS INSTALLED ANYWAY. These folders are every track an admin has ever
-built, so this writes them somewhere else and leaves the copy to a human.
+  RADIUS BECOMES A WIDTH (radius * 2). A sphere has no facing, so a car crossing the
+  old gate diagonally may miss the new one.
 
-    --merge PATH    fold an existing store in FIRST, so imports never displace
-                    anything you built. PATH may be a flat layouts.json, a
-                    derbyArenas.json, or a server's "PhoenixRM Server" (or,
-                    before 0.24.0, RaceManager) folder holding any of them.
-
-DUPLICATE NAMES ARE KEPT, BOTH OF THEM. The server matches a layout by name
-within a map, so two tracks called "Race" on one map is one track that quietly
-shadows another. An imported name that collides gets " (2)", " (3)" and so on
-appended -- the import moves, never the thing that was already there.
-
---------------------------------------------------------------------------
-What converts cleanly, and what does not
---------------------------------------------------------------------------
-A scenarii race is a list of STEPS, and each step is a list of waypoints that
-are alternatives to each other. PhoenixRM calls the first of those a
-checkpoint and the rest BRANCH GATES on the same slot, which is the same idea
-with the same meaning: any one of them clears the step. That half is exact.
-
-Two things are approximations, and both are called out per race in the index:
-
-  RADIUS BECOMES A WIDTH. A scenarii waypoint is a sphere of some radius; a
-  PhoenixRM checkpoint is an upright rectangle with a width, a height and a
-  direction. Width is taken as radius * 2 -- the same span across -- but a
-  sphere has no facing, so a converted gate is only as good as the heading
-  below, and a car crossing the old gate diagonally may miss the new one.
-
-  HEADING COMES FROM THE ROUTE, not from the waypoint's stored rotation. The
-  rotation on a scenarii waypoint is the direction the AUTHOR's car happened to
-  be pointing when they dropped it, which for a gate placed at a hairpin can be
-  most of a right angle away from the direction the field will cross it. The
-  path in and out of the step is the honest answer, and it is what this uses:
-  the vector from the previous step to the next one. Stored rotations ARE used
-  for start positions, where "which way does the car face" is the whole point
-  and the author's own heading is exactly right.
+  HEADING COMES FROM THE ROUTE, the previous step to the next one, not from the
+  waypoint's rotation: that is only how the author's car pointed. Stored rotations ARE
+  used for start positions.
 """
 
 import argparse

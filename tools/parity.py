@@ -1,28 +1,13 @@
 #!/usr/bin/env python3
-"""Prove a refactor changed nothing.
-
-Captures the whole suite's output, and compares it to a capture taken before
-the change. A pure refactor must produce a byte-identical result; anything
-that differs is either a behavior change or a bug, and either way it is
-something to look at rather than something to explain away.
+"""Prove a refactor changed nothing: the whole suite's output, before and after.
 
     python tools/parity.py before      # on the unmodified tree
     ...make the change...
     python tools/parity.py after       # prints the verdict
 
-Why this exists rather than a shell one-liner: the one-liner was reporting a
-difference on every run, and the difference was NOISE. The stress test prints
-peak memory after 32 races, and that figure moves 15 KB run to run against
-identical code because it depends on when the collector happened to run. Twice
-I read a number inside that band as evidence the refactor had improved
-something. It had not.
-
-So the noise is filtered HERE, once, with the reason written down -- rather
-than being re-judged by eye every time, which is how it got misread.
-
-Anything filtered is listed in the verdict, so a filter can never quietly hide
-a real regression: you always see what was ignored and can decide whether that
-was right.
+A pure refactor gives a byte-identical result. Figures that differ on every run of the
+same code (peak memory, timings) are filtered HERE, once, and listed in the verdict, so
+a filter never hides a real change.
 """
 
 import os
