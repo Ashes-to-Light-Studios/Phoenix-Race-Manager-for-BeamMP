@@ -37,30 +37,16 @@
   </div>
 
   <!-- ================= The christmas tree =================
-       Not the start-lights overlay above, and deliberately a second thing: a
-       drag tree counts DOWN a column of bulbs rather than along a gantry, and a
-       driver who has staged at a strip reads the shape before reading anything
-       written on it.
+       IT RUNS ON THIS CLIENT, driven frame by frame by drag.lua against its own
+       clock: a reaction time cannot be timed from the server.
 
-       IT RUNS ON THIS CLIENT. The lights are driven frame by frame by the Lua
-       module, which is handed the pattern and the pre-roll and runs the
-       sequence against its own clock - see the header of
-       lua/ge/extensions/raceManager/drag.lua for why a reaction time cannot be
-       timed from the server.
-
-       A DRIVER WITH A HANDICAP SEES THEIR OWN TREE, later than the lane
-       alongside by the difference between the two dial-ins. That is what a
-       handicap start is: not a hold after the green, but a tree that starts
-       when it is your turn. -->
+       A DRIVER WITH A HANDICAP SEES THEIR OWN TREE, later than the lane alongside by
+       the difference between the two dial-ins: not a hold after the green. -->
   <div class="rm-drag-tree" ng-if="dragLight.stage !== 'off'">
     <div class="rm-drag-bulbs">
-      <!-- PRE-STAGE, then STAGE. These used to light together the moment the
-           tree appeared, which made them decoration: the car was placed on the
-           line and frozen, so there was nothing for them to report. Under
-           roll-up they are the whole of the staging procedure -- creep forward,
-           the first one catches, creep a little further and you are in. Under
-           'hold' the client reports both lit from placement, which is exactly
-           what that mode means. -->
+      <!-- PRE-STAGE, then STAGE. Under roll-up they are the staging procedure: creep
+           forward, the first one catches, a little further and you are in. Under
+           'hold' the client reports both lit from placement. -->
       <span class="rm-drag-bulb rm-drag-bulb-stage"
             ng-class="{'rm-drag-lit-stage': dragLight.prestaged}"></span>
       <span class="rm-drag-bulb rm-drag-bulb-stage"
@@ -109,22 +95,14 @@
   <div class="rm-notice" ng-class="'rm-notice-' + notice.kind"
        ng-if="notice && !notice.flash">{{ notice.msg }}</div>
 
-  <!-- ...and the FLAG BAND for the ones that cannot be missed. Same queue, same
-       timer, same ranking: only the presentation differs, decided per kind in
-       NOTICE_STYLE.
+  <!-- The FLAG BAND, for the notices that cannot be missed. Same queue and timer;
+       NOTICE_STYLE says which kinds.
 
-       A BAND IN THE STACK, NOT AN OVERLAY. This used to cover the whole panel
-       and blink it twice a second, so every flag flashed the entire HUD, and
-       the checkered one hid the board and the lap time at the one moment a
-       driver looks at them: crossing the line. It sits with the notices now,
-       above the board, and the only thing that moves is the flag.
+       A BAND IN THE STACK, NOT AN OVERLAY: over the board, it would hide the lap
+       time as a driver crosses the line. Only the flag moves.
 
-       The cloth is ten strips, each riding the same wave a beat behind the one
-       before, so the flag ripples from the pole out. A flag notice gets the
-       flag; the other kinds (fastest lap, out of resets) get the band alone.
-
-       `band` is the flash notice, held a moment after it ends so the band can
-       fold shut (see BAND_OUT_MS). -->
+       `band` is the flash notice, held a moment after it ends so the band can fold
+       shut (see BAND_OUT_MS). -->
   <div class="rm-flagband" ng-class="'rm-flagband-' + (band.color || 'gray') + (bandOut ? ' rm-flagband-out' : '')"
        ng-if="band">
     <span class="rm-wflag" ng-if="band.kind === 'flag'" aria-hidden="true">

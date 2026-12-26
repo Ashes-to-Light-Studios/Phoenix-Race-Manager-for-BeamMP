@@ -4,9 +4,7 @@
       // ----------------------------------------------------------------
       $scope.cup = {
         enabled: false,
-        // A cup can EXIST while not scoring. Pausing clears `enabled` only, and
-        // the panel used to be gated on that alone, which made a paused season
-        // look exactly like no season at all.
+        // A cup can EXIST while not scoring: pausing clears `enabled` only.
         exists: false,
         name: '',
         round: 0,              // rounds scored so far; the next race is round + 1

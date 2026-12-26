@@ -1,17 +1,9 @@
 angular.module('beamng.apps')
 
 /**
- * PhoenixRM UI app (circuit edition).
- *
- * Receives session state via the native guihooks bridge ('RaceManagerUpdate',
- * 'RaceManagerCountdown', 'RaceManagerRoute') and renders host session
- * controls (Qualifying -> Generate Grid -> Race -> Countdown), race settings
- * (total laps, checkpoint gate width) and a driver table that switches
- * between a Qualifying view (Best Lap + provisional grid) and a Race view
- * (grid, current lap, best lap, laps led). The data originates on the BeamMP
- * server (server/RaceManager/main.lua) and is relayed by the client bridge
- * extension lua/ge/extensions/raceManager.lua. Reactive updates use
- * $scope.$evalAsync (guihooks events arrive outside Angular's digest cycle).
+ * Phoenix Race Manager: the panel (docs/ARCHITECTURE.md, "Parts of the panel").
+ * Everything it shows comes from the server through raceManager.lua's guihooks.
+ * Those arrive outside Angular's digest: use $scope.$evalAsync.
  */
 .directive('raceManager', [function () {
   return {

@@ -6,8 +6,7 @@
 -- The SOUNDS play from here, so a driver hears them with the app off the screen.
 
 local D = { soundOn = true }
--- KEPT, OFF: GET READY used to beep, the countdown's own beep, and drivers
--- went on it. true brings it back.
+-- KEPT, OFF: a beep on GET READY, which drivers went on.
 D.READY_BEEP = false
 local host
 

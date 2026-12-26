@@ -1,17 +1,9 @@
-  /* ============ Module 5: the broadcast board ============================
-     ONE RULE FOLDS THE APP AWAY, exactly like the collapse above and for the
-     same reason: every panel here is a direct child of .rm-root, so a
-     `&& !broadcastMode()` bolted onto forty ng-ifs is the version that goes
-     wrong - the fortieth gets missed, or the forty-first is added next year,
-     and one panel hangs on screen over a live stream.
+  /* ============ The broadcast board ============================
+     ONE RULE FOLDS THE APP AWAY: every panel is a direct child of .rm-root, so an
+     ng-if on each is the version where one gets missed and hangs over a live stream.
 
-     NOTHING SURVIVES IT, and that is the difference from a collapse. A collapse
-     keeps the alerts because they are the app telling a DRIVER something is
-     happening to them - a countdown, an out-of-bounds timer, a rejected
-     vehicle. A broadcaster is not in the session, so every one of those belongs
-     to somebody else and would go out over the stream. The board carries the
-     phase, the clock, the flag and the fastest lap itself, which is the whole
-     of what is left worth keeping. */
+     NOTHING SURVIVES IT, unlike a collapse, which keeps the alerts: those are for a
+     driver, and here they would go out over the stream. */
   .rm-broadcast > *:not(.rm-broadcast-board) { display: none !important; }
   /* Same as minimal mode: the root stops painting itself so only the board's
      own opacity-controlled panel sits over the picture. */

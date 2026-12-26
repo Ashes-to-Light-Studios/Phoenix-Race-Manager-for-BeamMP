@@ -75,12 +75,8 @@
 
     <div class="rm-derby-winner" ng-if="derby.winner">🏆 WINNER: {{ derby.winner }}{{ derby.byPoints ? ' (on points)' : '' }}</div>
 
-    <!-- The standings themselves are NOT repeated here. In derby mode the
-         leaderboard at the bottom of the app IS the derby board, so an admin
-         reads the field from one place - and reads it from the Derby Editor
-         sub-tab too, rather than only from this one. There used to be a second
-         copy of the table right here, which meant the field was on screen twice
-         on this tab and nowhere at all while building an arena. -->
+    <!-- The standings are NOT repeated here: in derby mode the leaderboard at the
+         bottom of the app IS the derby board, on the Derby Editor sub-tab too. -->
     <div class="rm-derby-hint" ng-if="derby.phase === 'idle' && derby.boundaryCount < 3">
       No arena yet: build one in the <b>Derby Editor</b> tab, then Form Up.
     </div>
@@ -191,18 +187,12 @@
     </div>
 
     <!-- ===== Place mode: the same mouse editing the track editor has =====
-         The arena used to be authored only by driving to each point and
-         pressing a button, which is a lap of the perimeter per correction. This
-         is the race editor's Place mode pointed at the arena's lists instead:
-         one implementation, one set of gestures, and the target below is the
-         only thing that differs between them.
+         The race editor's Place mode, pointed at the arena's lists.
 
-         WHICH LIST is a choice the admin makes here rather than something
-         inferred, because all three are on screen at once and a click has to
-         mean exactly one of them. The center only exists in rectangle mode and
-         the markers are only editable outside it: in rectangle mode the four
-         corners are DERIVED from the center and dragging one would be undone by
-         the next broadcast. -->
+         WHICH LIST is a choice the admin makes here: all three are on screen at once.
+         The center only exists in rectangle mode, and the markers are only editable
+         outside it: there the four corners are DERIVED from the center, and dragging
+         one would be undone by the next broadcast. -->
     <div class="rm-editor-controls">
       <button class="rm-btn" ng-class="{'rm-btn-nudge-on': nudgeOn}"
               ng-click="toggleDerbyNudge()" ng-disabled="derbyActive()"

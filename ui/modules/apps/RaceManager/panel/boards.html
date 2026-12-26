@@ -112,16 +112,10 @@
 
   <div class="rm-table-wrap" ng-if="dragBoardOnly() && !broadcastMode()" ng-style="minimalMode() && lbStyle()">
     <!-- ---------------- my dial-in ----------------
-         OUTSIDE the admin body, for the reason the ladder is. It used to sit in
-         the Drag tab, which is wrapped in ng-if="isAdmin", so on a bracket night
-         the one control every entrant needs was on the host's screen alone.
-         Reported from a live session as the dial-in not showing for anyone
-         except the host. The server always took a driver's own dial: only the
-         box was missing.
+         OUTSIDE the admin body: every entrant needs it on a bracket night.
 
-         Only for a driver still in the ladder: somebody knocked out, withdrawn
-         or watching has no pass left to dial for. Locked only while THEIR car
-         is on the line, which is the one time the server refuses it. -->
+         Only for a driver still in the ladder. Locked only while THEIR car is on the
+         line, which is the one time the server refuses it. -->
     <div class="rm-derby-settings rm-drag-dial" ng-if="drag.dialIn && dragMyEntry() && dragMyEntry().status === 'in'">
       <span class="rm-setting" title="The elapsed time you expect to run. The slower car leaves first by the difference between the two dials, so this is what puts you on equal terms with a quicker car.">
         <label>My dial-in</label>
@@ -309,16 +303,10 @@
         </tr>
       </thead>
       <tbody>
-        <!-- Rendered in the order the server sent, which IS position order:
-             assignPositions stamps `position = i` while walking the sorted
-             array, so the two cannot disagree. This used to carry an
-             `orderBy:positionOrder`, which re-sorted the whole field on every
-             digest -- three times a second for the length of a race, on every
-             machine on the server -- to reproduce an order it had already been
-             given. tests/stress_test.lua pins the invariant down across every
-             phase, including a finish with finishers, DSQs and DNFs mixed.
-             `track by row.id` makes Angular move the existing rows rather than
-             rebuild them, so overtakes reorder the table without flicker. -->
+        <!-- In the order the server sent, which IS position order. No orderBy: it
+             would sort the whole field again on every digest, three times a second
+             (tests/stress_test.lua pins the order in every phase). `track by row.id`
+             makes Angular move the rows rather than rebuild them. -->
         <tr ng-repeat="row in drivers track by row.id"
             ng-class="{'rm-row-finished': row.status === 'finished', 'rm-row-dnf': row.status === 'dnf', 'rm-row-dsq': row.status === 'dsq'}">
           <td class="rm-col-pos">

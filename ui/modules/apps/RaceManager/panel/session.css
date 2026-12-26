@@ -32,13 +32,10 @@
      A pole and a cloth, both from CSS, so the color is ours. Static on purpose:
      the lamp this replaced pulsed, and a symbol that flickers is harder to read
      at speed than one that simply is. */
-  /* U+2691 plus U+FE0E. The variation selector requests the TEXT form of the
-     glyph; without it this arrives as an emoji, which carries its own color and
-     ignores `color` entirely. The font stack is the same request made a second
-     way: name symbol fonts so the emoji font is not the one that answers.
-     NO PSEUDO-ELEMENTS. They used to draw a pole and cloth over the element,
-     which also painted over the checkered flag in the results table, since that
-     borrows this class for its own glyph. */
+  /* U+2691 plus U+FE0E: the variation selector asks for the TEXT form of the glyph. An
+     emoji carries its own color and ignores `color`. The font stack asks the same
+     thing a second way.
+     NO PSEUDO-ELEMENTS: the results table borrows this class for its checkered flag. */
   .rm-flag {
     display: inline-block;
     vertical-align: middle;
@@ -353,26 +350,13 @@
   /* ---------------------------------------------------------------------
      Collapsed HUD
      ---------------------------------------------------------------------
-     Every panel in this app is a DIRECT child of .rm-root, so folding the whole
-     thing away is one rule rather than a `&& !hudCollapsed` bolted onto forty
-     ng-ifs -- which is the version that goes wrong, because the fortieth gets
-     missed and one panel hangs on screen with nothing around it.
+     Every panel is a DIRECT child of .rm-root, so folding is one rule rather than an
+     ng-if on each, where one gets missed.
 
-     WHAT SURVIVES A COLLAPSE IS THE POINT. The header (or, for a driver mid
-     session, the driver bar) stays, because it carries the phase, the clock and
-     the button that brings the app back; a HUD that could hide its own restore
-     control is not collapsed, it is gone.
-
-     THE BROADCAST BOARD IS ON THAT LIST FOR THE SAME REASON. In broadcast mode
-     it is the only chrome there is -- the sweep further down folds the header
-     and the driver bar away -- and the button that leaves the mode sits on it.
-     Two sweeps that each hide what the other kept leaves an app with nothing on
-     screen and no way back but the game's app editor.
-
-     So do the ALERTS. A countdown, an out-of-bounds timer, a rejected vehicle, a
-     regulation notice, a pit or ghost readout -- none of those are panels a
-     driver went looking for, they are the app telling them something is
-     happening to them right now. Collapsing hides what you browse, never what
+     WHAT SURVIVES IS THE POINT. The header (or the driver bar) stays: it carries the
+     phase, the clock and the button that brings the app back. So does the broadcast
+     board, which in its own mode is the only thing on screen and holds the button
+     that leaves it. So do the ALERTS: collapsing hides what you browse, never what
      finds you. */
   .rm-collapsed > *:not(.rm-header):not(.rm-driverbar):not(.rm-broadcast-board):not(.rm-countdown):not(.rm-flagband):not(.rm-vehicle-error):not(.rm-notice):not(.rm-spectator-bar):not(.rm-pit):not(.rm-ghost) {
     display: none !important;

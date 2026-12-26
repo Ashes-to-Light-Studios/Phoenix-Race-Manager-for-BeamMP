@@ -184,8 +184,8 @@
         var o = Number(op);
         var css = $element[0].style;
         css.setProperty('--rm-panel-bg', 'rgba(15, 17, 22, ' + o + ')');
-        // The header's tint and rule. Their alphas are the ones the stylesheet
-        // used to hardcode, scaled by the slider so they fade in step.
+        // The header's tint and rule: the stylesheet's own alphas, scaled by the
+        // slider so they fade in step.
         css.setProperty('--rm-accent-bg', 'rgba(255, 102, 0, ' + (o * 0.15) + ')');
         css.setProperty('--rm-accent-line', 'rgba(255, 102, 0, ' + (o * 0.5) + ')');
         // THE GRAYS LIFT AS THE FILL FADES. Tuned for a dark panel at the 0.85

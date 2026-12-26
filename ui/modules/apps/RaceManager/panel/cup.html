@@ -22,10 +22,8 @@
 
     <!-- Start / continue. Starting a cup clears any previous one, so the
          button says so rather than being an innocuous "Start". -->
-    <!-- RESUME FIRST, and on its own row: a paused cup's only offered action
-         used to be Start New Cup, which clears the standings it was paused
-         with. That is a season lost to the button that looked like the way
-         back. -->
+    <!-- RESUME FIRST, and on its own row: beside a paused cup, Start New Cup looks
+         like the way back and clears the standings. -->
     <div class="rm-cup-controls" ng-if="!cup.enabled && cup.exists">
       <button class="rm-btn rm-btn-start" ng-click="cupSetEnabled(true)"
               title="Resume scoring. The standings are exactly as you left them.">
@@ -199,10 +197,8 @@
         <span class="rm-cup-hint">Loading a preset fills the table below: edit it afterwards if you like.</span>
       </div>
 
-      <!-- SAVE THE TABLE YOU AGREED ON.
-           A league spends an evening settling a points structure and it used to
-           live only in the running cup. Saved systems sit in the same picker as
-           the built-ins, and End Cup does not clear them. -->
+      <!-- SAVED POINTS SYSTEMS sit in the same picker as the built-ins, and End Cup
+           does not clear them. -->
       <div class="rm-cup-row">
         <label>Save as</label>
         <input type="text" class="rm-cup-line" ng-model="cupUi.saveName"

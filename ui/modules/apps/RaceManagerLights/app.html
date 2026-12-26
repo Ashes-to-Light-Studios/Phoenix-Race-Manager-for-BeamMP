@@ -1,17 +1,14 @@
 <div class="rml-root rml-hidden">
-  <!-- NOTHING may sit outside this root div, not even a comment: the directive
-       is `replace: true` and Angular 1.5.8 counts a sibling comment as a second
-       root, so the app never renders. Same rule as the main app.
+  <!-- NOTHING may sit outside this root div, not even a comment: the directive is
+       `replace: true` and Angular 1.5.8 counts a sibling comment as a second root, so
+       the app never renders.
 
-       One SVG per layout, wide and tall, each with both modes, so the lamps
-       scale with whatever box the driver draws and stay round. The controller
-       sets classes on them and nothing else; there are no bindings here on
-       purpose.
+       One SVG per layout, wide and tall. The controller sets classes on the lamps and
+       nothing else; there are no bindings here on purpose.
 
-       NO BOX BEHIND THE LAMPS. Each lamp carries its own dark hood instead, so
-       it still reads as a lamp over sky, tarmac or snow. A lamp is a group:
-       glow, hood, unlit glass, lit bulb, highlight. The two .rml-lit parts
-       show only when app.js sets a color class on the group. -->
+       NO BOX BEHIND THE LAMPS: each lamp carries its own dark hood, so it reads over
+       sky, tarmac or snow. The two .rml-lit parts of a lamp show only when app.js sets
+       a color class on the group. -->
   <!-- The gradients, in an SVG of their own that is never hidden: Chrome will
        not paint a gradient defined inside an SVG that is display: none, and
        one of the two layouts always is. -->
@@ -312,7 +309,7 @@
   @keyframes rml-chk { 50% { opacity: 0; } }
   .rml-small.rml-on .rml-bulb { fill: url(#rml-bulb-s); }
   .rml-small.rml-on .rml-halo { fill: url(#rml-halo-s); }
-  /* Outlined like the caption: there is no box behind them any more. */
+  /* Outlined like the caption: there is no box behind them. */
   .rml-label {
     fill: #e8eaed;
     font: 700 16px "Noto Sans", "Segoe UI", sans-serif;

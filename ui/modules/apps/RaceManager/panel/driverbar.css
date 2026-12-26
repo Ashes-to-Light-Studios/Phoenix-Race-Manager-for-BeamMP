@@ -5,15 +5,9 @@
   .rm-minimal {
     background: transparent !important;
     overflow: visible;
-    /* THE ROOT IS NEVER SIZED FROM THE BOARD, and that is the whole lesson of
-       this block. Doing it collapsed the app: the root took its width from the
-       board, the board's max-width is 100% OF THE ROOT, and every pass shrank
-       both until the leaderboard was a stripe and the grip that would have fixed
-       it had gone with it.
-
-       The BAR is sized from the board instead (below). That direction has no
-       feedback in it -- the board's width does not depend on the bar -- so the
-       measurement settles on the first pass. */
+    /* THE ROOT IS NEVER SIZED FROM THE BOARD: the board's max-width is 100% OF THE
+       ROOT, so every pass would shrink both until the app is a stripe. The BAR is
+       sized from the board instead (below), which has no feedback in it. */
   }
   /* The bar matches the board and DOUBLES UP when it will not fit on one line.
      It is the only thing here wide enough to need it: lap clock, joker, resets,
@@ -46,18 +40,12 @@
     box-sizing: border-box;
   }
   /* EVERY FULL-WINDOW OVERLAY IS CONFINED TO THE PANEL IN MINIMAL MODE.
-     ONE RULE, LISTING ALL OF THEM.
-     
-     These are `position: absolute; inset: 0` against the root, and the root is
-     the whole HUD app window and always will be, so `inset: 0` can never mean
-     "the panel". Pinned to the top-left corner at the panel's measured size
-     instead.
-     
-     The countdown was fixed on its own and the derby's OUT OF BOUNDS warning was
-     not, so a non-admin driving a derby got a red flash across their entire
-     screen. Patching them one at a time is what let that happen: anything new
-     that covers the window belongs in this selector list, not in a rule of its
-     own. */
+     ONE RULE, LISTING ALL OF THEM: a new one belongs in this selector list, not in a
+     rule of its own.
+
+     They are `position: absolute; inset: 0` against the root, which is the whole HUD
+     app window, so `inset: 0` can never mean "the panel". Pinned to the top-left
+     corner at the panel's measured size instead. */
   .rm-minimal .rm-countdown {
     right: auto;
     bottom: auto;
@@ -145,24 +133,11 @@
   /* ---------------------------------------------------------------------
      THE STATUS BARS ARE TWO ROWS ON PURPOSE
      ---------------------------------------------------------------------
-     A zero-height item that fills the line, so everything after it lands on the
-     next one. All three bars already wrap; what they did not do is wrap in the
-     SAME PLACE twice running.
+     A zero-height item that fills the line, so everything after it lands on the next
+     one. Every readout on the first row changes width as it changes value; with the
+     controls right after them, the buttons moved while a driver reached for one.
 
-     Every readout on the first row changes width as it changes value -- a lap
-     clock going from 0:09.9 to 0:10.0, a checkpoint counter reaching double
-     figures, a fastest-lap holder called `guest5961302` replacing one called
-     `Ana` -- and the controls sat immediately after them. So the buttons moved
-     while you were reaching for them, and how many of them ended up on the
-     second row depended on the width of a number. Splitting it deliberately
-     costs one row of height and puts every control in the same place forever.
-
-     Information above the break, anything you press below it. That is the whole
-     rule, and it is why the break sits where it does in each of the three bars.
-
-     NOT WHEN COLLAPSED. Collapsing exists to leave a driver ONE line carrying
-     the phase, the clock and the way back; a forced second row there would
-     defeat the point of the control that got them there. */
+     Information above the break, anything you press below it, in all three bars. */
   /* THE LIVE TIMING RUN OWNS A LINE. Same trick as .rm-bar-break, but as a
      container rather than a marker: the readouts inside are conditional, and a
      marker only says "break here" -- it cannot stop the run itself being
@@ -191,19 +166,12 @@
     height: 0;
     margin: 0;
   }
-  /* THE CORNER IS PINNED, NOT PUSHED, and the difference is the whole of a
-     reported bug. A flex push only distributes space AFTER the browser has
-     decided where the lines break, so a bar that is marginally too wide wraps
-     its LAST item onto row two and then inflates the push on row one. That is
-     one control stranded on its own line and a lake of empty space after the
-     lap clock, from the same cause -- and it happens exactly when the panel is
-     busiest, which is when a race is running.
+  /* THE CORNER IS PINNED, NOT PUSHED. A flex push only shares out space AFTER the
+     browser has decided where the lines break, so a bar slightly too wide strands its
+     LAST item on row two. Out of flow, the group stays put at every width.
 
-     Out of flow, none of that can happen: the group is where it is put, at
-     every width, in every state, and wrapping cannot reach it. `padding:
-     inherit` is deliberately NOT used to inset it -- the bars reserve their
-     space with padding-right, and inheriting that would shove the group back
-     inward by the width of its own reservation. */
+     No `padding: inherit` to inset it: the bars reserve their space with
+     padding-right, and that would shove the group inward by its own reservation. */
   .rm-bar-corner {
     position: absolute;
     top: 0;
@@ -218,17 +186,10 @@
   .rm-header    .rm-bar-corner { padding: 6px 10px; }
   .rm-driverbar .rm-bar-corner { padding: 2px 6px; }
   .rm-bc-bar    .rm-bar-corner { padding: 3px 8px; }
-  /* NEITHER STANDS DOWN WHEN COLLAPSED, and that is a correction.
-     They did, on the reasoning that collapsing exists to leave one line and a
-     push would strand the buttons against the edge of a bar with nothing to
-     fill it. Both halves of that were wrong. The header carries its badges and
-     its admin controls whether or not the app is folded, so standing the break
-     down did not produce one line -- it produced one long wrapping run. And
-     with the push gone the corner pair fell back into the middle of that run,
-     which is precisely the wandering this pair exists to stop.
-
-     The bar is laid out the same way in every state now. Collapsing removes the
-     panels BELOW the header; it does not rearrange the header itself. */
+  /* NEITHER STANDS DOWN WHEN COLLAPSED: the header carries its badges and controls
+     folded or not, so without the break they are one long wrapping run with the
+     corner pair in the middle. Collapsing removes the panels BELOW the header; it does
+     not rearrange the header itself. */
   .rm-driverbar-label { letter-spacing: 0.5px; }
   .rm-driverbar-label b { color: #e8eaed; }
   .rm-driverbar-op { display: flex; align-items: center; gap: 4px; }

@@ -156,9 +156,8 @@
         pushTiresOff();
       };
       pushTiresOff();
-      // THE DRIVER'S OWN VIEW of their tires: the figures behind the grip under
-      // the Tire Wear app, kept here, and a log file, never kept: nobody should
-      // find they have been writing one for weeks.
+      // THE DRIVER'S OWN VIEW of their tires: the figures under the Tire Wear app,
+      // kept here, and a log file, never kept: nobody should write one unknowingly.
       $scope.tireDetails = loadPref('tireDetails', false) === true;
       function pushTireDetails() {
         bngApi.engineLua('if raceManager and raceManager.setTireDetails then '

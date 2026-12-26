@@ -5152,9 +5152,10 @@ strip; the stage bulbs and red lights are each lane's, from the server.
 Both drag views show the ladder whatever `show` says, and `&demo=1` on them is
 a sample ladder. For a stylesheet of your own, a derby or ladder tower has
 `data-mode` and a `.sub` line; the bracket is `.bk`, `.bk-col` (with
-`data-side`: `w`, `l`, or `f` for a final), `.match`, `.mlane` (with
-`data-seed`; `.win` and `.lose`), `.bk-lines` and `.bk-champ`; the pass is
-`.vs`, `.vlane`, `.tree`, `.bulb`, `.vstat` and, with more lanes, `.prow`.
+`data-side`: `w`, `l`, or `f` for a final), `.bk-rhead`, `.match`, `.mlane` (with
+`data-seed`; `.win` and `.lose`), `.mtag`, `.bk-lines` and `.bk-champ`; the pass is
+`.vs`, `.vlane`, `.tree`, `.bulb`, `.vstat` and, with more lanes, `.prow` and
+`.treebar`.
 
 ### Styling the overlay
 
@@ -5301,8 +5302,9 @@ taken one at a time, and must say their length; a style is 64 KB at most.
 **A stylesheet of your own** reaches every part. The page's root has
 `data-view` (`tower`, `grid`...); tower, grid and results rows have `data-pos`,
 `data-class` and `data-team` (the short code); the parts are `.panel`, `.brand`,
-`.head`, `.rows`, `.row`, `.pos`, `.bar`, `.carno`, `.tlogo`, `.name`, `.gap`,
-`.badge`, `.slot`, `.banner`, `.results` and `.toast`; the tower's columns are
+`.head`, `.flag`, `.title`, `.meta`, `.rows`, `.row`, `.pos`, `.bar`, `.carno`,
+`.tlogo`, `.name`, `.gap`, `.badges`, `.badge`, `.slot`, `.banner`, `.results`,
+`.toast` and `.sponsor`; the tower's columns are
 `.col` with `data-col`, under `.colheads`. The bracket's and the pass's parts
 are under [derby and drag](#derby-and-drag-on-the-overlay). The editor's colors are
 set on the page itself, so a stylesheet's own wins over them only with

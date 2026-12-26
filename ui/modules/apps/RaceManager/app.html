@@ -1,18 +1,13 @@
 <div class="rm-root" ng-class="{'rm-minimal': minimalMode(), 'rm-admin': isAdmin, 'rm-collapsed': hudCollapsed, 'rm-broadcast': broadcastMode(), 'rm-menu-open': menuShowing()}"
      ng-style="!minimalMode() && !broadcastMode() && hudStyle()">
-  <!-- NOTHING may sit outside this root div - not even a comment. The directive
-       is `replace: true`, and the Angular 1.5.8 the game ships counts a sibling
-       comment node as a second root, so the whole template dies with
-       $compile:tplrt ("must have exactly one root element") and the app never
-       renders. Angular 1.6+ strips comments there first, so a newer Angular
-       will NOT reproduce it - keep every note inside the div, like this one.
+  <!-- NOTHING may sit outside this root div, not even a comment. The directive is
+       `replace: true`, and the game's Angular 1.5.8 counts a sibling comment as a
+       second root: the template dies with $compile:tplrt and the app never renders.
+       A newer Angular will NOT reproduce it.
 
-       Outside minimal mode this root is the panel that gets sized and faded; in
-       minimal mode the leaderboard is the HUD and carries those styles itself
-       (see .rm-table-wrap below), so the root stays out of the way. Broadcast
-       mode is the same arrangement with a different board: an admin's stored HUD
-       size has nothing to do with how big a stream graphic should be, and it
-       would squeeze the board inside a box it never asked for. -->
+       This root is sized and faded outside minimal and broadcast mode only. In
+       those the leaderboard (.rm-table-wrap) or the broadcast board is the HUD and
+       carries its own size. -->
   <!-- @include panel/header.html -->
 
   <!-- @include panel/entry.html -->

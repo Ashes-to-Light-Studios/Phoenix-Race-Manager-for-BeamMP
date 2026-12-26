@@ -18,25 +18,10 @@
       {{ !sessionRunning() ? 'CONFIG' : (canSetRules() ? 'ON GRID' : 'RUNNING') }}
     </span>
     <!-- ================= THE LIVE TIMING ROW =============================
-         ITS OWN LINE, ALWAYS, and the clock is the first thing on it.
+         ITS OWN LINE (flex-basis 100%), and the CLOCK FIRST on it: every other readout
+         here comes and goes mid-session, and would move a clock that came after it.
 
-         Every readout here is conditional -- the checkpoint counter, the
-         distance, the lap and sector holds all come and go mid-session -- and
-         they were sharing one wrapping line with the title, the phase and the
-         mode badge. So the line broke in a different place depending on which
-         of them happened to be showing, and the race clock moved between row
-         one and row two while it was being read. A clock you have to find is
-         not a clock.
-
-         Two rules fix it and both are needed. The run gets a line of its own
-         (flex-basis 100%), so nothing above it can push it around; and the
-         CLOCK GOES FIRST within it, so the things that appear and disappear
-         are all downstream of the one number that has to stay put. Reading it
-         is then the same eye movement every lap.
-
-         The admin header and the driver bar carry the same run in the same
-         order, which ui_bindings_test pins -- switching between them must not
-         move a number. -->
+         The driver bar carries the same run in the same order (ui_bindings_test). -->
     <span class="rm-timing" ng-if="showTiming()">
     <span class="rm-clock" ng-if="phase === 'racing' || phase === 'finished'"
           ng-class="{'rm-clock-down': sessionClockDown(), 'rm-clock-stopped': clockStopped}"
@@ -101,12 +86,8 @@
       </span>
       <!-- A running clock reads as a time being taken, so the out lap does not
            get one. The driver is told what the lap is for instead. -->
-      <!-- SHORT, because this is the LAP CLOCK's slot and the badges beside it
-           already say which lap it is. On a pace lap this used to read "LAP 1:
-           NOT TIMED" next to a badge reading "PACE LAP: NOT SCORED" next to one
-           reading "PACE LAP 50 MPH" -- three things telling a driver the same
-           fact, in the one place they have least room to read. What belongs
-           HERE is only why there is no time running. -->
+      <!-- SHORT: this is the LAP CLOCK's slot, and the badges beside it already say
+           which lap it is. Only why there is no time running belongs HERE. -->
       <!-- QUALIFYING ONLY, for the reason the comment above already gives: on a
            pace lap this sat beside a badge reading "PACE LAP ... NOT SCORED",
            the same fact twice where a driver has least room to read it. A
@@ -124,18 +105,12 @@
     </span>
     </span>
     <!-- ================= End of the first row =============================
-         Everything after this push is shoved to the RIGHT-HAND END of row one:
-         the flag, then the two window controls. The status run above reads left
-         to right and stops; these sit in the corner a window's controls live in,
-         at the same place whatever the panel width and whatever the numbers to
-         the left are currently doing.
+         Everything after this push goes to the RIGHT-HAND END of row one: the flag,
+         then the two window controls, at the same place whatever the width.
 
-         THE FLAG IS THE LAST STATUS THING, which is where it always was -- it
-         just used to be last in the run rather than last in the row. Green
-         racing, yellow caution, white last lap, red held or stopped, checkered
-         your race is over. The checkered one is a STATE and persists until the
-         session ends; the placement itself is a moment and goes out as a toast
-         instead. -->
+         Green racing, yellow caution, white last lap, red held or stopped, checkered
+         your race is over. The checkered one is a STATE and stays until the session
+         ends; the placement itself goes out as a toast. -->
     <span class="rm-bar-corner">
     <span class="rm-flag rm-flag-{{ driverFlag }}" ng-if="flagShowing()"
           title="{{ flagTitle() }}">&#x2691;&#xFE0E;</span>
@@ -166,11 +141,8 @@
     <span class="rm-review-badge" ng-class="'rm-review-' + review.state" ng-if="reviewBadge()"
           title="{{ reviewTitle() }}">{{ reviewBadge() }}</span>
     <span class="rm-ghost-badge" ng-if="phase === 'qualifying' && ghostQuali" title="{{ ghostQualiInvisible ? 'Rival cars are invisible ghosts this session' : 'Rival cars are ghosted this session' }}">GHOST</span>
-    <!-- Only while THIS driver still owes theirs. It used to stand for the whole
-         session, announcing a rule about a lap that was long gone -- which on a
-         race reads as qualifying leaking into it, because the out lap used to be
-         qualifying's alone. onOutLap() comes off the bridge's 250 ms lap feed, so
-         it goes out on the crossing rather than a broadcast later. -->
+    <!-- Only while THIS driver still owes theirs. onOutLap() comes off the bridge's
+         250 ms lap feed, so it goes out on the crossing, not a broadcast later. -->
     <!-- NOT DURING A PACE LAP. The pace badge already says PACE LAP and now
          carries "not scored" with it, so this one would be the second badge in
          a row naming the same lap. It stays for qualifying's out lap and for a
@@ -213,10 +185,7 @@
           title="Your tires, front left first. {{ tires.wear ? 'Percent: tread left; a worn tire has less grip. ' : '' }}{{ tires.warm ? 'Degrees: tire heat; a cold tire has less grip and warms as you drive. ' : '' }}A pit stop with Tires fits fresh, cold ones, and so does the start of a session{{ tireWear.resetFresh ? ' and every reset' : '' }}.">
       TIRES <span class="rm-tire" ng-repeat="w in tires.wheels" ng-class="tireClass(w)" title="{{ tireTitle(w) }}">{{ w.name }} <b ng-if="tireLost(w)">{{ tireLost(w) }}</b><b ng-if="!tireLost(w) &amp;&amp; tires.wear">{{ tireLeft(w) }}%</b><b ng-if="!tireLost(w) &amp;&amp; tires.warm" ng-class="tireHeatClass(w)">{{ tireTemp(w) }}</b></span>
     </span>
-    <!-- The checkered flag's caption. It used to sit beside the flag, and it
-         followed the flag to the corner when the flag moved -- where a sentence
-         is exactly the wrong shape. It is a readout, so it lives with the
-         readouts. -->
+    <!-- The checkered flag's caption: a readout, so it lives with the readouts. -->
     <span class="rm-waiting" ng-if="driverFlag === 'checkered' && stillRacing() > 0"
           title="You are waiting on the drivers still out on track">
       WAITING ON <b>{{ stillRacing() }}</b>
@@ -233,10 +202,8 @@
          yellow flag alone does not say it: an advisory yellow means "hazard,
          race back to the line" and a caution means very nearly the opposite. The
          frozen board has to announce that it is frozen, or it reads as broken. -->
-    <!-- THREE BADGES, THREE STATES, and only ever one of them up. Racing back to
-         the line, frozen, and being restarted are three different instructions
-         to a driver, and the one badge that used to say POSITIONS FROZEN for all
-         of them was telling two thirds of a caution the wrong thing. -->
+    <!-- THREE BADGES, THREE STATES, and only ever one of them up: racing back to the
+         line, frozen, and being restarted are three different instructions. -->
     <!-- SLOW DOWN: this car is over the caution speed (pace lap, or its caution
          place has locked). Speed off the 3 Hz push. -->
     <span class="rm-slow-badge" ng-if="mySlow"
@@ -260,9 +227,8 @@
           title="Only the leader is held to the caution speed. Close up to the car ahead, no overtaking.">CAUTION &middot; LEADER HELD &middot; CLOSE UP, NO OVERTAKING</span>
     <span class="rm-restart-badge" ng-if="caution &amp;&amp; restartPending &amp;&amp; !greenReady"
           title="A restart is called: GET READY comes as the restart leader nears the line, then the green at a random point before it.">RESTART THIS LAP &middot; GREEN ON THE RUN IN</span>
-    <!-- ONE BADGE FOR THE WHOLE FORMATION LAP: what it is, what to do, and that
-         it does not count. Three badges used to carry those between them and a
-         driver forming up has no time to read three. -->
+    <!-- ONE BADGE FOR THE WHOLE FORMATION LAP: what it is, what to do, and that it
+         does not count. -->
     <span class="rm-pace-badge" ng-if="pacing &amp;&amp; !greenReady &amp;&amp; !myPaceFree"
           title="Pace lap: hold position, no overtaking, {{ mySpeedText }}. It is not timed and is not one of the race laps. GET READY comes as the P1 starter nears the line, then the green at a random point before it.">PACE LAP &middot; HOLD &middot; {{ mySpeedText }} &middot; NOT SCORED</span>
     <!-- Leader only on the pace lap: the leader is held, this car is not. -->
@@ -280,10 +246,7 @@
          three controls missing should be able to read why off the header rather
          than conclude the panel is broken. -->
     <span class="rm-admin-tag rm-mod-tag" ng-if="isModerator()" title="You are logged in as a moderator: you can run the night, but not change passwords, clear the server's results or delete layouts">MODERATOR</span>
-    <!-- The Editor and Derby shortcuts that used to sit here are gone: the admin
-         tab bar is directly below, shows which panel is active and carries the
-         checkpoint count, so a second control for the same action only cost
-         width in a header that is short of it. -->
+    <!-- No Editor and Derby shortcuts: the admin tab bar is directly below. -->
     <!-- BROADCAST. Offered to anyone out of the field, admin or not: the
          person running the race night is often the person streaming it, and
          spectating is an entry decision that has nothing to do with rights. -->

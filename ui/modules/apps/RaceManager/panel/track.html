@@ -8,10 +8,7 @@
               title="The alternate rallycross route. Saved with the layout, driven once per race.">
         Joker ({{ jokerRoute.length }})
       </button>
-      <!-- ONE CATEGORY. The three pit lists are one feature and used to sit in
-           the row as three peers among eight, so "Pit In" read as a sibling of
-           "Branch" rather than as part of "Pit". Boxed together they read as
-           what they are: the stalls, and the way in and out of them. -->
+      <!-- ONE CATEGORY, boxed together: the stalls, and the way in and out of them. -->
       <span class="rm-route-tab-group">
         <span class="rm-route-tab-group-label">Pit</span>
         <button class="rm-btn rm-btn-mini rm-route-tab-pit"
@@ -439,11 +436,8 @@
       </div>
     </div>
 
-    <!-- No global gate size. There used to be one, and every gate without its
-         own override read it live -- so nudging a slider resized the whole
-         circuit at once, retroactively, with nothing to undo it. A gate now
-         takes its size when it is placed, inheriting from the gate before it,
-         and keeps it. Size is edited on the gate itself, below. -->
+    <!-- No global gate size: a gate takes its size from the gate before it when it is
+         placed, and is edited on its own row below. -->
     <div class="rm-editor-hint" ng-if="!editingGrid() && editorWaypoints().length && editorTarget !== 'prop'">
       Each gate keeps its own size and passes it on to the next one you place.
       Click a gate to change it: nothing else moves.

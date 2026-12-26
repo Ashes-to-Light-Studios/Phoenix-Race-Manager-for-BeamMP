@@ -119,18 +119,9 @@
      A column, not a gantry. Two stage bulbs, three ambers, a green and a
      red, which is the shape every drag strip in the world uses and the one a
      driver reads without being told. */
-  /* PINNED TO ONE SIDE, NOT OVER THE PANEL.
-     It was a full-window overlay like the countdown, and that is wrong for
-     this one: a countdown lasts three seconds and nobody has anything to press
-     during it, while a tree is up from the moment the cars stage until the
-     moment they leave -- and Run and Wave Off are underneath it that whole
-     time. An admin staged a practice pass and could not see the button that
-     starts it.
-     pointer-events:none meant the clicks would have gone through, which is
-     worse rather than better: the control was reachable and invisible.
-     A strip down the right edge keeps the lights in view for the whole
-     sequence and covers nothing. The bulbs keep their own dark plate so they
-     read against whatever is behind them. */
+  /* PINNED TO ONE SIDE, NOT OVER THE PANEL. The tree is up from the moment the cars
+     stage until they leave, and Run and Wave Off are underneath it that whole time.
+     The bulbs keep their own dark plate so they read against whatever is behind. */
   .rm-drag-tree {
     position: absolute;
     right: 8px;

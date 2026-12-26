@@ -1,14 +1,11 @@
   <!-- ================= Menu bar (outside the driver HUD) ==================
-       ONE ROW for everything that is not the race in front of you. An item
-       opens its panel in the space under this row and the board steps aside
-       until it is closed, so neither is squeezed under the other. A closed
-       panel is not built at all, which is fewer watchers than the collapsed
-       sections this replaced.
+       ONE ROW for everything that is not the race in front of you. An item opens its
+       panel in the space under this row and the board steps aside. A closed panel is
+       not built at all, so it costs no watchers.
 
-       The admin items are the old tab row: picking one selects that tab, so
-       Derby and Drag still put the panel in their mode, and the mode outlives
-       the panel being closed. The underline marks the mode. Stacking is by CSS
-       `order` (see "Stacking" in the stylesheet), not by where things sit here. -->
+       Picking Derby or Drag puts the panel in that mode, and the mode outlives the
+       panel being closed: the underline marks it. Stacking is by CSS `order` (see
+       "Stacking" in the stylesheet), not by where things sit here. -->
   <div class="rm-menubar" ng-if="!minimalMode() && !broadcastMode()">
     <button class="rm-btn rm-btn-mini" ng-if="isAdmin"
             ng-class="{'rm-admin-tab-active': menuIsTab('race'), 'rm-menu-mode': isMode('race')}"

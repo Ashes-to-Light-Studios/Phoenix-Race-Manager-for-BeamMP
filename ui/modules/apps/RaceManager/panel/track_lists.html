@@ -99,10 +99,8 @@
                that landed a meter wide meant deleting and re-driving the route.
                ng-click stopPropagation so they do not also toggle the row's
                width/height editor open and shut. -->
-          <!-- OPEN ROW ONLY. These three used to sit on every gate in the
-               route, so a twenty-gate track carried sixty buttons the admin was
-               not using and each row ran past the edge of the panel and wrapped.
-               The gate being worked on is the one that needs them. -->
+          <!-- OPEN ROW ONLY: on every gate, a twenty-gate track carries sixty buttons
+               and each row wraps. -->
           <button class="rm-btn rm-btn-mini" ng-if="selectedCp === $index + 1"
                   title="Put your car on this gate, facing the way through it"
                   ng-click="$event.stopPropagation(); previewCheckpoint($index + 1)">Go</button>

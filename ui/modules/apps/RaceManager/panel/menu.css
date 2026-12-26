@@ -135,18 +135,12 @@
      is what lets a flex item actually shrink below its content height; the
      max-height keeps a share of a small window for the table below. */
   .rm-admin-body {
-    /* GROW: 0. The panel takes the height its content needs and no more, and
-       everything left over goes to the leaderboard below it (.rm-table-wrap is
-       flex: 1, so it takes the slack).
+    /* GROW: 0. The panel takes the height its content needs, and everything left over
+       goes to the leaderboard below it (.rm-table-wrap is flex: 1). Growing, a SHORT
+       panel like the Race tab fills the 58% cap with blank space.
 
-       It used to be `flex: 1 1 auto`, which grows -- so a SHORT panel like the
-       Race tab still stretched to the 58% cap, held a band of blank space inside
-       itself, and pinned the leaderboard into whatever was left at the very
-       bottom. The editor tab has enough content to fill it, which is why the
-       problem only showed on the tabs that do not.
-
-       Shrink and the cap both stay: a long panel (the editor, the cup) still
-       gives way rather than pushing the board off the bottom. */
+       Shrink and the cap both stay: a long panel (the editor, the cup) gives way rather
+       than pushing the board off the bottom. */
     flex: 0 1 auto;
     min-height: 0;
     max-height: 58%;

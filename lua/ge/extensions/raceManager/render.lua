@@ -720,13 +720,10 @@ local function drawDriverGate(derbyLive)
         session.jokerTaken and p.jokerUsedFill or p.jokerFill, glyph)
     end
   end
-  -- THE PIT LANE IS DRAWN BY DISTANCE, NOT BY WHAT THE CAR CROSSED. It used to
-  -- appear at the entry gate and go at the exit gate or the next checkpoint,
-  -- which hid the stalls from a driver crossing a checkpoint IN the lane (a
-  -- branch gate, a line spanning the pits). Now every stall and exit gate
-  -- within TUNE.PIT_DRAW_DIST of the car is drawn: the whole lane near the
-  -- pits, nothing on the far side of the track. The entry gate's big P is a
-  -- sign for where the lane is, so it is drawn all race.
+  -- THE PIT LANE IS DRAWN BY DISTANCE (TUNE.PIT_DRAW_DIST), NOT BY WHAT THE CAR
+  -- CROSSED: a checkpoint can stand IN the lane (a branch gate, a line spanning the
+  -- pits). The entry gate's big P is a sign for where the lane is, so it is drawn all
+  -- race.
   -- The player's pit switch hides that sign only: stalls and PIT OUT keep the
   -- distance rule, so a driver in the lane always sees them.
   if edit.pitGates ~= false then

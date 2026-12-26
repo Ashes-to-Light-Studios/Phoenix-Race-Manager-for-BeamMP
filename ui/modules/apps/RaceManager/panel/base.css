@@ -184,11 +184,8 @@
     0%   { transform: scale(1.12); opacity: 0.6; }
     100% { transform: scale(1);    opacity: 1; }
   }
-  /* NO `margin-left: auto` HERE ANY MORE. It put the first of these buttons
-     hard right and dragged the rest of the row along behind it, which is
-     what made the second row a right aligned strip. The right-hand end of
-     the first row belongs to the pinned .rm-bar-corner; these are left aligned with
-     the readouts above them. */
+  /* No `margin-left: auto`: it drags the rest of the row to the right behind it. The
+     right-hand end belongs to the pinned .rm-bar-corner. */
   .rm-btn-tab { margin-left: 0; }
   .rm-btn-tab-active { background: rgba(255, 102, 0, 0.3); border-color: #ff6600; color: #ffb380; }
   .rm-admin-tag {

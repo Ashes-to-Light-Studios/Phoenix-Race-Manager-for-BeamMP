@@ -1,19 +1,9 @@
   <!-- ================= Broadcast board (spectators) ======================
-       The whole app for somebody watching rather than driving. It is a SIBLING
-       of the three boards below and not a fourth view of them, because it
-       answers different questions: the field at once, who is out and why, the
-       championship, and a camera you steer by clicking a name.
+       The whole app for somebody watching rather than driving. It renders only while
+       this client is out of the field, and ALONE: see .rm-broadcast in the styles.
 
-       It renders only while this client is out of the field, and it renders
-       ALONE - see the .rm-broadcast sweep in the stylesheet, which folds every
-       other panel away in one rule rather than a `&& !broadcastMode()` bolted
-       onto forty ng-ifs.
-
-       It is NOT a .rm-table-wrap, deliberately. Borrowing that class would have
-       given it the resize grip and the opacity for free, but it would also have
-       given it the LEADERBOARD's stored size -- and a stream graphic and a
-       driver's leaderboard are not the same thing to measure. It has its own
-       entry in PANELS and its own pair of keys. -->
+       NOT a .rm-table-wrap: that would give it the leaderboard's stored size. It has
+       its own entry in PANELS and its own pair of keys. -->
   <div class="rm-broadcast-board" ng-if="broadcastMode()" ng-style="bcStyle()">
     <!-- The status strip. Everything the collapsed header and the driver bar
          would have carried, minus everything that is about ONE driver: a

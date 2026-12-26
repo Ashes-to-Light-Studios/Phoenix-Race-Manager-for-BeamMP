@@ -1,6 +1,5 @@
-      // No applyWidth / applyHeight: the global gate size is gone. A gate takes
-      // its size when it is placed, inherits it from the gate before, and is
-      // edited on its own row -- so resizing one gate can never move another.
+      // A gate takes its size when it is placed, from the gate before it, and is
+      // edited on its own row: resizing one gate never moves another.
 
       $scope.setGridMode = function (mode) {
         bngApi.engineLua('raceManager.setGridMode("' + mode + '")');

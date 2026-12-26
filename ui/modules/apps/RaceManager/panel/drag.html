@@ -1,15 +1,11 @@
   <!-- ================= DRAG RACING =====================================
        The tournament ladder, its rules and the pass in front of you.
 
-       THERE IS NO STRIP EDITOR HERE, and that is the whole reuse: a drag strip
-       is an ordinary point-to-point layout built in the Track tab. Its start
-       positions are the lanes and its last gate is the finish line, so the
-       Track editor already builds one and this panel only ever runs it.
+       THERE IS NO STRIP EDITOR HERE: a drag strip is a point-to-point layout built in
+       the Track tab. Its start positions are the lanes, its last gate the finish.
 
-       The STANDINGS are not repeated in this panel. In drag mode the
-       leaderboard at the bottom of the app IS the ladder board, so the field is
-       read from one place - the same arrangement the derby settled on after
-       having the table on screen twice. -->
+       The STANDINGS are not repeated: in drag mode the leaderboard at the bottom of
+       the app IS the ladder board. -->
   <div class="rm-drag" ng-if="isAdminTab('drag')">
     <div class="rm-derby-title">
       Drag Racing
@@ -248,9 +244,8 @@
       </span>
     </div>
 
-    <!-- The ladder itself is NOT here any more: it moved out to sit with the
-         drag leaderboard, because a bracket is something a DRIVER reads. See
-         "the ladder" below the drag standings table. -->
+    <!-- The ladder itself is with the drag leaderboard (boards.html), because a bracket
+         is something a DRIVER reads. -->
 
     <div class="rm-derby-hint" ng-if="drag.phase === 'idle' && dragStripReady()">
       Strip loaded and ready. Set the rules, then <b>Build Ladder</b>: the field

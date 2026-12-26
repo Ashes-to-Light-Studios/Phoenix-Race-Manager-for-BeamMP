@@ -1089,10 +1089,9 @@ local function installHandlers()
     race.cautionCalledOn = lead and lead.currentLap or nil
     race.restartPending = false
     race.cautionLucky   = nil
-    -- CALLED UNDER A RED, THE RED STAYS. It used to be overwritten with the
-    -- yellow, which lifted the red without a word: the clock ran again and a
-    -- stopped field was told to race back. Lifting the red (RM_onSetFlag) is what
-    -- puts the field under this caution.
+    -- CALLED UNDER A RED, THE RED STAYS: a yellow over it would start the clock and
+    -- tell a stopped field to race back. Lifting the red (RM_onSetFlag) is what puts
+    -- the field under this caution.
     local underRed = race.flag == 'red'
     if not underRed then race.flag = 'yellow' end
     race.cautionLap     = nil

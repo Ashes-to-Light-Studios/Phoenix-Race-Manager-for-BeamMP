@@ -1,12 +1,6 @@
   <!-- ================= Admin login (dismissable - spectators bypass it) ==== -->
-  <!-- NO `&& !minimalMode()`. That was a dead end with a race running.
-       Minimal mode is "not an admin AND a session is live", and it strips the
-       chrome down to the leaderboard -- so the login panel was suppressed for
-       exactly as long as a session lasted. The lock button sits in the driver
-       bar, which only EXISTS in minimal mode, and it sets showLogin: it opened a
-       panel that mode refused to render. Pressing it did nothing, all session,
-       and there was no other way in -- so an admin who lost their session could
-       not log back in to stop the race they were running.
+  <!-- NO `&& !minimalMode()`: the lock button that opens this only EXISTS in minimal
+       mode, so an admin who lost their login could not get back in to stop the race.
        Logging in clears minimalMode on its own, because isAdmin goes true. -->
   <div class="rm-login" ng-if="!isAdmin && showLogin">
     <span class="rm-login-title">🔒 Admin Login</span>
@@ -14,10 +8,8 @@
            placeholder="Password…"
            ng-keydown="$event.keyCode === 13 && login()">
     <button class="rm-btn rm-btn-start" ng-click="login()">Login</button>
-    <!-- THIS ONLY EVER CLOSED THE BOX. It used to be labeled as spectating, so
-         racers pressed it expecting to watch a race and got a dismissed dialog.
-         Sitting out is its own control now, in the entry row where entry
-         decisions belong, and this is a close button that looks like one. -->
+    <!-- ONLY CLOSES THE BOX, and looks like it: sitting out is its own control, in the
+         entry row. -->
     <button class="rm-btn rm-btn-mini" ng-click="spectate()"
             title="Close this. You do not need to log in to watch the timing.">✕</button>
     <span class="rm-login-error" ng-if="authError &amp;&amp; !authWait">Incorrect password</span>
@@ -74,13 +66,8 @@
 
   <div class="rm-entry" ng-if="!minimalMode()">
     <span class="rm-entry-label">Race Entry</span>
-    <!-- ONE SWITCH, AND IT IS THE DRIVER'S. Everyone on the server races; a
-         driver who does not want to presses Spectate. There used to be an admin
-         mode (Everyone races / Opt-in) AND a Join Race button AND this, so the
-         panel had to answer "am I in?" three times and could disagree with
-         itself. Spectating covers what opt-in was for: a one on one is two
-         drivers racing and everybody else pressing Spectate, with no mode to
-         set first. -->
+    <!-- ONE SWITCH, AND IT IS THE DRIVER'S. Everyone on the server races; a driver who
+         does not want to presses Spectate. -->
     <span class="rm-entry-state rm-entry-in" ng-if="!spectating && !myNoCar">
       ✓ You are in the field.
     </span>

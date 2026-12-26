@@ -34,10 +34,9 @@
               : 'Tuning and paint free, parts locked.') }}
       </span>
     </div>
-    <!-- Nobody is exempt any more, admins included, so an unapproved car is
-         deleted a second or two after it spawns - before there is time to press
-         capture. Building the list is therefore done with the switch off, and
-         the panel says so at the moment it matters rather than in the docs. -->
+    <!-- Nobody is exempt, admins included: an unapproved car is deleted a second or two
+         after it spawns, before there is time to press capture. So the list is built
+         with the switch off, and the panel says so here. -->
     <div class="rm-garage-warn" ng-if="garageEnforce">
       Enforcing is ON: unapproved cars are deleted for everyone, admins included.
       Switch it off to add cars to the list.
@@ -111,14 +110,9 @@
         cars differently.
       </div>
     </div>
-    <!-- THE ANSWER TO THE BUTTON ABOVE, and it used to have nowhere to appear.
-         `editorMsg` is the shared admin-panel message channel: 34 places in the
-         Lua write to it, including every outcome of Whitelist Current Vehicle
-         (captured, already on the list, still loading, no server) and the
-         server's own reply. It was rendered in exactly ONE panel, the track
-         editor, so from this tab the button refused, succeeded or was ignored
-         in complete silence -- which reads as a dead button, and is the reason
-         one was reported. -->
+    <!-- THE ANSWER TO THE BUTTON ABOVE. `editorMsg` is the shared admin message
+         channel: every outcome of Whitelist Current Vehicle comes on it, and without
+         this line the button looks dead from this tab. -->
     <div class="rm-editor-msg" ng-if="editorMsg">{{ editorMsg }}</div>
     <!-- DISPLAY ONLY. A name to show for the entry; the signatures it is
          matched on are untouched. -->

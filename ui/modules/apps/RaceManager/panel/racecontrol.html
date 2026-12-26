@@ -58,15 +58,9 @@
               ng-click="setFlag(flag === 'red' ? 'green' : 'red')"
               ng-class="{'rm-flag-on': flag === 'red'}"
               title="Red flag: stop where you are. The race clock stops until you lift it. Press again to lift it.">{{ flag === 'red' ? 'Lift red' : 'Red flag' }}</button>
-      <!-- THE ADVISORY YELLOW AND GREEN BELONG TO QUALIFYING ALONE now, and that
-           is the whole of why they used to sit beside the Caution button showing
-           two yellows and two greens at once. In a RACE the caution IS the
-           yellow and the restart IS the green: offering a second pair that
-           freezes nothing and restarts nothing was offering a marshal two
-           buttons for one instruction and letting them pick the wrong one.
-           Qualifying keeps them because it has no running order to freeze --
-           drivers are on their own laps and the board is a list of best times,
-           so a yellow there really is only a hazard being pointed at. -->
+      <!-- THE ADVISORY YELLOW AND GREEN ARE QUALIFYING'S ALONE. In a RACE the caution
+           IS the yellow and the restart IS the green: a second pair would freeze
+           nothing and restart nothing. Qualifying has no running order to freeze. -->
       <span ng-if="sessionKind === 'quali'">
         <button class="rm-btn rm-btn-caution" ng-click="setFlag('yellow')"
                 ng-class="{'rm-flag-on': flag === 'yellow'}"
@@ -117,8 +111,7 @@
       <span class="rm-setting-val" ng-if="extraLaps">{{ sessionRaceLaps() }} laps ({{ extraLaps > 0 ? '+' : '' }}{{ extraLaps }})</span>
     </span>
     <button class="rm-btn rm-btn-end"   ng-click="endRace()"         ng-if="phase === 'racing' || phase === 'countdown' || phase === 'qualifying'">End Session</button>
-    <!-- RUN IT AGAIN WITHOUT LOSING QUALIFYING. Reset wiped the qualifying times
-         along with the race, which is why it was the wrong tool for a restart. -->
+    <!-- RUN IT AGAIN, keeping the qualifying times, which Reset wipes. -->
     <button class="rm-btn rm-btn-end" ng-click="regridUi.confirm = true"
             ng-if="canRestartFromGrid() &amp;&amp; !regridUi.confirm"
             title="Stop this race and line the field up again on the same grid, qualifying kept. The stopped race is saved, marked restarted and not scored in the cup; the rerun is added to the same results file.">Restart from grid</button>
@@ -343,10 +336,8 @@
   </div>
 
   <!-- ================= Derby controls (derby mode, admin only) ===========
-       The derby's equivalent of the race session controls above, and here for
-       the same reason: Form Up, Start and End are what an admin reaches for
-       with a field waiting, so they are not filed behind a tab. They used to
-       sit at the bottom of the derby settings block, under the arena tools. -->
+       Outside the tab bar for the reason the session controls above are: Form Up,
+       Start and End are what an admin reaches for with a field waiting. -->
   <div class="rm-controls rm-derby-controls-bar" ng-if="isAdmin && isMode('derby')">
     <span class="rm-controls-label">Derby
       <span class="rm-derby-phase rm-derby-phase-{{ derby.phase }}">{{ derbyPhaseLabel() }}</span>

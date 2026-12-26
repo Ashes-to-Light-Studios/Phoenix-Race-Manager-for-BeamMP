@@ -1486,10 +1486,8 @@ function RM_Derby_onPlayerDisconnect(pid)
     -- Gone before GO: out of the field, not a car-less participant. One left in
     -- at the countdown was never counted out, and could be the last standing.
     derbyPlayers[pid] = nil
-    -- THE LAST ONE OUT STANDS IT DOWN. A formed-up derby with nobody in it is
-    -- a derby nobody can start or see, and it used to sit there: every
-    -- guest's board follows a live derby, so the race run after it showed
-    -- them an empty "No participants recorded." in place of the race table.
+    -- THE LAST ONE OUT STANDS IT DOWN: every guest's board follows a live derby, so
+    -- an empty one would hide the race run after it.
     if next(derbyPlayers) == nil then
       abortDerbyStart('(nobody left in the field)',
         'Demo derby stood down: everyone in it has left.')

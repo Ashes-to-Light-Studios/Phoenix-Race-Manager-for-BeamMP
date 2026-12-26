@@ -1,38 +1,19 @@
   <!-- ================= Driver bar (minimal mode only) ===================== -->
   <!-- The only chrome a non-admin keeps during a live session: leaderboard
        opacity, a size reset, and a way back to the login prompt. -->
-  <!-- Fill comes from --rm-panel-bg like every other surface here. It used to
-       be mixed inline at 0.8x the slider, so the bar sat visibly lighter than
-       the board directly beneath it at every setting but zero. -->
+  <!-- Fill comes from --rm-panel-bg like every other surface here, so the bar matches
+       the board beneath it at every opacity. -->
   <div class="rm-driverbar" ng-if="minimalMode()">
     <!-- THE SAME STATUS RUN AS THE ADMIN HEADER, IN THE SAME ORDER:
          phase, CP, next, race clock, lap, line, joker, resets, flag.
-
-         It used to be its own order with its own subset, so switching between
-         admin and driver moved every number and the flag was never in the same
-         place twice. ui_bindings_test pins the order in both panels now. -->
+         ui_bindings_test pins the order in both. -->
     <span class="rm-phase rm-driverbar-phase" ng-class="'rm-phase-' + phase"
           ng-if="phase !== 'waiting'">{{ phaseLabel() }}</span>
     <!-- ================= THE LIVE TIMING ROW =============================
-         ITS OWN LINE, ALWAYS, and the clock is the first thing on it.
+         ITS OWN LINE (flex-basis 100%), and the CLOCK FIRST on it: every other readout
+         here comes and goes mid-session, and would move a clock that came after it.
 
-         Every readout here is conditional -- the checkpoint counter, the
-         distance, the lap and sector holds all come and go mid-session -- and
-         they were sharing one wrapping line with the title, the phase and the
-         mode badge. So the line broke in a different place depending on which
-         of them happened to be showing, and the race clock moved between row
-         one and row two while it was being read. A clock you have to find is
-         not a clock.
-
-         Two rules fix it and both are needed. The run gets a line of its own
-         (flex-basis 100%), so nothing above it can push it around; and the
-         CLOCK GOES FIRST within it, so the things that appear and disappear
-         are all downstream of the one number that has to stay put. Reading it
-         is then the same eye movement every lap.
-
-         The admin header and the driver bar carry the same run in the same
-         order, which ui_bindings_test pins -- switching between them must not
-         move a number. -->
+         The admin header carries the same run in the same order (ui_bindings_test). -->
     <span class="rm-timing" ng-if="showTiming()">
     <span class="rm-driverbar-label" ng-if="phase === 'racing' || phase === 'finished'">
       {{ sessionClockDown() ? 'LEFT' : 'RACE' }} <b ng-class="{'rm-clock-down': sessionClockDown(), 'rm-clock-stopped': clockStopped}"
@@ -93,12 +74,8 @@
       </span>
       <!-- No clock on the out lap. A running number on a lap that is not being
            timed is a lie, and this bar is the whole HUD for a driver. -->
-      <!-- SHORT, because this is the LAP CLOCK's slot and the badges beside it
-           already say which lap it is. On a pace lap this used to read "LAP 1:
-           NOT TIMED" next to a badge reading "PACE LAP: NOT SCORED" next to one
-           reading "PACE LAP 50 MPH" -- three things telling a driver the same
-           fact, in the one place they have least room to read. What belongs
-           HERE is only why there is no time running. -->
+      <!-- SHORT: this is the LAP CLOCK's slot, and the badges beside it already say
+           which lap it is. Only why there is no time running belongs HERE. -->
       <!-- QUALIFYING ONLY, for the reason the comment above already gives: on a
            pace lap this sat beside a badge reading "PACE LAP ... NOT SCORED",
            the same fact twice where a driver has least room to read it. A
@@ -131,15 +108,11 @@
     </span>
 
     <!-- ================= Second row onward ============================
-         LEFT ALIGNED and flowing. The rules in force, the states, and the
-         controls. The wide text is down here because JOKER PENDING, RESETS and
-         WAITING ON n come and go mid-session, and up in the run they were what
-         moved the corner controls while a driver was reaching for one.
+         LEFT ALIGNED and flowing: the rules in force, the states, the controls. JOKER
+         PENDING, RESETS and WAITING ON n come and go mid-session, so they are down
+         here, where they cannot move the corner controls.
 
-         NO SPACER. One used to sit in this row and shove everything after it to
-         the right-hand edge, which is what made the second row read as a right
-         aligned strip of its own. The two controls that belong in the corner
-         are in the corner now; the rest line up under the readouts. -->
+         NO SPACER: it would shove everything after it to the right-hand edge. -->
     <span class="rm-bar-break"></span>
     <!-- Which way round this driver is going. On a head-on layout it is the one
          thing they most need to be sure of. -->
@@ -151,10 +124,8 @@
          yellow flag alone does not say it: an advisory yellow means "hazard,
          race back to the line" and a caution means very nearly the opposite. The
          frozen board has to announce that it is frozen, or it reads as broken. -->
-    <!-- THREE BADGES, THREE STATES, and only ever one of them up. Racing back to
-         the line, frozen, and being restarted are three different instructions
-         to a driver, and the one badge that used to say POSITIONS FROZEN for all
-         of them was telling two thirds of a caution the wrong thing. -->
+    <!-- THREE BADGES, THREE STATES, and only ever one of them up: racing back to the
+         line, frozen, and being restarted are three different instructions. -->
     <!-- SLOW DOWN: this car is over the caution speed (pace lap, or its caution
          place has locked). Speed off the 3 Hz push. -->
     <span class="rm-slow-badge" ng-if="mySlow"
@@ -178,9 +149,8 @@
           title="Only the leader is held to the caution speed. Close up to the car ahead, no overtaking.">CAUTION &middot; LEADER HELD &middot; CLOSE UP, NO OVERTAKING</span>
     <span class="rm-restart-badge" ng-if="caution &amp;&amp; restartPending &amp;&amp; !greenReady"
           title="A restart is called: GET READY comes as the restart leader nears the line, then the green at a random point before it.">RESTART THIS LAP &middot; GREEN ON THE RUN IN</span>
-    <!-- ONE BADGE FOR THE WHOLE FORMATION LAP: what it is, what to do, and that
-         it does not count. Three badges used to carry those between them and a
-         driver forming up has no time to read three. -->
+    <!-- ONE BADGE FOR THE WHOLE FORMATION LAP: what it is, what to do, and that it
+         does not count. -->
     <span class="rm-pace-badge" ng-if="pacing &amp;&amp; !greenReady &amp;&amp; !myPaceFree"
           title="Pace lap: hold position, no overtaking, {{ mySpeedText }}. It is not timed and is not one of the race laps. GET READY comes as the P1 starter nears the line, then the green at a random point before it.">PACE LAP &middot; HOLD &middot; {{ mySpeedText }} &middot; NOT SCORED</span>
     <!-- Leader only on the pace lap: the leader is held, this car is not. -->
@@ -223,10 +193,9 @@
       WAITING ON <b>{{ stillRacing() }}</b>
     </span>
     <span class="rm-driverbar-label rm-entry-out" ng-if="spectating">👁 SPECTATING</span>
-    <!-- THEIR OWN PARTICIPATION, reachable from the only thing they can see.
-         Both of these used to live in the Race Entry row, which is hidden for a
-         non-admin for exactly as long as a session is live -- so a driver could
-         not retire from a race, which is the one moment retiring is for. -->
+    <!-- THEIR OWN PARTICIPATION, on the only thing they can see: the Race Entry row is
+         hidden for a non-admin while a session is live, which is the one moment
+         retiring is for. -->
     <!-- This driver's next pit stop, as in the Race Entry row. -->
     <span class="rm-driverbar-act" ng-if="pitPlanShown()">
       PIT
