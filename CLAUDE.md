@@ -13,7 +13,7 @@ holds and what every data file is. Read it before a change that crosses parts.
 | `lua/ge/extensions/raceManager.lua`, `raceManager/` | The client (LuaJIT, so Lua 5.1). `raceManager.lua` is the driving; one file per other feature |
 | `lua/vehicle/extensions/raceManager/` | Tire wear, inside the car |
 | `ui/modules/apps/RaceManager/` | The panel (AngularJS 1.5.8). The four apps beside it are small |
-| `tests/` | One plain Lua script per topic. A new one starts from `tests/lib/`: `check`, `server` (a fake BeamMP), `client`, `json` |
+| `tests/` | One plain Lua script per topic. A new one starts from `tests/lib/`: `check`, `server` (a fake BeamMP), `client`, `json`. `panel_test.js` runs the panel's own script in Node (`panel.js`) |
 | `docs/REFERENCE.md` | Every feature and setting, as a user sees it |
 | `changes/` | Changelog entries waiting for a release |
 
@@ -25,7 +25,7 @@ each), `docs/REFERENCE.md` (use its contents list), `CHANGELOG.md`.
 
 - `python tools/tests.py pit caution`: the tests with a word in their name, while working.
 - `python tools/tests.py`: all of them, before a PR. Skips a tree that already passed; `--force` reruns.
-- `node --check <file>`: after editing a UI script. The Lua tests do not catch a syntax error there.
+- `node --check <file>`: after editing a UI script. Only the panel's is run by a test.
 - `python tools/release.py --check`: the version, if every stamp agrees.
 - `python tools/parity.py before`, the refactor, then `python tools/parity.py after`: shows that nothing changed.
 - Deploying, pull requests, releases and dev logs each have a skill in `.claude/skills/`.

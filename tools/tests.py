@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Run the Lua suites, quietly, and only when the tree changed since the last pass.
+"""Run the tests, quietly, and only when the tree changed since the last pass.
 
     python tools/tests.py               all tests, skipped if this tree already passed
     python tools/tests.py --force       all tests, even so
     python tools/tests.py pit caution   only files whose name contains a word (no pass recorded)
     python tools/tests.py -j 2          at most two at a time (default: half the cores, up to 6)
 
+tests/*_test.lua run with Lua, tests/*_test.js (the panel's own code) with Node.
 Prints failures and one summary line. A full pass records a fingerprint of
 every file git sees (tracked and untracked, not ignored) in the git dir, so
 release.py and deploy.py skip a suite that already passed for the same tree.
@@ -89,7 +90,7 @@ def find_lua():
 
 
 def names():
-    return sorted(f for f in os.listdir(os.path.join(ROOT, 'tests')) if f.endswith('_test.lua'))
+    return sorted(f for f in os.listdir(os.path.join(ROOT, 'tests')) if f.endswith(('_test.lua', '_test.js')))
 
 
 def failures(r):
@@ -104,6 +105,9 @@ def outputs(tests, jobs=None):
     lua = find_lua()
     if not lua:
         sys.exit('tests: no lua on PATH')
+    node = shutil.which('node')
+    if not node and any(t.endswith('.js') for t in tests):
+        sys.exit('tests: no node on PATH, which the panel tests need')
     jobs = min(jobs or min(6, (os.cpu_count() or 2) // 2), len(tests)) or 1
     files = tree()
     # The copies have no .git: their `git ls-files` asks this one about them.
@@ -115,7 +119,7 @@ def outputs(tests, jobs=None):
 
     def one(copy, t):
         shutil.rmtree(os.path.join(copy, 'Resources'), ignore_errors=True)
-        cmd = [lua, 'tests/' + t]
+        cmd = [node if t.endswith('.js') else lua, 'tests/' + t]
         try:
             done[t] = subprocess.run(cmd, cwd=copy, env=dict(base, GIT_WORK_TREE=copy), capture_output=True,
                                      text=True, encoding='utf-8', errors='replace', timeout=TIMEOUT)
