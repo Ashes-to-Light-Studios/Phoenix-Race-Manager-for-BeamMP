@@ -1,0 +1,256 @@
+  /* ---------------------------------------------------------------------
+     DRAG RACING
+     ---------------------------------------------------------------------
+     The panel borrows the derby's rows wholesale (.rm-derby-title,
+     .rm-derby-settings, .rm-setting, .rm-derby-hint) because they are the same
+     shape of control and a second set of near-identical rules is a second set
+     to keep in step. Only what is genuinely drag-shaped gets its own rule: the
+     ladder, the lane table and the tree. */
+  .rm-drag { padding: 6px 10px 10px; }
+
+  /* The phase badge. Distinct colours only where the phase means something an
+     admin has to act on: staged means press Run, and the tree means do not
+     touch anything. */
+  .rm-drag-phase-ready   { background: rgba(66, 133, 244, 0.28); }
+  .rm-drag-phase-staging { background: rgba(251, 188, 5, 0.30); }
+  .rm-drag-phase-tree    { background: rgba(251, 188, 5, 0.45); }
+  .rm-drag-phase-running { background: rgba(52, 168, 83, 0.32); }
+  .rm-drag-phase-result  { background: rgba(255, 255, 255, 0.16); }
+  .rm-drag-phase-complete{ background: rgba(52, 168, 83, 0.45); }
+
+  .rm-drag-champion {
+    margin: 6px 0;
+    padding: 5px 9px;
+    border-radius: 4px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    background: rgba(52, 168, 83, 0.22);
+    border: 1px solid rgba(52, 168, 83, 0.5);
+  }
+
+  /* The pass in front of you */
+  .rm-drag-pass { margin: 8px 0; }
+  .rm-drag-pass-head {
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    opacity: 0.85;
+    margin-bottom: 3px;
+  }
+  .rm-drag-lanes td, .rm-drag-lanes th { padding: 2px 6px; }
+  .rm-drag-row-through { background: rgba(52, 168, 83, 0.14); }
+  .rm-drag-row-foul    { background: rgba(234, 67, 53, 0.14); }
+  .rm-drag-note { font-weight: 700; font-size: 0.85em; letter-spacing: 0.05em; }
+  .rm-drag-row-me  { outline: 1px solid rgba(255, 255, 255, 0.22); }
+
+  /* The ladder. One block per round, one row per pass, so the whole tournament
+     reads top to bottom in the order it will actually be run. */
+  .rm-drag-ladder {
+    margin-top: 8px;
+    /* The ladder is the one part of this panel with no bound on its height: a
+       sixty-four car single elimination is six rounds and sixty-three passes.
+       It scrolls inside itself rather than pushing the leaderboard off the
+       bottom edge, which .rm-root (overflow:hidden) would simply cut. */
+    max-height: 260px;
+    overflow-y: auto;
+  }
+  .rm-drag-round {
+    border-left: 2px solid rgba(255, 255, 255, 0.12);
+    padding-left: 7px;
+    margin-bottom: 7px;
+  }
+  .rm-drag-round-live { border-left-color: rgba(251, 188, 5, 0.7); }
+  .rm-drag-round-head {
+    font-weight: 700;
+    letter-spacing: 0.03em;
+    margin-bottom: 2px;
+  }
+  .rm-drag-side { font-weight: 400; opacity: 0.6; margin-left: 6px; }
+  .rm-drag-pass-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 10px;
+    padding: 2px 0;
+    border-bottom: 1px dotted rgba(255, 255, 255, 0.07);
+  }
+  .rm-drag-pass-done { opacity: 0.85; }
+  .rm-drag-lane {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    padding: 1px 5px;
+    border-radius: 3px;
+    background: rgba(255, 255, 255, 0.05);
+  }
+  .rm-drag-lane b { opacity: 0.55; font-weight: 600; }
+  .rm-drag-lane i { font-style: normal; opacity: 0.75; }
+  .rm-drag-lane em {
+    font-style: normal;
+    font-weight: 700;
+    font-size: 0.8em;
+    letter-spacing: 0.05em;
+    color: rgba(234, 67, 53, 0.95);
+  }
+  .rm-drag-lane-through { background: rgba(52, 168, 83, 0.20); }
+  /* Struck through rather than merely dimmed: on a board an admin scans while
+     a field waits, "did not advance" has to survive being read at a glance. */
+  .rm-drag-lane-out { opacity: 0.5; text-decoration: line-through; }
+  .rm-drag-bye {
+    font-size: 0.8em;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    opacity: 0.7;
+    align-self: center;
+  }
+  /* Admin re-pairing: a chip that can move, and the one picked to move. */
+  .rm-drag-lane-pickable { cursor: pointer; }
+  .rm-drag-lane-pickable:hover { background: rgba(255, 255, 255, 0.12); }
+  .rm-drag-lane-picked { outline: 1px solid rgba(251, 188, 4, 0.9); background: rgba(251, 188, 4, 0.18); }
+  /* Which start positions a pass takes on the drag grid. */
+  .rm-drag-gridspot {
+    font-size: 0.8em;
+    opacity: 0.65;
+    align-self: center;
+    white-space: nowrap;
+  }
+
+  /* ---------------------------------------------------------------------
+     The christmas tree
+     ---------------------------------------------------------------------
+     A column, not a gantry. Two stage bulbs, three ambers, a green and a
+     red, which is the shape every drag strip in the world uses and the one a
+     driver reads without being told. */
+  /* PINNED TO ONE SIDE, NOT OVER THE PANEL. The tree is up from the moment the cars
+     stage until they leave, and Run and Wave Off are underneath it that whole time.
+     The bulbs keep their own dark plate so they read against whatever is behind. */
+  .rm-drag-tree {
+    position: absolute;
+    right: 8px;
+    top: 50%;
+    transform: translateY(-50%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 5px;
+    z-index: 5;
+    pointer-events: none;
+  }
+  .rm-drag-bulbs {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 8px 10px;
+    border-radius: 6px;
+    background: rgba(0, 0, 0, 0.5);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+  }
+  /* Unlit is dark glass rather than nothing, so the tree reads as seven bulbs
+     waiting rather than as however many happen to be on. The lenses keep a
+     tint and a rim of their own color, as in the Lights app. */
+  .rm-drag-bulb {
+    width: 26px;
+    height: 26px;
+    border-radius: 50%;
+    border: 3px solid #0b0c0f;
+    box-shadow: 0 0 0 1px #34373d;
+    background: radial-gradient(ellipse 30% 18% at 36% 26%, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0) 100%),
+                radial-gradient(circle at 38% 32%, #4a4e57 0%, #1d1f24 60%, #0d0e11 100%);
+  }
+  .rm-drag-bulb-stage {
+    width: 20px; height: 20px; align-self: center;
+    box-shadow: 0 0 0 1px rgba(255, 243, 176, 0.6);
+    background: radial-gradient(ellipse 30% 18% at 36% 26%, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0) 100%),
+                radial-gradient(circle at 38% 32%, #77704f 0%, #36321f 60%, #14120b 100%);
+  }
+  .rm-drag-bulb-amber {
+    box-shadow: 0 0 0 1px rgba(255, 138, 0, 0.55);
+    background: radial-gradient(ellipse 30% 18% at 36% 26%, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0) 100%),
+                radial-gradient(circle at 38% 32%, #6b4615 0%, #2e1d08 60%, #130c03 100%);
+  }
+  .rm-drag-bulb-green {
+    box-shadow: 0 0 0 1px rgba(24, 210, 75, 0.55);
+    background: radial-gradient(ellipse 30% 18% at 36% 26%, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0) 100%),
+                radial-gradient(circle at 38% 32%, #1d5a30 0%, #0c2614 60%, #040f07 100%);
+  }
+  .rm-drag-bulb-red {
+    box-shadow: 0 0 0 1px rgba(255, 43, 28, 0.55);
+    background: radial-gradient(ellipse 30% 18% at 36% 26%, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0) 100%),
+                radial-gradient(circle at 38% 32%, #6b1d17 0%, #2e0b08 60%, #130403 100%);
+  }
+  /* LIT: the Lights app's bulbs, in CSS. A highlight on the glass over a hot
+     core, the lamp color and a darker rim, with a glow past the hood. Same
+     colors in both apps, so a lamp means the same thing in either.
+     `.rm-lamp.` on the gantry's: its base rule comes later in this sheet. */
+  .rm-drag-lit-stage {
+    background: radial-gradient(ellipse 30% 18% at 36% 26%, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0) 100%),
+                radial-gradient(circle at 38% 32%, #ffffff 0%, #fffbe0 40%, #fff3b0 80%, #ad9d52 100%);
+    box-shadow: 0 0 0 1px #34373d, 0 0 12px 2px rgba(255, 243, 176, 0.75);
+  }
+  .rm-drag-lit-amber, .rm-lamp.rm-lamp-amber {
+    background: radial-gradient(ellipse 30% 18% at 36% 26%, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0) 100%),
+                radial-gradient(circle at 38% 32%, #fff6e0 0%, #ffb54d 30%, #ff8a00 75%, #a04c00 100%);
+    box-shadow: 0 0 0 1px #34373d, 0 0 16px 3px rgba(255, 138, 0, 0.7);
+  }
+  .rm-drag-lit-green, .rm-lamp.rm-lamp-green {
+    background: radial-gradient(ellipse 30% 18% at 36% 26%, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0) 100%),
+                radial-gradient(circle at 38% 32%, #effff3 0%, #6dff95 30%, #18d24b 75%, #077028 100%);
+    box-shadow: 0 0 0 1px #34373d, 0 0 18px 3px rgba(24, 210, 75, 0.75);
+  }
+  .rm-drag-lit-red, .rm-lamp.rm-lamp-red {
+    background: radial-gradient(ellipse 30% 18% at 36% 26%, rgba(255, 255, 255, 0.6), rgba(255, 255, 255, 0) 100%),
+                radial-gradient(circle at 38% 32%, #fff1ec 0%, #ff6a55 30%, #ff2b1c 75%, #9e0d04 100%);
+    box-shadow: 0 0 0 1px #34373d, 0 0 18px 3px rgba(255, 43, 28, 0.75);
+  }
+  .rm-drag-tree-note {
+    font-size: 0.72em;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    opacity: 0.85;
+    /* Narrow, because the strip is. The lane number is the part that has to
+       survive the wrap, so it is first in the markup. */
+    max-width: 84px;
+    text-align: center;
+    line-height: 1.25;
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+  }
+  .rm-drag-tree-red {
+    font-size: 0.85em;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    color: rgba(234, 67, 53, 1);
+    text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+  }
+  /* The red light also goes through pushNotice, which is what actually tells
+     the driver. This is the bulb, not the announcement. */
+
+  /* The time slip: this driver's own numbers, after the pass. */
+  .rm-drag-slip {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    margin: 4px 8px;
+    padding: 4px 8px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.07);
+    border-left: 3px solid rgba(52, 168, 83, 0.8);
+  }
+  .rm-drag-slip-tag {
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    font-size: 0.8em;
+  }
+  .rm-drag-slip-foul { color: rgba(234, 67, 53, 1); }
+  .rm-drag-slip-num { font-variant-numeric: tabular-nums; }
+
+  /* Countdown overlay */
+  .rm-countdown {
+    position: absolute;
+    inset: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.55);
+    z-index: 5;
+    pointer-events: none;
+  }
+  .rm-countdown { flex-direction: column; gap: 10px; }
+  .rm-lights { display: flex; gap: 12px; }

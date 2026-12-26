@@ -1,0 +1,258 @@
+  .rm-root {
+    height: 100%;
+    /* The resize grip measures the border box (getBoundingClientRect) and
+       writes the result back as width/height, so those two have to mean the
+       same thing: otherwise every drag adds the border width and the panel
+       creeps past the edge of the HUD app window that clips it. */
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+    background: rgba(15, 17, 22, 0.9);
+    color: #e8eaed;
+    font-family: "Noto Sans", "Segoe UI", sans-serif;
+    font-size: 12px;
+    border-radius: 4px;
+    overflow: hidden;
+  }
+  /* SEE-THROUGH, set by the controller below about 0.6 on the opacity slider.
+     The text is on the road by then, and gray on sky or tarmac vanishes. The
+     grays are var(--rm-muted/soft/faint), lifted toward white as the fill
+     fades; the outline keeps every line readable over a bright background. */
+  .rm-see-through { text-shadow: 0 0 2px rgba(0, 0, 0, 0.95), 0 1px 2px rgba(0, 0, 0, 0.9); }
+  .rm-see-through .rm-row-out td,
+  .rm-see-through .rm-row-dnf td,
+  .rm-see-through .rm-row-dsq td,
+  .rm-see-through .rm-derby-row-out td { opacity: 0.8; }
+
+  /* Header */
+  .rm-header {
+    display: flex;
+    /* Positioning context for .rm-bar-corner. Without it the group pins
+       itself to .rm-root and the lower bars put it in the wrong place. */
+    position: relative;
+    align-items: center;
+    gap: 10px;
+    /* The right-hand figure is the PINNED CORNER'S RESERVED SPACE, not a
+       margin: it keeps the status run from sliding underneath the group.
+       It lives in the shorthand deliberately. As its own `padding-right`
+       rule it lost to whichever `padding:` came later in the sheet, which
+       is what silently reset the board's to 8px and put the fastest-lap
+       name under the close button. Measured (the group is 90px wide), plus clearance. */
+    padding: 6px 96px 6px 10px;
+    /* Both driven by the opacity slider (the controller writes these onto the
+       root). Hardcoded, they were the one piece of chrome that ignored it: a HUD
+       faded to nothing still had a solid orange band across it. */
+    background: var(--rm-accent-bg, rgba(255, 102, 0, 0.15));
+    border-bottom: 1px solid var(--rm-accent-line, rgba(255, 102, 0, 0.5));
+    /* The row carries badges, tab shortcuts and the HUD size/fade controls;
+       once the panel is dragged narrow they wrap instead of pushing the last
+       ones out of reach past the edge. */
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .rm-title { font-weight: 700; letter-spacing: 1px; color: #ff6600; }
+  .rm-clock { font-variant-numeric: tabular-nums; color: #e8eaed; }
+  .rm-phase {
+    padding: 1px 8px;
+    border-radius: 8px;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    background: rgba(255, 255, 255, 0.1);
+    color: var(--rm-muted, #9aa0a6);
+  }
+  .rm-phase-qualifying { background: rgba(171, 71, 188, 0.3);  color: #ce93d8; }
+  .rm-phase-grid       { background: rgba(66, 133, 244, 0.25); color: #8ab4f8; }
+  .rm-phase-countdown  { background: rgba(251, 188, 5, 0.25);  color: #fdd663; }
+  .rm-phase-racing     { background: rgba(52, 168, 83, 0.25);  color: #7ee2a8; }
+  .rm-phase-finished   { background: rgba(255, 255, 255, 0.2); color: #e8eaed; }
+
+  /* Controls */
+  .rm-controls {
+    display: flex;
+    gap: 5px;
+    padding: 6px 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    flex-wrap: wrap;
+  }
+  .rm-btn {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: #e8eaed;
+    border-radius: 3px;
+    padding: 3px 10px;
+    cursor: pointer;
+    font-size: 11px;
+  }
+  .rm-btn:hover:not([disabled]) { background: rgba(255, 255, 255, 0.18); }
+  .rm-btn[disabled] { opacity: 0.35; cursor: default; }
+  .rm-btn-quali { border-color: #ab47bc; color: #ce93d8; }
+  .rm-btn-grid  { border-color: #4285f4; color: #8ab4f8; }
+  .rm-btn-start { border-color: #34a853; color: #7ee2a8; }
+  /* Start Race releases the field under YELLOW, so it is not painted with the
+     green that every other start button carries. An admin reaching for it under
+     time pressure should be able to tell the two starts apart without reading. */
+  .rm-btn-pace { border-color: rgba(251, 188, 5, 0.85); color: #fdd663; }
+  .rm-btn-end   { border-color: #ea4335; color: #f28b82; }
+  .rm-btn-reset { border-color: #9aa0a6; color: var(--rm-soft, #bdc1c6); }
+  .rm-btn-mini  { padding: 2px 7px; font-size: 10px; }
+
+  .rm-wp-progress { font-size: 10px; color: #7ee2a8; font-variant-numeric: tabular-nums; }
+
+  /* ============ Own lap clock ============================================ */
+  /* Two visually distinct states in one slot. The live clock is quiet and
+     monospaced; a just-completed lap is boxed and amber so a held value can
+     never be mistaken for a clock that has stopped ticking. */
+  .rm-laptime { font-variant-numeric: tabular-nums; letter-spacing: 0.5px; }
+  .rm-laptime-live {
+    font-size: 11px;
+    color: var(--rm-soft, #bdc1c6);
+  }
+  .rm-laptime-hold {
+    display: inline-block;
+    padding: 0 6px;
+    border-radius: 3px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #fdd663;
+    background: rgba(251, 188, 5, 0.16);
+    border: 1px solid rgba(251, 188, 5, 0.55);
+    animation: rm-lap-pop 0.25s ease-out;
+  }
+  /* Free practice sits with the driver-facing panels, not the admin ones. */
+  .rm-practice {
+    margin: 4px 0;
+    padding: 5px 7px;
+    border-radius: 4px;
+    background: rgba(66, 133, 244, 0.10);
+    border: 1px solid rgba(66, 133, 244, 0.35);
+  }
+  .rm-practice-head { display: flex; align-items: baseline; gap: 8px; }
+  .rm-practice-title { font-weight: 700; font-size: 11px; color: #8ab4f8; }
+  .rm-practice-state { font-size: 11px; color: var(--rm-soft, #bdc1c6); }
+  .rm-practice-off { color: var(--rm-muted, #9aa0a6); }
+  .rm-practice-row {
+    display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 4px;
+  }
+  .rm-practice-note { font-size: 11px; color: var(--rm-muted, #9aa0a6); }
+  .rm-laptime-hold b { font-weight: 700; }
+  /* DELTA COLORS. Green is faster, red is slower -- the way round every timing
+     screen in racing does it, which is what makes it readable at a glance and
+     at speed. Green is therefore the NEGATIVE number.
+     Both tokens are already the app's own green and red, used throughout for
+     gained and lost; a delta is the same idea. */
+  .rm-delta { font-weight: 700; }
+  .rm-delta-faster { color: #7ee2a8; }
+  .rm-delta-slower { color: #f28b82; }
+  /* The sector box is the quieter sibling of the lap box: same shape, no amber
+     fill. A sector is read in passing while a lap time is the headline, and two
+     boxes shouting at once is neither of them being read. */
+  .rm-sector-hold {
+    display: inline-block;
+    padding: 0 6px;
+    margin-left: 4px;
+    border-radius: 3px;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--rm-soft, #bdc1c6);
+    background: rgba(154, 160, 166, 0.14);
+    border: 1px solid rgba(154, 160, 166, 0.4);
+  }
+  /* A personal best for that sector: the one case worth the extra color. */
+  .rm-sector-best {
+    color: #ce93d8;
+    background: rgba(206, 147, 216, 0.16);
+    border-color: rgba(206, 147, 216, 0.55);
+  }
+  /* The out lap takes the same slot as both of those and must not be mistaken
+     for either: not the quiet gray of a clock that is running, and not the amber
+     box of a time that was set. Purple is qualifying's color throughout this
+     app (the phase chip, the session clock), and this is a qualifying rule. */
+  .rm-laptime-out {
+    display: inline-block;
+    padding: 0 6px;
+    border-radius: 3px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    color: #ce93d8;
+    background: rgba(171, 71, 188, 0.18);
+    border: 1px solid rgba(171, 71, 188, 0.55);
+  }
+  @keyframes rm-lap-pop {
+    0%   { transform: scale(1.12); opacity: 0.6; }
+    100% { transform: scale(1);    opacity: 1; }
+  }
+  /* No `margin-left: auto`: it drags the rest of the row to the right behind it. The
+     right-hand end belongs to the pinned .rm-bar-corner. */
+  .rm-btn-tab { margin-left: 0; }
+  .rm-btn-tab-active { background: rgba(255, 102, 0, 0.3); border-color: #ff6600; color: #ffb380; }
+  .rm-admin-tag {
+    /* NOT `margin-left: auto`. That put this badge hard right and dragged Log
+       out, Broadcast and the fade slider along behind it, so the admin row read
+       as a right aligned strip -- the same fault .rm-btn-tab had, one row
+       down. */
+    margin-left: 0;
+    padding: 1px 7px;
+    border-radius: 8px;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    background: rgba(52, 168, 83, 0.25);
+    color: #7ee2a8;
+    border: 1px solid rgba(52, 168, 83, 0.5);
+  }
+  /* Amber rather than green: a different tier should not read as the same badge
+     at a glance across a room, which is the only way this is ever read. */
+  .rm-mod-tag {
+    background: rgba(251, 188, 5, 0.2);
+    color: #fdd663;
+    border-color: rgba(251, 188, 5, 0.45);
+  }
+  /* When the ADMIN tag takes the auto margin, the first tab button no longer should. */
+  .rm-admin-tag ~ .rm-btn-tab-derby, .rm-admin-tag ~ .rm-btn-tab { margin-left: 0; }
+  .rm-mod-tag ~ .rm-btn-tab-derby, .rm-mod-tag ~ .rm-btn-tab { margin-left: 0; }
+  .rm-btn-login-tab { border-color: #34a853; color: #7ee2a8; }
+
+  /* Admin login + change-password bars */
+  .rm-login, .rm-adminbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    flex-wrap: wrap;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  .rm-login { background: rgba(52, 168, 83, 0.06); }
+  .rm-adminbar { background: rgba(255, 255, 255, 0.03); }
+  .rm-login-title {
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    color: #7ee2a8;
+    text-transform: uppercase;
+  }
+  .rm-adminbar-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--rm-muted, #9aa0a6);
+  }
+  .rm-login-input {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: #e8eaed;
+    border-radius: 3px;
+    padding: 3px 8px;
+    font-size: 11px;
+    min-width: 130px;
+  }
+  .rm-login-error { font-size: 11px; color: #f28b82; font-weight: 600; }
+  .rm-login-hint { font-size: 10px; color: var(--rm-muted, #9aa0a6); }
+  .rm-pw-msg { font-size: 11px; color: #7ee2a8; font-weight: 600; }
+  .rm-maps-current { font-size: 12px; font-weight: 600; color: #e8eaed; }
+  .rm-maps-zip { font-size: 10px; color: var(--rm-muted, #9aa0a6); }
+  .rm-maps-error { font-size: 11px; color: #ff8a80; font-weight: 600; }
+  /* rm-confirm's layout without its red: a rename destroys nothing. */
+  .rm-confirm.rm-maps-rename { color: #e8eaed; }

@@ -1,21 +1,15 @@
 <!doctype html>
 <!--
-  Phoenix Race Manager: the STYLE EDITOR for the broadcast overlay.
+  Phoenix Race Manager: the STYLE EDITOR for the broadcast overlay, served by the
+  game at /style and opened from the Feed panel with the style key in the address's
+  #fragment. The page drops the key from the address bar at once, so it is not on
+  screen or in a screenshot, and keeps it for this tab only.
 
-  Served by the game (lua/ge/extensions/raceManager/feed.lua) at /style, and
-  opened from the Feed panel with the style key in the address's #fragment:
-  http://127.0.0.1:8128/style#key=...  The page takes the key, drops it from
-  the address bar at once (so it is not on screen or in a screenshot) and
-  keeps it for this tab only. Without the key the page still shows the look
-  and previews changes, but cannot save them.
+  Every edit is a draft: nothing changes on stream until Save.
 
-  Every edit is a draft: the previews on the right show it at once, and
-  nothing changes on stream until Save. The feed checks every value again
-  and says what it refused; every open overlay then updates by itself.
-
-  The page is built with DOM methods only: team names, class names and file
-  names are shown as text, never as markup. Every style key has a field
-  here, named by data-key (tests/feed_test.lua checks that each one does).
+  Built with DOM methods only: team, class and file names are shown as text, never
+  as markup. Every style key has a field here, named by data-key
+  (tests/feed_test.lua).
 -->
 <html lang="en">
 <head>

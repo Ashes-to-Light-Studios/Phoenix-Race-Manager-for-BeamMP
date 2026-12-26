@@ -1,16 +1,11 @@
--- Phoenix Race Manager: THE BROADCAST FEED's derby and drag sections.
+-- Phoenix Race Manager: THE BROADCAST FEED's derby and drag sections, built the
+-- way feed.lua builds the race: an explicit list of keys per object (what is not
+-- named here never leaves the game), every key always present.
 --
--- feed.lua builds the race from RM_Update; this builds the two parallel game
--- modes from their own broadcasts the same way: an explicit list of keys per
--- object (what is not named here never leaves the game), every key always
--- present, and a ready-made text beside each number an overlay binds.
+-- RM_DragUpdate comes in two shapes: the whole board, and the pass alone, up to
+-- eight times a pass. feed.lua merges the second onto the first before this.
 --
--- RM_DragUpdate comes in two shapes: the whole board, and the pass alone (no
--- entrants, no board) up to eight times a pass. feed.lua merges the second
--- onto the first before it gets here, as the panel does.
---
--- Its own file for feed.lua's locals. The helpers it shares arrive once
--- through init().
+-- The helpers it shares with feed.lua arrive through init().
 
 local F = {}
 local H = {}

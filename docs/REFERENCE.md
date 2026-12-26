@@ -1062,6 +1062,10 @@ retirement that keeps a position and scores like any other DNF, rather than
 never having entered. Sitting out *between* sessions survives a reconnect;
 **Reset** puts the whole field back in.
 
+A derby holds its field the same way, from **Form Up**: a driver still in it
+cannot spectate, because a ghost cannot be damaged. Once they are out of it they
+can, for the next one.
+
 This replaced three overlapping answers to "am I in this race": an admin-set
 entry mode, a per-driver **Join Race**, and spectating. They could disagree, and
 the failure that made the case for cutting them down to one was a driver who sat
@@ -4629,7 +4633,9 @@ instead - visible, and a shade under the gate actually being aimed at.
   background opacity so it does not obstruct the view. In minimal mode the
   grip and slider sit on the leaderboard and the driver bar; everywhere else
   (admins on any tab, and drivers between sessions) they sit on the whole app
-  panel and in the header, with ⤢ to undo a drag.
+  panel and in the header, with ⤢ to undo a drag. The rows above the driver bar
+  (login, Ready, the map vote, notices, pit and ghost clocks) have the bar's
+  background and the board's width.
 
   The opacity is one shared setting, so fading the HUD means the same thing in
   every view. The two sizes are stored separately - the leaderboard alone and
@@ -5152,9 +5158,10 @@ strip; the stage bulbs and red lights are each lane's, from the server.
 Both drag views show the ladder whatever `show` says, and `&demo=1` on them is
 a sample ladder. For a stylesheet of your own, a derby or ladder tower has
 `data-mode` and a `.sub` line; the bracket is `.bk`, `.bk-col` (with
-`data-side`: `w`, `l`, or `f` for a final), `.match`, `.mlane` (with
-`data-seed`; `.win` and `.lose`), `.bk-lines` and `.bk-champ`; the pass is
-`.vs`, `.vlane`, `.tree`, `.bulb`, `.vstat` and, with more lanes, `.prow`.
+`data-side`: `w`, `l`, or `f` for a final), `.bk-rhead`, `.match`, `.mlane` (with
+`data-seed`; `.win` and `.lose`), `.mtag`, `.bk-lines` and `.bk-champ`; the pass is
+`.vs`, `.vlane`, `.tree`, `.bulb`, `.vstat` and, with more lanes, `.prow` and
+`.treebar`.
 
 ### Styling the overlay
 
@@ -5301,8 +5308,9 @@ taken one at a time, and must say their length; a style is 64 KB at most.
 **A stylesheet of your own** reaches every part. The page's root has
 `data-view` (`tower`, `grid`...); tower, grid and results rows have `data-pos`,
 `data-class` and `data-team` (the short code); the parts are `.panel`, `.brand`,
-`.head`, `.rows`, `.row`, `.pos`, `.bar`, `.carno`, `.tlogo`, `.name`, `.gap`,
-`.badge`, `.slot`, `.banner`, `.results` and `.toast`; the tower's columns are
+`.head`, `.flag`, `.title`, `.meta`, `.rows`, `.row`, `.pos`, `.bar`, `.carno`,
+`.tlogo`, `.name`, `.gap`, `.badges`, `.badge`, `.slot`, `.banner`, `.results`,
+`.toast` and `.sponsor`; the tower's columns are
 `.col` with `data-col`, under `.colheads`. The bracket's and the pass's parts
 are under [derby and drag](#derby-and-drag-on-the-overlay). The editor's colors are
 set on the page itself, so a stylesheet's own wins over them only with
@@ -5677,7 +5685,8 @@ behave exactly as they do without the feature. Everything below lives on the
    races unassigned still scores, into a placeholder; assigning them afterwards
    moves those points onto them, so being late costs nothing. A guest who left
    during a race gets that race back with it.
-3. Press **Start New Cup**, optionally naming it.
+3. Press **Start New Cup**, optionally naming it: letters, digits, spaces and
+   `- _ .` only. Any other name is refused, and chat says so.
 4. Run races and derbies as normal. Each finished event banks a **round**.
 5. Watch the standings on the same tab.
 6. **End Cup** clears every point in it. It asks twice, needs the **admin**
@@ -6086,7 +6095,10 @@ drag tree, flag and status lights use the same colors.
 | Green | LIFT SERVED | The lift is served |
 | Black, white rims | BLACK FLAG · PIT BY LAP 7 | Your own [black flag](#black-flags) |
 | Green | SERVED · GO | The black flag is served |
-| Black | DISQUALIFIED | Race control ruled you out |
+| Black | DISQUALIFIED | Race control ruled you out, or you ran out of time outside a derby arena |
+| The seconds left in red, in place of the lamps | OUT OF BOUNDS | You left the derby arena: get back in |
+| The seconds left in orange, in place of the lamps | VEHICLE STOPPED | You are stopped in a derby: get moving |
+| Black | DEMOLISHED | The stopped timer ran out and you are out of the derby |
 
 GO, the green and your own flags show for a few seconds and go out; the rest stay
 up for as long as they are true. A red flag or a caution always wins over a flag
@@ -6119,6 +6131,12 @@ how many (`PIT STOP · +5s PENALTY`). It shows over a caution, but not over a re
 flag, and in practice too. Make the box bigger in the HUD editor for a bigger
 number.
 
+**The derby countdowns** work the same way: the same two the PhoenixRM App shows
+as a band, on the same clocks. Out of bounds is the one shown when both are
+running. They are silent. A stopped car that still has
+[lives](#demo-derby-parallel-game-mode) goes back to its slot, so DEMOLISHED shows only on the
+last one.
+
 **Drag racing.** During a pass the box becomes the tree: PRE and STAGE bulbs,
 three ambers, green and red. Unlit lenses keep a tint and a rim of their own
 color, so you can see which one is next, the staging bulbs included. After your
@@ -6137,9 +6155,9 @@ remembered.
 
 **Cost.** The app binds nothing: the client pushes one small event when the
 light changes, a handful of times a race, and the app sets classes on its lamps.
-The lift meter and the pit stop countdown are the exceptions, pushed up to ten
-times a second while a lift or a stop is being served and only when what they
-show moved. It adds nothing to the work
+The lift meter and the countdowns (a pit stop's and the derby's) are the
+exceptions, pushed up to ten times a second while one is running and only when
+what they show moved. It adds nothing to the work
 the main panel does on each timing update.
 
 <a id="radar-prm"></a>
@@ -7894,6 +7912,7 @@ derby mode, and derby controls are not shown anywhere else - see
 5. Once the lights go out each client polices **itself**, checking its own
    vehicle against the arena polygon (ray-casting point-in-polygon) and its own
    speed:
+   - Both countdowns also show on [PhoenixRM Lights](#race-lights-prm).
    - Leaving the arena brings up **OUT OF BOUNDS! RETURN IN X.Xs** - return in
      time or you're **Disqualified**.
    - Sitting still brings up **VEHICLE STOPPED! DEMOLISHED IN X.Xs** - get

@@ -1,21 +1,17 @@
--- PhoenixRM: THE SERVER CONSOLE. `prm help` and the rest, typed where the
--- server runs: a hosting panel's console, or the server's own window.
+-- PhoenixRM: THE SERVER CONSOLE: `prm help` and the rest, typed where the server
+-- runs. THE SAME HANDLERS AS THE ADMIN PANEL, called as a full admin
+-- (auth.CONSOLE), so a command is checked, saved and announced as its button is.
 --
--- THE SAME HANDLERS AS THE ADMIN PANEL, called as a full admin (auth.CONSOLE,
--- main.lua), so a command is checked, saved and announced exactly as its button
--- is. Race rules go through rules.lua, which holds what each one takes.
+-- WHO CAN TYPE HERE. BeamMP raises onConsoleInput with the line and nothing else.
+-- A player's client can fire any event a plugin registers, but always as (player
+-- id, text): anything of that shape is refused.
 --
--- WHO CAN TYPE HERE. BeamMP raises onConsoleInput for its own console only, with
--- the line and nothing else. A player's client can fire any event a plugin
--- registers, but always as (player id, text): anything of that shape is refused.
+-- THE ANSWER IS PRINTED, NOT RETURNED, below BeamMP 3.9.3: a string returned from a
+-- Lua state that also runs a timer could crash the server (BeamMP-Server issue
+-- 435). Returning nothing costs one "Unknown command" line after the answer.
 --
--- THE ANSWER IS PRINTED, NOT RETURNED, below BeamMP 3.9.3. A string returned
--- from a Lua state that also runs a timer, as this one does, could crash the
--- server (BeamMP-Server issue 435). Returning nothing is safe everywhere, and
--- costs one "Unknown command" line from BeamMP after the answer.
---
--- NOTHING GLOBAL AT FILE SCOPE: BeamMP runs every .lua in the plugin folder on
--- its own too. RM_onConsoleInput comes from init().
+-- NOTHING GLOBAL AT FILE SCOPE (docs/ARCHITECTURE.md): RM_onConsoleInput comes from
+-- init().
 
 local M = {}
 local host

@@ -1,18 +1,14 @@
 angular.module('beamng.apps')
 
 /**
- * PhoenixRM Tire Wear: this driver's own tires from above, a corner each: the tread
- * left, the temperatures and the grip, and which tires the next pit stop
- * changes. With the driver's Details on, the figures behind them take the
- * car's place, a card a corner.
+ * PhoenixRM Tire Wear: this driver's own tires from above, a corner each. With the
+ * driver's Details on, the figures behind them take the car's place.
  *
- * NO ANGULAR BINDINGS. lua/ge/extensions/raceManager/tires.lua pushes
- * RaceManagerTires twice a second while the server has tire wear or warm-up
- * on (the main panel's TIRES readout hears the same push). Each push is written
- * straight into the SVG; nothing here is watched or starts a digest.
+ * NO ANGULAR BINDINGS. tires.lua pushes RaceManagerTires twice a second while the
+ * server has tire wear or warm-up on, and each push is written straight into the SVG.
  *
- * A corner with more than one tire (duals, a second rear axle) shows its
- * worst one, a flat first, then the least grip, with how many it stands for.
+ * A corner with more than one tire (duals, a second rear axle) shows its worst one, a
+ * flat first, then the least grip, with how many it stands for.
  */
 .directive('raceManagerTires', [function () {
   return {

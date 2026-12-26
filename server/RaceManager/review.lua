@@ -1,27 +1,22 @@
--- PhoenixRM: AFTER THE RACE (docs/REFERENCE.md, "After the race"): results that
--- stay provisional for a while, race control's late rulings, and the reports
--- drivers send it.
+-- PhoenixRM: AFTER THE RACE (docs/REFERENCE.md, "After the race";
+-- docs/ARCHITECTURE.md): provisional results, late rulings, drivers' reports.
 --
--- AT THE FLAG M.open COPIES THE RACE: every record's fields, and what the
--- results file and the posts read off `race`. A late ruling is worked out on the
--- copy, never on the live race, which moves on: the next race's rules are set,
--- drivers leave, and a player who joins is given a leaver's id.
+-- AT THE FLAG M.open COPIES THE RACE, and a late ruling is worked out on the copy,
+-- never on the live race, which moves on: the next race's rules are set, and a player
+-- who joins is given a leaver's id.
 --
 -- TWO IDS, NEVER MIXED: `d.id` is the driver's at the flag, which the copy, the
 -- rulings and race control's strip go by. `d.rec.id` is where they are now, for
 -- anything sent to them or by them. Another connection moves only the second.
 --
--- THE RESULT IS THE COPY PLUS THE RULINGS, worked out again from the start each
--- time, so any ruling can be undone. M.with then stands the copy in for the live
--- race while main.lua's own builders run again, so a corrected result is made
--- exactly as the first one was.
+-- THE RESULT IS THE COPY PLUS THE RULINGS, worked out from the start each time, so any
+-- ruling can be undone. M.with stands the copy in for the live race while main.lua's
+-- own builders run again.
 --
--- OFF AS SHIPPED: reviewMinutes 0 is final at the flag, driverReports is off. A
--- late ruling needs neither, and is possible until the next grid, qualifying or
--- reset.
+-- OFF AS SHIPPED (reviewMinutes 0, driverReports). A late ruling needs neither, and is
+-- possible until the next grid, qualifying or reset.
 --
--- Loaded through race.optional and installed through M.init, like prlm.lua: the
--- RM_* globals are defined there, not at file scope.
+-- The RM_* globals are defined in M.init, not at file scope.
 
 local M = {}
 local host, race, players

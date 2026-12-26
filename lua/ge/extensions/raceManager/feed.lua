@@ -1,40 +1,17 @@
--- Phoenix Race Manager: THE BROADCAST FEED, client side.
+-- Phoenix Race Manager: THE BROADCAST FEED, client side (docs/ARCHITECTURE.md,
+-- docs/REFERENCE.md). Live race data for a stream's overlay, served over HTTP on
+-- the streamer's own PC: every client holds the race already, and the server has
+-- no safe way out to the network.
 --
--- Live race data for a stream's overlay software (OBS, vMix, a page of your
--- own): the running order, the starting grid, laps and lap times, gaps, the
--- joker, pit stops, flags and what just happened, served over HTTP on the
--- streamer's own PC.
+-- The document is rebuilt from RM_Update by an explicit list of fields, so nothing
+-- admin-only leaves the game. Readers poll /live.json or hold /stream.
 --
--- WHY THE CLIENT AND NOT THE SERVER. BeamMP's server has no HTTP client, and
--- the only way it reaches the network is curl in a process of its own, which
--- got a server cut off on a rented host (onlineFeatures, REFERENCE "Game
--- hosts"). A rented host gives no extra ports either. But every client already
--- receives the whole race state over BeamMP's own connection (RM_Update, about
--- three times a second while a session runs), so the streamer's game serves it
--- locally and the server does nothing new: it works on any host.
+-- Settings live in the user folder, not the app: the listener has to come up with
+-- the game whether or not the app is on screen.
 --
--- SHAPE. A non-blocking LuaSocket listener polled from onUpdate (one boolean
--- when off). RM_Update is rebuilt into a documented schema (`feed: 1`) from an
--- explicit list of fields, so nothing admin-only ever leaves the game, and
--- encoded once per change. Readers poll /live.json or hold /stream (Server-Sent
--- Events, the whole snapshot per frame, the latest frame winning for a slow
--- reader). Events (a lap, the joker, a pit stop, a flag) are found by comparing
--- consecutive snapshots and kept in a short ring with a sequence number.
---
--- Off as shipped. Settings live in the user folder, not the app: the listener
--- has to come up with the game whether or not the app is on screen.
---
--- THE LOOK (feedstyle.lua) is the streamer's: a style page at /style changes
--- the overlay's colors, logos, type and wording, and the overlay picks it up at
--- once (`event: style`). Writing takes the style key the Feed panel shows, and
--- an Origin, if a browser sends one, of this feed itself. Nothing a write can
--- reach is the race: only the style file and the overlay folder.
---
--- RACE CONTROL (/control) is the one exception, and it is off as shipped: an
--- admin's race-night buttons on a page for a second screen or a phone. It takes
--- its own key, and each action is a NAME on Ctl.ACTIONS calling the function
--- the panel's own button calls, so the server sees this game's login and
--- nothing new. A page never sends Lua.
+-- Two things can be written, each with its own key and an Origin check: the
+-- overlay's look (/style, feedstyle.lua), and race control (/control, off as
+-- shipped), where an action is a NAME on Ctl.ACTIONS. A page never sends Lua.
 
 local D = {}
 local Style = require('raceManager/feedstyle')

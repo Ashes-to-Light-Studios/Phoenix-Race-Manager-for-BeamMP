@@ -1,0 +1,95 @@
+  /* Regulation banners */
+  .rm-spectator-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    background: rgba(234, 67, 53, 0.18);
+    border-bottom: 1px solid rgba(234, 67, 53, 0.5);
+  }
+  .rm-spectator-tag {
+    padding: 1px 7px;
+    border-radius: 8px;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    background: rgba(234, 67, 53, 0.35);
+    color: #f28b82;
+  }
+  .rm-spectator-text { font-size: 11px; color: #f6b0aa; }
+  .rm-vehicle-error {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    padding: 6px 10px;
+    background: rgba(234, 67, 53, 0.22);
+    border-bottom: 1px solid rgba(234, 67, 53, 0.6);
+    cursor: pointer;
+  }
+  .rm-vehicle-error-title { font-size: 12px; font-weight: 700; color: #f28b82; }
+  .rm-vehicle-error-detail { font-size: 10px; color: #d0a09c; }
+  .rm-notice {
+    padding: 5px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.06);
+    color: #e8eaed;
+  }
+  .rm-notice-joker    { background: rgba(166, 77, 255, 0.18); color: #d1a8ff; }
+  .rm-notice-reset    { background: rgba(251, 188, 5, 0.15);  color: #fdd663; }
+  .rm-notice-spectate { background: rgba(234, 67, 53, 0.18);  color: #f28b82; }
+  .rm-notice-vehicle  { background: rgba(234, 67, 53, 0.18);  color: #f28b82; }
+  .rm-notice-fastest  { background: rgba(255, 196, 0, 0.16);  color: #ffd54a; }
+  /* A flag said as a statement (GET READY): the yellow it is still under. */
+  .rm-notice-flag     { background: rgba(251, 188, 5, 0.18);  color: #fdd663; }
+
+  /* Fastest lap of the session. Gold, and slightly heavier than the other lap
+     times so it reads at a glance on a moving leaderboard. */
+  .rm-best-lap {
+    color: #ffd54a;
+    font-weight: 700;
+    text-shadow: 0 0 6px rgba(255, 196, 0, 0.45);
+  }
+  .rm-ghost-title     { color: #8ab4f8; }
+  .rm-ghost-hint      { font-size: 10px; color: #d0a09c; }
+
+  /* Reset ghost countdown. Blue while it is simply counting down, red once it
+     is waiting on another car to move: that is the only state the driver can
+     actually do something about. */
+  .rm-ghost {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    padding: 5px 10px;
+    font-size: 11px;
+    font-weight: 700;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    background: rgba(138, 180, 248, 0.15);
+    color: #8ab4f8;
+  }
+  .rm-ghost-clock { font-variant-numeric: tabular-nums; }
+  .rm-ghost-blocked { background: rgba(234, 67, 53, 0.18); color: #f28b82; }
+  .rm-ghost-blocked .rm-ghost-title { color: #f28b82; }
+
+  /* Regulation columns in the race table */
+  .rm-col-joker { width: 54px; text-align: center; }
+  .rm-col-reset { width: 46px; text-align: center; }
+  .rm-joker-done    { color: #7ee2a8; }
+  .rm-joker-missing { color: #fdd663; }
+  .rm-reset-low     { color: #f28b82; font-weight: 700; }
+  /* Reads at a glance from a moving car, which the number beside it does not:
+     2/2 and 1/2 are one character apart. */
+  .rm-reset-out {
+    margin-left: 4px;
+    padding: 0 5px;
+    border-radius: 3px;
+    background: rgba(234, 67, 53, 0.28);
+    border: 1px solid rgba(234, 67, 53, 0.65);
+    color: #ffb3ac;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 1px;
+  }
+  .rm-row-dsq td { opacity: 0.6; background: rgba(234, 67, 53, 0.06); }
+  .rm-light-dsq { background: #ffd60a; box-shadow: 0 0 5px rgba(255, 214, 10, 0.7); }

@@ -1080,7 +1080,8 @@ local function installHandlers()
     local name = decodeString(rawData, 'name') or ''
     name = name:gsub('%s+', ' '):gsub('^%s', ''):gsub('%s$', ''):sub(1, MAX_CUP_NAME)
     if name:find('[^%w %-%_%.]') then
-      print('[PhoenixRM] Cup name rejected: letters, digits, spaces and - _ . only')
+      MP.SendChatMessage(pid, '[PhoenixRM] No cup started: its name can use letters, '
+        .. 'digits, spaces and - _ . only.')
       return
     end
     M.get()

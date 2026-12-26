@@ -1,19 +1,10 @@
--- Phoenix Race Manager: THE LEAGUE MANAGER PAGE, served by the feed at /prlm.
+-- Phoenix Race Manager: THE LEAGUE MANAGER PAGE, served by the feed at /prlm, for a
+-- race server that does not go online by itself. The server sends each session's
+-- prm-results JSON to the admins' PCs (server/RaceManager/prlm.lua); this page
+-- lists those files and the browser posts them to the league.
 --
--- For a race server that does not go online by itself (a rented host: see
--- onlineFeatures). A server linked to a league (server/RaceManager/prlm.lua)
--- sends each session's prm-results JSON to the admins' PCs, beside the text
--- copy, into settings/raceManager/results. This page lists those files and
--- posts them to the league's Phoenix Racing League Manager from the browser,
--- with the link file the admin drops into it once. The key is kept in the
--- browser on this PC, never in the game and never sent to the race server.
---
--- READ ONLY, like the rest of the feed: three GETs. The files are results
--- every driver on the server already saw, and the feed answers this PC and
--- the local network only. The page posts nothing to the game.
---
--- The Feed panel shows the link only while the server says it is linked: a
--- league that does not use the League Manager sees nothing of this.
+-- The league's key stays in the browser on this PC: never in the game, never sent
+-- to the race server. READ ONLY, like the rest of the feed: three GETs.
 
 local P = {}
 

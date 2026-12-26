@@ -13,9 +13,9 @@ release-only commit, as before.
 
 Sets the nine build stamps, gathers the changelog (## Unreleased in
 CHANGELOG.md plus every changes/*.md, which it deletes) into "## 0.28.5 -
-Short title", rebuilds package/ (deploy.py --build-only), runs the suite unless
-this tree already passed (tests.py) and commits. Nothing is committed if a test
-fails.
+Short title", builds the package to see that it does (deploy.py --build-only),
+runs the suite unless this tree already passed (tests.py) and commits. Nothing is
+committed if a test fails.
 
 Merging that commit to main publishes it: package.yml tags vX.Y.Z on the merge
 and releases it. The number is never worked out here: versions are chosen by
@@ -38,7 +38,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STAMPS = [
     ('server/RaceManager/main.lua', r"^local RM_BUILD = '([^']*)'", "local RM_BUILD = '{v}'"),
     ('lua/ge/extensions/raceManager.lua', r"^local RM_BUILD = '([^']*)'", "local RM_BUILD = '{v}'"),
-    ('ui/modules/apps/RaceManager/app.js', r"APP_BUILD = '([^']*)';", "APP_BUILD = '{v}';"),
+    ('ui/modules/apps/RaceManager/panel/names.js', r"APP_BUILD = '([^']*)';", "APP_BUILD = '{v}';"),
     ('ui/modules/apps/RaceManager/app.json', r'"version": "([^"]*)",', '"version": "{v}",'),
     ('ui/modules/apps/RaceManagerLights/app.json', r'"version": "([^"]*)",', '"version": "{v}",'),
     ('ui/modules/apps/RaceManagerRadar/app.json', r'"version": "([^"]*)",', '"version": "{v}",'),
@@ -176,7 +176,7 @@ def left_out():
     import tests
     owned = {CHANGELOG, *(p for p, _, _ in STAMPS)}
     unstaged = [p for p in git('diff', '--name-only').splitlines()
-                if p not in owned and not p.startswith(('package/', FRAGMENTS + '/'))]
+                if p not in owned and not p.startswith(FRAGMENTS + '/')]
     untracked = [p for p in git('ls-files', '-o', '--exclude-standard').splitlines()
                  if not p.startswith(tests.NOT_INPUTS)]
     return unstaged + untracked
@@ -239,7 +239,7 @@ def main():
             print(f'  would commit {len(staged)} staged file(s) with it')
         for p in loose:
             print('  NOT staged, so it would refuse: ' + p)
-        print(f'  would title {CHANGELOG}, rebuild package/, run the tests if needed and commit')
+        print(f'  would title {CHANGELOG}, build the package, run the tests if needed and commit')
         return
 
     for path, text in files.items():
@@ -263,10 +263,10 @@ def main():
     if a.no_commit:
         print('changes made, not committed')
         return
-    git('add', '--', CHANGELOG, 'package', *[p for p, _, _ in STAMPS])
+    git('add', '--', CHANGELOG, *[p for p, _, _ in STAMPS])
     if git('ls-files', '--', FRAGMENTS):
         git('add', '-A', '--', FRAGMENTS)
-    body = a.message or [f'All nine build stamps to {v}, the CHANGELOG section titled, package/ rebuilt.']
+    body = a.message or [f'All nine build stamps to {v}, the CHANGELOG section titled.']
     git('commit', '-q', '-m', f'Release {v}: {title}', *[x for p in body for x in ('-m', p)])
     print(f'committed {git("rev-parse", "--short", "HEAD")}'
           + (f' with {len(staged)} staged file(s)' if staged else '')

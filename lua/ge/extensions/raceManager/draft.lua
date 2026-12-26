@@ -1,16 +1,12 @@
--- PhoenixRM: BeamNG's DRAFTING, on or off by the server's switch.
+-- PhoenixRM: BeamNG's DRAFTING, on or off by the server's switch: a driver with
+-- it off alone would lose the tow and nobody else.
 --
--- The game's drafting is the GE extension core_interAero: every frame it gives
--- each car a wind (veh:setWindAero) worked out from the cars around it. It
--- never asks whether a car is a ghost, so a ghost still gives and takes a tow.
--- Off: unload it, then zero the wind it left on every car (the last one sticks).
+-- It is the GE extension core_interAero, which gives each car a wind
+-- (veh:setWindAero) every frame and never asks whether a car is a ghost. Off:
+-- unload it, then zero the wind it left on every car (the last one sticks).
 --
--- Each client runs it for its own car, so the switch is the server's: a driver
--- with it off alone loses the tow and nobody else does.
---
--- ASK isExtensionLoaded, NEVER READ extensions.core_interAero: the extensions
--- table loads whatever name is read from it. The game loads it again on every
--- level load (presetExtensions in lua/ge/main.lua), so the check runs every
+-- ASK isExtensionLoaded, NEVER READ extensions.core_interAero: reading a name
+-- loads it. The game loads it again on every level load, so the check runs every
 -- frame while the switch is off. We put it back only if we took it out.
 
 local D = {}

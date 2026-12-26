@@ -1,0 +1,433 @@
+  <!-- ================= DEMO DERBY (isolated module) ================= -->
+  <div class="rm-derby" ng-if="isAdminTab('derby')">
+    <div class="rm-derby-title">
+      Demo Derby
+      <span class="rm-derby-phase rm-derby-phase-{{ derby.phase }}">{{ derbyPhaseLabel() }}</span>
+      <span class="rm-derby-markers">{{ derby.boundaryCount }} boundary marker{{ derby.boundaryCount === 1 ? '' : 's' }}</span>
+      <span class="rm-derby-markers">{{ derby.startCount }} start slot{{ derby.startCount === 1 ? '' : 's' }}</span>
+    </div>
+
+    <div class="rm-derby-settings">
+      <span class="rm-setting rm-setting-mode" title="Both modes enforce the same rules. The stopped timer is what detects a wreck, so it runs either way. The mode decides whether lives are on the table.">
+        <label>Mode</label>
+        <button class="rm-btn rm-btn-mini"
+                ng-class="{'rm-admin-tab-active': derbyUi.mode === 'lms'}"
+                ng-click="derbySetMode('lms')" ng-disabled="derbyActive()"
+                title="Last man standing: one life. The first time your car stops, you are out.">LMS</button>
+        <button class="rm-btn rm-btn-mini"
+                ng-class="{'rm-admin-tab-active': derbyUi.mode === 'dm'}"
+                ng-click="derbySetMode('dm')" ng-disabled="derbyActive()"
+                title="Deathmatch: a stopped timer spends a life and puts the driver back on their start slot.">DM</button>
+      </span>
+      <span class="rm-setting">
+        <label>OOB timer</label>
+        <input type="number" min="1" max="120" step="0.5" ng-model="derbyUi.oob"
+               ng-model-options="{debounce: 600}"
+               ng-change="derbyApplyConfig()"
+               ng-disabled="derbyActive()">
+        <span class="rm-setting-val">s</span>
+      </span>
+      <span class="rm-setting">
+        <label>Demolished timer</label>
+        <input type="number" min="1" max="120" step="0.5" ng-model="derbyUi.demo"
+               ng-model-options="{debounce: 600}"
+               ng-change="derbyApplyConfig()"
+               ng-disabled="derbyActive()">
+        <span class="rm-setting-val">s</span>
+      </span>
+      <span class="rm-setting" ng-if="derbyUi.mode === 'dm'" title="How many times a driver may be counted out before they are out for good. 1 is knocked out on the first stopped timer. Higher puts them back on their start slot instead, ghosted while they land. Leaving the arena is still an outright elimination.">
+        <label>Lives</label>
+        <input type="number" class="rm-width-num" min="1" max="9" step="1" ng-model="derbyUi.lives"
+               ng-model-options="{debounce: 600}"
+               ng-change="derbyApplyConfig()"
+               ng-disabled="derbyActive()">
+      </span>
+      <span class="rm-setting" title="Everyone connected who is in a car and not spectating takes part, plus anyone an admin added. A player with no car spawned is left out.">
+        <label>Entry</label>
+        <span class="rm-setting-val">{{ derby.entrants }} in</span>
+      </span>
+      <!-- HITS (server hits.lua): off, a derby runs as it always has. -->
+      <span class="rm-setting" ng-if="hitRules" title="Score hits and takedowns. A takedown is the last confirmed hit on a car that was still moving, up to a few seconds before it stopped for good or left the arena. Only a hit both cars' games saw counts.">
+        <label>Score hits</label>
+        <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': hitRules.hitsDerby}"
+                ng-click="hitToggle('hitsDerby')" ng-disabled="!canSetRules() || derbyActive()">{{ hitRules.hitsDerby ? '&#10003; On' : 'Off' }}</button>
+      </span>
+      <span class="rm-setting" ng-if="hitRules.hitsDerby" title="Who wins. The derby still ends when one car is left.">
+        <label>Winner</label>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': !hitRules.hitDerbyWinner}"
+                ng-click="hitRules.hitDerbyWinner && hitToggle('hitDerbyWinner')" ng-disabled="!canSetRules() || derbyActive()">Last standing</button>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': hitRules.hitDerbyWinner}"
+                ng-click="!hitRules.hitDerbyWinner && hitToggle('hitDerbyWinner')" ng-disabled="!canSetRules() || derbyActive()">Most points</button>
+      </span>
+      <span class="rm-setting" ng-if="hitRules.hitsDerby" title="A nose or a tail into the driver's door scores nothing and is flagged to the admins. The side comes from the car, so a right-hand-drive car is covered.">
+        <label>Driver's door foul</label>
+        <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': hitRules.hitDoorFoul}"
+                ng-click="hitToggle('hitDoorFoul')" ng-disabled="!canSetRules() || derbyActive()">{{ hitRules.hitDoorFoul ? '&#10003; On' : 'Off' }}</button>
+      </span>
+      <span class="rm-setting" ng-repeat="f in hitFields" ng-if="hitRules.hitsDerby && !f.only" title="{{ f.tip }}">
+        <label>{{ f.label }}</label>
+        <input type="number" class="rm-width-num" min="{{ f.min || 0 }}" max="{{ f.max }}" step="{{ f.step }}" ng-model="hitUi.v[f.key]"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="hitApply(f.key)" ng-disabled="!canSetRules() || derbyActive()">
+        <span class="rm-setting-unit">{{ f.unit }}</span>
+      </span>
+    </div>
+
+    <div class="rm-derby-winner" ng-if="derby.winner">🏆 WINNER: {{ derby.winner }}{{ derby.byPoints ? ' (on points)' : '' }}</div>
+
+    <!-- The standings are NOT repeated here: in derby mode the leaderboard at the
+         bottom of the app IS the derby board, on the Derby Editor sub-tab too. -->
+    <div class="rm-derby-hint" ng-if="derby.phase === 'idle' && derby.boundaryCount < 3">
+      No arena yet: build one in the <b>Derby Editor</b> tab, then Form Up.
+    </div>
+  </div>
+
+  <!-- ================= DERBY EDITOR ==================================
+       The derby's answer to the Race Editor, and deliberately its twin: an
+       arena is authored here, and running one is done from the controls above.
+       Everything in this panel is refused from form-up onward - the arena
+       cannot move under a field that is already standing on its grid - so the
+       rows go read-only rather than disappearing, and the admin can still read
+       the arena off during a live derby. -->
+  <div class="rm-derby rm-derby-editor" ng-if="isAdminTab('derby')">
+    <!-- Same channel, same silence: the derby writes nineteen of these -- every
+         refusal from placing a boundary marker, a start slot or a shape -- and
+         none of them had anywhere to render either. -->
+    <div class="rm-editor-msg" ng-if="editorMsg">{{ editorMsg }}</div>
+    <div class="rm-derby-title">
+      Arena
+      <span class="rm-derby-markers">{{ derby.boundaryCount }} boundary marker{{ derby.boundaryCount === 1 ? '' : 's' }}</span>
+      <span class="rm-derby-markers">{{ derby.startCount }} start slot{{ derby.startCount === 1 ? '' : 's' }}</span>
+      <button class="rm-btn rm-btn-mini" ng-click="derbyToggleVisualize()"
+              title="Hide or show the arena walls and start slots (always shown while a derby is running)">
+        {{ derby.visualize ? 'Hide' : 'Show' }} Arena
+      </button>
+    </div>
+
+    <!-- ===== Which boundary editor. Two genuinely different tools, kept
+         because they are good at different things: a rectangle is three
+         sliders and covers most arenas, and driving the perimeter is the only
+         way to fit an odd-shaped one. Switching either way keeps the work -
+         a rectangle becomes four ordinary markers, and a driven arena becomes
+         the rectangle that bounds it. -->
+    <div class="rm-route-tabs">
+      <button class="rm-btn rm-btn-mini"
+              ng-class="{'rm-route-tab-active': derby.boundaryMode === 'rect'}"
+              ng-click="derbySetBoundaryMode('rect')" ng-disabled="derbyActive()"
+              title="Stand at the middle of the arena and pull a square or rectangle out around you.">
+        ▭ Rectangle
+      </button>
+      <button class="rm-btn rm-btn-mini"
+              ng-class="{'rm-route-tab-active': derby.boundaryMode === 'polygon'}"
+              ng-click="derbySetBoundaryMode('polygon')" ng-disabled="derbyActive()"
+              title="Drive the perimeter and drop a marker at each corner. Any shape you like.">
+        ✎ Drive &amp; Place ({{ derby.boundaryCount }})
+      </button>
+      <span class="rm-route-tab-note" ng-if="derby.boundaryMode === 'rect'">
+        Four corners are derived from the center: move the sliders, not the markers.
+      </span>
+      <span class="rm-route-tab-note" ng-if="derby.boundaryMode === 'polygon'">
+        Markers connect in order into a closed perimeter. 3 or more make an arena.
+      </span>
+    </div>
+
+    <!-- ===== Rectangle mode: a center and three sliders ===== -->
+    <div class="rm-derby-rect" ng-if="derby.boundaryMode === 'rect'">
+      <div class="rm-editor-controls">
+        <button class="rm-btn rm-btn-grid" ng-click="derbySetShapeCenter()"
+                ng-disabled="derbyActive()"
+                title="Move the arena center to your car. Size and rotation are kept.">
+          ◎ Set Center Here
+        </button>
+        <span class="rm-setting" title="Link width and length so the arena stays square.">
+          <button class="rm-btn rm-btn-mini rm-btn-toggle"
+                  ng-class="{'rm-btn-toggle-on': rectUi.square}"
+                  ng-click="rectUi.square = !rectUi.square; derbyApplyShape()"
+                  ng-disabled="derbyActive()">
+            {{ rectUi.square ? '▣ Square' : '▭ Rectangle' }}
+          </button>
+        </span>
+        <span class="rm-setting-val" ng-if="derby.shape">
+          center {{ derby.shape.cx.toFixed(1) }}, {{ derby.shape.cy.toFixed(1) }}
+        </span>
+      </div>
+      <!-- Same slider-plus-number pairing the per-gate size editor uses, so an
+           arena dimension is adjusted the same way every other dimension in
+           this mod is. Both halves write the same model, and both apply live. -->
+      <span class="rm-setting rm-cp-dim"><label>Width</label>
+        <input type="range" min="10" max="500" step="1" ng-model="rectUi.width"
+               ng-change="derbyApplyShape()" ng-disabled="derbyActive()">
+        <input type="number" min="10" max="500" ng-model="rectUi.width"
+               ng-change="derbyApplyShape()" ng-disabled="derbyActive()">
+        <span class="rm-setting-val">m</span></span>
+      <span class="rm-setting rm-cp-dim"><label>Length</label>
+        <input type="range" min="10" max="500" step="1" ng-model="rectUi.length"
+               ng-change="derbyApplyShape()" ng-disabled="derbyActive() || rectUi.square">
+        <input type="number" min="10" max="500" ng-model="rectUi.length"
+               ng-change="derbyApplyShape()" ng-disabled="derbyActive() || rectUi.square">
+        <span class="rm-setting-val">m</span></span>
+      <!-- A rectangle repeats every quarter turn, so 0-90 covers every angle it
+           has: 90 degrees simply swaps width and length. -->
+      <span class="rm-setting rm-cp-dim" title="Turn the arena to line it up with the ground it sits on. A rectangle repeats every 90°.">
+        <label>Rotation</label>
+        <input type="range" min="0" max="90" step="1" ng-model="rectUi.rot"
+               ng-change="derbyApplyShape()" ng-disabled="derbyActive()">
+        <input type="number" min="0" max="90" ng-model="rectUi.rot"
+               ng-change="derbyApplyShape()" ng-disabled="derbyActive()">
+        <span class="rm-setting-val">°</span></span>
+    </div>
+
+    <!-- ===== Drive-and-place mode: the marker tools ===== -->
+    <div class="rm-editor-controls" ng-if="derby.boundaryMode === 'polygon'">
+      <button class="rm-btn rm-btn-grid" ng-click="derbyAddMarker()"
+              ng-disabled="derbyActive()"
+              title="Drop a boundary marker at your vehicle. Markers connect in order into the perimeter.">
+        + Boundary Marker
+      </button>
+    </div>
+
+    <!-- ===== Place mode: the same mouse editing the track editor has =====
+         The race editor's Place mode, pointed at the arena's lists.
+
+         WHICH LIST is a choice the admin makes here: all three are on screen at once.
+         The center only exists in rectangle mode, and the markers are only editable
+         outside it: there the four corners are DERIVED from the center, and dragging
+         one would be undone by the next broadcast. -->
+    <div class="rm-editor-controls">
+      <button class="rm-btn" ng-class="{'rm-btn-nudge-on': nudgeOn}"
+              ng-click="toggleDerbyNudge()" ng-disabled="derbyActive()"
+              title="Place, move and delete arena points with the mouse. Releases the cursor from the camera.">
+        {{ nudgeOn && derbyPlacing() ? '✋ Place: ON' : '✋ Place' }}
+      </button>
+      <button class="rm-btn rm-btn-mini"
+              ng-class="{'rm-route-tab-active': editorTarget === 'derbyMarker'}"
+              ng-click="derbyPlaceTarget('derbyMarker')"
+              ng-disabled="derbyActive() || derby.boundaryMode === 'rect'"
+              title="Edit the boundary markers. Ctrl+click open ground adds one on the end of the perimeter.">
+        Markers ({{ derby.boundaryCount }})
+      </button>
+      <button class="rm-btn rm-btn-mini"
+              ng-class="{'rm-route-tab-active': editorTarget === 'derbyStart'}"
+              ng-click="derbyPlaceTarget('derbyStart')" ng-disabled="derbyActive()"
+              title="Edit the start positions. Ctrl+click open ground adds one, facing the way the grid is running.">
+        Start positions ({{ derby.startCount }})
+      </button>
+      <button class="rm-btn rm-btn-mini"
+              ng-class="{'rm-route-tab-active': editorTarget === 'derbyCenter'}"
+              ng-click="derbyPlaceTarget('derbyCenter')"
+              ng-disabled="derbyActive() || derby.boundaryMode !== 'rect'"
+              title="Drag the whole rectangle by its center. Size and rotation are kept: those are the sliders above.">
+        Arena center
+      </button>
+    </div>
+    <div class="rm-nudge-hint" ng-if="nudgeOn && derbyPlacing()">
+      <div><b>Click</b> a point to pick it, <b>drag</b> to move it,
+      <b>shift+scroll</b> to raise and lower it, and on a start position
+      <b>scroll</b> to turn it. <b>Ctrl+click</b> open ground to add one, which
+      lands after the picked point if there is one. The arena belongs to the
+      server, so each change is sent when you let go of it.</div>
+      <div class="rm-nudge-row">
+        <button class="rm-btn rm-btn-mini" ng-click="nudgeTurn(-1)"
+                ng-disabled="!nudgeSel || editorTarget !== 'derbyStart'"
+                title="Turn the picked start position anticlockwise">↺</button>
+        <button class="rm-btn rm-btn-mini" ng-click="nudgeTurn(1)"
+                ng-disabled="!nudgeSel || editorTarget !== 'derbyStart'"
+                title="Turn the picked start position clockwise">↻</button>
+        <button class="rm-btn rm-btn-mini" ng-mousedown="nudgeLiftDown(1, $event)"
+                ng-mouseup="nudgeLiftUp()" ng-mouseleave="nudgeLiftUp()"
+                ng-disabled="!nudgeSel"
+                title="Raise 0.1 m. Hold to keep going, faster the longer you hold.">▲ Up</button>
+        <button class="rm-btn rm-btn-mini" ng-mousedown="nudgeLiftDown(-1, $event)"
+                ng-mouseup="nudgeLiftUp()" ng-mouseleave="nudgeLiftUp()"
+                ng-disabled="!nudgeSel"
+                title="Lower 0.1 m. Hold to keep going, faster the longer you hold. It stops at the ground.">▼ Down</button>
+        <button class="rm-btn rm-btn-end rm-btn-mini" ng-click="nudgeDelete()"
+                ng-disabled="!nudgeSel || editorTarget === 'derbyCenter'"
+                title="Delete the picked point. The arena center cannot be deleted: switch the boundary mode instead.">
+          ✕ Delete picked
+        </button>
+        <span class="rm-nudge-sel">{{ nudgeSel ? 'picked #' + nudgeSel : 'nothing picked' }}</span>
+      </div>
+      <div>Turning this off leaves the cursor free, so use your own camera key to
+      give the mouse back to the view.</div>
+    </div>
+
+    <!-- Wall height and depth belong to both modes: they are how the arena is
+         DRAWN, not what it encloses. The out-of-bounds test is flat, so neither
+         changes who is in or out. Height decides how easily a driver sees the
+         edge from inside a car; depth decides whether the wall still reaches
+         the ground where the ground drops away. -->
+    <span class="rm-setting rm-cp-dim" title="How tall the arena walls are drawn. Visual only: it does not change the boundary.">
+      <label>Wall height</label>
+      <input type="range" min="2" max="30" step="1" ng-model="rectUi.wall"
+             ng-change="derbyApplyWallHeight()" ng-disabled="derbyActive()">
+      <input type="number" min="2" max="30" ng-model="rectUi.wall"
+             ng-change="derbyApplyWallHeight()" ng-disabled="derbyActive()">
+      <span class="rm-setting-val">m</span></span>
+
+    <span class="rm-setting rm-cp-dim" title="How far the wall drops BELOW the boundary. Raise it on uneven ground so the wall does not float over the dips.">
+      <label>Wall depth</label>
+      <input type="range" min="0" max="30" step="0.5" ng-model="rectUi.wallDepth"
+             ng-change="derbyApplyWallHeight()" ng-disabled="derbyActive()">
+      <input type="number" min="0" max="30" step="0.5" ng-model="rectUi.wallDepth"
+             ng-change="derbyApplyWallHeight()" ng-disabled="derbyActive()">
+      <span class="rm-setting-val">m</span></span>
+
+    <div class="rm-editor-controls">
+      <button class="rm-btn rm-btn-end" ng-click="derbyClearBoundary()"
+              ng-disabled="derbyActive() || !derby.boundaryCount"
+              title="Throw the arena away and start over with an empty drive-and-place one.">
+        Clear Boundary
+      </button>
+      <button class="rm-btn rm-btn-grid" ng-click="derbyAddStart()"
+              ng-disabled="derbyActive()"
+              title="Place a start position at your vehicle. Slot 1 first.">
+        + Start Position
+      </button>
+      <button class="rm-btn rm-btn-end" ng-click="derbyClearStarts()"
+              ng-disabled="derbyActive() || !derby.startCount">Clear Start Grid</button>
+    </div>
+
+    <!-- ===== Placed markers and start slots: each one stays editable =====
+         Same list/edit shape as the track editor's gate and start-grid lists,
+         down to the classes, because they are the same thing: a numbered
+         placement you click to open its controls. Everything here is refused
+         from form-up onward - the arena cannot move under a formed-up field -
+         so the rows go read-only rather than disappearing, and the admin can
+         still read off the arena during a live derby. -->
+    <div class="rm-derby-lists" ng-if="derby.boundary.length || derby.startPositions.length">
+      <!-- The marker list is the drive-and-place editor's, and only its. A
+           rectangle's four corners are derived from its center and extents, so
+           there is no answer to "move corner 2 over there" that leaves it a
+           rectangle - the sliders are how it is edited, and the server refuses
+           these commands in that mode anyway. -->
+      <div class="rm-derby-list" ng-if="derby.boundary.length && derby.boundaryMode !== 'rect'">
+        <div class="rm-layouts-title">Boundary Markers</div>
+        <div class="rm-editor-list">
+          <div class="rm-editor-wp-wrap" ng-repeat="m in derby.boundary track by $index">
+            <div class="rm-editor-wp" ng-class="{'rm-editor-wp-sel': derbySelMarker === $index + 1}"
+                 ng-click="selectDerbyMarker($index + 1)"
+                 title="Click to move or delete this boundary marker">
+              <span class="rm-editor-idx rm-derby-marker-idx">M{{ $index + 1 }}</span>
+              <span class="rm-editor-coords">{{ m.x.toFixed(1) }}, {{ m.y.toFixed(1) }}, {{ m.z.toFixed(1) }}</span>
+            </div>
+            <div class="rm-cp-edit rm-derby-edit" ng-if="derbySelMarker === $index + 1">
+              <button class="rm-btn rm-btn-mini" ng-click="derbyPreviewMarker($index + 1)"
+                      ng-disabled="derbyActive()"
+                      title="Put your car on this marker (keeping your heading) to see where it sits">Go</button>
+              <button class="rm-btn rm-btn-mini rm-btn-grid" ng-click="derbyMoveMarker($index + 1)"
+                      ng-disabled="derbyActive()"
+                      title="Move this marker to where your car is standing now">Move Here</button>
+              <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="derbyRemoveMarker($index + 1)"
+                      ng-disabled="derbyActive()"
+                      title="Delete this marker; the perimeter closes up between its neighbors">✕</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="rm-derby-list" ng-if="derby.startPositions.length">
+        <div class="rm-layouts-title">Start Positions</div>
+        <div class="rm-editor-list">
+          <div class="rm-editor-wp-wrap" ng-repeat="sp in derby.startPositions track by $index">
+            <div class="rm-editor-wp" ng-class="{'rm-editor-wp-sel': derbySelStart === $index + 1}"
+                 ng-click="selectDerbyStart($index + 1)"
+                 title="Click to move or delete this start slot">
+              <span class="rm-editor-idx rm-start-idx">P{{ $index + 1 }}</span>
+              <span class="rm-editor-coords">{{ sp.x.toFixed(1) }}, {{ sp.y.toFixed(1) }}, {{ sp.z.toFixed(1) }}</span>
+            </div>
+            <div class="rm-cp-edit rm-derby-edit" ng-if="derbySelStart === $index + 1">
+              <button class="rm-btn rm-btn-mini" ng-click="derbyPreviewStart($index + 1)"
+                      ng-disabled="derbyActive()"
+                      title="Put your car on this slot to check the spacing">Go</button>
+              <button class="rm-btn rm-btn-mini rm-btn-grid" ng-click="derbyMoveStart($index + 1)"
+                      ng-disabled="derbyActive()"
+                      title="Move this slot to where your car is standing now, facing the way it faces">Move Here</button>
+              <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="derbyRemoveStart($index + 1)"
+                      ng-disabled="derbyActive()"
+                      title="Delete this slot; the rest of the grid closes up">✕</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ===== Derby arenas: persistent, per-map, server-side ===== -->
+    <div class="rm-derby-layouts">
+      <div class="rm-layouts-title">
+        Saved Arenas <span class="rm-layouts-map" ng-if="derbyLayoutMap">{{ mapShown(derbyLayoutMap) }}</span>
+      </div>
+      <div class="rm-layouts-row">
+        <input type="text" class="rm-layout-name" placeholder="Arena name…" maxlength="40"
+               ng-model="derbyUi.name">
+        <button class="rm-btn rm-btn-start" ng-click="derbySaveLayout()"
+                ng-disabled="derby.boundaryCount < 3 || !derbyUi.name || derbyActive()"
+                title="Save the arena on screen as a NEW arena under this name. An existing name asks before it is replaced.">
+          Save As New
+        </button>
+      </div>
+      <div class="rm-layouts-row">
+        <!-- Custom dropdown for the same CEF reason as the track layout picker -->
+        <div class="rm-layout-dropdown" ng-class="{'rm-layout-dropdown-open': derbyDropdownOpen}">
+          <button type="button" class="rm-layout-trigger"
+                  ng-class="{'rm-layout-trigger-empty': !derbyUi.selected}"
+                  ng-click="toggleDerbyDropdown()">
+            <span class="rm-layout-trigger-label">{{ selectedDerbyLabel() }}</span>
+            <span class="rm-layout-caret">▾</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="derbyDropdownOpen">
+            <div class="rm-layout-option"
+                 ng-repeat="l in derbyLayouts track by l.name"
+                 ng-class="{'rm-layout-option-active': l.name === derbyUi.selected}"
+                 ng-click="selectDerbyLayout(l)">
+              {{ l.name }} ({{ l.boundary.length }} markers)
+            </div>
+          </div>
+        </div>
+        <button class="rm-btn rm-btn-grid" ng-click="derbyLoadLayout()"
+                ng-disabled="!derbyUi.selected || derbyActive()"
+                title="Broadcast this arena's boundary and timers to every connected player">
+          Load Arena
+        </button>
+        <!-- Overwrites the arena SELECTED in the picker beside it, so the usual
+             edit -- load it, adjust it, put it back -- needs no name typed. -->
+        <button class="rm-btn rm-btn-grid" ng-click="derbyOverwriteLayout()"
+                ng-disabled="!derbyUi.selected || derby.boundaryCount < 3 || derbyActive()"
+                title="Replace the selected arena with the one on screen now">
+          Overwrite
+        </button>
+        <!-- ADMIN ONLY, for the same reason the track layout Delete is: an
+             arena is a boundary driven corner by corner and a grid placed slot
+             by slot, and deleting one is not undoable. -->
+        <button class="rm-btn rm-btn-end rm-btn-mini" ng-if="isFullAdmin()" ng-click="derbyDeleteLayout()"
+                ng-disabled="!derbyUi.selected || derbyActive()"
+                title="Delete this saved arena from the server">✕</button>
+      </div>
+      <div class="rm-layouts-confirm" ng-if="derbyUi.confirm">
+        <div class="rm-layouts-confirm-text">{{ derbyUi.confirm.text }}</div>
+        <div class="rm-layouts-row">
+          <button class="rm-btn rm-btn-end" ng-click="confirmDerbyAction()">{{ derbyUi.confirm.ok }}</button>
+          <button class="rm-btn" ng-click="cancelDerbyAction()">Cancel</button>
+        </div>
+      </div>
+      <div class="rm-layouts-hint">
+        An arena is its boundary polygon, both timers, the reset limit and the
+        starting grid, stored per map: the same way track layouts are.
+        <b>Overwrite</b> replaces the arena selected above with the one on screen.
+      </div>
+    </div>
+
+    <div class="rm-derby-hint" ng-if="derby.boundaryMode === 'rect' && derby.boundaryCount">
+      The four corners follow the center and the sliders. Leaving the arena during
+      the derby starts the out-of-bounds countdown; stopping starts the demolished
+      countdown. Place a starting grid with <b>+ Start Position</b> (slot 1 first,
+      facing the way the car should point): Form Up stands every driver on a slot.
+    </div>
+    <div class="rm-derby-hint" ng-if="derby.boundaryMode !== 'rect' && derby.boundaryCount < 3">
+      Drive around the arena edge and press <b>+ Boundary Marker</b> at each corner
+      (3+ markers make a perimeter): or switch to <b>▭ Rectangle</b> and pull one
+      out from where you are standing. Leaving the arena during the derby starts
+      the out-of-bounds countdown; stopping starts the demolished countdown.
+      Optionally place a starting grid with <b>+ Start Position</b> (slot 1 first,
+      facing the way the car should point): Form Up stands every driver on a slot.
+    </div>
+  </div>

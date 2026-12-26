@@ -1,0 +1,161 @@
+  <!-- ================= Free practice ==================================
+       Shown to EVERYBODY, admin or not: practice is not an admin power, and an
+       admin wanting a few laps between sessions should not have to log out to
+       get them. It is hidden while a session is on, because the server refuses
+       it then and a control that is going to be refused should not look
+       available.
+
+       Only approved tracks are listed, and the list a non-admin holds contains
+       nothing else -- the server never sent them the rest. -->
+  <!-- A PANEL FROM THE MENU, and inline while you are practising with the menu
+       shut: practice has no board, so its laps are the board. -->
+  <!-- A run the lap target finished stays up too, with its laps, until Close. -->
+  <!-- THE SERVER LOADED A TRACK while this driver is on a track of their own
+       (practice.serverTrack): theirs is kept and they choose. A grid still
+       puts everyone on the server's. -->
+  <div class="rm-practice" ng-if="!minimalMode() && serverTrackOffer">
+    <div class="rm-practice-row">
+      <span class="rm-practice-state">The server loaded <b>{{ serverTrackOffer }}</b>.</span>
+      <button class="rm-btn rm-btn-start" ng-click="serverTrackChoice(true)"
+              title="Drive the server's track. The laps on yours are cleared.">
+        Load it
+      </button>
+      <button class="rm-btn rm-btn-mini" ng-click="serverTrackChoice(false)"
+              title="Stay on your track. The next session puts everyone on the server's.">
+        Keep mine
+      </button>
+    </div>
+  </div>
+  <div class="rm-practice" ng-class="{'rm-pop': menu.open === 'practice'}"
+       ng-if="!minimalMode() && ((menu.open === 'practice' && menuShowing()) || (practiceInline() && !menuShowing()))">
+    <div class="rm-practice-head">
+      <span class="rm-practice-title">Practice</span>
+      <span class="rm-practice-state" ng-if="practice && practiceOutLap">
+        on <b>{{ practiceLayout }}</b> &middot; timing starts at the line
+      </span>
+      <span class="rm-practice-state" ng-if="practice && !practiceOutLap">
+        on <b>{{ practiceLayout }}</b> &middot; {{ practiceDrag ? 'pass' : 'lap' }} {{ practiceDone + 1 }}<span
+          ng-if="practiceLeft !== null">, {{ practiceLeft }} left</span>
+      </span>
+      <span class="rm-practice-state" ng-if="practiceComplete">
+        complete on <b>{{ practiceLayout }}</b> &middot; {{ practiceDone }} {{ practiceDrag ? (practiceDone === 1 ? 'pass' : 'passes') : (practiceDone === 1 ? 'lap' : 'laps') }}
+      </span>
+      <span class="rm-practice-state rm-practice-off" ng-if="!practice && !practiceComplete && !practiceLayouts().length">
+        No tracks are open for practice
+      </span>
+      <span class="rm-practice-state" ng-if="(practice || practiceComplete) && practiceBest !== null">
+        best <b>{{ practiceDrag ? ('ET ' + dragET(practiceBest)) : formatLap(practiceBest) }}</b>
+      </span>
+    </div>
+    <!-- THE LAPS RUN SO FAR. The lap readout holds a time for a few seconds and
+         takes it away, which is right in a race where the board carries the
+         record. Practice's board (Records, Practice) keeps only each driver's
+         best, so without this the time was gone before the next corner.
+
+         Session-local and client-side: the list is never sent up, and it
+         empties when practice stops or the track changes. Capped
+         at ten rows because this is a driver's screen and every row is watched. -->
+    <div class="rm-practice-laps" ng-if="(practice || practiceComplete) && practiceLaps.length">
+      <div class="rm-practice-lap" ng-repeat="l in practiceLaps track by $index"
+           ng-class="{'rm-practice-lap-best': practiceIsBest(l)}">
+        <span class="rm-practice-lapno">{{ l.lap }}</span>
+        <span class="rm-practice-laptime" ng-if="!practiceDrag">{{ formatLap(l.time) }}</span>
+        <span class="rm-practice-laptime" ng-if="practiceDrag">RT {{ dragET(l.rt) }} &middot; ET {{ dragET(l.time) }} &middot; {{ dragMPH(l.speed) }} mph<b
+          class="rm-drag-slip-foul" ng-if="l.foul"> RED</b></span>
+        <span class="rm-practice-lapdelta" ng-if="l.delta !== null">
+          {{ l.delta > 0 ? '+' : '' }}{{ l.delta.toFixed(3) }}
+        </span>
+      </div>
+    </div>
+    <!-- Offered during auto practice too, from the menu: Start Practice
+         replaces it. Inline it would crowd the laps. -->
+    <div class="rm-practice-row" ng-if="(!practice || (practiceAuto && menu.open === 'practice')) && practiceLayouts().length">
+      <!-- The app's own dropdown, not a native select: a select's popup is an
+           OS window CEF never draws over the game, so it renders and then does
+           nothing. -->
+      <div class="rm-layout-dropdown" ng-class="{'rm-layout-dropdown-open': practiceDropdownOpen}">
+        <button type="button" class="rm-layout-trigger"
+                ng-class="{'rm-layout-trigger-empty': !practiceUi.selected}"
+                ng-click="togglePracticeDropdown()"
+                title="{{ autoPractice === true ? 'Pick a track to drive it: your laps are timed from the line. Start Practice for a grid start, ghost mode and pit stops.' : 'Pick a track, then Start Practice.' }}">
+          <span class="rm-layout-trigger-label">{{ practiceUi.selected || 'Pick a track…' }}</span>
+          <span class="rm-lm-tag rm-lm-tag-loaded" ng-if="isServerTrack(practiceUi.selected)">SERVER</span>
+          <span class="rm-layout-caret">&#9662;</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="practiceDropdownOpen">
+          <div class="rm-layout-option"
+               ng-repeat="l in practiceLayouts() track by l.name"
+               ng-class="{'rm-layout-option-active': l.name === practiceUi.selected, 'rm-lm-loaded': isServerTrack(l)}"
+               ng-click="selectPracticeLayout(l)"
+               title="{{ isServerTrack(l) ? 'The track the server has loaded: sessions run on it.' : '' }}">
+            {{ l.name }} ({{ isDragLayout(l) ? 'drag strip' : l.checkpoints.length + ' gates' }})
+            <span class="rm-lm-tag rm-lm-tag-loaded" ng-if="isServerTrack(l)">SERVER</span>
+          </div>
+        </div>
+      </div>
+      <!-- 0 or blank is unlimited, which is the default: practice with a target
+           is the unusual case, and the common one should need no decision. -->
+      <input type="number" class="rm-width-num" min="0" max="99" step="1"
+             ng-model="practiceUi.laps" ng-change="applyPracticeLaps()"
+             ng-model-options="{debounce: 600}"
+             title="How many {{ practicePickedDrag() ? 'passes' : 'laps' }} to run. 0 or blank is unlimited.">
+      <span class="rm-setting-val">{{ practiceUi.laps > 0 ? (practicePickedDrag() ? 'passes' : 'laps') : 'unlimited' }}</span>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': practiceGhost}"
+              ng-click="togglePracticeGhost()"
+              title="On: you are a ghost to everybody while you practise. Off: solid, so you can run with other drivers who also turned it off.">
+        Ghost: {{ practiceGhost ? 'ON' : 'off' }}
+      </button>
+      <button class="rm-btn rm-btn-start" ng-click="startPractice()"
+              ng-disabled="!practiceUi.selected || !canPractice()"
+              title="Load this track for yourself and start timing. Nobody else is moved, and nothing you do is scored.">
+        Start Practice
+      </button>
+    </div>
+    <div class="rm-practice-row" ng-if="practice">
+      <span class="rm-practice-note" ng-if="practiceAuto && !practiceDrag">
+        Auto practice on the track on your screen, timed from the line. On a saved circuit your best lap goes on its practice board under Records. Start Practice for a grid start, ghost mode and pit stops.
+      </span>
+      <span class="rm-practice-note" ng-if="practiceAuto && practiceDrag">
+        Auto practice on the strip: pull up to a lane, creep into the beams and sit still, and the tree drops by itself. Drive back round for the next pass. Your passes are timed for you alone.
+      </span>
+      <span class="rm-practice-note" ng-if="!practiceDrag && !practiceAuto">
+        On a circuit your best lap goes on its practice board under Records; nothing else is scored.
+      </span>
+      <!-- The tree drops itself once the car is staged, as on race night. -->
+      <span class="rm-practice-note" ng-if="practiceDrag && !practiceAuto">
+        Stage on lane 1 and the tree drops by itself. Your passes are timed for you alone: nothing is scored, reported or saved.
+      </span>
+      <button class="rm-btn rm-btn-start" ng-if="practiceDrag && !practiceAuto" ng-click="practiceNextPass()"
+              title="Back to the start line for another pass.">
+        Next pass
+      </button>
+      <!-- Auto practice is always solid; the picker row above keeps the choice
+           for Start Practice. -->
+      <button class="rm-btn rm-btn-mini" ng-if="!practiceAuto" ng-class="{'rm-admin-tab-active': practiceGhost}"
+              ng-click="togglePracticeGhost()"
+              title="On: you are a ghost to everybody while you practise. Off: solid, so you can run with other drivers who also turned it off.">
+        Ghost: {{ practiceGhost ? 'ON' : 'off' }}
+      </button>
+      <button class="rm-btn rm-btn-mini" ng-if="!practiceDrag && practiceLaps.length" ng-click="resetPracticeLaps()"
+              title="Clear these lap times and your best. The lap you are on carries on as lap 1.">
+        Reset laps
+      </button>
+      <button class="rm-btn rm-btn-end" ng-click="endPractice()"
+              title="{{ practiceAuto ? 'Stop this run. Timing starts again when you cross the line.' : (autoPractice ? 'End this run. Auto practice then times you on this track from the line.' : 'Stop timing. The track stays loaded so you can still see where it goes.') }}">
+        End Practice
+      </button>
+    </div>
+    <div class="rm-practice-row" ng-if="practiceComplete">
+      <span class="rm-practice-note">{{ practiceDrag ? 'Pass' : 'Lap' }} target reached. Timing has stopped.</span>
+      <button class="rm-btn" ng-click="endPractice()" title="Put these {{ practiceDrag ? 'passes' : 'laps' }} away.">Close</button>
+    </div>
+    <!-- ADMINS, from the menu: the server-wide switch. Hidden from an older
+         server's admins, which sends no value. -->
+    <div class="rm-practice-row" ng-if="isAdmin && autoPractice !== null && menu.open === 'practice'">
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': autoPractice}"
+              ng-click="toggleAutoPractice()"
+              title="Between sessions, every driver is timed from the line on the track on their screen, without pressing Start Practice. Solid and no pit stops; each driver's best lap on a saved circuit goes on its practice board under Records. On a drag strip, pulling up to a lane and staging drops the tree, with no button and no teleport. The loaded track is also kept over a restart. On by default.">
+        Auto practice: {{ autoPractice ? 'ON' : 'off' }}
+      </button>
+    </div>
+  </div>

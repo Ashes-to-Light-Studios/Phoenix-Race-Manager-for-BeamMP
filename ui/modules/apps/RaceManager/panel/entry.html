@@ -1,0 +1,231 @@
+  <!-- ================= Admin login (dismissable - spectators bypass it) ==== -->
+  <!-- NO `&& !minimalMode()`: the lock button that opens this only EXISTS in minimal
+       mode, so an admin who lost their login could not get back in to stop the race.
+       Logging in clears minimalMode on its own, because isAdmin goes true. -->
+  <div class="rm-login" ng-if="!isAdmin && showLogin">
+    <span class="rm-login-title">🔒 Admin Login</span>
+    <input type="password" class="rm-login-input" ng-model="authUi.password"
+           placeholder="Password…"
+           ng-keydown="$event.keyCode === 13 && login()">
+    <button class="rm-btn rm-btn-start" ng-click="login()">Login</button>
+    <!-- ONLY CLOSES THE BOX, and looks like it: sitting out is its own control, in the
+         entry row. -->
+    <button class="rm-btn rm-btn-mini" ng-click="spectate()"
+            title="Close this. You do not need to log in to watch the timing.">✕</button>
+    <span class="rm-login-error" ng-if="authError &amp;&amp; !authWait">Incorrect password</span>
+    <span class="rm-login-error" ng-if="authError &amp;&amp; authWait">Too many wrong passwords. Try again in {{ authWait }}.</span>
+    <span class="rm-login-hint" ng-if="!authError &amp;&amp; adminPresent">An admin is running this session. Log in to manage it, or close this and watch.</span>
+    <span class="rm-login-hint" ng-if="!authError &amp;&amp; !adminPresent">Log in to unlock race, derby &amp; track editor controls, or close this and watch.</span>
+    <!-- ONE BOX FOR BOTH TIERS. The server tries the admin password and then
+         the moderator one and grants whichever matched, so nobody has to be
+         told in advance which kind of login they are about to perform. -->
+    <span class="rm-login-hint">Admin or moderator: the same box takes either password.</span>
+  </div>
+
+  <!-- Still the password in the README: anybody can be admin here. Full admins
+       only, and never over a session. -->
+  <div class="rm-login" ng-if="isFullAdmin() && defaultPassword.on && !sessionLive() && !broadcastMode()">
+    <span class="rm-login-error">This server still has the default admin password, which anyone can look up.</span>
+    <button class="rm-btn rm-btn-mini" ng-if="!(menuIsTab('admin') && foldOpen('access'))"
+            ng-click="openAccess()" title="Open Access on the Admin tab">Set a password</button>
+  </div>
+
+  <!-- ================= Race entry (everyone, admin or not) ================ -->
+  <!-- Being connected is not the same as being in the race. This bar is the
+       one control a plain driver needs, so it sits above the admin panels and
+       is visible to spectators too (outside minimal mode). -->
+  <!-- CALLED: the race grid, a derby form-up or a drag pass is waiting on
+       this driver. One banner for all three, in every panel mode, so the
+       button is always in the same place. The car goes on its slot on Ready
+       and not before, so nobody is moved in the middle of something else. -->
+  <div class="rm-readybar" ng-if="!!readyPrompt() && !broadcastMode()"
+       ng-class="{'rm-readybar-done': readyPrompt().ready}">
+    <span class="rm-ready" ng-if="!readyPrompt().ready">
+      <button class="rm-btn rm-btn-start rm-btn-ready" ng-click="readyPress(true)"
+              title="Put your car on {{ readyPrompt().where }} and hold it there until the start">READY</button>
+      {{ readyPrompt().label }}: press Ready to take {{ readyPrompt().where }}.
+    </span>
+    <span class="rm-ready" ng-if="readyPrompt().ready">
+      ✓ Ready on {{ readyPrompt().where }}
+      <button class="rm-btn rm-btn-mini" ng-click="readyPress(false)"
+              title="Off your place again, to fix something. Press Ready again before the start or you sit it out.">Not ready</button>
+    </span>
+  </div>
+  <!-- JOIN: the grid formed without this driver (no car spawned then) and they
+       are in one now. NOTHING PUTS THEM IN ON ITS OWN - not spawning, not
+       waiting - so this is the way in: the back of the grid, placed at once.
+       Not pressed, they stay off every board for this session. An admin can
+       Place them instead (Not in the field). -->
+  <div class="rm-readybar" ng-if="myJoinable && !broadcastMode()">
+    <span class="rm-ready">
+      <button class="rm-btn rm-btn-start rm-btn-ready" ng-click="joinPress()"
+              title="Start from the back of the grid: your car goes on the slot and is held there until the start">JOIN</button>
+      {{ sessionKind === 'quali' ? 'The qualifying grid' : 'The grid' }} formed without you: press Join to start from the back.
+    </span>
+  </div>
+
+  <div class="rm-entry" ng-if="!minimalMode()">
+    <span class="rm-entry-label">Race Entry</span>
+    <!-- ONE SWITCH, AND IT IS THE DRIVER'S. Everyone on the server races; a driver who
+         does not want to presses Spectate. -->
+    <span class="rm-entry-state rm-entry-in" ng-if="!spectating && !myNoCar">
+      ✓ You are in the field.
+    </span>
+    <!-- No car, no grid: a field forms without a driver who has no car spawned. -->
+    <span class="rm-entry-state rm-entry-out" ng-if="!spectating && myNoCar">
+      🚗 No car spawned: you are left off grids until you spawn one.
+    </span>
+    <span class="rm-entry-state rm-entry-out" ng-if="spectating">
+      👁 You are SPECTATING: sessions run without you. Tab between cars to watch.
+    </span>
+
+    <!-- TWO BUTTONS, NOT A TOGGLE, and each one sends an ABSOLUTE value.
+         A toggle takes both its label and its action from what the panel
+         believes: `setSpectating(!spectating)`. Get that belief wrong by one
+         broadcast and the only button on offer is the state you are already in,
+         so pressing it changes nothing and there is no way back. That is the
+         "I can spectate but I cannot re-enter" trap, and no amount of fixing
+         the sync removes it -- it just makes it rarer.
+         Race always sends false and Spectate always sends true, so either is
+         reachable whatever the panel thinks, and the marked one reports the
+         state rather than gating the action. Same shape as the flag buttons:
+         the one that is out is marked, not removed. -->
+    <!-- Hidden while a session runs: the server refuses both, and a pair of
+         dead buttons is a row of width over a race. Retire is on this row too
+         and stays -- it is the one entry control that means anything mid-race. -->
+    <span class="rm-entryset" ng-if="entryOpen()">
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-flag-on': !spectating}"
+              ng-click="setSpectating(false)" ng-disabled="sessionUnderWay()"
+              title="{{ sessionUnderWay()
+                        ? 'A session is running. You are in the field from the next one.'
+                        : 'Race. You are in the field for the next session.' }}">
+        Race
+      </button>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-flag-on': spectating}"
+              ng-click="setSpectating(true)" ng-disabled="sessionUnderWay()"
+              title="{{ sessionUnderWay()
+                        ? 'A session is running. Use Retire to pull out of this one.'
+                        : 'Sit the next session out. Your car stays where it is as a ghost, and you watch with your own camera controls.' }}">
+        👁 Spectate
+      </button>
+    </span>
+    <!-- THE DRIVER'S OWN TIRE SWITCH, where race control allows it. Gone while
+         an event runs, which puts the server's rules back on the car. -->
+    <span class="rm-entry-state" ng-if="tires.canOff"
+          title="Race control lets you switch {{ tiresOffName() | lowercase }} off for your own car between sessions, to test alone. Every session and started practice puts it back on.">
+      {{ tiresOffName() }}
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': !tiresOff}"
+              ng-click="toggleTiresOff()">{{ tiresOff ? 'Off' : '&#10003; On' }}</button>
+    </span>
+    <!-- The driver's own view of their tires. -->
+    <span class="rm-entry-state" ng-if="tires.on">
+      Tires
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': tireDetails}"
+              ng-click="toggleTireDetails()"
+              title="In the PhoenixRM Tire Wear app, in place of the car: each tire's grip, camber, load and brake temperature, and where its heat comes from and goes. Only you see it. Add the PhoenixRM Tire Wear app to your HUD first, and make it big enough to read.">{{ tireDetails ? '&#10003; ' : '' }}Details</button>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': tires.logging}"
+              ng-click="toggleTireLog()"
+              title="Writes every tire's temperatures, load, slip, wear and grip to a spreadsheet file, ten times a second, until you click again or leave the server. {{ tires.logFile ? 'Writing ' + tires.logFile + ' in your BeamNG user folder.' : 'It goes in settings/raceManager/tirelogs in your BeamNG user folder.' }}">{{ tires.logging ? '&#10003; Logging' : 'Log to file' }}</button>
+    </span>
+
+    <span class="rm-entry-state" ng-if="canRetire() && !retireUi.confirm">
+      <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="retireUi.confirm = true"
+              title="Pull out of this session. You keep a classified position and score like any other retirement.">
+        Retire
+      </button>
+    </span>
+    <!-- Asked for, because it cannot be undone: there is no rejoining a session
+         you have retired from. -->
+    <span class="rm-entry-state" ng-if="canRetire() && retireUi.confirm">
+      Retire from this session?
+      <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="retire(); retireUi.confirm = false">Yes, retire</button>
+      <button class="rm-btn rm-btn-mini" ng-click="retireUi.confirm = false">Cancel</button>
+    </span>
+    <span class="rm-entry-state" ng-if="reportCan()">
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': reportUi.open}" ng-click="reportToggle()"
+              title="Tell race control about another driver. Only they see it.">Report</button>
+    </span>
+    <!-- THIS DRIVER'S NEXT PIT STOP: what it does. Keys too (Controls). -->
+    <span class="rm-entry-state" ng-if="pitPlanShown()">
+      Pit stop:
+      <span ng-if="pitStopRule.lockPlan" title="Race control has locked the pit strategy: every stop gets every service it allows, all four tires included.">locked:</span>
+      <span ng-if="!pitStopRule.allowFuel &amp;&amp; !pitTiresPossible() &amp;&amp; !pitStopRule.allowRepair"
+            title="Race control allows no service: a stop is a stop and go.">stop and go</span>
+      <button class="rm-btn rm-btn-mini" ng-if="pitStopRule.allowFuel" ng-class="{'rm-flag-on': pitPlan.fuel}" ng-click="togglePitService('fuel')" ng-disabled="pitStopRule.lockPlan"
+              title="Your next pit stop fills the tank{{ pitPlan.fuelTo < 100 ? ' to ' + pitPlan.fuelTo + '%' : '' }}{{ pitStopRule.fuelLimit > 0 ? ', ' + pitStopRule.fuelLimit + ' L at most' : '' }}: {{ pitStopRule.fuel }}s plus up to {{ pitStopRule.fuelTank }}s for an empty one. Off: you leave with the fuel you came in with.">{{ pitPlan.fuel ? '&#10003; ' : '' }}Fuel</button>
+      <button class="rm-btn rm-btn-mini" ng-if="pitStopRule.allowFuel &amp;&amp; !pitStopRule.lockPlan" ng-click="cyclePitFuelTo()"
+              title="How full your next pit stop leaves the tank: less fuel is a shorter stop. With more than that on board you keep it. Click for the next: 100, 75, 50 or 25%.">To {{ pitPlan.fuelTo }}%</button>
+      <button class="rm-btn rm-btn-mini" ng-if="pitTiresPossible()" ng-class="{'rm-flag-on': pitPlan.tires}" ng-click="togglePitService('tires')" ng-disabled="pitStopRule.lockPlan"
+              title="Your next pit stop fits new tires: {{ pitStopRule.tireSet }}s a whole set, {{ pitStopRule.tires }}s a tire for fewer. BeamNG fixes a flat only by resetting the car, so a damaged car with a flat is repaired too and pays the repair time.">{{ pitPlan.tires ? '&#10003; ' : '' }}Tires</button>
+      <button class="rm-btn rm-btn-mini" ng-if="pitTiresPossible() &amp;&amp; pitTireSetShown()" ng-click="cyclePitTireSet()"
+              title="Which tires your next pit stop changes: all four ({{ pitStopRule.tireSet }}s), {{ pitStopRule.tireChange === 'pair' ? 'or a pair' : 'a pair or one tire' }} at {{ pitStopRule.tires }}s a tire. Click for the next one race control allows.">{{ tireSetText() }}</button>
+      <button class="rm-btn rm-btn-mini" ng-if="pitStopRule.allowRepair" ng-class="{'rm-flag-on': pitPlan.repair}" ng-click="togglePitService('repair')" ng-disabled="pitStopRule.lockPlan"
+              title="Your next pit stop repairs the car: {{ pitStopRule.repair }}s. A flat tire is fixed too and pays its tire time. Off: you keep your damage.">{{ pitPlan.repair ? '&#10003; ' : '' }}Repair</button>
+    </span>
+    <!-- THIS DRIVER'S BRAKE COOLING, where race control leaves it to them. -->
+    <span class="rm-entry-state" ng-if="tires.cooling" title="{{ brakeCoolingTitle() }}">
+      Brake cooling:
+      <span ng-if="tires.cooling.none">not on this car</span>
+      <span ng-if="tires.cooling.locked &amp;&amp; !tires.cooling.none">F <b>{{ tires.cooling.front }}%</b> {{ discTemp(tires.cooling.frontC) }}
+        &middot; R <b>{{ tires.cooling.rear }}%</b> {{ discTemp(tires.cooling.rearC) }}</span>
+      <label class="rm-cooling" ng-if="!tires.cooling.locked &amp;&amp; !tires.cooling.none">F
+        <input type="range" min="50" max="150" step="5" ng-model="brakeUi.front" ng-change="applyBrakeCooling()">
+        <b>{{ brakeUi.front }}%</b> {{ discTemp(tires.cooling.frontC) }}</label>
+      <label class="rm-cooling" ng-if="!tires.cooling.locked &amp;&amp; !tires.cooling.none">R
+        <input type="range" min="50" max="150" step="5" ng-model="brakeUi.rear" ng-change="applyBrakeCooling()">
+        <b>{{ brakeUi.rear }}%</b> {{ discTemp(tires.cooling.rearC) }}</label>
+      <button class="rm-btn rm-btn-mini" ng-if="!tires.cooling.locked &amp;&amp; !tires.cooling.none &amp;&amp; !brakeCoolingStock()" ng-click="stockBrakeCooling()"
+              title="Back to the car's own cooling, front and rear.">Stock</button>
+    </span>
+    <span class="rm-entry-count">{{ entrants }} racing</span>
+  </div>
+
+  <!-- A DRIVER'S REPORT to race control (server/RaceManager/review.lua). One form
+       for the panel and for the small bar, which it sits above as the login does. -->
+  <div class="rm-report" ng-if="reportUi.open && reportCan() && !broadcastMode()">
+    <span class="rm-steward-title">Report to race control</span>
+    <div class="rm-layout-dropdown rm-steward-pick" ng-class="{'rm-layout-dropdown-open': reportUi.menu}">
+      <button type="button" class="rm-layout-trigger" ng-class="{'rm-layout-trigger-empty': !reportRow()}"
+              ng-click="reportUi.menu = !reportUi.menu">
+        <span class="rm-layout-trigger-label">{{ reportRow() ? driverName(reportRow()) : 'Pick a driver…' }}</span>
+        <span class="rm-layout-caret">&#9662;</span>
+      </button>
+      <div class="rm-layout-menu" ng-if="reportUi.menu">
+        <div class="rm-layout-option" ng-repeat="d in reportDrivers() track by d.id"
+             ng-class="{'rm-layout-option-active': d.id === reportUi.pid}" ng-click="reportPick(d)">{{ driverName(d) }}</div>
+      </div>
+    </div>
+    <input type="number" class="rm-width-num" min="1" max="9999" step="1" ng-model="reportUi.lap"
+           ng-if="phase === 'finished'" placeholder="Lap" title="The lap it happened on, if you know it">
+    <input type="text" class="rm-report-note" maxlength="80" ng-model="reportUi.note"
+           ng-keydown="$event.keyCode === 13 && reportSend()"
+           placeholder="What happened (optional)" title="Only race control reads it">
+    <button class="rm-btn rm-btn-mini rm-btn-start" ng-click="reportSend()" ng-disabled="!reportRow()"
+            title="{{ phase === 'finished' ? 'Send it to race control' : 'Send it to race control, with the lap you are on' }}">Send</button>
+    <button class="rm-btn rm-btn-mini" ng-click="reportToggle()">Cancel</button>
+  </div>
+
+  <!-- NOT IN THE FIELD (admins): who the board leaves out for want of a car,
+       left off a grid and never joined, or with no car at all. They are on no
+       table, board or overlay; this is where an admin finds them. Place puts a
+       driver who has a car now on the back of the grid; Add puts one in, car or
+       not, until they leave the server; Remove takes an Add back. -->
+  <div class="rm-entry rm-nofield" ng-if="isAdmin && notInField.length && !minimalMode() && !broadcastMode()">
+    <span class="rm-entry-label">Not in the field</span>
+    <span class="rm-nofield-row" ng-repeat="row in notInField track by row.id">
+      <span class="rm-nofield-name" title="{{ row.name }}">{{ driverName(row) }}</span>
+      <span class="rm-nofield-tag rm-added-tag" ng-if="row.adminEntry"
+            title="Added by an admin: in the next field, with or without a car, until they leave the server">ADDED</span>
+      <span class="rm-nofield-tag" ng-if="!row.adminEntry && row.noCar"
+            title="No car spawned: left out of every field until they spawn one, or you Add them">NO CAR</span>
+      <span class="rm-nofield-tag" ng-if="!row.adminEntry && !row.noCar"
+            title="The grid formed while they had no car. They have one now and can press Join; nothing puts them in on its own">LEFT OFF</span>
+      <button class="rm-btn rm-btn-mini" ng-if="!row.noCar && phase === 'grid'"
+              ng-click="placeDriver(row)" title="Put this driver on the back of the grid now">Place</button>
+      <button class="rm-btn rm-btn-mini" ng-if="row.noCar && !row.adminEntry"
+              ng-click="addDriver(row, true)"
+              title="Put this driver in the field without a car, until they leave the server. On a grid being formed they are called to the back and press Ready once they are in a car.">Add</button>
+      <button class="rm-btn rm-btn-mini" ng-if="row.adminEntry"
+              ng-click="addDriver(row, false)" title="Take back the Add: with no car, they are left out again">Remove</button>
+    </span>
+  </div>

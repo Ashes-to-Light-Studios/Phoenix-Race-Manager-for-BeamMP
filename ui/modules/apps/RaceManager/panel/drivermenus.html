@@ -1,0 +1,117 @@
+  <!-- ================= Cup standings (drivers) ===========================
+       Read-only, and only between sessions. Admins have the Cup tab. -->
+  <div class="rm-cup-driver rm-pop" ng-if="menu.open === 'cup' && !isAdmin && cup.enabled && menuShowing()">
+    <div class="rm-cup-head">
+      <span class="rm-cup-title">{{ cup.name || 'Cup' }}: standings</span>
+      <span class="rm-cup-state">after {{ cup.round }} round{{ cup.round === 1 ? '' : 's' }}</span>
+    </div>
+    <div class="rm-cup-standings" ng-if="cup.standings.length">
+      <div class="rm-cup-strow" ng-repeat="s in cup.standings track by s.entryId">
+        <span class="rm-cup-stpos">{{ s.pos }}</span>
+        <span class="rm-cup-stname">{{ s.name }}</span>
+        <span class="rm-cup-sttotal">{{ s.total }}</span>
+      </div>
+    </div>
+    <div class="rm-cup-hint" ng-if="!cup.standings.length">
+      No points yet: the standings appear here after the first race.
+    </div>
+  </div>
+
+  <!-- THE GARAGE, FROM A DRIVER'S SIDE. An approved entry carries the saved
+       config's path, and BeamNG spawns straight from one, so a driver can take
+       an eligible car instead of building it by hand and hoping it matches.
+
+       Only entries with a `pc` appear: a car an admin captured after editing it
+       in the session has no file to spawn, and offering it would hand somebody
+       the model's default while telling them it was the approved car. -->
+  <div class="rm-garage-pick rm-pop" ng-if="menu.open === 'garage' && !isAdmin && garageSpawnable.length && menuShowing()">
+    <!-- A MENU PANEL, and that is a performance decision rather than a tidiness
+         one. Each car is six watched expressions and the list caps at 60: built
+         all the time it would roughly double the bindings a plain racer's
+         digest walks, for a control they touch once a night. Shut, it costs
+         nothing. -->
+    <div class="rm-garage-controls" ng-if="garagePickUi.open">
+      <button class="rm-btn rm-btn-mini" ng-click="openVehicleSelector()"
+              title="Open the game's vehicle selector (the E key) to spawn a car">
+        Vehicle Selector
+      </button>
+    </div>
+    <div class="rm-garage-pickrow" ng-if="garagePickUi.open"
+         ng-repeat="g in garageSpawnable track by $index">
+      <span class="rm-garage-label" title="{{ g.model }}">{{ g.label }}</span>
+      <span class="rm-garage-class" ng-if="g.class">{{ g.class }}</span>
+      <button class="rm-btn rm-btn-mini rm-btn-grid" ng-click="takeGarageCar(g, true)"
+              title="Replace the car you are in with this one">Take</button>
+      <button class="rm-btn rm-btn-mini" ng-click="takeGarageCar(g, false)"
+              title="Spawn this as an additional vehicle">+ New</button>
+    </div>
+    <div class="rm-garage-sets-note" ng-if="garagePickUi.open">
+      Take replaces the car you are in. The parts come from the server, so these
+      cars build correctly whether or not you have the admin's saved file. A car
+      using vehicles or parts from a mod still needs that mod installed.
+    </div>
+  </div>
+
+  <!-- A MAP VOTE IN PROGRESS, for everyone, admins included: they are in the
+       lobby too. Not voting counts as no, so the tally is against everyone
+       connected rather than against the votes cast. -->
+  <div class="rm-mapvote-live" ng-if="maps.vote && !broadcastMode()">
+    <span class="rm-cup-title">Map vote</span>
+    <span class="rm-mapvote-q">Switch to {{ maps.vote.label }}?</span>
+    <span class="rm-cup-state">{{ maps.vote.yes }} of {{ maps.vote.needed }} yes needed · {{ maps.vote.left }}s</span>
+    <span class="rm-maps-zip" ng-if="maps.vote.instant">no restart</span>
+    <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-start': mapsVoted(true)}" ng-click="mapsVote(true)"
+            title="{{ maps.vote.instant ? 'Everyone rejoins straight onto this map if enough of the lobby agrees' : 'The server restarts onto this map if enough of the lobby agrees' }}">Yes</button>
+    <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-end': mapsVoted(false)}" ng-click="mapsVote(false)">No</button>
+  </div>
+
+  <!-- A NEWER RELEASE IS OUT: the server asked GitHub at startup (Windows) or on
+       Check now. Admins only,
+       never over a session. It disconnects everyone and restarts the server,
+       so it asks twice; Not now hides it until the app next loads. -->
+  <div class="rm-update-ask" ng-if="updateAskShowing()">
+    <div class="rm-mapvote-row">
+      <span class="rm-cup-title">Update</span>
+      <span class="rm-mapvote-q">Phoenix Race Manager v{{ prmUpdate.latest }} is out. This server runs v{{ prmUpdate.current }}.</span>
+    </div>
+    <div class="rm-mapvote-row" ng-if="!updateUi.confirm">
+      <button class="rm-btn rm-btn-mini rm-btn-start" ng-click="updateAsk()"
+              title="Downloads the release from GitHub, checks it, installs it and restarts the server">Update and restart</button>
+      <button class="rm-btn rm-btn-mini" ng-click="updateToggleNotes()">{{ updateUi.notes ? 'Hide notes' : 'Release notes' }}</button>
+      <button class="rm-btn rm-btn-mini" ng-click="updateDismiss()" title="The Admin tab keeps the button">Not now</button>
+    </div>
+    <span class="rm-confirm" ng-if="updateUi.confirm">
+      Everyone is disconnected and the server restarts.
+      <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="updateStart()">Yes, update</button>
+      <button class="rm-btn rm-btn-mini" ng-click="updateAskCancel()">Cancel</button>
+    </span>
+    <div class="rm-update-notes" ng-if="updateUi.notes && prmUpdate.notes">{{ prmUpdate.notes }}</div>
+  </div>
+
+  <!-- CALLING A MAP VOTE, from a driver's side. A menu panel for the same
+       reason the garage is. Hidden while an admin has voting locked. -->
+  <div class="rm-mapvote rm-pop" ng-if="menu.open === 'maps' && !isAdmin && menuShowing() && maps.voting && !maps.vote">
+    <div class="rm-cup-hint">{{ maps.votePercent }}% of the lobby has to vote yes for the switch to pass.</div>
+    <div class="rm-mapvote-row" ng-if="mapsUi.driverOpen && maps.phase === 'idle'">
+      <div class="rm-layout-dropdown" ng-class="{'rm-layout-dropdown-open': mapsMenuOpen('driver')}">
+        <button type="button" class="rm-layout-trigger"
+                ng-class="{'rm-layout-trigger-empty': !mapsUi.pick}"
+                ng-click="mapsToggleMenu('driver')">
+          <span class="rm-layout-trigger-label">{{ mapsUi.pick ? mapsLabel(mapsUi.pick) : 'Choose a map…' }}</span>
+          <span class="rm-layout-caret">▾</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="mapsMenuOpen('driver')">
+          <div class="rm-layout-option" ng-repeat="m in maps.list track by m.name"
+               ng-class="{'rm-cup-off': m.current}" ng-click="mapsPick(m)">
+            {{ mapsLabel(m) }}<span class="rm-maps-zip" ng-if="m.instant && !m.current"> no restart</span><span class="rm-maps-zip" ng-if="mapsNotLoaded(m)"> not loaded</span><span ng-if="m.current"> (current)</span>
+          </div>
+          <div class="rm-layout-option rm-cup-off" ng-if="!maps.list.length">Loading maps…</div>
+        </div>
+      </div>
+      <button class="rm-btn rm-btn-mini rm-btn-start" ng-disabled="!mapsUi.pick || maps.voteWait > 0"
+              ng-click="mapsVoteStart()"
+              title="{{ 'Everyone gets 30 seconds to vote. If it passes, ' + (mapsUi.pick && mapsUi.pick.instant ? 'everyone rejoins straight onto the map.' : 'the server restarts onto the map.') }}">Start Vote</button>
+      <span class="rm-layouts-hint" ng-if="maps.voteWait > 0">Next vote in {{ maps.voteWait }}s</span>
+      <span class="rm-maps-error" ng-if="maps.error">{{ maps.error }}</span>
+    </div>
+  </div>

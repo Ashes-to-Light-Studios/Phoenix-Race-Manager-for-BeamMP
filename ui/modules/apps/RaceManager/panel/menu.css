@@ -1,0 +1,296 @@
+  /* ============ Menu bar ================================================= */
+  /* One row of items; each opens its panel under the row (see Stacking). */
+  .rm-menubar {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 8px;
+    flex-wrap: wrap;
+    background: rgba(255, 255, 255, 0.03);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  /* A box, not an inline span: top: 100% of an inline box is not its bottom. */
+  .rm-menu-group { position: relative; display: inline-flex; }
+  /* The mode the panel is in, which outlives its panel being closed. */
+  .rm-menu-mode { box-shadow: inset 0 -2px 0 #ff6600; }
+  .rm-menu-drop {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    z-index: 8;
+    min-width: 220px;
+    margin-top: 2px;
+    padding: 3px 0;
+    background: #1d2026;
+    border: 1px solid rgba(255, 102, 0, 0.6);
+    border-radius: 4px;
+  }
+  .rm-menu-option { padding: 5px 10px; cursor: pointer; white-space: nowrap; }
+  .rm-menu-option:hover { background: rgba(255, 102, 0, 0.18); }
+  /* The gate switches. Right-aligned under the menu bar's far-right button,
+     or it runs off the app's edge; the driver bar's opens rightward. */
+  .rm-gates-drop { left: auto; right: 0; min-width: 0; }
+  .rm-gates-drop-bar { left: 0; right: auto; }
+  .rm-gate-row { display: flex; align-items: center; gap: 6px; }
+  .rm-gate-row input { margin: 0; }
+  .rm-gates-note {
+    display: block;
+    padding: 4px 10px 3px;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 10px;
+    white-space: nowrap;
+    color: var(--rm-muted, #9aa0a6);
+  }
+  /* The Layouts menu. Capped and scrolling: a map can hold dozens, and the app
+     has a hard bottom edge. */
+  .rm-lm { min-width: 260px; max-width: 380px; max-height: 300px; overflow-y: auto; }
+  .rm-lm-head {
+    padding: 5px 10px 2px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #ffb380;
+  }
+  .rm-lm-group + .rm-lm-group { border-top: 1px solid rgba(255, 255, 255, 0.08); }
+  .rm-lm-none { padding: 2px 10px 5px; font-size: 11px; font-style: italic; color: #6b7075; }
+  .rm-lm-row { display: flex; align-items: baseline; gap: 6px; padding-left: 16px; }
+  .rm-lm-name { overflow: hidden; text-overflow: ellipsis; }
+  .rm-lm-facts { flex: 1; font-size: 10px; color: var(--rm-muted, #9aa0a6); }
+  .rm-lm-tag {
+    padding: 0 4px;
+    border-radius: 3px;
+    font-size: 9px;
+    color: #7ee2a8;
+    border: 1px solid rgba(126, 226, 168, 0.45);
+  }
+  .rm-lm-tag-loaded { color: #ffb380; border-color: rgba(255, 102, 0, 0.6); }
+  .rm-lm-loaded { background: rgba(255, 102, 0, 0.1); }
+  /* Refused rows stay readable: the tooltip says why. */
+  .rm-lm-off { cursor: default; opacity: 0.45; }
+  .rm-lm-off:hover { background: none; }
+  .rm-menu-right { margin-left: auto; display: flex; gap: 4px; }
+  .rm-pop-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 10px;
+    background: var(--rm-accent-bg, rgba(255, 102, 0, 0.15));
+    border-bottom: 1px solid var(--rm-accent-line, rgba(255, 102, 0, 0.5));
+  }
+  .rm-pop-title {
+    margin-right: auto;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    text-transform: uppercase;
+    color: #ffb380;
+  }
+  .rm-admin-tab-active {
+    background: rgba(255, 102, 0, 0.28);
+    border-color: #ff6600;
+    color: #ffb380;
+  }
+  /* Running or configuring, in the admin tab row. Deliberately not color
+     alone: the word is the signal and the color only agrees with it, because
+     the two states have to be told apart at a glance by somebody who is also
+     driving. */
+  .rm-mode-badge {
+    align-self: center;
+    margin-right: 6px;
+    padding: 2px 6px;
+    border-radius: 3px;
+    font-size: 9px;
+    font-weight: 800;
+    letter-spacing: 1px;
+    white-space: nowrap;
+  }
+  .rm-mode-config {
+    background: rgba(52, 168, 83, 0.18);
+    color: #6ddc8b;
+    border: 1px solid rgba(52, 168, 83, 0.45);
+  }
+  /* The grid sits between the two: locked track, live rules. */
+  .rm-mode-grid {
+    background: rgba(251, 188, 5, 0.18);
+    color: #fdd663;
+    border: 1px solid rgba(251, 188, 5, 0.5);
+  }
+  .rm-mode-running {
+    background: rgba(234, 67, 53, 0.18);
+    color: #f28b82;
+    border: 1px solid rgba(234, 67, 53, 0.5);
+  }
+  .rm-tab-count {
+    margin-left: 4px;
+    padding: 0 4px;
+    border-radius: 7px;
+    background: rgba(255, 255, 255, 0.14);
+    color: var(--rm-soft, #bdc1c6);
+    font-size: 9px;
+    font-variant-numeric: tabular-nums;
+  }
+  /* The scroll safety net: the selected panel gets whatever room is going, but
+     it scrolls rather than pushing the leaderboard off the bottom. min-height:0
+     is what lets a flex item actually shrink below its content height; the
+     max-height keeps a share of a small window for the table below. */
+  .rm-admin-body {
+    /* GROW: 0. The panel takes the height its content needs, and everything left over
+       goes to the leaderboard below it (.rm-table-wrap is flex: 1). Growing, a SHORT
+       panel like the Race tab fills the 58% cap with blank space.
+
+       Shrink and the cap both stay: a long panel (the editor, the cup) gives way rather
+       than pushing the board off the bottom. */
+    flex: 0 1 auto;
+    min-height: 0;
+    max-height: 58%;
+    overflow-y: auto;
+  }
+  /* Admin only: the driver (minimal) view is deliberately left alone. */
+  .rm-admin .rm-table-wrap { min-height: 84px; }
+
+  /* ------------------------------------------------------------------------
+     STACKING. Every child of .rm-root is a flex item of one column, so `order`
+     stacks them without moving markup: header, the menu bar, the things that
+     must never be hidden (login, READY, the map vote, the banners), then an
+     open panel, then the rest, then the board.
+
+     While a panel is open the board and the controls step aside and the panel
+     takes the room, scrolling inside it. The banners and READY stay. The
+     overlays are absolutely placed and ignore all of this.
+     ------------------------------------------------------------------------ */
+  .rm-root > * { order: 5; }
+  .rm-root > .rm-header { order: 0; }
+  .rm-root > .rm-menubar { order: 1; }
+  .rm-root > .rm-login,
+  .rm-root > .rm-readybar,
+  .rm-root > .rm-mapvote-live,
+  .rm-root > .rm-update-ask,
+  .rm-root > .rm-spectator-bar,
+  .rm-root > .rm-vehicle-error,
+  .rm-root > .rm-notice,
+  .rm-root > .rm-flagband,
+  .rm-root > .rm-pit,
+  .rm-root > .rm-ghost { order: 2; }
+  .rm-root > .rm-pop-head { order: 3; }
+  /* The admin body is a panel too, styled by its own class: tests pin that
+     class attribute exactly. */
+  .rm-root > .rm-pop,
+  .rm-root > .rm-admin-body {
+    order: 4;
+    flex: 1 1 auto;
+    min-height: 0;
+    max-height: none;
+    overflow-y: auto;
+  }
+  .rm-root > .rm-table-wrap,
+  .rm-root > .rm-drag-ladder { order: 6; }
+  .rm-menu-open > .rm-entry,
+  .rm-menu-open > .rm-controls,
+  .rm-menu-open > .rm-table-wrap,
+  .rm-menu-open > .rm-drag-ladder { display: none; }
+  /* The panel scrolls, so the short lists inside it stop scrolling on their own:
+     a scroll box inside a scroll box is two wheels for one list. */
+  .rm-pop .rm-records-list,
+  .rm-pop .rm-cup-standings,
+  .rm-admin-body .rm-cup-standings,
+  .rm-pop .rm-practice-laps { max-height: none; overflow: visible; }
+  /* Gate sizing sits inside the editor panel, so it drops the settings row's
+     own divider and outer padding. */
+  .rm-editor-defaults {
+    border-bottom: none;
+    padding-left: 0;
+    padding-right: 0;
+  }
+  /* Admin housekeeping tab: stacked bars rather than one wrapping row. */
+  .rm-adminbar-panel { display: flex; flex-direction: column; }
+
+  /* Build stamps */
+  .rm-build { font-size: 10px; color: var(--rm-muted, #9aa0a6); font-variant-numeric: tabular-nums; }
+  .rm-build-bad { color: #fdd663; font-weight: 700; }
+
+  /* Display names (aliases) */
+  .rm-alias { padding: 7px 10px; border-top: 1px dashed rgba(255, 255, 255, 0.12); }
+  /* The nametag switch is a rule about the whole list rather than one row,
+     so it is separated from the per-driver rows under it. */
+  .rm-alias-tagrow {
+    padding-bottom: 6px;
+    margin-bottom: 4px;
+    border-bottom: 1px dashed rgba(255, 255, 255, 0.12);
+  }
+  .rm-alias-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 0;
+    font-size: 11px;
+  }
+  .rm-alias-real {
+    width: 120px;
+    flex: none;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--rm-muted, #9aa0a6);
+  }
+  .rm-practice-laps {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    margin: 4px 0 2px 0;
+    max-height: 132px;
+    overflow-y: auto;
+  }
+  .rm-practice-lap {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    font-size: 11px;
+    color: #d6d8db;
+  }
+  .rm-practice-lap-best .rm-practice-laptime { color: #fbbc05; font-weight: 600; }
+  .rm-practice-lapno { min-width: 18px; color: var(--rm-muted, #9aa0a6); text-align: right; }
+  .rm-practice-laptime { font-variant-numeric: tabular-nums; }
+  .rm-practice-lapdelta { font-size: 10px; color: var(--rm-muted, #9aa0a6); }
+  .rm-alias-picker { min-width: 140px; }
+  .rm-alias-roster {
+    margin-top: 7px;
+    padding-top: 7px;
+    border-top: 1px dashed rgba(255, 255, 255, 0.12);
+  }
+  /* Its own line under the add row, inside the flex admin bar. */
+  .rm-accounts-list { flex-basis: 100%; margin: 0; }
+  .rm-accounts-tier {
+    font-size: 9px;
+    font-weight: 700;
+    text-transform: uppercase;
+    color: #7ee2a8;
+  }
+  .rm-accounts-mod { color: #f0b54a; }
+  .rm-alias-rosterlist {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    margin: 5px 0;
+  }
+  .rm-alias-rosterchip {
+    display: inline-flex;
+    align-items: center;
+    gap: 3px;
+    padding: 1px 3px 1px 7px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-radius: 9px;
+    font-size: 11px;
+    color: #d6d8db;
+  }
+  .rm-alias-input {
+    flex: 1;
+    min-width: 0;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: #e8eaed;
+    border-radius: 3px;
+    padding: 2px 6px;
+    font-size: 11px;
+  }
+  .rm-alias-current { color: #7ee2a8; font-weight: 600; white-space: nowrap; }

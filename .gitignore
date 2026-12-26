@@ -1,4 +1,6 @@
+# Written by tools/deploy.py. CI builds its own for a release.
 dist/
+package/
 Resources/
 
 # Per-machine Claude Code settings. Records the literal Bash commands that were

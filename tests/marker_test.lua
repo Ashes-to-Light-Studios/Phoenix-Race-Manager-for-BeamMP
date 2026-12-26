@@ -276,9 +276,7 @@ do
     check(serverHas[k], 'the server keeps the "' .. k .. '" symbol through a save')
   end
   -- And the panel draws a button for it: `pit` showed "?".
-  local j = assert(io.open('ui/modules/apps/RaceManager/app.js', 'r'))
-  local js = j:read('*a')
-  j:close()
+  local js = dofile('tests/lib/ui.lua')('ui/modules/apps/RaceManager/app.js')
   local glyphs = js:match('%$scope%.markerGlyph = function %(kind%) {(.-)};') or ''
   for _, k in ipairs(routeState().markerKinds or {}) do
     check(glyphs:find('[{,%s]' .. k .. ':') ~= nil, 'the panel has a glyph for "' .. k .. '"')

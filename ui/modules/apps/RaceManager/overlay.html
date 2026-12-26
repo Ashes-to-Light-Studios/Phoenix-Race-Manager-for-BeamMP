@@ -1,55 +1,19 @@
 <!doctype html>
 <!--
-  Phoenix Race Manager: the optional BROADCAST OVERLAY.
+  Phoenix Race Manager: the optional BROADCAST OVERLAY, served by the game
+  (feed.lua) at http://127.0.0.1:8128/overlay for an OBS Browser Source. Every view,
+  address option and class name for a stylesheet of your own is in
+  docs/REFERENCE.md, "The overlay".
 
-  Served by the game itself (lua/ge/extensions/raceManager/feed.lua) at
-  http://127.0.0.1:8128/overlay, for an OBS Browser Source or any browser.
-  It reads the same feed your own graphics would: /stream (Server-Sent
-  Events), falling back to polling /live.json.
+  It reads the feed any graphics would: /stream, falling back to /live.json.
 
-  Views, by query string:
-    ?view=tower    running order (default)     &rows=N  &gap=leader|interval
-                   &cols=gap,last,best,pits,badges  (the columns, in order)
-    ?view=grid     the starting grid
-    ?view=banner   one line: flag, lap or clock, fastest lap; or what you choose
-                   &show=session,lap,time|leader,margin|order  (`|` = a new page)
-                   &cycle=8 (seconds a page)  &per=5 (drivers a page of the order)
-    ?view=results  the classification
-    ?view=ticker   what just happened (laps, the joker, pit stops, flags)
-    ?view=map      the track from above with every car on it (Record Map in
-                   the editor gives a layout its real shape; else its gates)
-    ?view=bracket  the drag ladder, round by round  &rounds=N (the latest N)
-    ?view=pass     the drag pass on the strip: the tree, and each lane's times
-  The views follow the feed's `show`: during a demo derby or a drag ladder the
-  tower, grid, banner, results and map show that instead of the last race.
-  &mode=race|derby|drag pins a view to one.
-  And for any view: &class=GT3 (one class), &scale=1.5, &theme=light,
-  &poll=1 (no stream), &src=http://192.168.1.20:8128 (another PC's feed),
-  &demo=1 (a sample race, to style with no session running; &demo=derby and
-  &demo=drag for the others, and bracket and pass are always the drag one).
+  THE LOOK comes from /style.json, then live (`event: style`; a polling overlay
+  watches `styleSeq`). applyStyle() is the one place it is used, and it checks every
+  value again. &theme=light and &scale in the address win over it. &preview=1 is for
+  the style page: a draft from the parent window, same origin only.
 
-  THE LOOK comes from the feed's /style.json, edited on the style page
-  (/style, opened from the Feed panel). It arrives at start, then live
-  (`event: style` on the stream; a polling overlay watches `styleSeq`).
-  applyStyle() is the one place it is used, and it checks every value again.
-  The URL still wins where it says something: &theme=light, &scale.
-  &preview=1 is for the style page: it takes a draft style from the page it
-  sits in (postMessage, same origin, the parent window only).
-
-  Everything is drawn with textContent: driver names are typed by players,
-  and nothing a player types may run inside your streaming software.
-  Images are plain <img> with no referrer, shown once they have loaded.
-
-  For a custom stylesheet: the root has data-view; tower, grid and results
-  rows have data-pos, data-class and data-team (the short code); the parts
-  are .panel .brand .head .flag .title .meta .rows .row .pos .bar .carno .tlogo
-  .name .gap .badges .badge .slot .banner .results .toast .sponsor.
-  The banner's root has data-page, each of its cells data-item (lap, order...),
-  and the turning part is .page. The tower's columns are .col with data-col
-  (gap, last...), and their names are in .colheads. A derby or ladder tower
-  has data-mode and a .sub line. The bracket: .bk .bk-side .bk-col (data-side
-  w, l or f) .bk-rhead .match .mlane (data-seed; .win .lose) .mtag .bk-lines
-  .bk-champ. The pass: .vs .vlane .tree .bulb .vstats .vstat .prow .treebar.
+  Everything is drawn with textContent: driver names are typed by players, and
+  nothing a player types may run inside your streaming software.
 -->
 <html lang="en">
 <head>

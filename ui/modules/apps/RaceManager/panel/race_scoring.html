@@ -1,0 +1,140 @@
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('joker')">
+        <span class="rm-fold-caret">{{ foldOpen('joker') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Joker lap</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('joker')">{{ foldSummary('joker') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('joker')">
+    <!-- Module 2: rallycross joker lap -->
+    <span class="rm-setting" title="Every finisher must take the Joker Route, never on lap 1, or they are disqualified.">
+      <label>Joker lap</label>
+      <!-- Never armable on a track with no joker gates. The rule disqualifies
+           anyone who did not complete the route, so with no route that is every
+           driver who finishes - and nothing says why until the results are
+           written. The server refuses it too; this is so the switch does not
+           look available in the first place. -->
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': jokerEnabled}"
+              ng-click="toggleJoker()"
+              ng-disabled="!canSetRules() || !jokerGates">
+        {{ jokerEnabled ? '✓ Enabled' : 'Disabled' }}
+      </button>
+      <span class="rm-setting-val" ng-if="jokerEnabled">{{ jokerGates }} gates</span>
+      <span class="rm-setting-warn" ng-if="!jokerGates">
+        No Joker Route on this track: place joker gates in the editor first.
+      </span>
+    </span>
+    <!-- A SECOND JOKER RUN: time on the race time at once, or out at the flag. -->
+    <span class="rm-setting" ng-if="jokerEnabled" title="What a driver who takes the Joker Route a second time gets.">
+      <label>Extra joker</label>
+      <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('jokerExtra')}">
+        <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('jokerExtra')" ng-disabled="!canSetRules()">
+          <span class="rm-layout-trigger-label">{{ choiceWord('jokerExtra', jokerExtra.mode) }}</span>
+          <span class="rm-layout-caret">&#9662;</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="choiceOpen('jokerExtra')">
+          <div class="rm-layout-option" ng-repeat="o in choices.jokerExtra" title="{{ o.tip }}"
+               ng-class="{'rm-layout-option-active': o.v === jokerExtra.mode}"
+               ng-click="closeChoice(); setJokerExtra(o.v)">{{ o.t }}</div>
+        </div>
+      </div>
+      <span class="rm-setting-sub" ng-if="jokerExtra.mode === 'time'">
+        <span class="rm-setting-unit">+</span>
+        <input type="number" class="rm-width-num" min="0" max="300" step="0.5" ng-model="settingsUi.jokerExtraSecs"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyJokerExtra()"
+               ng-disabled="!canSetRules()">
+        <span class="rm-setting-unit">s each</span>
+      </span>
+      <span class="rm-setting-val" ng-if="jokerExtra.mode === 'time' &amp;&amp; !(jokerExtra.seconds > 0)">0: a second run is not penalised</span>
+    </span>
+    <!-- LAP 1: closed to the joker as shipped. Never the pace lap. -->
+    <span class="rm-setting" ng-if="jokerEnabled" title="Whether the Joker Route may be taken on lap 1.">
+      <label>Joker on lap 1</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': jokerLap1}"
+              ng-click="toggleJokerLap1()" ng-disabled="!canSetRules()">{{ jokerLap1 ? '&#10003; Open' : 'Closed' }}</button>
+      <span class="rm-setting-val">{{ jokerLap1 ? 'Lap 1 counts like any other' : 'An attempt on lap 1 is thrown away' }}</span>
+    </span>
+      </div>
+    </div>
+    <!-- HITS: a banger race. The derby has its own copy of the switch in its
+         tab; what a hit is worth is one set of numbers for both. -->
+    <div class="rm-fold" ng-if="hitRules">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('hits')">
+        <span class="rm-fold-caret">{{ foldOpen('hits') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Hits (banger race)</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('hits')">{{ foldSummary('hits') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('hits')">
+    <span class="rm-setting" title="Cars score points for hitting each other in a race, beside the finishing order, which does not change. Only a hit both cars' games saw scores. None under a caution or on the pace lap.">
+      <label>Score hits</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': hitRules.hitsRace}"
+              ng-click="hitToggle('hitsRace')" ng-disabled="!canSetRules() || derbyActive()">{{ hitRules.hitsRace ? '&#10003; On' : 'Off' }}</button>
+      <span class="rm-setting-val">The finishing order stays as it is</span>
+    </span>
+    <span class="rm-setting" ng-if="hitRules.hitsRace" title="Adds each driver's hit points to their round in the cup, rounded to whole points.">
+      <label>Count in the cup</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': hitRules.hitCup}"
+              ng-click="hitToggle('hitCup')" ng-disabled="!canSetRules() || derbyActive()">{{ hitRules.hitCup ? '&#10003; On' : 'Off' }}</button>
+    </span>
+    <span class="rm-setting" ng-if="hitRules.hitsRace" title="A nose or a tail into the driver's door scores nothing and is flagged to the admins. The side comes from the car, so a right-hand-drive car is covered.">
+      <label>Driver's door foul</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': hitRules.hitDoorFoul}"
+              ng-click="hitToggle('hitDoorFoul')" ng-disabled="!canSetRules() || derbyActive()">{{ hitRules.hitDoorFoul ? '&#10003; On' : 'Off' }}</button>
+    </span>
+    <span class="rm-setting" ng-repeat="f in hitFields" ng-if="hitRules.hitsRace && !f.derby && !f.only" title="{{ f.tip }}">
+      <label>{{ f.label }}</label>
+      <input type="number" class="rm-width-num" min="{{ f.min || 0 }}" max="{{ f.max }}" step="{{ f.step }}" ng-model="hitUi.v[f.key]"
+             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+             ng-change="hitApply(f.key)" ng-disabled="!canSetRules() || derbyActive()">
+      <span class="rm-setting-unit">{{ f.unit }}</span>
+    </span>
+      </div>
+    </div>
+    <!-- CONTACTS LIST: for race control, in a clean race. Its two grades are the
+         hit scores' own. -->
+    <div class="rm-fold" ng-if="hitRules">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('incidents')">
+        <span class="rm-fold-caret">{{ foldOpen('incidents') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Contacts and incidents</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('incidents')">{{ foldSummary('incidents') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('incidents')">
+    <span class="rm-setting" title="Lists each race's contacts between cars under Race control, with the likely cause. Only admins see it, and it never gives a penalty. None under a caution or on the pace lap.">
+      <label>List contacts</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': hitRules.incidentList}"
+              ng-click="hitToggle('incidentList')" ng-disabled="!canSetRules() || derbyActive()">{{ hitRules.incidentList ? '&#10003; On' : 'Off' }}</button>
+      <span class="rm-setting-val">For admins, during a race. You decide every penalty</span>
+    </span>
+    <span class="rm-setting" ng-repeat="f in hitFields" ng-if="hitRules.incidentList && f.list" title="{{ f.tip }}">
+      <label>{{ f.label }}</label>
+      <input type="number" class="rm-width-num" min="{{ f.min || 0 }}" max="{{ f.max }}" step="{{ f.step }}" ng-model="hitUi.v[f.key]"
+             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+             ng-change="hitApply(f.key)" ng-disabled="!canSetRules() || derbyActive()">
+      <span class="rm-setting-unit">{{ f.unit }}</span>
+    </span>
+      </div>
+    </div>
+    <!-- AFTER THE RACE: how long results stay open, and drivers' reports. At any
+         time: a review can be set before the flag of a race under way. -->
+    <div class="rm-fold" ng-if="rev">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('after')">
+        <span class="rm-fold-caret">{{ foldOpen('after') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">After the race</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('after')">{{ foldSummary('after') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('after')">
+    <span class="rm-setting" title="Results stay open this long after a race: race control can rule on them, and only then are they final. The League Manager gets them once they are. 0: final at the flag, as a race always was. You can still correct a mistake until the next grid.">
+      <label>Results provisional for</label>
+      <input type="number" class="rm-width-num" min="0" max="120" step="1" ng-model="settingsUi.reviewMinutes"
+             ng-model-options="{ debounce: { default: 500, blur: 0 } }" ng-change="applyReviewMinutes()">
+      <span class="rm-setting-unit">min</span>
+      <span class="rm-setting-val">{{ rev.minutes > 0 ? 'Then final, or at the next grid' : 'Final at the flag' }}</span>
+    </span>
+    <span class="rm-setting" title="Drivers in a race get a Report button, during it and until its results are final. Race control sees each report, and nobody else.">
+      <label>Driver reports</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': rev.reports}"
+              ng-click="toggleDriverReports()">{{ rev.reports ? '&#10003; On' : 'Off' }}</button>
+      <span class="rm-setting-val">Listed for race control. You decide every penalty</span>
+    </span>
+      </div>
+    </div>

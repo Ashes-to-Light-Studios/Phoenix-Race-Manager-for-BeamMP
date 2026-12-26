@@ -1,0 +1,373 @@
+  <!-- ================= Session controls (race mode, admin only) ==========
+       These stay outside the tab bar on purpose: they are the buttons an
+       admin reaches for under time pressure, so they must never be one click
+       away behind a tab. They are race controls, so they belong to race mode
+       and are gone while the derby is being run. -->
+  <div class="rm-controls" ng-if="isAdmin && isMode('race')">
+    <button class="rm-btn rm-btn-quali" ng-click="startQualifying()" ng-if="!sessionUnderWay()"
+            title="Stand every entrant on a start position and hold. Then Start Countdown.">Start Quali</button>
+    <!-- Enabled DURING qualifying on purpose: it is the control that takes you
+         from qualifying to the race, and gating it on sessionUnderWay() grayed
+         it out for exactly as long as a host needed it. -->
+    <button class="rm-btn rm-btn-grid"  ng-click="generateGrid()"    ng-if="!raceUnderWay()"
+            title="Grid the field by qualifying time or your chosen order. Ends qualifying first, keeping the times.">Generate Grid</button>
+    <!-- Only ever pressable on the grid, so it is only ever ON the grid.
+
+         TWO BUTTONS, NEVER BOTH. A standing start and a formation lap are
+         alternatives: counting a field down to GO and then telling it to hold
+         position at 50 mph is two instructions for one moment, and a driver
+         obeys whichever they read. So the pace lap REPLACES the countdown here
+         rather than sitting beside it, and the server refuses whichever of the
+         two the session is not set up for. -->
+    <button class="rm-btn rm-btn-start" ng-click="startCountdown()"
+            ng-if="phase === 'grid' && !paceStart() && !readyUi.confirm"
+            ng-disabled="readyNobody()"
+            title="{{ readyNobody() ? 'Nobody is ready yet: wait, or press Ready All' : 'Count the field down and release the hold. Starts whichever session is on the grid.' }}">Start Countdown</button>
+    <button class="rm-btn rm-btn-start rm-btn-pace" ng-click="startRace()"
+            ng-if="phase === 'grid' && paceStart() && !readyUi.confirm"
+            ng-disabled="readyNobody()"
+            title="{{ readyNobody() ? 'Nobody is ready yet: wait, or press Ready All' : 'Release the field under yellow for a pace lap. GET READY as the P1 starter nears the line, then the green at a random point before it.' }}">Start Race</button>
+    <!-- THE CALL TO THE GRID: who is on their slot, and the way past whoever
+         is not. Whoever is still not ready at the start sits that session out,
+         so starting without them asks first. -->
+    <span class="rm-ready-sum" ng-if="readyShown()"
+          ng-class="{'rm-ready-all': readyCount().ready === readyCount().total}"
+          title="Drivers on their slot. Anyone not ready when you start sits the session out.">
+      Ready {{ readyCount().ready }}/{{ readyCount().total }}
+    </span>
+    <button class="rm-btn rm-btn-mini" ng-if="readyShown() && readyCount().ready < readyCount().total && !readyUi.confirm"
+            ng-click="readyAll()"
+            title="Put every driver who has not pressed Ready on their slot now">Ready All</button>
+    <span class="rm-confirm" ng-if="readyUi.confirm && phase === 'grid'">
+      Start without {{ notReadyNames() }}?
+      <button class="rm-btn rm-btn-mini rm-btn-start" ng-click="readyConfirmStart()">Start anyway</button>
+      <button class="rm-btn rm-btn-mini" ng-click="readyCancelStart()">Wait</button>
+    </span>
+    <!-- RED IS ITS OWN INSTRUMENT and it is the only flag button a RACE offers.
+         Red is a condition laid over the session -- stop, something is being
+         cleaned up -- and it is the one thing neither the caution nor the
+         restart can say. Lifting it returns the field to whatever it was under:
+         green in a clean race, the caution in a neutralised one. -->
+    <span class="rm-flagset" ng-if="phase === 'racing' || phase === 'qualifying'">
+      <!-- MARKED, NOT SWAPPED. One button, and while the red is out it is lit and
+           pressing it lifts the red -- so the control that threw it is the
+           control that clears it, and the state is never a guess. Lifting it
+           returns the field to what it was already under: a neutralised race
+           goes back to its caution, a clean one goes green. -->
+      <button class="rm-btn rm-btn-redflag"
+              ng-click="setFlag(flag === 'red' ? 'green' : 'red')"
+              ng-class="{'rm-flag-on': flag === 'red'}"
+              title="Red flag: stop where you are. The race clock stops until you lift it. Press again to lift it.">{{ flag === 'red' ? 'Lift red' : 'Red flag' }}</button>
+      <!-- THE ADVISORY YELLOW AND GREEN ARE QUALIFYING'S ALONE. In a RACE the caution
+           IS the yellow and the restart IS the green: a second pair would freeze
+           nothing and restart nothing. Qualifying has no running order to freeze. -->
+      <span ng-if="sessionKind === 'quali'">
+        <button class="rm-btn rm-btn-caution" ng-click="setFlag('yellow')"
+                ng-class="{'rm-flag-on': flag === 'yellow'}"
+                title="Yellow flag: hazard on track, take care.">Yellow flag</button>
+        <button class="rm-btn rm-btn-green" ng-click="setFlag('green')"
+                ng-class="{'rm-flag-on': flag === 'green'}"
+                title="Green flag: the track is clear.">Green flag</button>
+      </span>
+      <!-- GREEN NOW: the green called by hand, without waiting for the leader
+           to reach the line. On the pace lap it is the reason the formation lap
+           needs no timeout: a field that has crashed, spun or simply stopped
+           never brings its leader back to the line, and the marshal who can see
+           the track calls it. Under a caution it is the early restart, for a
+           long track where waiting for the line costs minutes: the board thaws
+           to the road at once, as Restart's green would. While the field is
+           still racing back to the line it withdraws the caution. Not under a
+           red: there the red's own button lifts it first. -->
+      <button class="rm-btn rm-btn-green rm-btn-greennow" ng-click="setFlag('green')"
+              ng-if="greenNowShown()"
+              title="{{ greenNowTitle() }}">Green now</button>
+    </span>
+    <!-- THE CAUTION AND THE RESTART: ONE CONTROL IN FOUR STATES, never two at
+         once. A race is racing, racing back to the line, neutralised, or being
+         restarted, and each of those has exactly one thing a marshal can do
+         next. Showing Caution during a caution, or Restart beside a Green flag
+         that also restarts, is offering to do a thing that is already done. -->
+    <button class="rm-btn rm-btn-caution rm-btn-fcy" ng-click="callCaution()"
+            ng-if="cautionAvailable() &amp;&amp; !caution &amp;&amp; !cautionPending"
+            title="{{ cautionButtonTitle() }}">Caution</button>
+    <!-- Called, waiting on the leader. Deliberately NOT a button: there is
+         nothing useful to press between the call and the leader taking the
+         line, and a second press of Caution would only count a second yellow. -->
+    <span class="rm-race-pending" ng-if="cautionAvailable() &amp;&amp; cautionPending"
+          title="The yellow is out and the field is racing back to the line. The caution goes official when the leader crosses.">RACING BACK TO THE LINE</span>
+    <button class="rm-btn rm-btn-green rm-btn-restart" ng-click="callRestart()"
+            ng-if="cautionAvailable() &amp;&amp; caution &amp;&amp; !restartPending"
+            title="Restart on this lap: GET READY as the restart leader nears the line, then the green at a random point before it.">Restart</button>
+    <button class="rm-btn rm-btn-caution rm-btn-waveoff" ng-click="cancelRestart()"
+            ng-if="cautionAvailable() &amp;&amp; caution &amp;&amp; restartPending"
+            title="Wave the restart off. The race stays under caution and the board stays frozen.">Cancel restart</button>
+    <!-- RACE CONTROL'S +1 / -1 LAP. Never below the lap the leader is on (the
+         server refuses it and says why). -->
+    <span class="rm-lap-adjust" ng-if="canAdjustLaps()">
+      <button class="rm-btn rm-btn-mini" ng-click="adjustLaps(-1)"
+              title="Take a lap off this race. Never below the lap the leader is on.">&minus;1 lap</button>
+      <button class="rm-btn rm-btn-mini" ng-click="adjustLaps(1)"
+              title="Add a lap to this race.">+1 lap</button>
+      <span class="rm-setting-val" ng-if="extraLaps">{{ sessionRaceLaps() }} laps ({{ extraLaps > 0 ? '+' : '' }}{{ extraLaps }})</span>
+    </span>
+    <button class="rm-btn rm-btn-end"   ng-click="endRace()"         ng-if="phase === 'racing' || phase === 'countdown' || phase === 'qualifying'">End Session</button>
+    <!-- RUN IT AGAIN, keeping the qualifying times, which Reset wipes. -->
+    <button class="rm-btn rm-btn-end" ng-click="regridUi.confirm = true"
+            ng-if="canRestartFromGrid() &amp;&amp; !regridUi.confirm"
+            title="Stop this race and line the field up again on the same grid, qualifying kept. The stopped race is saved, marked restarted and not scored in the cup; the rerun is added to the same results file.">Restart from grid</button>
+    <span class="rm-race-pending" ng-if="canRestartFromGrid() &amp;&amp; regridUi.confirm">
+      Stop and restart from the grid?
+      <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="restartFromGrid()">Yes, restart</button>
+      <button class="rm-btn rm-btn-mini" ng-click="regridUi.confirm = false">Cancel</button>
+    </span>
+    <button class="rm-btn rm-btn-reset" ng-click="resetLeaderboard()"
+            title="Clear the session for the next one, qualifying included. A race under way is ended and saved first. To run a race again on the same grid, use Restart from grid.">Reset</button>
+  </div>
+  <!-- PASSES UNDER CAUTION, for race control. Every one this race, given back or
+       not: the board already ignores them while the yellow is out, but the
+       green thaws it back to the road, so one not given back is a place kept.
+       Nothing here penalises anybody; it is what a steward needs to.
+       Owed ones listed, given back ones counted, and the strip capped: a long
+       caution once pushed the board off the panel. -->
+  <div class="rm-uc-passes" ng-if="isAdmin &amp;&amp; cautionPasses.length">
+    <span class="rm-uc-title">Passed under caution</span>
+    <button class="rm-btn rm-btn-mini" ng-if="ucBackCount" ng-click="ucUi.showBack = !ucUi.showBack"
+            title="Passes the driver has already given back">{{ ucUi.showBack ? 'Hide given back' : ucBackCount + ' given back' }}</button>
+    <span class="rm-uc-restored" ng-if="!ucOwed.length &amp;&amp; !ucUi.showBack">none owed</span>
+    <span class="rm-uc-pass" ng-repeat="p in (ucUi.showBack ? cautionPasses : ucOwed) track by $index"
+          ng-class="{'rm-uc-restored': p.restored}">
+      {{ p.passer }} on {{ p.passed }} &middot; lap {{ p.lap }}<span ng-if="p.underRed"> &middot; under red</span> &middot; {{ p.restored ? 'given back' : 'not given back' }}
+    </span>
+  </div>
+  <!-- RACE CONTROL on one driver: a black flag (served in a pit stall), its
+       withdrawal, or a disqualification. DQ asks twice: nothing undoes it.
+       Put in: a driver out of the session (back from a disconnect, retired,
+       or never in it) goes in, resuming at the start/finish line. Qualifying
+       shows Put in alone. -->
+  <div class="rm-steward" ng-if="stewardShown()">
+    <span class="rm-steward-title">Race control</span>
+    <!-- The app's own dropdown: a native select's popup never draws over the game. -->
+    <div class="rm-layout-dropdown rm-steward-pick" ng-class="{'rm-layout-dropdown-open': stewardUi.menu}">
+      <button type="button" class="rm-layout-trigger"
+              ng-class="{'rm-layout-trigger-empty': !stewardRow()}"
+              ng-click="stewardUi.menu = !stewardUi.menu">
+        <span class="rm-layout-trigger-label">{{ stewardRow() ? driverName(stewardRow()) : 'Pick a driver…' }}</span>
+        <span class="rm-layout-caret">&#9662;</span>
+      </button>
+      <div class="rm-layout-menu" ng-if="stewardUi.menu">
+        <div class="rm-layout-option"
+             ng-repeat="d in stewardDrivers() track by d.id"
+             ng-class="{'rm-layout-option-active': d.id === stewardUi.pid}"
+             ng-click="stewardPick(d)">
+          {{ driverName(d) }}<span ng-if="d.status === 'finished'"> (home)</span><span ng-if="d.blackFlag != null"> &middot; black flag</span><span ng-if="stewardPenalty(d) > 0"> &middot; +{{ stewardPenalty(d) | number:1 }}s</span><span ng-if="d.status === 'dnf'"> &middot; out, lap {{ leftOnLap(d) }}</span><span ng-if="d.status === 'waiting'"> &middot; not in</span><span ng-if="d.joinOut"> &middot; to the line</span>
+        </div>
+      </div>
+    </div>
+    <input type="number" class="rm-width-num" min="0" max="120" step="1" ng-model="stewardUi.seconds"
+           ng-if="sessionKind === 'race'"
+           placeholder="{{ bf.seconds }}" title="Seconds the stop holds on top of the usual one. Empty: the rule's.">
+    <input type="text" class="rm-steward-reason" maxlength="40" ng-model="stewardUi.reason"
+           ng-if="sessionKind === 'race'"
+           placeholder="Reason (optional)" title="Told to the field and written in the results">
+    <button class="rm-btn rm-btn-mini rm-btn-black" ng-click="steward('black')" ng-if="sessionKind === 'race'"
+            ng-disabled="!stewardCan('black')" title="{{ stewardBlackTitle() }}">Black flag</button>
+    <button class="rm-btn rm-btn-mini" ng-click="steward('clear')" ng-if="sessionKind === 'race'"
+            ng-disabled="!stewardCan('clear')" title="Withdraw this driver's black flag">Clear</button>
+    <!-- RACE CONTROL'S LAP on one driver: a lap back the free pass or laps back
+         did not hand over, or a lap taken. Under a caution a lap given is taken
+         at the tail of the lead lap, as the free pass's is; a lap is taken only
+         under green. Not the distance's +1 / -1 lap above: those are the race's. -->
+    <button class="rm-btn rm-btn-mini" ng-click="stewardLap(1)" ng-if="sessionKind === 'race'"
+            ng-disabled="!stewardCan('lapup')" title="{{ stewardLapTitle(1) }}">Give lap</button>
+    <button class="rm-btn rm-btn-mini" ng-click="stewardLap(-1)" ng-if="sessionKind === 'race'"
+            ng-disabled="!stewardCan('lapdown')" title="{{ stewardLapTitle(-1) }}">Take lap</button>
+    <!-- UNDER A CAUTION: this driver to another place in the frozen order, on
+         their own lap, for the restart. Up and down one place, or to the P
+         typed. The cars passed shift one place the other way. -->
+    <span class="rm-steward-place" ng-if="caution &amp;&amp; sessionKind === 'race'">
+      <button class="rm-btn rm-btn-mini" ng-click="stewardPlace(-1)"
+              ng-disabled="!stewardCan('placeup')" title="Move this driver up one place for the restart">&#9650;</button>
+      <button class="rm-btn rm-btn-mini" ng-click="stewardPlace(1)"
+              ng-disabled="!stewardCan('placedown')" title="Move this driver down one place for the restart">&#9660;</button>
+      <input type="number" class="rm-width-num" min="1" max="200" step="1" ng-model="stewardUi.place"
+             placeholder="P" title="The place to move this driver to, on their own lap">
+      <button class="rm-btn rm-btn-mini" ng-click="stewardPlace(0)"
+              ng-disabled="!stewardCan('place')"
+              title="Move this driver to the place typed, for the restart. Within their own lap: give or take a lap to move between laps. At the green the board goes back to the road, so they must be there by then.">Move to P</button>
+    </span>
+    <!-- RACE CONTROL'S TIME PENALTY: seconds on this driver's race time, or off
+         it (never below none). They join the car's other penalty seconds, so
+         the board, the results and Serve in pits all count them. -->
+    <input type="number" class="rm-width-num" min="0.5" max="600" step="0.5" ng-model="stewardUi.penalty"
+           ng-if="sessionKind === 'race'"
+           placeholder="5" title="Seconds for Add time or Remove time. Empty: 5.">
+    <button class="rm-btn rm-btn-mini" ng-click="stewardTime(1)" ng-if="sessionKind === 'race'"
+            ng-disabled="!stewardCan('time')"
+            title="Add these seconds to this driver's race time as a time penalty">Add time</button>
+    <button class="rm-btn rm-btn-mini" ng-click="stewardTime(-1)" ng-if="sessionKind === 'race'"
+            ng-disabled="!stewardCan('untime')"
+            title="Take these seconds off this driver's time penalties (never below none)">Remove time</button>
+    <button class="rm-btn rm-btn-mini" ng-click="steward('putin')"
+            ng-disabled="!stewardCan('putin')"
+            title="Put this driver in the {{ sessionKind === 'race' ? 'race' : 'session' }}: one who left it (a disconnect, a retirement) with the laps they had, anyone else from lap 1. They need a car. Their {{ sessionKind === 'race' ? 'race' : 'session' }} resumes as they cross the start/finish line, a ghost until then.">Put in</button>
+    <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="stewardUi.confirm = true"
+            ng-if="!stewardUi.confirm &amp;&amp; sessionKind === 'race'" ng-disabled="!stewardCan('dq')"
+            title="Disqualify this driver from the race. A car on track goes to spectate.">Disqualify</button>
+    <span class="rm-race-pending" ng-if="stewardUi.confirm">
+      Disqualify {{ stewardRow() ? driverName(stewardRow()) : 'this driver' }}?
+      <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="steward('dq')">Yes, disqualify</button>
+      <button class="rm-btn rm-btn-mini" ng-click="stewardUi.confirm = false">Cancel</button>
+    </span>
+    <span class="rm-report-for" ng-if="reportPicked()">{{ reportPicked() }}
+      <button class="rm-btn rm-btn-mini" ng-click="revUi.report = null"
+              title="Rule without settling this report">&#10005;</button></span>
+  </div>
+  <!-- AFTER THE RACE: the same rulings on the race as it closed, until the next
+       grid. DQ asks nothing here, unlike above: every one of these has an Undo. -->
+  <div class="rm-steward" ng-if="revShown()">
+    <span class="rm-steward-title">After the race</span>
+    <span ng-if="rev.state === 'provisional' && !revUi.final">
+      <button class="rm-btn rm-btn-mini" ng-click="revOp('more')"
+              title="Five more minutes before the results are final">+5 min</button>
+      <button class="rm-btn rm-btn-mini" ng-click="revUi.final = true"
+              title="End the review now. The next grid, qualifying or Reset does the same.">Make final</button>
+    </span>
+    <span class="rm-race-pending" ng-if="revUi.final">
+      Make these results final?
+      <button class="rm-btn rm-btn-mini rm-btn-start" ng-click="revOp('final')">Yes, final</button>
+      <button class="rm-btn rm-btn-mini" ng-click="revUi.final = false">Cancel</button>
+    </span>
+    <div class="rm-layout-dropdown rm-steward-pick" ng-class="{'rm-layout-dropdown-open': revUi.menu}">
+      <button type="button" class="rm-layout-trigger" ng-class="{'rm-layout-trigger-empty': !revRow()}"
+              ng-click="revUi.menu = !revUi.menu">
+        <span class="rm-layout-trigger-label">{{ revRow() ? revLabel(revRow()) : 'Pick a driver…' }}</span>
+        <span class="rm-layout-caret">&#9662;</span>
+      </button>
+      <div class="rm-layout-menu" ng-if="revUi.menu">
+        <div class="rm-layout-option" ng-repeat="d in rev.drivers track by d.pid"
+             ng-class="{'rm-layout-option-active': d.pid === revUi.pid}" ng-click="revPick(d)">{{ revLabel(d) }}</div>
+      </div>
+    </div>
+    <input type="text" class="rm-steward-reason" maxlength="40" ng-model="revUi.reason"
+           placeholder="Reason (optional)" title="Told to everyone and written in the results">
+    <input type="number" class="rm-width-num" min="0.5" max="600" step="0.5" ng-model="revUi.seconds"
+           placeholder="5" title="Seconds for Add time or Remove time. Empty: 5.">
+    <button class="rm-btn rm-btn-mini" ng-click="revTime(1)" ng-disabled="!revCan('time')"
+            title="Add these seconds to this driver's race time. For a driver who finished.">Add time</button>
+    <button class="rm-btn rm-btn-mini" ng-click="revTime(-1)" ng-disabled="!revCan('untime')"
+            title="Take these seconds off this driver's time penalties (never below none)">Remove time</button>
+    <button class="rm-btn rm-btn-mini" ng-click="revLap(1)" ng-disabled="!revCan('lapup')" ng-if="rev.most !== null"
+            title="Give this driver a lap, up to the most anyone ran">Give lap</button>
+    <button class="rm-btn rm-btn-mini" ng-click="revLap(-1)" ng-disabled="!revCan('lapdown')" ng-if="rev.most !== null"
+            title="Take a lap off this driver">Take lap</button>
+    <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="revRule('dq')" ng-if="!revCan('reinstate')"
+            ng-disabled="!revCan('dq')"
+            title="Disqualify this driver from the finished race. Their lap record from it goes too.">Disqualify</button>
+    <button class="rm-btn rm-btn-mini" ng-click="revRule('reinstate')" ng-if="revCan('reinstate')"
+            title="Take back a disqualification, one from during the race included. A driver sent off the track by it did not finish.">Reinstate</button>
+    <span class="rm-report-for" ng-if="reportPicked()">{{ reportPicked() }}
+      <button class="rm-btn rm-btn-mini" ng-click="revUi.report = null"
+              title="Rule without settling this report">&#10005;</button></span>
+    <div class="rm-rulings" ng-if="rev.rulings.length">
+      <span class="rm-ruling" ng-repeat="r in rev.rulings track by r.n">{{ r.name }} {{ r.what }}, by {{ r.by }}
+        <button class="rm-btn rm-btn-mini" ng-click="revOp('undo', r.n)"
+                title="Take this ruling back, as if it had never been made">Undo</button></span>
+    </div>
+  </div>
+  <!-- REPORTS from drivers, newest first: race control's alone. -->
+  <div class="rm-incidents" ng-if="reportsShown()">
+    <div class="rm-incidents-head">
+      <span class="rm-steward-title">Reports</span>
+      <span>{{ reportsSum() }}</span>
+      <button class="rm-btn rm-btn-mini" ng-if="rev.list.length" ng-click="reportsFold()">{{ revUi.open ? 'Hide' : 'Show' }}</button>
+    </div>
+    <div class="rm-incidents-list" ng-if="revUi.open && rev.list.length">
+    <table class="rm-table">
+      <thead><tr><th></th><th>Lap</th><th>Report</th><th>Contact</th><th>Outcome</th></tr></thead>
+      <tbody>
+        <tr ng-repeat="e in rev.list track by e.n" ng-class="{'rm-incident': e.state === 'open', 'rm-report-done': e.state !== 'open'}">
+          <td class="rm-report-act">
+            <button class="rm-btn rm-btn-mini" ng-click="reportWatch(e)" ng-disabled="!incidentCanWatch()"
+                    title="{{ incidentCanWatch() ? 'Put your camera on ' + e.name : 'Not while you are racing: the camera would leave your car' }}">Watch</button>
+            <button class="rm-btn rm-btn-mini" ng-if="e.state === 'open'" ng-click="reportRuleOn(e)"
+                    ng-class="{'rm-flag-on': revUi.report === e.n}"
+                    title="Pick {{ e.name }} above. The ruling you make there settles this report, and {{ e.by }} is told.">Rule on</button>
+            <button class="rm-btn rm-btn-mini" ng-if="e.state === 'open'" ng-click="revOp('dismiss', e.n)"
+                    title="Settle this report with no ruling. {{ e.by }} is told.">No action</button></td>
+          <td>{{ e.lap || '-' }}</td>
+          <td>{{ e.by }} reports {{ e.name }}<span ng-if="e.after">, after the race</span><div class="rm-incident-why" ng-if="e.note">{{ e.note }}</div></td>
+          <td>{{ e.contact || '-' }}</td>
+          <td>{{ reportOutcome(e) }}</td>
+        </tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+  <!-- CONTACTS: every contact between two cars this race, newest first, and which
+       of them look like incidents (server/RaceManager/incidents.lua). It only
+       lists: the admin decides, with the strip above. Kept past the flag, until
+       the next green. -->
+  <div class="rm-incidents" ng-if="incidentsShown()">
+    <div class="rm-incidents-head">
+      <span class="rm-steward-title">Contacts</span>
+      <span>{{ incidentsSum() }}</span>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': incUi.only}"
+              ng-click="incidentsOnly()"
+              title="Leave out the light contacts that nothing came of, and those one game alone saw">{{ incUi.only ? '&#10003; ' : '' }}Incidents only</button>
+      <button class="rm-btn rm-btn-mini" ng-click="incidentsFold()">{{ incUi.open ? 'Hide' : 'Show' }}</button>
+    </div>
+    <div class="rm-incidents-list" ng-if="incUi.open && incUi.rows.length">
+    <table class="rm-table">
+      <thead><tr><th></th><th>Lap</th><th>Where</th><th>Drivers</th><th>Grade</th><th>Seen by</th><th>Likely cause</th></tr></thead>
+      <tbody>
+        <tr ng-repeat="r in incUi.rows track by r.n" ng-class="{'rm-incident': r.inc, 'rm-incident-unsure': !r.ok}">
+          <td><button class="rm-btn rm-btn-mini" ng-click="incidentWatch(r)" ng-disabled="!incidentCanWatch()"
+                      title="{{ incidentWatchTitle(r) }}">Watch</button></td>
+          <td title="Race time {{ formatRaceTime(r.time) }}">{{ incidentLap(r) }}</td>
+          <td>{{ r.where || '-' }}</td>
+          <td>{{ r.nameA }} and {{ r.nameB }}<div class="rm-incident-why" ng-if="r.why.length">{{ r.why.join(', ') }}</div></td>
+          <td>{{ r.sev }}</td>
+          <td>{{ r.ok ? 'both games' : 'one game' }}</td>
+          <td>{{ incidentCause(r) }}</td>
+        </tr>
+      </tbody>
+    </table>
+    </div>
+  </div>
+
+  <!-- ================= Derby controls (derby mode, admin only) ===========
+       Outside the tab bar for the reason the session controls above are: Form Up,
+       Start and End are what an admin reaches for with a field waiting. -->
+  <div class="rm-controls rm-derby-controls-bar" ng-if="isAdmin && isMode('derby')">
+    <span class="rm-controls-label">Derby
+      <span class="rm-derby-phase rm-derby-phase-{{ derby.phase }}">{{ derbyPhaseLabel() }}</span>
+    </span>
+    <button class="rm-btn rm-btn-grid" ng-click="derbyFormUp()"
+            ng-disabled="derbyActive()"
+            title="Stand every participant on a slot and hold. The derby's Generate Grid.">
+      Form Up
+    </button>
+    <button class="rm-btn rm-btn-start" ng-click="derbyStart()"
+            ng-if="readyUi.confirm !== 'derby'"
+            ng-disabled="derby.phase !== 'forming' || derbyReadyNobody()"
+            title="{{ derbyReadyNobody() ? 'Nobody is ready yet: wait, or press Ready All' : 'Release the field with a 3-2-1 countdown. Form Up first.' }}">Start Derby</button>
+    <span class="rm-ready-sum" ng-if="derbyReadyShown()"
+          ng-class="{'rm-ready-all': derbyReadyCount().ready === derbyReadyCount().total}"
+          title="Drivers on their slot. Anyone not ready at Start Derby sits it out.">
+      Ready {{ derbyReadyCount().ready }}/{{ derbyReadyCount().total }}
+    </span>
+    <button class="rm-btn rm-btn-mini" ng-if="derbyReadyShown() && derbyReadyCount().ready < derbyReadyCount().total && readyUi.confirm !== 'derby'"
+            ng-click="derbyReadyAll()"
+            title="Put every driver who has not pressed Ready on their slot now">Ready All</button>
+    <span class="rm-confirm" ng-if="readyUi.confirm === 'derby'">
+      Start without {{ notReadyNames('derby') }}?
+      <button class="rm-btn rm-btn-mini rm-btn-start" ng-click="readyConfirmStart()">Start anyway</button>
+      <button class="rm-btn rm-btn-mini" ng-click="readyCancelStart()">Wait</button>
+    </span>
+    <button class="rm-btn rm-btn-end" ng-click="derbyEnd()"
+            ng-disabled="derby.phase === 'idle'"
+            title="Abort, end the derby, or reset to setup, depending on the phase.">
+      {{ derby.phase === 'finished' ? 'Reset Derby' : (derby.phase === 'forming' || derby.phase === 'countdown' ? 'Abort Start' : 'End Derby') }}
+    </button>
+    <span class="rm-derby-markers">{{ derby.entrants }} in</span>
+  </div>

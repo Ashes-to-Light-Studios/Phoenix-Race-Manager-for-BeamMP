@@ -1,30 +1,18 @@
--- PhoenixRM: RACE RULES THAT SURVIVE A RESTART, and saved rulesets.
+-- PhoenixRM: RACE RULES THAT SURVIVE A RESTART (Data/rules.json), and saved rulesets
+-- (docs/ARCHITECTURE.md).
 --
--- The rules in the Race, Quali and Grid tabs live in `race`. They used to live
--- nowhere else, so a map switch that restarts the server, a crash and a hot
--- reload all put them back to config.json. Data/rules.json now holds them,
--- written when they change and put back at boot, beside the rulesets an admin
--- saved by name.
+-- A CHANGE IS FOUND, NOT REPORTED: every setter ends in broadcastState, which calls
+-- M.sync, so a setter added later needs no call of its own. Comparisons only: it
+-- runs on the 3 Hz pushes.
 --
--- NOTHING GLOBAL AT FILE SCOPE. "rules" sorts after "main", so BeamMP runs this
--- file on its own after main.lua has loaded it, and a file-scope handler would
--- replace the initialised one. RM_onRules comes from init().
+-- CONFIG.JSON STILL WINS WHERE IT WAS EDITED: a rule whose config.json value has
+-- changed since the file was written (`base`) boots from config.json.
 --
--- A CHANGE IS FOUND, NOT REPORTED. Every setter ends in broadcastState, which
--- calls M.sync: the live rules against what was last written, a write on a
--- difference. The automatic switch-offs (joker on a track with no route, pace
--- lap on a sprint, Reset ending the heats) are caught the same way, and a
--- setter added later needs no call of its own. Comparisons only, so the 3 Hz
--- pushes stay cheap.
---
--- CONFIG.JSON STILL WINS WHERE IT WAS EDITED. The file keeps the defaults it
--- was written against (`base`). A rule whose config.json value has changed
--- since boots from config.json, the rest from the file.
---
--- TRACK RULES FOLLOW THE TRACK. A joker lap needs a joker route and a pace lap
--- a circuit, so both apply only where the loaded track allows them, as the
--- panel's switches do. Custom grid order is never kept: its pins belong to
+-- TRACK RULES FOLLOW THE TRACK: the joker lap and the pace lap apply only where the
+-- loaded track allows them. Custom grid order is never kept: its pins belong to
 -- drivers connected now.
+--
+-- NOTHING GLOBAL AT FILE SCOPE: RM_onRules comes from init().
 
 local M = {}
 local host, race, CFG

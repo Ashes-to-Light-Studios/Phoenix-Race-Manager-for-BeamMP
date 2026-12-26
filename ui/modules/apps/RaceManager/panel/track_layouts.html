@@ -1,0 +1,187 @@
+    <!-- ===== Track layouts: persistent, per-map, server-side ===== -->
+    <div class="rm-layouts">
+      <div class="rm-layouts-left">
+        <div class="rm-layouts-title">Track Layouts <span class="rm-layouts-map" ng-if="layoutMap">{{ mapShown(layoutMap) }}</span></div>
+        <div class="rm-layouts-row">
+          <input type="text" class="rm-layout-name" placeholder="New layout name…" maxlength="40"
+                 ng-model="layoutUi.name">
+          <button class="rm-btn rm-btn-start" ng-click="saveLayout()"
+                  ng-disabled="!routeWaypoints.length || !layoutUi.name"
+                  title="Save what is placed right now as a NEW layout under this name">
+            Save As New
+          </button>
+          <button class="rm-btn rm-btn-grid" ng-click="openExport()"
+                  ng-disabled="!layouts.length"
+                  title="Write saved layouts to this map's .prm.json file to share. Nothing in the file is replaced.">
+            Export…
+          </button>
+        </div>
+        <!-- EXPORT: ticked saved layouts, full copies from the server, merged
+             into <map>.prm.json in this PC's settings/raceManager/layouts. -->
+        <div class="rm-export" ng-if="exportUi.open">
+          <div class="rm-layouts-row">
+            <span class="rm-layouts-map">Tick the layouts to export</span>
+            <button class="rm-btn rm-btn-mini" ng-click="exportAll(true)">All</button>
+            <button class="rm-btn rm-btn-mini" ng-click="exportAll(false)">None</button>
+          </div>
+          <div class="rm-export-list">
+            <label class="rm-export-row" ng-repeat="l in layouts track by l.name">
+              <input type="checkbox" ng-model="exportUi.ticked[l.name]">
+              {{ l.name }} <span class="rm-layouts-map">{{ l.checkpoints.length }} gates</span>
+            </label>
+          </div>
+          <div class="rm-layouts-row">
+            <button class="rm-btn rm-btn-start" ng-click="sendExport()" ng-disabled="!exportCount()"
+                    title="Add them to this map's file. An identical layout already in it is skipped; a different one with the same name goes in as Name (2).">
+              Export {{ exportCount() }}
+            </button>
+            <button class="rm-btn rm-btn-mini" ng-click="exportUi.open = false">Cancel</button>
+          </div>
+        </div>
+        <!-- Open, Overwrite, Delete and Practice work on the layout SELECTED
+             here, so none needs a name typed. Loading from the Layouts menu
+             selects it too: load, adjust, Overwrite. -->
+        <div class="rm-layouts-row">
+          <div class="rm-layout-dropdown" ng-class="{'rm-layout-dropdown-open': layoutDropdownOpen}">
+            <button type="button" class="rm-layout-trigger"
+                    ng-class="{'rm-layout-trigger-empty': !layoutUi.selected}"
+                    ng-click="toggleLayoutDropdown()">
+              <span class="rm-layout-trigger-label">{{ selectedLayoutLabel() }}</span>
+              <span class="rm-layout-caret">▾</span>
+            </button>
+            <div class="rm-layout-menu" ng-if="layoutDropdownOpen">
+              <div class="rm-layout-option"
+                   ng-repeat="l in layouts track by l.name"
+                   ng-class="{'rm-layout-option-active': l.name === layoutUi.selected}"
+                   ng-click="selectLayoutOption(l)">
+                {{ l.name }} ({{ l.checkpoints.length }} gates)
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="rm-layouts-row">
+          <!-- PRIVATE. The counterpart to a row in the Layouts menu: that moves
+               the whole server onto a track, this pulls a copy down to work on
+               and leaves everyone else where they are. It is what lets two
+               admins build on one map at the same time. -->
+          <button class="rm-btn rm-btn-grid" ng-click="editLayout()"
+                  ng-disabled="!layoutUi.selected || !canEdit()"
+                  title="Open the selected layout in YOUR editor only. Nobody else's track changes.">
+            Open in Editor
+          </button>
+          <button class="rm-btn rm-btn-grid" ng-click="overwriteLayout()"
+                  ng-disabled="!routeWaypoints.length || !layoutUi.selected || !canEdit()"
+                  title="Replace the selected layout with what is placed right now">
+            Overwrite
+          </button>
+          <!-- ADMIN ONLY. Every other control in this row can be undone by
+               doing it again; this one cannot. A layout is an evening driven
+               gate by gate and nothing puts a deleted one back, so a moderator
+               does not get the button and the server refuses the event even if
+               they somehow send it. -->
+          <button class="rm-btn rm-btn-end" ng-if="isFullAdmin()" ng-click="deleteLayout()"
+                  ng-disabled="!layoutUi.selected || !canEdit()"
+                  title="Delete the selected layout from the server">
+            Delete
+          </button>
+          <!-- Opening a track for practice is not an edit, so it is NOT behind
+               canEdit(): it changes nothing about the track or any session, only
+               whether a driver may pull it up on their own between sessions. -->
+          <button class="rm-btn rm-btn-mini"
+                  ng-class="{'rm-admin-tab-active': practiceApproved(layoutUi.selected)}"
+                  ng-click="togglePracticeApproval()" ng-disabled="!layoutUi.selected"
+                  title="Let any driver load this track on their own between sessions and be timed on it. Their laps are theirs alone: nothing is scored, reported or saved. Off by default.">
+            Practice: {{ practiceApproved(layoutUi.selected) ? 'OPEN' : 'closed' }}
+          </button>
+        </div>
+        <!-- THE TRACK MAP (trackmap.lua): while this is on, every route driven
+             (the lap, the pit lane, the joker, a branch) is kept for the layout
+             LOADED in this game, not the one selected above. -->
+        <div class="rm-layouts-row">
+          <button class="rm-btn rm-btn-grid" ng-click="trackMapRecord()"
+                  ng-class="{'rm-admin-tab-active': trackMapUi.state !== 'off'}"
+                  ng-disabled="!canEdit() && trackMapUi.state === 'off'"
+                  title="Record the loaded layout's track map, for the Mini-Map app and the broadcast overlay: drive the lap, the pit lane, the joker or a branch, and each is kept when you finish it. Drive one again to redo it. Press again to stop.">
+            {{ trackMapUi.state === 'off' ? 'Record Map' : 'Stop Map' }}
+          </button>
+          <span class="rm-layouts-target"
+                ng-class="{'rm-layouts-target-empty': trackMapUi.state === 'off'}">{{ trackMapLabel() }}</span>
+        </div>
+        <!-- FROM OUTSIDE THE SERVER: shared .prm.json files in this PC's
+             settings/raceManager/layouts, and BeamNG's own races on this map.
+             Opens privately like Open in Editor; nothing reaches the server
+             until Save As New. -->
+        <div class="rm-layouts-row">
+          <div class="rm-layout-dropdown" ng-class="{'rm-layout-dropdown-open': libraryUi.open}">
+            <button type="button" class="rm-layout-trigger"
+                    ng-class="{'rm-layout-trigger-empty': !libraryUi.selected}"
+                    ng-click="toggleLibraryDropdown()" ng-disabled="!canEdit()"
+                    title="Shared layout files for this map, then BeamNG's own time trials, AI races and rally stages">
+              <span class="rm-layout-trigger-label">{{ libraryLabel() }}</span>
+              <span class="rm-layout-caret">▾</span>
+            </button>
+            <div class="rm-layout-menu rm-library-menu" ng-if="libraryUi.open">
+              <div class="rm-layout-option"
+                   ng-repeat="t in libraryUi.tracks track by t.id"
+                   ng-class="{'rm-layout-option-active': t.id === libraryUi.selected}"
+                   ng-click="pickLibrary(t)">
+                {{ t.name }} <span class="rm-layouts-map">{{ libraryDetail(t) }}</span>
+              </div>
+              <div class="rm-layout-option rm-cup-off" ng-if="!libraryUi.tracks.length">
+                {{ libraryUi.loaded ? 'No shared files or stock races for this map' : 'Reading…' }}
+              </div>
+              <div class="rm-layout-option rm-cup-off" ng-if="libraryUi.elsewhere">
+                {{ libraryUi.elsewhere }} shared layout(s) are for other maps
+              </div>
+            </div>
+          </div>
+          <button class="rm-btn rm-btn-grid" ng-click="openLibrary()"
+                  ng-disabled="!libraryUi.selected || !canEdit()"
+                  title="Open it in YOUR editor only. Check it, then Save As New to keep it on this server.">
+            Open
+          </button>
+          <button class="rm-btn rm-btn-grid" ng-click="importLibrary()" ng-disabled="!libraryIsFile()"
+                  title="Add the selected shared layout to the server. Nothing there is replaced: a different layout with the same name is saved as Name (2).">
+            Import
+          </button>
+          <button class="rm-btn rm-btn-mini" ng-click="importAllLibrary()"
+                  title="Add every shared layout for this map to the server, the same way.">
+            Import All
+          </button>
+          <button class="rm-btn rm-btn-mini" ng-click="openLayoutFolder()"
+                  title="Open the folder shared layout files go in. Put downloaded .prm.json files there.">
+            Folder
+          </button>
+        </div>
+        <!-- ITS OWN ROW, because it is not a per-layout action. Open, Overwrite
+             and Delete all act on the layout selected above; this one acts on
+             the whole server and is the only thing here that changes what
+             everybody else can see. Sitting it beside them was what pushed that
+             row past the column width in the first place. -->
+        <div class="rm-layouts-row">
+          <button class="rm-btn rm-btn-end" ng-click="clearEverything()"
+                  ng-disabled="!canEdit()"
+                  title="Unload the race track AND the derby arena for everyone. Saved layouts and arenas are kept.">
+            Clear Everything
+          </button>
+          <span class="rm-layouts-target rm-layouts-target-empty">unloads for everyone</span>
+        </div>
+        <!-- Confirmations live here rather than in a browser dialog: the game's
+             CEF layer cannot draw one over the world (the same reason the layout
+             picker is not a native <select>). -->
+        <div class="rm-layouts-confirm" ng-if="layoutUi.confirm">
+          <div class="rm-layouts-confirm-text">{{ layoutUi.confirm.text }}</div>
+          <div class="rm-layouts-row">
+            <button class="rm-btn rm-btn-end" ng-click="confirmLayoutAction()">{{ layoutUi.confirm.ok }}</button>
+            <button class="rm-btn" ng-click="cancelLayoutAction()">Cancel</button>
+          </div>
+        </div>
+        <div class="rm-layouts-hint">
+          Layouts are stored on the server and only listed for the map currently hosted.
+          A layout carries its checkpoints, the joker route, the pit lane, the branch
+          gates and the starting grid. <strong>Loading</strong> one to race is in the
+          <strong>Layouts</strong> menu, so running a saved race never means opening this editor.
+        </div>
+      </div>
+      <canvas class="rm-preview-canvas" width="200" height="130"></canvas>
+    </div>

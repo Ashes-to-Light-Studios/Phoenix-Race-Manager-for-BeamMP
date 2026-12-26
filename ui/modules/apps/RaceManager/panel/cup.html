@@ -1,0 +1,630 @@
+  <!-- ================= Cup / series points ===============================
+       A championship across several races. Everything past the enable row is
+       hidden until a cup exists, so an admin who does not run one sees a
+       single button and nothing else. The scoring editor is collapsed on top
+       of that: it is twenty-four number fields, and it is set once a season.
+       Standings and the scoring rules both come from the server; nothing here
+       works out a total of its own. -->
+  <div class="rm-cup" ng-if="isAdminTab('cup')">
+    <div class="rm-cup-head">
+      <span class="rm-cup-title">Cup points across races</span>
+      <span class="rm-cup-state" ng-if="cup.enabled">
+        <b>{{ cup.name || 'Unnamed cup' }}</b> · {{ cup.round }} round{{ cup.round === 1 ? '' : 's' }} scored
+      </span>
+      <!-- PAUSED IS NOT ABSENT. Pausing keeps every point; saying "No cup
+           running" over a season's standings is how a pause reads as an end. -->
+      <span class="rm-cup-state rm-cup-paused" ng-if="!cup.enabled && cup.exists">
+        <b>{{ cup.name || 'Unnamed cup' }}</b> · {{ cup.round }} round{{ cup.round === 1 ? '' : 's' }} scored ·
+        <b>PAUSED</b>, points kept
+      </span>
+      <span class="rm-cup-state rm-cup-off" ng-if="!cup.enabled && !cup.exists">No cup running</span>
+    </div>
+
+    <!-- Start / continue. Starting a cup clears any previous one, so the
+         button says so rather than being an innocuous "Start". -->
+    <!-- RESUME FIRST, and on its own row: beside a paused cup, Start New Cup looks
+         like the way back and clears the standings. -->
+    <div class="rm-cup-controls" ng-if="!cup.enabled && cup.exists">
+      <button class="rm-btn rm-btn-start" ng-click="cupSetEnabled(true)"
+              title="Resume scoring. The standings are exactly as you left them.">
+        Resume Scoring
+      </button>
+      <span class="rm-setting-val">
+        Scoring is off: a race finished now scores nothing. Nothing has been lost.
+      </span>
+    </div>
+    <div class="rm-cup-controls" ng-if="!cup.enabled">
+      <input type="text" class="rm-cup-name" maxlength="40" placeholder="Cup name (optional)"
+             ng-model="cupUi.name">
+      <button class="rm-btn rm-btn-grid" ng-click="cupStart()"
+              ng-if="!cup.exists"
+              title="Begin a new cup. Points accumulate from the next race and survive a server restart.">
+        Start New Cup
+      </button>
+      <!-- Behind a confirm once a cup exists, because here it is a delete. -->
+      <button class="rm-btn rm-btn-end" ng-click="cupAskReplace()"
+              ng-if="cup.exists && !cupUi.confirmReplace"
+              ng-disabled="cup.standings.length > 0 && !isFullAdmin()"
+              title="{{ isFullAdmin() || !cup.standings.length ? 'End the paused cup and start a new one. The old standings are kept in a file on the server.' : 'Ending the paused cup needs the admin password.' }}">
+        Start New Cup (ends the paused one)
+      </button>
+      <span class="rm-confirm" ng-if="cup.exists && cupUi.confirmReplace">
+        End "{{ cup.name || 'Unnamed cup' }}" and its {{ cup.standings.length }} scoring driver(s)? A copy is kept on the server.
+        <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="cupStart()">Yes, end it</button>
+        <button class="rm-btn rm-btn-mini" ng-click="cupCancelReplace()">Cancel</button>
+      </span>
+    </div>
+
+    <div class="rm-cup-controls" ng-if="cup.enabled">
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': cup.enabled}"
+              ng-click="cupToggleEnabled()"
+              title="Pause scoring without losing the standings. A race finished while this is off scores nothing.">
+        {{ cup.enabled ? '✓ Scoring' : 'Paused' }}
+      </button>
+      <span class="rm-cup-next">Next race is round {{ cupNextRound() }}</span>
+      <span class="rm-cup-pending" ng-if="cup.pendingQuali">
+        {{ cup.pendingQuali }} qualifying result{{ cup.pendingQuali === 1 ? '' : 's' }} waiting to be banked
+      </span>
+      <button class="rm-btn rm-btn-end" ng-if="!cupUi.confirmReset" ng-click="cupAskReset()"
+              ng-disabled="cup.standings.length > 0 && !isFullAdmin()"
+              title="{{ isFullAdmin() || !cup.standings.length ? 'End the cup and clear its points. The final standings are kept in a file on the server. Display names are not affected.' : 'Ending a cup needs the admin password.' }}">
+        End Cup
+      </button>
+      <span class="rm-confirm" ng-if="cupUi.confirmReset">
+        Clear all {{ cup.standings.length }} standings? A copy is kept on the server.
+        <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="cupReset()">Yes, end it</button>
+        <button class="rm-btn rm-btn-mini" ng-click="cupCancelReset()">Cancel</button>
+      </span>
+    </div>
+
+    <!-- ---- Drivers -------------------------------------------------------
+         Which connection is which driver. An admin decides this: a guest gets
+         a fresh random name on every join, so a returning regular looks
+         exactly like a stranger. A logged-in player, once assigned, is
+         recognized on join by their BeamMP account. -->
+    <div class="rm-cup-controls" ng-if="cup.enabled">
+      <button class="rm-btn rm-btn-mini" ng-click="cupToggleDrivers()">
+        {{ cupUi.showDrivers ? '▾' : '▸' }} Drivers
+      </button>
+      <span class="rm-setting-val">{{ cup.roster.length }} saved · {{ cupHere() }} connected</span>
+      <span class="rm-cup-pending" ng-if="cupUnclaimed()">
+        ⚠ {{ cupUnclaimed() }} unassigned: their points will be kept separately until you assign them
+      </span>
+    </div>
+
+    <div class="rm-cup-scoring" ng-if="cup.enabled && cupUi.showDrivers">
+      <div class="rm-cup-sep">On the server now</div>
+      <div class="rm-cup-hint" ng-if="!cup.connected.length">Nobody is connected.</div>
+      <div class="rm-cup-row" ng-repeat="c in cup.connected track by c.pid">
+        <label title="This connection's BeamMP name">{{ c.guest }}<span class="rm-cup-off" ng-if="c.isGuest"
+               title="Not logged in to BeamMP: assign them again after every reconnect"> (guest)</span><span
+               class="rm-cup-off" ng-if="c.away"
+               title="Disconnected. Listed until the next grid, so their result can still be assigned"> (left)</span></label>
+        <span class="rm-cup-racingas" ng-if="cupConnLabel(c)">racing as <b>{{ cupConnLabel(c) }}</b></span>
+        <span class="rm-cup-racingas rm-cup-off" ng-if="!cupConnLabel(c)">unassigned</span>
+        <!-- Custom menu, not a native <select>: in BeamNG's CEF UI a select
+             popup is a separate OS window that never draws over the game. -->
+        <div class="rm-layout-dropdown rm-cup-picker"
+             ng-class="{'rm-layout-dropdown-open': cupMenuOpen('bind:' + c.pid)}">
+          <button type="button" class="rm-layout-trigger"
+                  ng-class="{'rm-layout-trigger-empty': !cupUi.bindTo[c.pid]}"
+                  ng-click="cupToggleMenu('bind:' + c.pid)">
+            <span class="rm-layout-trigger-label">{{ cupBindLabel(c) }}</span>
+            <span class="rm-layout-caret">▾</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="cupMenuOpen('bind:' + c.pid)">
+            <div class="rm-layout-option" ng-repeat="e in cupFreeEntries(c) track by e.id"
+                 ng-class="{'rm-layout-option-active': e.id === cupUi.bindTo[c.pid]}"
+                 ng-click="cupPickEntry(c, e)">
+              {{ e.name }}<span ng-if="isPlaceholder(e)"> (placeholder)</span>
+            </div>
+            <div class="rm-layout-option rm-cup-off" ng-if="!cupFreeEntries(c).length">
+              No saved drivers are free
+            </div>
+          </div>
+        </div>
+        <button class="rm-btn rm-btn-mini" ng-click="cupApplyBind(c)"
+                ng-disabled="!cupUi.bindTo[c.pid]">Assign</button>
+        <button class="rm-btn rm-btn-mini rm-btn-end" ng-if="c.entryId && !c.away"
+                ng-click="cupUnbind(c)"
+                title="Detach this connection from that driver. The driver, and every point they have, stays.">
+          Unassign
+        </button>
+      </div>
+      <div class="rm-cup-row">
+        <span class="rm-cup-hint">
+          Assigning moves any points this connection has already scored under a
+          placeholder onto the driver you pick. To create a new driver, set a
+          display name on the Admin tab instead.
+        </span>
+      </div>
+
+      <div class="rm-cup-sep">Saved drivers</div>
+      <div class="rm-cup-hint" ng-if="!cup.roster.length">
+        No saved drivers yet. Give someone a display name and they appear here.
+      </div>
+      <div class="rm-cup-ledrow" ng-repeat="e in cup.roster track by e.id">
+        <span class="rm-cup-ledwhy">
+          {{ e.name }}<span class="rm-cup-off" ng-if="isPlaceholder(e)"> (placeholder)</span>
+        </span>
+        <!-- `!= null`, not a truthiness test: BeamMP player ids start at ZERO,
+             so the first player on the server would otherwise read as nobody
+             and their driver would look free to take. -->
+        <span class="rm-cup-ledby" ng-if="e.boundPid != null">connected</span>
+        <span class="rm-cup-ledby" ng-if="e.boundPid == null">last seen as {{ e.guest || '?' }}</span>
+        <span class="rm-cup-ledby" ng-if="e.linked"
+              title="Tied to a BeamMP account: assigned automatically when that player joins. To undo, unassign them while they are connected.">· auto</span>
+        <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="cupForgetDriver(e)"
+                ng-disabled="e.boundPid != null"
+                title="Delete this driver and every cup point they hold. Only available while they are not connected.">✕</button>
+      </div>
+    </div>
+
+    <!-- Scoring rules, collapsed by default. -->
+    <div class="rm-cup-controls" ng-if="cup.enabled">
+      <button class="rm-btn rm-btn-mini" ng-click="cupToggleScoring()">
+        {{ cupUi.showScoring ? '▾' : '▸' }} Scoring
+      </button>
+      <span class="rm-setting-val">
+        Race: {{ cupPresetLabel() }} to P{{ cupScoringDepth() }}<span ng-if="cupQualiEnabled()"> (+quali to P{{ cup.qualiPoints.length }})</span>
+        · Derby: <span ng-if="cupDerbyEnabled()">{{ cupDerbyPresetLabel() }} to P{{ cupDerbyDepth() }}</span><span ng-if="!cupDerbyEnabled()">off</span>
+      </span>
+    </div>
+
+    <div class="rm-cup-scoring" ng-if="cup.enabled && cupUi.showScoring">
+      <div class="rm-cup-sep">Race</div>
+      <div class="rm-cup-row">
+        <label>Preset</label>
+        <div class="rm-layout-dropdown rm-cup-picker"
+             ng-class="{'rm-layout-dropdown-open': cupMenuOpen('race')}">
+          <button type="button" class="rm-layout-trigger" ng-click="cupToggleMenu('race')">
+            <span class="rm-layout-trigger-label">{{ cupPresetPick() }}</span>
+            <span class="rm-layout-caret">▾</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="cupMenuOpen('race')">
+            <div class="rm-layout-option" ng-repeat="p in cup.presets track by p.key"
+                 ng-class="{'rm-layout-option-active': p.key === cupUi.preset}"
+                 ng-click="cupPickPreset('race', p)">{{ p.label }}</div>
+          </div>
+        </div>
+        <button class="rm-btn rm-btn-mini" ng-click="cupApplyPreset()"
+                ng-disabled="!cupUi.preset">Load</button>
+        <!-- Only offered on a system the admin saved. A built-in has no Delete
+             rather than a Delete that refuses. -->
+        <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="cupDeletePreset()"
+                ng-if="cupSelectedIsSaved()"
+                title="Delete this saved scoring system. The built-in presets cannot be deleted.">Delete</button>
+        <span class="rm-cup-hint">Loading a preset fills the table below: edit it afterwards if you like.</span>
+      </div>
+
+      <!-- SAVED POINTS SYSTEMS sit in the same picker as the built-ins, and End Cup
+           does not clear them. -->
+      <div class="rm-cup-row">
+        <label>Save as</label>
+        <input type="text" class="rm-cup-line" ng-model="cupUi.saveName"
+               placeholder="name this scoring system"
+               ng-keydown="$event.keyCode === 13 &amp;&amp; cupSavePreset()">
+        <button class="rm-btn rm-btn-mini" ng-click="cupSavePreset()"
+                ng-disabled="!cupUi.saveName || cupTableEmpty('race')"
+                title="Save the race points table above under this name. Saving over a name you already used replaces it.">Save system</button>
+      </div>
+
+      <!-- TYPE THE TABLE, or nudge the boxes below: same buffer, both ways.
+           Twenty-four spinners are fine for changing one position and
+           miserable for entering a system, and they show you nothing about
+           the SHAPE of what you have typed. A points table is a list of
+           numbers and reads perfectly well as one. -->
+      <div class="rm-cup-row">
+        <label>Race points</label>
+        <input type="text" class="rm-cup-line" ng-model="cupLine.race"
+               ng-change="cupLineChanged('race')"
+               placeholder="25,18,15,12,10,8,6,4,2,1"
+               title="Points for P1 downward, separated by commas. A position past the end of the list scores nothing.">
+        <button class="rm-btn rm-btn-mini" ng-click="cupClearTable('race')"
+                ng-disabled="cupTableEmpty('race')"
+                title="Set every position to zero. Nothing is sent until you press Apply.">Clear</button>
+      </div>
+      <div class="rm-cup-row rm-cup-table-row">
+        <label>Per position</label>
+        <span class="rm-cup-cell" ng-repeat="p in cupPositions track by $index">
+          <span class="rm-cup-pos">P{{ p }}</span>
+          <input type="number" class="rm-cup-num" min="0" max="9999" step="1"
+                 ng-model="cupUi.points[$index]" ng-change="cupSyncLine('race')">
+        </span>
+      </div>
+      <div class="rm-cup-row">
+        <button class="rm-btn rm-btn-mini" ng-click="cupApplyPoints()"
+                ng-disabled="!cupPointsDirty()">Apply race points</button>
+        <span class="rm-cup-hint">A position past the last non-zero entry scores nothing.</span>
+      </div>
+
+      <!-- Race bonuses, filed under the race table they belong to. Generated
+           from the server registry, filtered by discipline. -->
+      <div class="rm-cup-row" ng-repeat="b in cupBonusesFor('race') track by b.key">
+        <label>{{ b.label }}</label>
+        <input type="number" class="rm-cup-num" min="0" max="9999" step="1"
+               ng-model="cupUi.bonus[b.key]">
+        <button class="rm-btn rm-btn-mini" ng-click="cupApplyBonus(b)"
+                ng-disabled="!cupBonusRowDirty(b)">Apply</button>
+        <span class="rm-cup-hint" ng-if="!b.value">Off, pays nothing</span>
+      </div>
+      <div class="rm-cup-row">
+        <label>Fastest lap rule</label>
+        <button class="rm-btn rm-btn-mini rm-btn-toggle"
+                ng-class="{'rm-btn-toggle-on': cup.fastestLapRequiresFinish}"
+                ng-click="cupToggleFlRule()">
+          {{ cup.fastestLapRequiresFinish ? '✓ Must finish' : 'Any driver' }}
+        </button>
+        <span class="rm-cup-hint">Withhold the fastest lap bonus from a driver who did not finish.</span>
+      </div>
+      <!-- A retirement is not always a nil score: plenty of series pay a driver
+           for the place they were running when they stopped. -->
+      <div class="rm-cup-row">
+        <label>DNF scores</label>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': cupDnfIs('none')}"
+                ng-click="cupSetDnfScoring('none')"
+                title="A driver who does not finish scores nothing.">Nothing</button>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': cupDnfIs('classified')}"
+                ng-click="cupSetDnfScoring('classified')"
+                title="Scores for their place in the final classification, which is below everyone who finished.">Classified place</button>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-toggle-on': cupDnfIs('held')}"
+                ng-click="cupSetDnfScoring('held')"
+                title="Scores the place they held when they stopped. Two drivers can share a position.">Place when they stopped</button>
+      </div>
+      <div class="rm-cup-row" ng-if="cupDnfIs('held')">
+        <span class="rm-cup-hint">
+          A retirement from second and a finish in second both score second, which is
+          what this option is for.
+        </span>
+      </div>
+
+      <!-- ---- Derby ------------------------------------------------------
+           A cup can be all races, all derbies or a mixture, so derbies score
+           on a table of their own. -->
+      <div class="rm-cup-sep">Derby</div>
+      <div class="rm-cup-row">
+        <label>Preset</label>
+        <div class="rm-layout-dropdown rm-cup-picker"
+             ng-class="{'rm-layout-dropdown-open': cupMenuOpen('derby')}">
+          <button type="button" class="rm-layout-trigger" ng-click="cupToggleMenu('derby')">
+            <span class="rm-layout-trigger-label">{{ cupDerbyPresetPick() }}</span>
+            <span class="rm-layout-caret">▾</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="cupMenuOpen('derby')">
+            <div class="rm-layout-option" ng-repeat="p in cup.presets track by p.key"
+                 ng-class="{'rm-layout-option-active': p.key === cupUi.derbyPreset}"
+                 ng-click="cupPickPreset('derby', p)">{{ p.label }}</div>
+          </div>
+        </div>
+        <button class="rm-btn rm-btn-mini" ng-click="cupApplyDerbyPreset()"
+                ng-disabled="!cupUi.derbyPreset">Load</button>
+        <span class="rm-cup-hint">Derby position is survival order: the winner, then whoever lasted longest.</span>
+      </div>
+      <!-- TYPE THE TABLE, or nudge the boxes below: same buffer, both ways.
+           Twenty-four spinners are fine for changing one position and
+           miserable for entering a system, and they show you nothing about
+           the SHAPE of what you have typed. A points table is a list of
+           numbers and reads perfectly well as one. -->
+      <div class="rm-cup-row">
+        <label>Derby points</label>
+        <input type="text" class="rm-cup-line" ng-model="cupLine.derby"
+               ng-change="cupLineChanged('derby')"
+               placeholder="25,18,15,12,10,8,6,4,2,1"
+               title="Points for P1 downward, separated by commas. A position past the end of the list scores nothing.">
+        <button class="rm-btn rm-btn-mini" ng-click="cupClearTable('derby')"
+                ng-disabled="cupTableEmpty('derby')"
+                title="Set every position to zero. Nothing is sent until you press Apply.">Clear</button>
+        <button class="rm-btn rm-btn-mini" ng-click="cupCopyFromRace('derby')"
+                title="Copy the race table into this one.">Same as race</button>
+      </div>
+      <div class="rm-cup-row rm-cup-table-row">
+        <label>Per position</label>
+        <span class="rm-cup-cell" ng-repeat="p in cupPositions track by $index">
+          <span class="rm-cup-pos">P{{ p }}</span>
+          <input type="number" class="rm-cup-num" min="0" max="9999" step="1"
+                 ng-model="cupUi.derby[$index]" ng-change="cupSyncLine('derby')">
+        </span>
+      </div>
+      <div class="rm-cup-row">
+        <button class="rm-btn rm-btn-mini" ng-click="cupApplyDerby()"
+                ng-disabled="!cupDerbyDirty()">Apply derby points</button>
+        <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="cupDisableDerby()"
+                ng-disabled="!cupDerbyEnabled()">Turn derby points off</button>
+        <span class="rm-cup-hint">
+          Every driver scores: in a derby, being eliminated is the result, not a failure to produce one.
+        </span>
+      </div>
+      <div class="rm-cup-row" ng-repeat="b in cupBonusesFor('derby') track by b.key">
+        <label>{{ b.label }}</label>
+        <input type="number" class="rm-cup-num" min="0" max="9999" step="1"
+               ng-model="cupUi.bonus[b.key]">
+        <button class="rm-btn rm-btn-mini" ng-click="cupApplyBonus(b)"
+                ng-disabled="!cupBonusRowDirty(b)">Apply</button>
+        <span class="rm-cup-hint" ng-if="!b.value">Off, pays nothing</span>
+        <span class="rm-cup-hint" ng-if="b.value">Only when somebody actually survived.</span>
+      </div>
+
+      <!-- ---- Drag -------------------------------------------------------
+           A drag meeting is a MEETING rather than a race: the field is
+           whoever turned up, the winner made four passes and the driver
+           knocked out first made one. What that is worth beside a ten-lap
+           race is a league's call, so it scores on a table of its own. -->
+      <div class="rm-cup-sep">Drag</div>
+      <div class="rm-cup-row">
+        <label>Preset</label>
+        <div class="rm-layout-dropdown rm-cup-picker"
+             ng-class="{'rm-layout-dropdown-open': cupMenuOpen('drag')}">
+          <button type="button" class="rm-layout-trigger" ng-click="cupToggleMenu('drag')">
+            <span class="rm-layout-trigger-label">{{ cupDragPresetPick() }}</span>
+            <span class="rm-layout-caret">&#9662;</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="cupMenuOpen('drag')">
+            <div class="rm-layout-option" ng-repeat="p in cup.presets track by p.key"
+                 ng-class="{'rm-layout-option-active': p.key === cupUi.dragPreset}"
+                 ng-click="cupPickPreset('drag', p)">{{ p.label }}</div>
+          </div>
+        </div>
+        <button class="rm-btn rm-btn-mini" ng-click="cupApplyDragPreset()"
+                ng-disabled="!cupUi.dragPreset">Load</button>
+        <span class="rm-cup-hint">Drag position is how far up the ladder you got: the winner, then the round you went out in.</span>
+      </div>
+      <div class="rm-cup-row">
+        <label>Drag points</label>
+        <input type="text" class="rm-cup-line" ng-model="cupLine.drag"
+               ng-change="cupLineChanged('drag')"
+               placeholder="25,18,15,12,10,8,6,4,2,1"
+               title="Points for P1 downward, separated by commas. A position past the end of the list scores nothing.">
+        <button class="rm-btn rm-btn-mini" ng-click="cupClearTable('drag')"
+                ng-disabled="cupTableEmpty('drag')"
+                title="Set every position to zero. Nothing is sent until you press Apply.">Clear</button>
+        <button class="rm-btn rm-btn-mini" ng-click="cupCopyFromRace('drag')"
+                title="Copy the race table into this one.">Same as race</button>
+      </div>
+      <div class="rm-cup-row rm-cup-table-row">
+        <label>Per position</label>
+        <span class="rm-cup-cell" ng-repeat="p in cupPositions track by $index">
+          <span class="rm-cup-pos">P{{ p }}</span>
+          <input type="number" class="rm-cup-num" min="0" max="9999" step="1"
+                 ng-model="cupUi.drag[$index]" ng-change="cupSyncLine('drag')">
+        </span>
+      </div>
+      <div class="rm-cup-row">
+        <button class="rm-btn rm-btn-mini" ng-click="cupApplyDrag()"
+                ng-disabled="!cupDragDirty()">Apply drag points</button>
+        <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="cupDisableDrag()"
+                ng-disabled="!cupDragEnabled()">Turn drag points off</button>
+        <span class="rm-cup-hint">
+          Every entrant scores: going out in round one is a result, not a failure to produce one.
+        </span>
+      </div>
+      <div class="rm-cup-row" ng-repeat="b in cupBonusesFor('drag') track by b.key">
+        <label>{{ b.label }}</label>
+        <input type="number" class="rm-cup-num" min="0" max="9999" step="1"
+               ng-model="cupUi.bonus[b.key]">
+        <button class="rm-btn rm-btn-mini" ng-click="cupApplyBonus(b)"
+                ng-disabled="!cupBonusRowDirty(b)">Apply</button>
+        <span class="rm-cup-hint" ng-if="!b.value">Off, pays nothing</span>
+        <span class="rm-cup-hint" ng-if="b.value && b.key === 'dragWin'">Only to the driver who actually took the ladder.</span>
+        <span class="rm-cup-hint" ng-if="b.value && b.key === 'dragLowET'">The quickest single pass of the meeting, whoever made it.</span>
+      </div>
+
+      <div class="rm-cup-sep">Qualifying</div>
+
+      <!-- TYPE THE TABLE, or nudge the boxes below: same buffer, both ways.
+           Twenty-four spinners are fine for changing one position and
+           miserable for entering a system, and they show you nothing about
+           the SHAPE of what you have typed. A points table is a list of
+           numbers and reads perfectly well as one. -->
+      <div class="rm-cup-row">
+        <label>Quali points</label>
+        <input type="text" class="rm-cup-line" ng-model="cupLine.quali"
+               ng-change="cupLineChanged('quali')"
+               placeholder="3,2,1"
+               title="Points for P1 downward, separated by commas. A position past the end of the list scores nothing.">
+        <button class="rm-btn rm-btn-mini" ng-click="cupClearTable('quali')"
+                ng-disabled="cupTableEmpty('quali')"
+                title="Set every position to zero. Nothing is sent until you press Apply.">Clear</button>
+        <button class="rm-btn rm-btn-mini" ng-click="cupCopyFromRace('quali')"
+                title="Copy the race table into this one.">Same as race</button>
+      </div>
+      <div class="rm-cup-row rm-cup-table-row">
+        <label>Per position</label>
+        <span class="rm-cup-cell" ng-repeat="p in cupPositions track by $index">
+          <span class="rm-cup-pos">P{{ p }}</span>
+          <input type="number" class="rm-cup-num" min="0" max="9999" step="1"
+                 ng-model="cupUi.quali[$index]" ng-change="cupSyncLine('quali')">
+        </span>
+      </div>
+      <div class="rm-cup-row">
+        <button class="rm-btn rm-btn-mini" ng-click="cupApplyQuali()"
+                ng-disabled="!cupQualiDirty()">Apply quali points</button>
+        <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="cupDisableQuali()"
+                ng-disabled="!cupQualiEnabled()">Turn quali points off</button>
+        <span class="rm-cup-hint">
+          Scored when qualifying ends and banked by the race that follows, as part of the same round.
+        </span>
+      </div>
+
+    </div>
+
+    <!-- ---- Standings ----------------------------------------------------
+         Three views over the same server-sent numbers. A mixed cup holds a
+         race championship and a derby championship as well as an overall one,
+         and three narrow tables read far better at HUD width than one very
+         wide one. The per-discipline tabs only appear once the cup has
+         actually held events of both kinds - an all-race cup has no reason to
+         offer a derby table. Every figure here comes off the broadcast; the
+         only thing decided locally is which column to show. -->
+    <div ng-if="(cup.enabled || cup.exists) && cup.standings.length">
+      <div class="rm-cup-views" ng-if="cupIsMixed()">
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': cupIsView('combined')}"
+                ng-click="cupSetView('combined')"
+                title="Race and derby points added together">Combined</button>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': cupIsView('race')}"
+                ng-click="cupSetView('race')" title="Races only">Races</button>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': cupIsView('derby')}"
+                ng-click="cupSetView('derby')" title="Derbies only">Derbies</button>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': cupIsView('drag')}"
+                ng-click="cupSetView('drag')" title="Drag meetings only">Drag</button>
+      </div>
+
+      <!-- Combined summary -->
+      <div class="rm-cup-standings" ng-if="!cupIsMixed() || cupIsView('combined')">
+        <div class="rm-cup-strow rm-cup-sthead">
+          <span class="rm-cup-stpos">#</span>
+          <span class="rm-cup-stname">Driver</span>
+          <span class="rm-cup-stnum" title="Events scored">Ev</span>
+          <span class="rm-cup-stnum" title="Wins across every discipline this cup has run">Won</span>
+          <!-- A discipline the cup has never held gets no column: an all-race
+               cup should not carry a Derby column of zeroes. -->
+          <span class="rm-cup-stnum" ng-if="cupHasRaces()" title="Points from races, including qualifying, race bonuses and hit points">Race</span>
+          <span class="rm-cup-stnum" ng-if="cupHasDerbies()" title="Points from derbies, including derby bonuses">Derby</span>
+          <span class="rm-cup-stnum" ng-if="cupHasDrags()" title="Points from drag meetings, including the event win and low ET bonuses">Drag</span>
+          <span class="rm-cup-stnum" title="Manual admin adjustments">Adj</span>
+          <span class="rm-cup-sttotal">Total</span>
+        </div>
+        <!-- No orderBy: the server ranks the combined table last and hands the
+             array over already in that order. An orderBy here would re-sort it
+             on every digest - and a digest runs three times a second while a
+             race is on, for a table that changes once a round. -->
+        <div ng-repeat="s in cup.standings track by s.entryId">
+          <div class="rm-cup-strow">
+            <span class="rm-cup-stpos">{{ s.pos }}</span>
+            <span class="rm-cup-stname">{{ s.name }}</span>
+            <span class="rm-cup-stnum">{{ s.rounds }}</span>
+            <span class="rm-cup-stnum">{{ s.wins }}</span>
+            <span class="rm-cup-stnum" ng-if="cupHasRaces()">{{ s.raceTotal }}</span>
+            <span class="rm-cup-stnum" ng-if="cupHasDerbies()">{{ s.derbyTotal }}</span>
+            <span class="rm-cup-stnum" ng-if="cupHasDrags()">{{ s.dragTotal }}</span>
+            <span class="rm-cup-stnum" ng-class="{'rm-cup-adj': s.adjustPts}">{{ s.adjustPts }}</span>
+            <span class="rm-cup-sttotal">{{ s.total }}</span>
+            <button class="rm-btn rm-btn-mini rm-cup-adjbtn" ng-click="cupOpenAdjust(s)"
+                    title="Adjust this driver's points by hand.">±</button>
+          </div>
+
+          <!-- Adjustment editor for this driver. One open at a time; an inline
+               box on every row would put a text field on every line. -->
+          <div class="rm-cup-adjust" ng-if="cupAdjustOpen(s)">
+            <div class="rm-cup-row">
+              <label>Adjust</label>
+              <input type="number" class="rm-cup-num" step="1" placeholder="±"
+                     ng-model="cupUi.adjustDelta">
+              <input type="text" class="rm-cup-reason" maxlength="60"
+                     placeholder="Reason (shown in the standings)"
+                     ng-model="cupUi.adjustReason">
+              <button class="rm-btn rm-btn-mini" ng-click="cupApplyAdjust(s)"
+                      ng-disabled="!cupAdjustValid()">Apply</button>
+            </div>
+            <div class="rm-cup-row">
+              <span class="rm-cup-hint">Quick:</span>
+              <button class="rm-btn rm-btn-mini" ng-click="cupQuickAdjust(s, -1)">−1</button>
+              <button class="rm-btn rm-btn-mini" ng-click="cupQuickAdjust(s, -5)">−5</button>
+              <button class="rm-btn rm-btn-mini" ng-click="cupQuickAdjust(s, -10)">−10</button>
+              <button class="rm-btn rm-btn-mini" ng-click="cupQuickAdjust(s, 1)">+1</button>
+              <button class="rm-btn rm-btn-mini" ng-click="cupQuickAdjust(s, 5)">+5</button>
+              <button class="rm-btn rm-btn-mini" ng-click="cupQuickAdjust(s, 10)">+10</button>
+            </div>
+            <!-- The ledger. Every adjustment keeps its reason and its author, so
+                 a total can be accounted for and the wrong entry removed rather
+                 than canceled out by another one. -->
+            <div class="rm-cup-ledger" ng-if="s.adjustments.length">
+              <div class="rm-cup-ledrow" ng-repeat="a in s.adjustments track by $index">
+                <span class="rm-cup-leddelta" ng-class="{'rm-cup-adj': a.delta}">{{ a.delta > 0 ? '+' : '' }}{{ a.delta }}</span>
+                <span class="rm-cup-ledwhy">{{ a.reason || 'no reason given' }}</span>
+                <span class="rm-cup-ledby">{{ a.by }}</span>
+                <button class="rm-btn rm-btn-mini rm-btn-end"
+                        ng-click="cupRemoveAdjust(s, $index)"
+                        title="Delete this adjustment rather than cancelling it out.">✕</button>
+              </div>
+            </div>
+            <div class="rm-cup-hint" ng-if="!s.adjustments.length">
+              No manual adjustments for {{ s.name }}.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Races only -->
+      <div class="rm-cup-standings" ng-if="cupIsMixed() && cupIsView('race')">
+        <div class="rm-cup-strow rm-cup-sthead">
+          <span class="rm-cup-stpos">#</span>
+          <span class="rm-cup-stname">Driver</span>
+          <span class="rm-cup-stnum" title="Races scored">Rc</span>
+          <span class="rm-cup-stnum" title="Race wins">Won</span>
+          <span class="rm-cup-stnum" title="Points from finishing positions">Pos</span>
+          <span class="rm-cup-stnum" title="Points from qualifying">Qual</span>
+          <span class="rm-cup-stnum" title="Points from race bonuses">Bonus</span>
+          <span class="rm-cup-stnum" ng-if="cupHitsOn()" title="Points for hits in banger races">Hits</span>
+          <span class="rm-cup-sttotal">Total</span>
+        </div>
+        <div class="rm-cup-strow" ng-repeat="s in cup.standings | orderBy:'racePos' track by s.entryId">
+          <span class="rm-cup-stpos">{{ s.racePos }}</span>
+          <span class="rm-cup-stname">{{ s.name }}</span>
+          <span class="rm-cup-stnum">{{ s.raceRounds }}</span>
+          <span class="rm-cup-stnum">{{ s.raceWins }}</span>
+          <span class="rm-cup-stnum">{{ s.racePts }}</span>
+          <span class="rm-cup-stnum">{{ s.qualiPts }}</span>
+          <span class="rm-cup-stnum">{{ s.raceBonusPts }}</span>
+          <span class="rm-cup-stnum" ng-if="cupHitsOn()">{{ s.raceHitPts || 0 }}</span>
+          <span class="rm-cup-sttotal">{{ s.raceTotal }}</span>
+        </div>
+      </div>
+
+      <!-- Derbies only -->
+      <div class="rm-cup-standings" ng-if="cupIsMixed() && cupIsView('derby')">
+        <div class="rm-cup-strow rm-cup-sthead">
+          <span class="rm-cup-stpos">#</span>
+          <span class="rm-cup-stname">Driver</span>
+          <span class="rm-cup-stnum" title="Derbies scored">Db</span>
+          <span class="rm-cup-stnum" title="Derbies won outright">Won</span>
+          <span class="rm-cup-stnum" title="Points from survival order">Pos</span>
+          <span class="rm-cup-stnum" title="Points from derby bonuses">Bonus</span>
+          <span class="rm-cup-sttotal">Total</span>
+        </div>
+        <div class="rm-cup-strow" ng-repeat="s in cup.standings | orderBy:'derbyPos' track by s.entryId">
+          <span class="rm-cup-stpos">{{ s.derbyPos }}</span>
+          <span class="rm-cup-stname">{{ s.name }}</span>
+          <span class="rm-cup-stnum">{{ s.derbyRounds }}</span>
+          <span class="rm-cup-stnum">{{ s.derbyWins }}</span>
+          <span class="rm-cup-stnum">{{ s.derbyPts }}</span>
+          <span class="rm-cup-stnum">{{ s.derbyBonusPts }}</span>
+          <span class="rm-cup-sttotal">{{ s.derbyTotal }}</span>
+        </div>
+      </div>
+
+      <!-- Drag only -->
+      <div class="rm-cup-standings" ng-if="cupIsMixed() && cupIsView('drag')">
+        <div class="rm-cup-strow rm-cup-sthead">
+          <span class="rm-cup-stpos">#</span>
+          <span class="rm-cup-stname">Driver</span>
+          <span class="rm-cup-stnum" title="Drag meetings scored">Mt</span>
+          <span class="rm-cup-stnum" title="Ladders taken outright">Won</span>
+          <span class="rm-cup-stnum" title="Points from how far up the ladder they got">Pos</span>
+          <span class="rm-cup-stnum" title="Points from the event win and low ET bonuses">Bonus</span>
+          <span class="rm-cup-sttotal">Total</span>
+        </div>
+        <div class="rm-cup-strow" ng-repeat="s in cup.standings | orderBy:'dragPos' track by s.entryId">
+          <span class="rm-cup-stpos">{{ s.dragPos }}</span>
+          <span class="rm-cup-stname">{{ s.name }}</span>
+          <span class="rm-cup-stnum">{{ s.dragRounds }}</span>
+          <span class="rm-cup-stnum">{{ s.dragWins }}</span>
+          <span class="rm-cup-stnum">{{ s.dragPts }}</span>
+          <span class="rm-cup-stnum">{{ s.dragBonusPts }}</span>
+          <span class="rm-cup-sttotal">{{ s.dragTotal }}</span>
+        </div>
+      </div>
+    </div>
+    <div class="rm-cup-hint rm-cup-empty" ng-if="cup.enabled && !cup.standings.length">
+      No points yet. Finish a race and the standings appear here.
+      Points survive Start Quali, Reset, a phase change and a server restart: only
+      <b>End Cup</b> clears them.
+    </div>
+    <div class="rm-cup-hint rm-cup-empty" ng-if="!cup.enabled">
+      A cup adds championship points on top of normal races. With no cup running,
+      races behave exactly as they do today.
+      Points attach to a <b>saved driver</b>, not to a connection. Give everyone a
+      display name before the first round. A player logged in to BeamMP is
+      recognized when they rejoin; a guest gets a new random name each time, so
+      assign them again after a reconnect. The <b>Drivers</b> panel above does both.
+    </div>
+  </div>

@@ -1,0 +1,134 @@
+  <!-- ================= Broadcast feed (everyone) =========================
+       Race data for a stream's overlay (OBS, vMix, a page of your own),
+       served by this game on this PC from what every client already gets:
+       nothing runs on the server, so it works on a rented host. Lua keeps the
+       setting (feed.lua); this panel shows it and asks for changes. -->
+  <div class="rm-records rm-feed rm-pop" ng-if="menu.open === 'feed' && menuShowing()">
+    <div class="rm-mapvote-row">
+      <span class="rm-layouts-hint">{{ feedStatusText() }}</span>
+      <button class="rm-btn rm-btn-mini rm-btn-start" ng-if="!feed.on"
+              ng-disabled="feed.available === false" ng-click="feedToggle()"
+              title="Serve the race on this PC for overlay software. Stays on until you turn it off.">Turn on</button>
+      <button class="rm-btn rm-btn-mini" ng-if="feed.on" ng-click="feedToggle()"
+              title="Close the port. Overlays reading it show 'waiting'.">Turn off</button>
+    </div>
+    <div class="rm-maps-error" ng-if="feed.error">{{ feed.error }}</div>
+    <div class="rm-mapvote-row">
+      <span class="rm-layouts-hint">Port</span>
+      <!-- Text, not type="number": the model is a string, and AngularJS
+           refuses a string in a number box (ngModel:numfmt) and shows it empty. -->
+      <input type="text" inputmode="numeric" maxlength="5" class="rm-login-input rm-feed-port"
+             ng-model="feedUi.port" ng-focus="feedUi.portEditing = true"
+             ng-blur="feedApplyPort()" ng-keydown="$event.keyCode === 13 && feedApplyPort()"
+             title="1024 to 65535. Change it if another program has 8128.">
+      <span class="rm-layouts-hint">Other PCs:</span>
+      <button class="rm-btn rm-btn-mini" ng-if="!feed.lan && !feedUi.lanConfirm" ng-click="feedLanAsk()"
+              title="Let a second streaming PC on your network read the feed">Allow</button>
+      <span class="rm-confirm rm-maps-rename" ng-if="feedUi.lanConfirm && !feed.lan">
+        Other PCs on your network will be able to read the race data, and Windows
+        may ask to let BeamNG through its firewall (allow Private networks). Allow?
+        <button class="rm-btn rm-btn-mini rm-btn-start" ng-click="feedLanSet(true)">Yes, allow</button>
+        <button class="rm-btn rm-btn-mini" ng-click="feedLanCancel()">Cancel</button>
+      </span>
+      <button class="rm-btn rm-btn-mini" ng-if="feed.lan" ng-click="feedLanSet(false)"
+              title="Serve this PC only again">This PC only</button>
+    </div>
+    <div class="rm-feed-urls" ng-if="feed.running">
+      <div class="rm-feed-url" ng-repeat="l in feedLinks track by l.label">
+        <span class="rm-feed-url-label">{{ l.label }}</span>
+        <input type="text" class="rm-login-input rm-feed-url-input" readonly
+               value="{{ l.url }}" ng-click="feedSelect($event)" title="Click to select, then copy">
+      </div>
+    </div>
+    <div class="rm-mapvote-row" ng-if="feed.running">
+      <span class="rm-layouts-hint">The overlay's look:</span>
+      <button class="rm-btn rm-btn-mini rm-btn-start" ng-click="feedOpenStyle()"
+              title="Copies the editor's link to paste into your browser. Keep it off stream.">Copy editor link</button>
+      <span class="rm-layouts-hint" ng-if="feedUi.copied && feedUi.copiedWhat !== 'control'">Copied: paste it into your browser's address bar.</span>
+      <button class="rm-btn rm-btn-mini" ng-click="feedOpenFolder()"
+              title="Where the style and its logos and fonts are kept">Overlay folder</button>
+      <button class="rm-btn rm-btn-mini" ng-click="feedToggleKey()">{{ feedUi.showKey ? 'Hide link' : 'Show link' }}</button>
+      <button class="rm-btn rm-btn-mini" ng-if="!feedUi.newKeyConfirm" ng-click="feedNewKeyAsk()"
+              title="Make a new style key: links you gave out stop working">New key</button>
+      <span class="rm-confirm rm-maps-rename" ng-if="feedUi.newKeyConfirm">
+        Editor links already given out stop working. New key?
+        <button class="rm-btn rm-btn-mini rm-btn-start" ng-click="feedNewKey()">Yes, new key</button>
+        <button class="rm-btn rm-btn-mini" ng-click="feedNewKeyCancel()">Cancel</button>
+      </span>
+    </div>
+    <div class="rm-feed-urls" ng-if="feed.running && feedUi.showKey && feed.urls.style">
+      <div class="rm-feed-url">
+        <span class="rm-feed-url-label">Style editor</span>
+        <input type="text" class="rm-login-input rm-feed-url-input" readonly
+               value="{{ feed.urls.style }}" ng-click="feedSelect($event)" title="Click to select, then copy">
+      </div>
+      <div class="rm-maps-error">
+        This link can change what your stream shows: paste it in your browser,
+        and keep it (and this panel) off stream. New key makes it stop working.
+      </div>
+    </div>
+    <!-- RACE CONTROL (admins): the race-night buttons on a page of their own,
+         for a second screen or a phone while the game spectates. Its own key;
+         off until asked for, because the link can run the race. -->
+    <div class="rm-mapvote-row" ng-if="feed.running && isAdmin">
+      <span class="rm-layouts-hint">Race control page:</span>
+      <button class="rm-btn rm-btn-mini rm-btn-start" ng-if="!feed.control && !feedUi.controlConfirm"
+              ng-click="feedControlAsk()"
+              title="Race control on a page in your browser or phone: the session, flags, steward and rules">Turn on</button>
+      <span class="rm-confirm rm-maps-rename" ng-if="feedUi.controlConfirm && !feed.control">
+        Anyone with its link can run the race as you while this game is logged in. Turn it on?
+        <button class="rm-btn rm-btn-mini rm-btn-start" ng-click="feedSetControl(true)">Yes, turn on</button>
+        <button class="rm-btn rm-btn-mini" ng-click="feedControlCancel()">Cancel</button>
+      </span>
+      <button class="rm-btn rm-btn-mini rm-btn-start" ng-if="feed.control" ng-click="feedCopyControl(false)"
+              title="For a browser on this PC">Copy link</button>
+      <button class="rm-btn rm-btn-mini" ng-if="feed.control && feed.urls.lanControl" ng-click="feedCopyControl(true)"
+              title="For a phone or another PC on your network">Copy network link</button>
+      <span class="rm-layouts-hint" ng-if="feedUi.copied && feedUi.copiedWhat === 'control'">Copied: paste it into a browser.</span>
+      <button class="rm-btn rm-btn-mini" ng-if="feed.control" ng-click="feedToggleControlLink()">{{ feedUi.showControl ? 'Hide link' : 'Show link' }}</button>
+      <button class="rm-btn rm-btn-mini" ng-if="feed.control && !feedUi.newControlKeyConfirm" ng-click="feedNewControlKeyAsk()"
+              title="Make a new race control key: links you gave out stop working">New key</button>
+      <span class="rm-confirm rm-maps-rename" ng-if="feedUi.newControlKeyConfirm">
+        Race control links already given out stop working. New key?
+        <button class="rm-btn rm-btn-mini rm-btn-start" ng-click="feedNewControlKey()">Yes, new key</button>
+        <button class="rm-btn rm-btn-mini" ng-click="feedNewControlKeyCancel()">Cancel</button>
+      </span>
+      <button class="rm-btn rm-btn-mini" ng-if="feed.control" ng-click="feedSetControl(false)"
+              title="Links stop working until you turn it on again">Turn off</button>
+    </div>
+    <div class="rm-feed-urls" ng-if="feed.running && isAdmin && feed.control && feedUi.showControl">
+      <div class="rm-feed-url" ng-if="feed.urls.control">
+        <span class="rm-feed-url-label">This PC</span>
+        <input type="text" class="rm-login-input rm-feed-url-input" readonly
+               value="{{ feed.urls.control }}" ng-click="feedSelect($event)" title="Click to select, then copy">
+      </div>
+      <div class="rm-feed-url" ng-if="feed.urls.lanControl">
+        <span class="rm-feed-url-label">Network</span>
+        <input type="text" class="rm-login-input rm-feed-url-input" readonly
+               value="{{ feed.urls.lanControl }}" ng-click="feedSelect($event)" title="Click to select, then copy">
+      </div>
+      <div class="rm-maps-error">
+        These links can run the race and its rules. Keep them off stream. New key makes them stop working.
+      </div>
+    </div>
+    <!-- THE LEAGUE MANAGER PAGE (feedprlm.lua): sends this PC's results to the
+         league's League Manager from a browser. Only on a server linked to a
+         league that does not go online by itself (prlm.lua). -->
+    <div class="rm-mapvote-row" ng-if="feed.running && isAdmin && prmLeague && !prmLeague.error && !prmLeague.online">
+      <span class="rm-layouts-hint">League Manager page:</span>
+      <button class="rm-btn rm-btn-mini rm-btn-start" ng-click="feedCopyPrlm()"
+              title="Open it in a browser on this PC to send results to {{ prmLeague.league }}">Copy link</button>
+      <span class="rm-layouts-hint" ng-if="feedUi.copied && feedUi.copiedWhat === 'prlm'">Copied: paste it into a browser on this PC.</span>
+      <input type="text" class="rm-login-input rm-feed-url-input" readonly ng-if="feedUi.showPrlm"
+             value="{{ feed.urls.prlm }}" ng-click="feedSelect($event)" title="Click to select, then copy">
+      <span class="rm-layouts-hint">Sends this PC's results to {{ prmLeague.league }}.</span>
+    </div>
+    <div class="rm-cup-hint" ng-if="feed.running && isAdmin && feed.control && !feed.lan">
+      For a phone or another PC, allow Other PCs above: the network link appears here.
+    </div>
+    <div class="rm-cup-hint">
+      Add an overlay link as an OBS Browser Source, or point your own graphics at
+      the JSON. It runs while this game is connected to the server.
+      <span ng-if="isAdmin && !feed.running">Turn it on for a race control page on a second screen or a phone.</span>
+    </div>
+  </div>

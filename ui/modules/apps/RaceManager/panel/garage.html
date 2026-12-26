@@ -1,0 +1,179 @@
+  <!-- ================= Garage list (Module 4: vehicle & setup locking) ==== -->
+  <div class="rm-garage" ng-if="isAdminTab('garage')">
+    <div class="rm-garage-head">
+      <span class="rm-garage-title">Garage: allowed vehicles &amp; setups</span>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': garageEnforce}"
+              ng-click="toggleGarageEnforce()"
+              title="Cars not on this list are deleted. Nobody is exempt, admins included.">
+        {{ garageEnforce ? '✓ Enforcing' : 'Not enforced' }}
+      </button>
+      <span class="rm-garage-count">{{ garage.length }} approved</span>
+    </div>
+    <!-- What a captured entry actually locks. One switch per race, not per car.
+         Model is the loosest: the vehicle and nothing else, for a series that
+         picks the car and leaves the build to the driver. Several allowed
+         builds of the same vehicle are several entries under Parts. -->
+    <div class="rm-garage-mode">
+      <span class="rm-garage-mode-label">Locks</span>
+      <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('garageMode')}">
+        <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('garageMode')">
+          <span class="rm-layout-trigger-label">{{ choiceWord('garageMode', garageMode) }}</span>
+          <span class="rm-layout-caret">&#9662;</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="choiceOpen('garageMode')">
+          <div class="rm-layout-option" ng-repeat="o in choices.garageMode" title="{{ o.tip }}"
+               ng-class="{'rm-layout-option-active': o.v === garageMode}"
+               ng-click="closeChoice(); setGarageMode(o.v)">{{ o.t }}</div>
+        </div>
+      </div>
+      <span class="rm-garage-mode-note">
+        {{ garageMode === 'strict'
+           ? 'Exact tune must match. Paint free.'
+           : (garageMode === 'model'
+              ? 'Model locked. Parts, tuning and paint free.'
+              : 'Tuning and paint free, parts locked.') }}
+      </span>
+    </div>
+    <!-- Nobody is exempt, admins included: an unapproved car is deleted a second or two
+         after it spawns, before there is time to press capture. So the list is built
+         with the switch off, and the panel says so here. -->
+    <div class="rm-garage-warn" ng-if="garageEnforce">
+      Enforcing is ON: unapproved cars are deleted for everyone, admins included.
+      Switch it off to add cars to the list.
+    </div>
+    <div class="rm-garage-controls">
+      <button class="rm-btn" ng-click="openVehicleSelector()"
+              title="Open the game's vehicle selector (the E key) to spawn a car">
+        Vehicle Selector
+      </button>
+      <button class="rm-btn rm-btn-grid" ng-click="whitelistCurrentVehicle()"
+              title="Capture the car you are driving right now and add it to the list">
+        + Whitelist Current Vehicle
+      </button>
+      <button class="rm-btn rm-btn-end" ng-click="clearGarage()" ng-disabled="!garage.length">Clear Garage</button>
+    </div>
+    <!-- SAVED GARAGE SETS. A night that runs two series should not mean
+         whitelisting both fields between them.
+
+         Chips rather than a dropdown, for the reason the layout picker is not a
+         native <select>: CEF never draws an OS popup over the game. A short
+         list of names needs no menu anyway. -->
+    <div class="rm-garage-sets">
+      <div class="rm-garage-mode-label">Garage Sets</div>
+      <div class="rm-garage-controls">
+        <input type="text" class="rm-layout-name" placeholder="New set name…" maxlength="40"
+               ng-model="garageSetUi.name">
+        <button class="rm-btn rm-btn-start" ng-click="saveGarageSet()"
+                ng-disabled="!garageSetUi.name || !garage.length"
+                title="Save the list above under this name, with its Parts/Strict setting">
+          Save Current
+        </button>
+      </div>
+      <div class="rm-garage-controls" ng-if="garageSets.length">
+        <span class="rm-layouts-target" ng-class="{'rm-layouts-target-empty': !garageSetUi.selected}">
+          {{ garageSetUi.selected || 'no set selected' }}
+        </span>
+        <button class="rm-btn rm-btn-grid" ng-click="loadGarageSet()"
+                ng-disabled="!garageSetUi.selected"
+                title="Replace the Garage List with this set. Enforcing is never changed by a load.">
+          Load Set
+        </button>
+        <!-- BUILD A MULTI-CLASS FIELD OUT OF THE SETS ALREADY KEPT. Load one,
+             add the next, and the list is the two of them. Disabled on an empty
+             list only to keep the pair reading as Load-then-Add: the server
+             treats an Add onto nothing as a Load anyway. -->
+        <button class="rm-btn rm-btn-grid" ng-click="addGarageSet()"
+                ng-disabled="!garageSetUi.selected || !garage.length"
+                title="Add this set to the Garage List instead of replacing it. Cars already on the list are not duplicated. Both sets must be the same Parts/Strict mode.">
+          + Add Set
+        </button>
+        <!-- ADMIN ONLY, like deleting a layout. A set is a whole field captured
+             car by car and nothing puts a deleted one back. Clear Garage next to
+             it stays open to a moderator: that empties the live list, which any
+             saved set puts straight back. -->
+        <button class="rm-btn rm-btn-end" ng-if="isFullAdmin()" ng-click="deleteGarageSet()"
+                ng-disabled="!garageSetUi.selected">Delete Set</button>
+      </div>
+      <div class="rm-garage-setlist" ng-if="garageSets.length">
+        <button class="rm-btn rm-btn-mini" ng-repeat="s in garageSets track by $index"
+                ng-class="{'rm-btn-toggle-on': garageSetUi.selected === s}"
+                ng-click="garageSetUi.selected = s">{{ s }}</button>
+      </div>
+      <div class="rm-garage-sets-note">
+        A set stores the cars above and whether the lock is Parts or Strict, so a
+        series comes back exactly as it was set up. Loading one never turns
+        Enforcing on or off, and is refused while a session is running.
+        <b>+ Add Set</b> merges instead of replacing, which is how a multi-class
+        field is built from the sets you already keep: load one class, add the
+        next. Cars already on the list are not added twice, and two sets can only
+        be merged when both are the same Parts/Strict mode, because the two rule
+        cars differently.
+      </div>
+    </div>
+    <!-- THE ANSWER TO THE BUTTON ABOVE. `editorMsg` is the shared admin message
+         channel: every outcome of Whitelist Current Vehicle comes on it, and without
+         this line the button looks dead from this tab. -->
+    <div class="rm-editor-msg" ng-if="editorMsg">{{ editorMsg }}</div>
+    <!-- DISPLAY ONLY. A name to show for the entry; the signatures it is
+         matched on are untouched. -->
+    <div class="rm-garage-controls" ng-if="garageNameUi.index !== null">
+      <span class="rm-layouts-hint">Show {{ garageNameUi.def }} as</span>
+      <input type="text" class="rm-layout-name" maxlength="40" ng-model="garageNameUi.name"
+             ng-keydown="$event.keyCode === 13 && garageNameUi.name && garageRenameSave(false)">
+      <button class="rm-btn rm-btn-mini rm-btn-start" ng-disabled="!garageNameUi.name"
+              ng-click="garageRenameSave(false)">Save</button>
+      <button class="rm-btn rm-btn-mini" ng-if="garageNameUi.custom" ng-click="garageRenameSave(true)"
+              title="Back to {{ garageNameUi.def }}">Default</button>
+      <button class="rm-btn rm-btn-mini" ng-click="garageRenameCancel()">Cancel</button>
+    </div>
+    <div class="rm-garage-list" ng-if="garage.length">
+      <div class="rm-garage-row" ng-repeat="g in garage track by $index">
+        <span class="rm-garage-idx">{{ $index + 1 }}</span>
+        <span class="rm-garage-label"
+              title="{{ g['default'] ? 'Captured as ' + g['default'] : g.label }}">{{ g.label }}</span>
+        <span class="rm-garage-model">{{ g.model }}</span>
+        <!-- The same Take a driver gets, because an admin building a grid wants
+             to be IN one of these cars as often as anybody. Absent on an entry
+             with no car stored behind it: there would be nothing to spawn. -->
+        <button class="rm-btn rm-btn-mini rm-btn-grid" ng-if="g.spawn"
+                ng-click="takeGarageCar(g, true)"
+                title="Replace the car you are in with this one">Take</button>
+        <!-- THE CLASS THIS CAR RUNS IN. On the entry rather than on the driver
+             because a class is a property of the car: set it once here and every
+             driver in that car is scored in it, for every race, with no
+             per-driver bookkeeping. Blank is unclassified, and a list with no
+             class on any entry behaves exactly as it always did. -->
+        <input type="text" class="rm-garage-class" maxlength="12"
+               ng-model="garageClassUi.input[$index]"
+               ng-model-options="{ debounce: { default: 600, blur: 0 } }"
+               ng-change="applyGarageClass($index)"
+               placeholder="class"
+               title="The class this car runs in, e.g. GT3. Leave it blank for a single-class night.">
+        <button class="rm-btn rm-btn-mini" ng-click="garageRenameOpen($index)"
+                title="Give this car a name to show. What it matches is unchanged.">✎</button>
+        <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="removeGarageEntry($index)">✕</button>
+      </div>
+    </div>
+    <!-- Who is in a car the list does not cover. Admins appear here and are
+         never removed from their car, so this is the only place an admin's own
+         unapproved setup is visible before the lights go out.
+
+         NO ADMIN BADGE ON THESE ROWS, on purpose. Which driver is an admin is
+         not on the state broadcast and must not be put there for this: the
+         payload goes to every client, and the panel it would decorate is only
+         drawn for admins anyway. Start Countdown names the exempt ones in the
+         line it sends the admin who pressed it, which is the private channel
+         that question belongs on. -->
+    <div class="rm-garage-bad" ng-if="garageEnforce && garageOffenders().length">
+      <span class="rm-garage-bad-title">Not on the list</span>
+      <div class="rm-garage-bad-row" ng-repeat="d in garageOffenders() track by d.id">
+        <span class="rm-garage-bad-name">{{ d.alias || d.name }}</span>
+      </div>
+    </div>
+    <div class="rm-garage-hint" ng-if="!garage.length">
+      Drive the car you want to allow, then press <b>+ Whitelist Current Vehicle</b>.
+      Repeat for every allowed build, including each engine or parts variant you
+      want to permit. Enforcement only starts once the list has at least one entry
+      and is switched on.
+    </div>
+  </div>

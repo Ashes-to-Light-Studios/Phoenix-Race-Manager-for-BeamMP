@@ -1,20 +1,14 @@
 -- PhoenixRM: RACE CONTROL'S CONTACTS LIST (docs/REFERENCE.md, "Contacts and
--- incidents in race control"). Every contact between two cars in a race: the
--- lap, where on the track, both drivers, how hard, whether both games saw it.
--- Off until an admin turns the rule on; while it is off nothing here runs.
+-- incidents in race control"; docs/ARCHITECTURE.md). Off until an admin turns the
+-- rule on.
 --
 -- A contact is raised to an INCIDENT when it was medium or heavy, or when within
--- incidentSeconds a car in it spun, left the track, stopped, reset or lost a
--- place. With it goes the likely cause and why (contacts.cause).
+-- incidentSeconds a car in it spun, left the track, stopped, reset or lost a place.
 --
--- IT ONLY LISTS. Nothing here penalizes anyone or tells a driver anything: an
--- admin looks and decides. A contact one game alone saw is listed as that, is
--- never an incident, and names no cause.
+-- IT ONLY LISTS: nothing here penalizes anyone or tells a driver anything. A contact
+-- one game alone saw is listed as that, is never an incident, and names no cause.
 --
--- Left out: cautions, red flags, the pace lap, ghosted cars (contacts.lua drops
--- those), and cars not in the race.
---
--- Loaded through race.optional and installed through M.init, like prlm.lua.
+-- The RM_* global is defined in M.init, not at file scope.
 
 local M = {}
 local host, race, contacts

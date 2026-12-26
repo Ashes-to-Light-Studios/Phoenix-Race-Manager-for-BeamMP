@@ -44,7 +44,7 @@ for _, path in ipairs(dofile('tests/lib/modules.lua')('server/RaceManager')) do
   if path ~= 'server/RaceManager/main.lua' then plugin = plugin .. readFile(path) end
 end
 local client = dofile('tests/lib/client_source.lua')
-local ui     = readFile('ui/modules/apps/RaceManager/app.js')
+local ui     = dofile('tests/lib/ui.lua')('ui/modules/apps/RaceManager/app.js')
   .. readFile('ui/modules/apps/RaceManagerLights/app.js')
   .. readFile('ui/modules/apps/RaceManagerMap/app.js')
   .. readFile('ui/modules/apps/RaceManagerTires/app.js')
@@ -361,6 +361,26 @@ do
       'the UI calls raceManager.' .. name .. '(), which nothing on the extension '
         .. 'defines or merges onto M: that button does nothing and says nothing')
   end
+end
+
+-- The panel's parts: app.js and app.html name each one once. A part that is not
+-- named never reaches the game, and one named twice runs twice.
+do
+  local dir = 'ui/modules/apps/RaceManager/'
+  local named = {}
+  for part in (readFile(dir .. 'app.js') .. readFile(dir .. 'app.html')):gmatch('@include (%S+)') do
+    named[part] = (named[part] or 0) + 1
+  end
+  local parts = 0
+  local git = assert(io.popen('git ls-files -co --exclude-standard "' .. dir .. 'panel"'))
+  for path in git:lines() do
+    local part = path:sub(#dir + 1)
+    parts = parts + 1
+    expect(named[part] == 1, part .. ' is named ' .. (named[part] or 0) .. ' times in app.js and app.html')
+    expect(not readFile(path):find('@include', 1, true), part .. ' names a part: only app.js and app.html are joined')
+  end
+  git:close()
+  expect(parts > 20, 'the panel has its parts (' .. parts .. ')')
 end
 
 if fails == 0 then

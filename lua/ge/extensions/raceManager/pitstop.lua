@@ -736,17 +736,13 @@ end
 -- ---------------------------------------------------------------------------
 -- NO REFUEL ON RESET (the server's resetRefuel off)
 -- ---------------------------------------------------------------------------
--- BeamNG's reset puts the tanks back to the car's starting fuel, so with the
--- rule off a reset (either reset mode, and one refused past the allowance,
--- which still reset the car) would be a free refill. The car's tanks are read
--- every PIT_FUEL_EVERY during a session (D.READ, answered on M.onPitRead),
--- and after a reset of ours the last read goes back in, sent for REFUEL_HOLD
--- seconds for whenever the reset lands. Reads in that window may be of the
--- refilled car and are not kept. Outside the pits fuel only goes down, so a
--- read REFUEL_JUMP above the last one is a refill the hook missed (a read that
--- landed after the reset), and the last read goes back in as well. A pit stop
--- does its own fuel: nothing here runs during one, and the read after it is
--- the new level.
+-- BeamNG's reset puts the starting fuel back, so the tanks are read every
+-- PIT_FUEL_EVERY during a session (D.READ, answered on M.onPitRead) and after a
+-- reset the last read goes back in, sent for REFUEL_HOLD seconds for whenever the
+-- reset lands. Reads in that window may be of the refilled car and are not kept.
+-- Fuel only goes down outside the pits, so a read REFUEL_JUMP above the last is a
+-- refill the hook missed, and the last read goes back in as well. A pit stop does
+-- its own fuel: nothing here runs during one.
 
 function refuel.on()
   return session.resetRefuel == false and (sessionRunning() or session.phase == 'countdown')

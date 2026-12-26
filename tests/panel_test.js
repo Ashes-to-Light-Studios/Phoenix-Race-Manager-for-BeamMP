@@ -1,0 +1,440 @@
+// The panel's controller, run (tests/lib/panel.js): what the server's messages
+// do to it, and what its buttons send to the game. The template is only checked
+// for the functions it calls. From the repo root: node tests/panel_test.js
+
+const mount = require('./lib/panel.js');
+const { check, same, done } = require('./lib/check.js')('panel_test');
+
+const EVENTS = Object.keys(mount().handlers).filter((n) => n !== '$destroy');
+
+// An admin's panel, logged in.
+function admin(role) {
+  const p = mount();
+  p.emit('RaceManagerAuth', { success: true, role: role || 'admin' });
+  return p;
+}
+const car = (id, status, more) => Object.assign({ id, name: 'Car ' + id, status, position: id }, more);
+const sentBy = (p, fn) => { const n = p.sent.length; fn(); return p.sent.slice(n); };
+
+// ---------------------------------------------------------------------------
+// Opening, and the template
+// ---------------------------------------------------------------------------
+{
+  const p = mount();
+  check(p.sent.some((s) => s.includes('extensions.load("raceManager"); raceManager.requestState()')),
+    'opening loads the client and asks for the state');
+  check(!p.scope.isAdmin && !p.scope.showLogin, 'nobody is an admin, and no login is in the way');
+
+  const html = p.template();
+  const code = [...html.matchAll(/ng-[\w-]+="([^"]*)"/g), ...html.matchAll(/\{\{([\s\S]*?)\}\}/g)]
+    .map((m) => m[1].replace(/&#39;/g, "'").replace(/'(?:\\.|[^'])*'/g, "''"));
+  const called = new Set();
+  code.forEach((c) => { for (const m of c.matchAll(/(?<![\w.$'])([A-Za-z_]\w*)\s*\(/g)) called.add(m[1]); });
+  called.delete('in');   // ng-repeat="x in (...)"
+  check(called.size > 500, 'the template calls functions (' + called.size + ')');
+  same([...called].filter((n) => typeof p.scope[n] !== 'function'), [],
+    'every function the template calls is on the scope: a button without one does nothing');
+}
+
+// ---------------------------------------------------------------------------
+// Tags. A browser says nothing about one left open: it closes it at the end of
+// the block, and everything after it goes where it goes.
+// ---------------------------------------------------------------------------
+{
+  const PANEL = 'ui/modules/apps/RaceManager/panel/';
+  const VOID = new Set(['input', 'br', 'hr', 'img']);
+  // Every tag with the ones it stands in: { tag, attrs, line, inside, wrong }.
+  const walk = (html) => {
+    const open = [], tags = [];
+    const code = html.replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ' '));
+    let wrong = null;
+    for (const m of code.matchAll(/<(\/?)([a-zA-Z][\w-]*)((?:"[^"]*"|'[^']*'|[^'">])*)>/g)) {
+      const at = { tag: m[2].toLowerCase(), attrs: m[3], line: code.slice(0, m.index).split('\n').length };
+      if (m[1]) {
+        const last = open.pop();
+        if (!last || last.tag !== at.tag) {
+          wrong = wrong || '</' + at.tag + '> on line ' + at.line + ' closes '
+            + (last ? '<' + last.tag + '> from line ' + last.line : 'nothing');
+        }
+        continue;
+      }
+      at.inside = open.slice();
+      tags.push(at);
+      if (!VOID.has(at.tag) && !m[3].endsWith('/')) open.push(at);
+    }
+    return { tags, wrong: wrong || (open.length ? '<' + open[0].tag + '> from line ' + open[0].line + ' is left open' : null) };
+  };
+  const parts = require('fs').readdirSync(PANEL).filter((f) => f.endsWith('.html'));
+  check(parts.length > 20, 'the template has parts (' + parts.length + ')');
+  for (const f of parts) same(walk(require('fs').readFileSync(PANEL + f, 'utf8')).wrong, null, f + ' closes every tag it opens');
+
+  // The timing row is up only while a clock runs, so nothing else may be in it.
+  for (const [f, name] of [['driverbar.html', 'the driver bar'], ['header.html', 'the header']]) {
+    const { tags } = walk(require('fs').readFileSync(PANEL + f, 'utf8'));
+    const inTiming = (t) => t.inside.some((o) => /class="rm-timing"/.test(o.attrs));
+    const buttons = tags.filter((t) => ['button', 'input'].includes(t.tag));
+    check(tags.some((t) => /class="rm-timing"/.test(t.attrs)) && buttons.length > 5, name + ' has a timing row and buttons');
+    same(buttons.filter(inTiming).length, 0, name + ': no button or slider is in the timing row');
+    check(tags.some((t) => /class="rm-bar-corner"/.test(t.attrs) && !inTiming(t)), name + ': nor is its corner');
+    check(tags.some((t) => /class="rm-laptime"/.test(t.attrs) && inTiming(t)), name + ': the lap time is');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// The driver's view paints nothing behind itself, so each row that may show there
+// (menu.css puts those second) needs the board's width and a background.
+// ---------------------------------------------------------------------------
+{
+  const css = (f) => [...require('fs').readFileSync('ui/modules/apps/RaceManager/panel/' + f, 'utf8')
+    .replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    .map((m) => ({ on: m[1].split(',').map((s) => s.trim()), body: m[2] }));
+  const second = css('menu.css').filter((r) => /(^|\s)order: 2;/.test(r.body)).flatMap((r) => r.on)
+    .map((s) => s.replace('.rm-root > ', ''))
+    .filter((s) => s !== '.rm-update-ask');   // full admins only, who never have this view
+  check(second.includes('.rm-login') && second.length > 8, 'the rows are found (' + second.length + ')');
+  const bar = css('driverbar.css');
+  const minimal = (row, what) => bar.some((r) => r.on.includes('.rm-minimal ' + row) && what.test(r.body));
+  same(second.filter((row) => !minimal(row, /width: var\(--rm-lb-width/)), [], 'every one is as wide as the board');
+  // A flag band has its own.
+  same(second.filter((row) => row !== '.rm-flagband' && !minimal(row, /background-image:[^;]*--rm-panel-bg/)), [],
+    'and has the bar\'s background');
+  check(!minimal('.rm-flagband', /background/), 'which is not painted over a flag band');
+}
+
+// ---------------------------------------------------------------------------
+// Nothing the game sends breaks the panel. An empty Lua list arrives as {}.
+// ---------------------------------------------------------------------------
+for (const name of EVENTS) {
+  for (const data of [undefined, null, {}]) {
+    let why = null;
+    try { const p = mount(); p.emit(name, data); p.tick(1000); } catch (e) { why = e.message; }
+    same(why, null, name + ' with ' + JSON.stringify(data));
+  }
+}
+{
+  const p = mount();
+  p.emit('RaceManagerUpdate', { phase: 'racing', drivers: {} });
+  check(Array.isArray(p.scope.drivers) && p.scope.drivers.length === 0, 'no drivers, sent as {}, is an empty list');
+  p.emit('RaceManagerLayouts', { layouts: {}, map: 'italy' });
+  check(Array.isArray(p.scope.layouts), 'and so is no layouts');
+}
+
+// ---------------------------------------------------------------------------
+// Logging in
+// ---------------------------------------------------------------------------
+{
+  const p = mount();
+  p.scope.openLogin();
+  p.scope.authUi.password = 'secret';
+  p.call('login');
+  check(p.last().endsWith("raceManager.login('secret')"), 'Login sends the password');
+  p.emit('RaceManagerAuth', { success: false, wait: 60 });
+  check(p.scope.authError && !p.scope.isAdmin && p.scope.showLogin, 'a wrong one is said, and the login stays up');
+  same(p.scope.authWait, '60 seconds', 'with how long the login is locked');
+  p.emit('RaceManagerAuth', { success: false, wait: 900 });
+  same(p.scope.authWait, '15 minutes', 'in minutes once it is long');
+  p.emit('RaceManagerAuth', { success: true, role: 'moderator' });
+  check(p.scope.isAdmin && p.scope.isModerator() && !p.scope.isFullAdmin(), 'a moderator is an admin, not a full one');
+  check(p.scope.authUi.password === '' && !p.scope.showLogin && !p.scope.authError, 'the box is emptied and closed');
+  p.emit('RaceManagerAuth', { success: false, lapsed: true });
+  check(!p.scope.isAdmin && p.scope.showLogin && !p.scope.authError, 'a lapsed login asks again and blames nobody');
+  p.emit('RaceManagerAuth', { success: true });
+  check(p.scope.isFullAdmin(), 'no role is a full admin (offline, or an older server)');
+  p.call('logout');
+  check(!p.scope.isAdmin && p.last() === 'raceManager.logout()', 'Log out does both halves');
+}
+
+// ---------------------------------------------------------------------------
+// Typed text reaches Lua as one string, whatever is in it
+// ---------------------------------------------------------------------------
+// The strings in a line of Lua, or null when it does not read as Lua.
+function luaStrings(code) {
+  const out = [];
+  let rest = '';
+  for (let i = 0; i < code.length; i++) {
+    const q = code[i];
+    if (q !== "'" && q !== '"') { rest += q; continue; }
+    let s = '';
+    for (i++; code[i] !== q; i++) {
+      if (i >= code.length || code[i] === '\n') return null;
+      if (code[i] === '\\') i++;
+      s += code[i];
+    }
+    out.push(s);
+  }
+  return rest.includes('\\') ? null : out;
+}
+{
+  const NASTY = "O'Neil \"x\" ') os.exit() --\\";
+  const p = admin();
+  p.emit('RaceManagerRoute', { waypoints: [{ x: 0, y: 0, z: 0 }], editing: true });
+  p.emit('RaceManagerMaps', { phase: 'idle', list: [{ name: NASTY, label: NASTY }] });
+  p.emit('RaceManagerCup', { cupEnabled: true, cupExists: true });
+  const boxes = {
+    'the login': () => { p.scope.authUi.password = NASTY; p.call('login'); },
+    'the admin password': () => { p.scope.authUi.newPassword = NASTY; p.call('changePassword'); },
+    'the moderator password': () => { p.scope.authUi.newModPassword = NASTY; p.call('changeModPassword'); },
+    'an account name': () => { p.scope.authUi.accountName = NASTY; p.call('accountAdd', 'admins'); },
+    'a layout to load': () => { p.scope.layoutUi.selected = NASTY; p.call('loadLayout'); },
+    'a layout to edit': () => { p.scope.layoutUi.selected = NASTY; p.call('editLayout'); },
+    'a layout to delete': () => {
+      p.scope.layoutUi.selected = NASTY; p.call('deleteLayout'); p.call('confirmLayoutAction');
+    },
+    'a points system': () => { p.scope.cupUi.saveName = NASTY; p.call('cupSavePreset'); },
+    'a map': () => { p.call('mapsPick', { name: NASTY }); p.call('mapsSwitch'); },
+    'a car class': () => { p.scope.garageClassUi.input[0] = NASTY; p.call('applyGarageClass', 0); }
+  };
+  for (const [what, press] of Object.entries(boxes)) {
+    const sent = sentBy(p, press);
+    const strings = sent.length ? luaStrings(sent[sent.length - 1]) : null;
+    check(strings !== null && strings.includes(NASTY), what + ' arrives as typed: ' + sent[sent.length - 1]);
+  }
+  p.scope.cupUi.name = "O'Neil \"x\"";
+  p.call('cupStart');
+  same(luaStrings(p.last()), ["O'Neil x"], 'a cup name loses its double quotes');
+  p.scope.cupUi.name = 'Winter \\';
+  p.call('cupStart');
+  same(luaStrings(p.last()), ['Winter \\'], 'and one that ends in a backslash still arrives');
+}
+
+// ---------------------------------------------------------------------------
+// Race and Spectate: not offered to a driver still in a derby, who is refused
+// ---------------------------------------------------------------------------
+{
+  const p = mount();
+  const derby = (derbyPhase, status) => p.emit('RaceManagerDerby',
+    { derbyPhase, players: [car(1, 'alive'), car(2, status)], boundary: {} });
+  p.emit('RaceManagerUpdate', { phase: 'waiting', myPid: 2, drivers: [] });
+  check(p.scope.entryOpen(), 'between sessions a driver can sit out');
+  derby('forming', 'alive');
+  check(!p.scope.entryOpen(), 'not from the derby grid');
+  derby('running', 'alive');
+  check(!p.scope.entryOpen(), 'nor while they are in it');
+  derby('running', 'demolished');
+  check(p.scope.entryOpen(), 'but once they are out of it, for the next');
+  derby('idle', 'alive');
+  check(p.scope.entryOpen(), 'and when it is over');
+  p.emit('RaceManagerUpdate', { phase: 'racing', myPid: 2, drivers: [] });
+  check(!p.scope.entryOpen(), 'and never during a race');
+}
+
+// ---------------------------------------------------------------------------
+// A race, from the grid to the flag
+// ---------------------------------------------------------------------------
+{
+  const p = admin();
+  same(sentBy(p, () => p.call('generateGrid')), ['raceManager.generateGrid()'], 'Generate Grid');
+  const grid = (...status) => p.emit('RaceManagerUpdate', { phase: 'grid', readyCheck: true, totalLaps: 5,
+    drivers: status.map((s, i) => car(i + 1, s)) });
+
+  grid('called', 'called');
+  check(p.scope.readyNobody(), 'nobody is ready');
+  grid('gridded', 'called');
+  same(p.scope.readyCount(), { ready: 1, total: 2 }, 'one of two is ready');
+  same(sentBy(p, () => p.call('startCountdown')), [], 'starting without somebody asks first');
+  same(p.scope.readyUi.confirm, 'countdown', 'which start it was is remembered');
+  same(sentBy(p, () => p.call('readyConfirmStart')), ['raceManager.startCountdown()'], 'and yes starts it');
+  grid('gridded', 'gridded');
+  same(sentBy(p, () => p.call('startRace')), ['raceManager.startRace()'], 'with everyone ready it just starts');
+
+  p.emit('RaceManagerCountdown', { count: 3 });
+  p.emit('RaceManagerUpdate', { phase: 'racing', totalLaps: 5, flag: 'yellow', drivers: [car(1, 'racing'), car(2, 'dnf')] });
+  same([p.scope.phase, p.scope.flag], ['racing', 'yellow'], 'the phase and the flag follow the server');
+  p.emit('RaceManagerUpdate', { phase: 'racing', totalLaps: 5, flag: 'purple', drivers: [] });
+  same(p.scope.flag, 'green', 'a flag it does not know is green');
+  p.emit('RaceManagerUpdate', { phase: 'racing', totalLaps: 5, drivers: [car(1, 'racing'), car(2, 'waiting', { unlisted: true })] });
+  same([p.scope.drivers.length, p.scope.notInField.length, p.scope.everyDriver.length], [1, 1, 2],
+    'a driver left off the grid is on no board, and still on the admin list');
+}
+
+// ---------------------------------------------------------------------------
+// Settings boxes: sent as typed, never half typed, never typed over
+// ---------------------------------------------------------------------------
+{
+  const p = admin();
+  const update = (more) => p.emit('RaceManagerUpdate', Object.assign({ phase: 'waiting', drivers: {}, totalLaps: 5 }, more));
+  update();
+  p.scope.settingsUi.laps = 12;
+  same(sentBy(p, () => p.call('applyRaceLimits')), ['raceManager.setRaceLimits(12, 0, "laps")'], 'a lap race has no clock');
+  update();
+  same(p.scope.settingsUi.laps, 12, 'a broadcast with the old value leaves the box alone');
+  update({ totalLaps: 20 });
+  same(p.scope.settingsUi.laps, 20, 'a value that moved on the server is shown');
+  p.scope.settingsUi.laps = '';
+  same(sentBy(p, () => p.call('applyRaceLimits')), [], 'an empty box is still being typed in');
+  p.scope.settingsUi.laps = 20;
+  p.scope.settingsUi.raceMins = 2.5;
+  same(sentBy(p, () => p.call('setRaceLimitMode', 'timed')), ['raceManager.setRaceLimits(20, 150, "timed")'],
+    'switching to a timed race sends the clock at once, in seconds');
+  p.scope.settingsUi.raceMins = '';
+  same(sentBy(p, () => p.call('applyRaceLimits')), [], 'and an empty clock is not a lap race');
+
+  p.scope.settingsUi.resets = -7;
+  same(sentBy(p, () => p.call('applyMaxResets')), ['raceManager.setMaxResets(-1)'], 'any negative is unlimited resets');
+  p.scope.settingsUi.resets = '';
+  same(sentBy(p, () => p.call('applyMaxResets')), [], 'an empty resets box sends nothing');
+
+  p.scope.settingsUi.cpSkipWarnings = '';
+  same(sentBy(p, () => p.call('applyCpSkip')), [], 'one empty box holds the whole skip rule back');
+  const on = sentBy(p, () => p.call('toggleCpSkip'));
+  check(on.length === 1 && on[0].startsWith('raceManager.setCheckpointSkip(true, 1, '),
+    'but its switch works, with the value the server has: ' + on[0]);
+}
+
+// ---------------------------------------------------------------------------
+// Race control
+// ---------------------------------------------------------------------------
+{
+  const p = admin();
+  const field = (rows, more) => p.emit('RaceManagerUpdate', Object.assign(
+    { phase: 'racing', sessionKind: 'race', totalLaps: 9, drivers: rows, bf: { seconds: 10, laps: 3, stalls: 2 } }, more));
+  field([car(7, 'racing', { currentLap: 3 }), car(8, 'dnf'), car(9, 'dnf', { away: true })]);
+  same(p.scope.stewardDrivers().map((d) => d.id), [7, 8], 'racing, or out and still here: not one who left');
+  same(sentBy(p, () => p.call('steward', 'black')), [], 'nothing is sent with no driver picked');
+  p.call('stewardPick', p.scope.drivers[0]);
+  p.scope.stewardUi.reason = "It's on camera";
+  const black = sentBy(p, () => p.call('steward', 'black'));
+  check(black.length === 1 && black[0].startsWith("raceManager.steward(7, 'black', ") && black[0].includes("'It\\'s on camera'"),
+    'a black flag names the driver and the reason: ' + black[0]);
+  p.scope.stewardUi.penalty = 5000;
+  const time = sentBy(p, () => p.call('stewardTime', 1));
+  check(time.length === 1 && time[0].startsWith('raceManager.stewardTime(7, 600, '), 'ten minutes is the most at once: ' + time[0]);
+  same(sentBy(p, () => p.call('stewardTime', -1)), [], 'no time to take off a driver with no penalty');
+  field([car(7, 'racing', { currentLap: 3 })], { bf: { seconds: 10, laps: 3, stalls: 0 } });
+  check(!p.scope.stewardCan('black'), 'no black flag on a track with nowhere to serve it');
+  field([car(8, 'racing')]);
+  same(sentBy(p, () => p.call('steward', 'dq')), [], 'nothing is sent for a driver who has gone');
+}
+
+// ---------------------------------------------------------------------------
+// After the race
+// ---------------------------------------------------------------------------
+{
+  const p = admin();
+  p.emit('RaceManagerUpdate', { phase: 'finished', sessionKind: 'race', drivers: [car(1, 'finished'), car(2, 'finished')] });
+  p.emit('RaceManagerReview', { minutes: 5, state: 'provisional', most: 5, rulings: {}, list: {}, drivers: [
+    { pid: 1, name: 'Ann', status: 'finished', place: 1, laps: 5, pen: 0 },
+    { pid: 2, name: 'Bob', status: 'finished', place: 2, laps: 4, pen: 5 }] });
+  check(p.scope.revShown(), 'the strip is up');
+  same(p.scope.rev.drivers.map(p.scope.revLabel), ['P1 Ann', 'P2 Bob \u00B7 +5.0s'], 'each with their place and penalty');
+  p.call('revPick', p.scope.rev.drivers[0]);
+  check(!p.scope.revCan('lapup') && !p.scope.revCan('untime') && p.scope.revCan('lapdown'),
+    'the winner has every lap and no penalty to take off');
+  p.scope.revUi.reason = 'jump start';
+  p.scope.revUi.seconds = '';
+  const five = sentBy(p, () => p.call('revTime', 1));
+  check(five.length === 1 && five[0].startsWith("raceManager.stewardTime(1, 5, 'jump start'"),
+    'an empty box adds 5 seconds: ' + five[0]);
+  p.call('revPick', p.scope.rev.drivers[1]);
+  same(p.scope.revUi.reason, '', "one driver's reason is not the next one's");
+  check(p.scope.revCan('lapup') && p.scope.revCan('untime'), 'a lap down and penalized: both can be put right');
+  same(sentBy(p, () => p.call('revOp', 'undo', 3)), ["raceManager.reviewOp('undo', 3)"], 'Undo names the ruling');
+  same(sentBy(p, () => p.call('revOp', 'final')), ["raceManager.reviewOp('final', nil)"], 'Make final');
+}
+
+// ---------------------------------------------------------------------------
+// Notices: the flag first, one at a time, none lost to a flood
+// ---------------------------------------------------------------------------
+{
+  const p = mount();
+  const say = (kind, msg) => p.emit('RaceManagerNotice', { kind, msg });
+  const up = () => p.scope.notice && p.scope.notice.msg;
+  say('grid', 'one'); say('grid', 'two');
+  same(up(), 'one', 'the first stays up');
+  p.tick(9000);
+  same(up(), 'two', 'then the next, when its time is over');
+  p.tick(300);
+  say('flag', 'CAUTION');
+  same([up(), !!p.scope.band], ['CAUTION', true], 'a flag goes over it, on the band');
+  say('flag', 'GREEN');
+  same(up(), 'GREEN', 'and only the latest flag is shown');
+  p.tick(4500);
+  same(up(), 'two', 'what it covered too soon to be read comes back');
+  p.tick(300);
+  check(!p.scope.band, 'and the band has gone');
+  p.tick(9000);
+  same(up(), null, 'nothing is left up');
+
+  for (let i = 0; i < 30; i++) say('grid', 'spin ' + i);
+  say('session', 'heat');
+  same(up(), 'heat', 'a flood does not bury what matters');
+  p.tick(9000 * 40);
+  same(up(), null, 'and it runs out');
+}
+
+// ---------------------------------------------------------------------------
+// The driver's own clock
+// ---------------------------------------------------------------------------
+{
+  const p = mount();
+  p.emit('RaceManagerLapTime', { running: true, elapsed: 10, lap: 2 });
+  p.tick(200);
+  same(p.scope.lapElapsed().toFixed(1), '10.2', 'it runs between two readings');
+  p.emit('RaceManagerLapDone', { lapTime: 61.2345, lap: 2, delta: -0.5 });
+  check(p.scope.lapHolding(), 'a lap time is held');
+  same(p.scope.formatLap(p.scope.lapHold.lapTime), '1:01.234', 'to the thousandth');
+  p.tick(3200);
+  check(!p.scope.lapHolding(), 'for three seconds');
+  p.emit('RaceManagerLapTime', { running: false });
+  p.tick(200);
+  const idle = p.timers();
+  p.tick(5000);
+  check(p.scope.lapElapsed() === null && p.timers() <= idle, 'and the clock stops with the car');
+  same([p.scope.formatLap(null), p.scope.formatLap(5), p.scope.formatDelta(0.25), p.scope.formatDelta(-1)],
+    ['-', '0:05.000', '+0.250', '-1.000'], 'how times are written');
+  same([p.scope.deltaClass(-1), p.scope.deltaClass(1), p.scope.deltaClass(0)],
+    ['rm-delta-faster', 'rm-delta-slower', ''], 'green is faster');
+}
+
+// ---------------------------------------------------------------------------
+// Layouts
+// ---------------------------------------------------------------------------
+{
+  const p = admin();
+  p.emit('RaceManagerLayouts', { map: 'italy', layouts: [{ name: 'Oval', checkpoints: {} }, { name: 'Long', checkpoints: {} }] });
+  p.scope.layoutUi.name = 'New one';
+  same(sentBy(p, () => p.call('saveLayout')), [], 'nothing placed, nothing saved');
+  p.emit('RaceManagerRoute', { waypoints: [{ x: 0, y: 0, z: 0 }, { x: 9, y: 0, z: 0 }], editing: true });
+  same(sentBy(p, () => p.call('saveLayout')), ["raceManager.saveLayout('New one', false)"], 'a new name is saved');
+  p.scope.layoutUi.name = 'oval';
+  same(sentBy(p, () => p.call('saveLayout')), [], 'a name in use asks first, in any case');
+  p.call('cancelLayoutAction');
+  same(sentBy(p, () => p.call('confirmLayoutAction')), [], 'and no is no');
+  p.scope.layoutUi.selected = 'Oval';
+  same(sentBy(p, () => p.call('deleteLayout')), [], 'Delete asks first');
+  same(sentBy(p, () => p.call('confirmLayoutAction')), ["raceManager.deleteLayout('Oval')"], 'and yes deletes it');
+}
+
+// ---------------------------------------------------------------------------
+// The garage list: a list that arrives late is not the newest
+// ---------------------------------------------------------------------------
+{
+  const p = admin();
+  const list = (boot, seq, cars) => p.emit('RaceManagerGarage', { boot, seq, garage: cars, garageEnforce: true });
+  list(1, 5, [{ name: 'a', spawn: true }, { name: 'b' }]);
+  list(1, 4, {});
+  same(p.scope.garage.length, 2, 'an older list is dropped');
+  same(p.scope.garageSpawnable.map((g) => g.index), [1], 'only a car with its parts can be taken, counted as Lua does');
+  list(2, 1, {});
+  same(p.scope.garage.length, 0, 'a restarted server counts from the start again');
+}
+
+// ---------------------------------------------------------------------------
+// Preferences, and closing
+// ---------------------------------------------------------------------------
+{
+  const p = mount();
+  p.call('toggleCollapsed');
+  same(mount({ prefs: Object.fromEntries(p.prefs) }).scope.hudCollapsed, true, 'a preference is there next time');
+  let why = null;
+  try { mount({ prefs: { 'raceManager.lb.folds': 'not json', 'raceManager.lb.barScale': '99', 'raceManager.lb.opacity': 'null' } }); }
+  catch (e) { why = e.message; }
+  same(why, null, 'and a damaged one does not stop the panel');
+
+  p.emit('RaceManagerNotice', { kind: 'grid', msg: 'x' });
+  p.emit('$destroy');
+  same(p.sent.slice(-2), ['raceManager.setEditorOpen(false)', 'raceManager.setDerbyEditorOpen(false)'],
+    'closing the panel tells the game that no editor is open');
+}
+
+done();
