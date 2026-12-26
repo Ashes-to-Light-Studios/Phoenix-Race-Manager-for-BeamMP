@@ -432,6 +432,99 @@ check(lastLight().light == 'caution' and lastLight().pit == nil, 'and the countd
 serverState({ phase = 'racing', flag = 'green' })
 
 -- ---------------------------------------------------------------------------
+-- Over the pit lane speed: SLOW DOWN is the driver's own, and its end no green
+-- ---------------------------------------------------------------------------
+handlers['RM_ApplyLayout']({ name = 'gated pits', width = 20, height = 10,
+  checkpoints = { {x=0,y=500,z=0,hx=0,hy=1}, {x=0,y=900,z=0,hx=0,hy=1} },
+  pits     = { {x=-50,y=200,z=0,hx=0,hy=1} },
+  pitEntry = { {x=-50,y=0,z=0,hx=0,hy=1} },
+  pitExit  = { {x=-50,y=400,z=0,hx=0,hy=1} } })
+do
+  local function pitState(t)
+    local s = { phase = 'racing', flag = 'green',
+      pitSpeed = { v = 40, unit = 'mph', limiter = true, radius = 15 },
+      cautionSpeed = { v = 50, unit = 'mph', warn = true, limiter = true },
+      drivers = { { id = 1, name = 'Me', status = 'racing', cautionDown = t and t.caution and 0 or nil } } }
+    for k, v in pairs(t or {}) do s[k] = v end
+    serverState(s)
+  end
+  local function drive(y, speed)
+    veh.speed = speed
+    local from = veh.y
+    for i = 1, 10 do veh.y = from + (y - from) * i / 10; RM.onUpdate(0.05) end
+  end
+  local function greens()
+    local n = 0
+    for _, p in ipairs(lightPushes()) do if p.moment == 'green' then n = n + 1 end end
+    return n
+  end
+  local function enter(t)
+    pitState(t)
+    veh.x, veh.y = -50, -30
+    frames(0.1)
+    drive(20, 30)
+    frames(1)
+  end
+
+  enter()
+  check(lastLight() and lastLight().light == 'slow', 'over the pit lane speed, the light is SLOW DOWN')
+  reset()
+  veh.speed = 10
+  frames(1)
+  check(lastLight() and lastLight().light == 'off' and greens() == 0,
+    'down to the pit lane speed: the light goes out, and that is no green')
+  check(#sounds == 0, 'and nothing sounds')
+
+  veh.speed = 30
+  frames(1)
+  check(lastLight().light == 'slow', '(over it again)')
+  reset()
+  drive(420, 30)
+  frames(0.5)
+  check(lastLight() and lastLight().light == 'off' and greens() == 0 and #sounds == 0,
+    'out through the pit exit still over it: no green either')
+
+  -- A real green is not lost to it: heard as it falls, with SLOW DOWN left up
+  -- for a car still over the speed, as a pit stop's countdown is.
+  enter({ caution = true, flag = 'yellow' })
+  check(lastLight().light == 'slow', 'under a caution too, over the pit lane speed is SLOW DOWN')
+  reset()
+  veh.speed = 10
+  frames(1)
+  check(lastLight() and lastLight().light == 'caution' and greens() == 0,
+    'down to it, the caution again and no green')
+  veh.speed = 30
+  frames(1)
+  reset()
+  pitState()
+  check(greens() == 1 and lastSound() == 'event:UI_CountdownGo',
+    'the green falls on a car over the pit lane speed: shown and heard as it falls')
+  check(lastLight() and lastLight().light == 'slow', 'with SLOW DOWN still up')
+  reset()
+  veh.speed = 10
+  frames(1)
+  check(lastLight() and lastLight().light == 'off' and greens() == 0 and #sounds == 0,
+    'and not a second time as it slows')
+
+  -- Called while the car is over the pit lane speed: the light does not move.
+  veh.speed = 30
+  frames(1)
+  pitState({ caution = true, flag = 'yellow' })
+  reset()
+  pitState()
+  check(greens() == 1, 'a caution called and ended all under SLOW DOWN is still a green')
+
+  veh.speed = 10
+  frames(1)
+  pitState({ caution = true, flag = 'yellow' })
+  reset()
+  pitState()
+  check(greens() == 1 and lastLight().light == 'off', 'at the pit lane speed, the green is the green')
+  veh.x, veh.y, veh.speed = 0, 20, 0
+  frames(0.2)
+end
+
+-- ---------------------------------------------------------------------------
 -- Sound off, and a resend
 -- ---------------------------------------------------------------------------
 RM.lightsSetSound(false)

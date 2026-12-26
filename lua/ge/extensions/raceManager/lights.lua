@@ -20,6 +20,8 @@ local host
 -- What was last pushed, the countdown number showing (3..1), and the drag
 -- tree's payload while it is lit.
 local lightShown = 'off'
+-- Whether the field was held under it (fieldHeld).
+local heldShown = false
 local countdownNum = nil
 local treeLit = nil
 
@@ -80,7 +82,8 @@ end
 -- beats the flags, and GET READY beats the caution or pace lap it is ending.
 -- GET READY is two lights, one per yellow it ends, so the app can keep that
 -- yellow's lamps and change only the words: nothing moves before the green.
-local function standing()
+-- `under`: what SLOW DOWN is covering.
+local function standing(under)
   local s = host.session
   if treeLit then return 'tree' end
   if running() and s.raceFlag == 'red' then return 'red' end
@@ -89,7 +92,7 @@ local function standing()
     return (s.phase == 'grid' or s.phase == 'countdown') and 'grid' or 'off'
   end
   -- Over the caution speed, before any instruction about position.
-  if s.slow.over then return 'slow' end
+  if s.slow.over and not under then return 'slow' end
   if s.greenReady and s.pacing then return 'ready' end
   if s.greenReady and s.restartPending then return 'readyRestart' end
   -- Passed under the caution: said until the place is given back.
@@ -110,6 +113,14 @@ end
 -- What a driver races under once a held light goes: nothing, or a penalty of
 -- their own. Leaving a held light for any of them is the green flag.
 local RACING = { off = true, lift = true, black = true }
+
+-- SLOW DOWN FOR THE PIT LANE HOLDS THIS CAR, NOT THE FIELD: slowing to that
+-- speed is no green, and a green can fall while it is up. The caution's own
+-- counts as the caution.
+local function fieldHeld(light)
+  if light == 'slow' and host.session.slow.kind == 'pit' then light = standing(true) end
+  return HELD[light] == true
+end
 
 local function windowLeft()
   if not meter.win then return nil end
@@ -168,17 +179,20 @@ end
 -- Work the light out again and push it if it moved. A moment always pushes.
 local function settle(moment)
   local light = standing()
-  local was = lightShown
-  if light == was and not moment then return end
+  local was, wasHeld = lightShown, heldShown
+  heldShown = fieldHeld(light)
+  local green = wasHeld and not heldShown and (RACING[light] or light == 'slow')
+    and running() and not moment
+  if light == was and not moment and not green then return end
   lightShown = light
-  if light ~= was then
+  if green then
+    moment = 'green'
+    play('go')
+  elseif light ~= was then
     if (light == 'ready' or light == 'readyRestart') and D.READY_BEEP then
       play('beep')
     elseif light == 'red' then
       play('stop')
-    elseif RACING[light] and HELD[was] and running() and not moment then
-      moment = 'green'
-      play('go')
     end
   end
   push(moment)
@@ -289,6 +303,7 @@ function D.lightsTree(t)
     end
   end
   lightShown = standing()
+  heldShown = fieldHeld(lightShown)
   push()
 end
 
