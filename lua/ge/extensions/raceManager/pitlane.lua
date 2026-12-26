@@ -1,9 +1,9 @@
 -- PhoenixRM: THE PIT LANE AND THE SPEED LIMITER.
 --
--- The pit lane runs from crossing a pit entry gate to crossing a pit exit
--- gate. A layout without both has it within the stall radius instead
--- (session.pitSpeed.radius): a lane right beside the track wants the gates,
--- or the radius reaches the track too.
+-- The pit lane runs from crossing a pit entry gate, or a stop in a stall, to
+-- crossing a pit exit gate. A layout without both has it within the stall
+-- radius instead (session.pitSpeed.radius): a lane right beside the track wants
+-- the gates, or the radius reaches the track too.
 
 local D = {}
 
@@ -59,11 +59,13 @@ end
 
 -- In or out of the lane through its gates, the way each gate faces (the way
 -- the car was driven through it when it was placed). Backwards through the
--- entry is out; backwards through the exit is in.
+-- entry is out; backwards through the exit is in. EVERY WAY IN STARTS THE GATE
+-- COUNT OVER: the gates driven since the last visit read as an exit missed, and
+-- a car out for more than a lap was put straight back out.
 local function throughGates(prev, cur, inside)
   for _, wp in ipairs(track.pitEntry) do
     local c, back = crossing(wp, prev, cur)
-    if c and not back then inside = true end
+    if c and not back then inside, lane.gates = true, 0 end
     c, back = crossing(wp, prev, cur, TUNE.PIT_LANE_SLACK)
     if c and back then inside = false end
   end
@@ -72,7 +74,7 @@ local function throughGates(prev, cur, inside)
     local c, back = crossing(wp, prev, cur, side)
     if c and not back then inside = false end
     c, back = crossing(wp, prev, cur)
-    if c and back then inside = true end
+    if c and back then inside, lane.gates = true, 0 end
   end
   return inside
 end
@@ -112,6 +114,10 @@ function D.update()
     -- A few metres more to leave than to arrive, so a car on the edge does not
     -- flicker in and out.
     lane.inside = D.nearStall(pos, session.pitSpeed.radius + (was and 5 or 0))
+  elseif pit.active then
+    -- Held in a stall is in the pits, the entry gate crossed or not: a car that
+    -- went by the end of it had no limiter on the way out.
+    lane.inside = true
   elseif not lane.known then
     -- A field gridded in the stalls starts in the pit lane; anybody else is
     -- in once they cross an entry.
@@ -132,7 +138,8 @@ function D.update()
   -- Told only on a change seen while driving, not on the first read. The server
   -- hears of it on the next report, sent this frame.
   if lane.inside ~= was then reportNow(); lane.gates = 0 end
-  if lane.known and lane.inside ~= was then told(lane.inside) end
+  -- Not over a stop's own notice, which says what it is doing.
+  if lane.known and lane.inside ~= was and not pit.active then told(lane.inside) end
   lane.known = true
   -- In place, as checkGates does: a steady frame allocates nothing.
   local pp = lane.prev

@@ -341,6 +341,39 @@ check(vc.active == false, 'past the exit out on the track: out')
 frames(0.4)
 check(toldPit() == false, 'and the server is told')
 
+-- THE ENTRY MISSED: by the end of the gate, then across to a stall. The stop
+-- puts the car in the pit lane, to the exit like any other.
+veh.x, veh.y, veh.speed = 0, -20, 15
+frames(0.1)
+drive(0, 60)
+drive(-50, 145)
+drive(-50, 190)
+frames(0.4)
+check(vc.active == false and toldPit() == false, 'past the entry gate and through a stall without stopping: not in')
+frames(9)
+veh.x, veh.y = 0, 60
+frames(0.1)
+drive(-50, 168)
+local before = repairs
+notices = {}
+veh.speed = 0
+drive(-50, 170, 2)
+frames(0.1)
+check(repairs == before + 1, '(a stop, the entry gate never crossed)')
+check(vc.active == true and near(vc.limit, 40 * MPH - UNDER), 'stopped in the stall: in the pit lane, limiter on')
+check(toldPit() == true, 'and the server is told')
+check(noticed('PIT LANE') == nil, 'with no notice over the stop\'s own')
+vmReset()
+RM.onVehicleResetted(VEH_ID)
+frames(20)
+veh.speed = 15
+drive(-50, 380)
+check(vc.active == true, 'released: limited to the exit')
+drive(-50, 420)
+check(vc.active == false and noticed('PIT EXIT') ~= nil, 'and through the exit, off, and told')
+frames(0.4)
+check(toldPit() == false, 'the server too')
+
 -- Two exits: past the first, well to the side of it, is on the way to the
 -- second. A car that leaves by neither is out a lap of gates later.
 local TWO = {}
@@ -368,6 +401,30 @@ circuit()
 check(vc.active == true, 'a lap on the track with neither exit crossed: still counted in')
 circuit()
 check(vc.active == false, 'but not for a second one')
+
+-- OUT FOR MORE THAN A LAP, THEN IN: the gates counted since the last exit are
+-- not this visit's.
+circuit()
+circuit()
+check(vc.active == false, '(two more laps on the track)')
+veh.x, veh.y = -50, -30
+frames(0.1)
+notices = {}
+drive(-50, 20)
+check(vc.active == true and noticed('PIT LANE') ~= nil, 'in through the entry after laps on the track: limiter on, and told')
+frames(0.4)
+check(toldPit() == true, 'and the server is told')
+-- The exit missed, a lap on the track, then in again: a fresh visit too.
+drive(0, 60)
+circuit()
+veh.x, veh.y = -50, -30
+frames(0.1)
+drive(-50, 20)
+drive(0, 60)
+drive(0, 320, 30)
+check(vc.active == true, 'in again without having gone out: the count starts over at the entry')
+circuit()
+circuit()
 handlers['RM_ApplyLayout'](GATED)
 veh.x, veh.y = 0, 20
 frames(0.2)

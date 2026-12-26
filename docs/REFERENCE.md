@@ -953,11 +953,17 @@ it rather than just over.
   `SLOW DOWN · 55 MPH · LIMIT 40 MPH` badge, the HUD line
   *SLOW DOWN: the pit lane speed is 40 MPH (64 KM/H).* and the **SLOW DOWN**
   light on PhoenixRM Lights. Brake for the pit entry as you would for a
-  corner.
+  corner. Down at the speed the light goes out, with no green flag: a green is
+  only ever the field's. One that falls while SLOW DOWN is up is heard as it
+  falls.
 - **Where the pit lane is.**
   - **With a Pit In and a Pit Out** (the [In and Out](#mandatory-pit-stops)
     gates), the limiter goes on as the car crosses Pit In and comes off as it
     crosses Pit Out. A lane with more than one way in or out works the same.
+    A car that goes by the end of the Pit In gate and stops in a stall is in the
+    pit lane from the stop, and limited from there to Pit Out. Until it stops
+    nothing holds it, so place Pit In where every car entering the pits crosses
+    it.
     Each gate is read the way it faces (the way it was driven through when it
     was placed), so backing out through Pit In is out of the pit lane again.
     Leaving is read generously: a car that goes by the end of the Pit Out gate,
@@ -3107,7 +3113,8 @@ its place: every car that drove by it in the pits was told it had passed under
 caution and to give the place back, so the car rejoined where it had stopped.
 
 - **In the pits is from Pit In to Pit Out**, on a track with both gates (the
-  [In and Out](#mandatory-pit-stops) gates). Driving through without stopping
+  [In and Out](#mandatory-pit-stops) gates), or from a stop in a stall for a car
+  that missed Pit In. Driving through without stopping
   counts, and so does being in there already when the caution is called. The
   pit lane speed does not have to be on. Place Pit In so that only cars
   entering the pits cross it: a gate that reaches over the track puts every car
