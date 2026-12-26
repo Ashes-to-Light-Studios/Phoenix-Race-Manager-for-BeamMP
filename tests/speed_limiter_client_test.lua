@@ -341,6 +341,39 @@ check(vc.active == false, 'past the exit out on the track: out')
 frames(0.4)
 check(toldPit() == false, 'and the server is told')
 
+-- THE ENTRY MISSED: by the end of the gate, then across to a stall. The stop
+-- puts the car in the pit lane, to the exit like any other.
+veh.x, veh.y, veh.speed = 0, -20, 15
+frames(0.1)
+drive(0, 60)
+drive(-50, 145)
+drive(-50, 190)
+frames(0.4)
+check(vc.active == false and toldPit() == false, 'past the entry gate and through a stall without stopping: not in')
+frames(9)
+veh.x, veh.y = 0, 60
+frames(0.1)
+drive(-50, 168)
+local before = repairs
+notices = {}
+veh.speed = 0
+drive(-50, 170, 2)
+frames(0.1)
+check(repairs == before + 1, '(a stop, the entry gate never crossed)')
+check(vc.active == true and near(vc.limit, 40 * MPH - UNDER), 'stopped in the stall: in the pit lane, limiter on')
+check(toldPit() == true, 'and the server is told')
+check(noticed('PIT LANE') == nil, 'with no notice over the stop\'s own')
+vmReset()
+RM.onVehicleResetted(VEH_ID)
+frames(20)
+veh.speed = 15
+drive(-50, 380)
+check(vc.active == true, 'released: limited to the exit')
+drive(-50, 420)
+check(vc.active == false and noticed('PIT EXIT') ~= nil, 'and through the exit, off, and told')
+frames(0.4)
+check(toldPit() == false, 'the server too')
+
 -- Two exits: past the first, well to the side of it, is on the way to the
 -- second. A car that leaves by neither is out a lap of gates later.
 local TWO = {}

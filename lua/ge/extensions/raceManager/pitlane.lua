@@ -1,9 +1,9 @@
 -- PhoenixRM: THE PIT LANE AND THE SPEED LIMITER.
 --
--- The pit lane runs from crossing a pit entry gate to crossing a pit exit
--- gate. A layout without both has it within the stall radius instead
--- (session.pitSpeed.radius): a lane right beside the track wants the gates,
--- or the radius reaches the track too.
+-- The pit lane runs from crossing a pit entry gate, or a stop in a stall, to
+-- crossing a pit exit gate. A layout without both has it within the stall
+-- radius instead (session.pitSpeed.radius): a lane right beside the track wants
+-- the gates, or the radius reaches the track too.
 
 local D = {}
 
@@ -112,6 +112,10 @@ function D.update()
     -- A few metres more to leave than to arrive, so a car on the edge does not
     -- flicker in and out.
     lane.inside = D.nearStall(pos, session.pitSpeed.radius + (was and 5 or 0))
+  elseif pit.active then
+    -- Held in a stall is in the pits, the entry gate crossed or not: a car that
+    -- went by the end of it had no limiter on the way out.
+    lane.inside = true
   elseif not lane.known then
     -- A field gridded in the stalls starts in the pit lane; anybody else is
     -- in once they cross an entry.
@@ -132,7 +136,8 @@ function D.update()
   -- Told only on a change seen while driving, not on the first read. The server
   -- hears of it on the next report, sent this frame.
   if lane.inside ~= was then reportNow(); lane.gates = 0 end
-  if lane.known and lane.inside ~= was then told(lane.inside) end
+  -- Not over a stop's own notice, which says what it is doing.
+  if lane.known and lane.inside ~= was and not pit.active then told(lane.inside) end
   lane.known = true
   -- In place, as checkGates does: a steady frame allocates nothing.
   local pp = lane.prev
