@@ -1062,6 +1062,10 @@ retirement that keeps a position and scores like any other DNF, rather than
 never having entered. Sitting out *between* sessions survives a reconnect;
 **Reset** puts the whole field back in.
 
+A derby holds its field the same way, from **Form Up**: a driver still in it
+cannot spectate, because a ghost cannot be damaged. Once they are out of it they
+can, for the next one.
+
 This replaced three overlapping answers to "am I in this race": an admin-set
 entry mode, a per-driver **Join Race**, and spectating. They could disagree, and
 the failure that made the case for cutting them down to one was a driver who sat

@@ -1523,6 +1523,10 @@ D.getDerbyLayouts  = getDerbyLayouts
 D.entryListChanged = derbyEntryListChanged
 D.underWay         = derbyUnderWay
 D.lateEntry        = lateEntry
+function D.holds(pid)
+  local rec = derbyPlayers[pid]
+  return derbyUnderWay() and rec ~= nil and rec.status == 'alive'
+end
 -- For hits.lua: who is in it, and whether a hit counts right now (nil once it
 -- is over, false while a decided one cools down).
 function D.field() return derbyPlayers end

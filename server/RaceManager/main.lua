@@ -1009,6 +1009,8 @@ local derbyEntryListChanged
 -- "Is a derby running?", for the racing side, without reaching into derby
 -- state. On `race`, like the hooks below (the locals ceiling).
 race.derbyUnderWay = function () return false end
+-- Is this driver still in a derby? Inert like the one above.
+race.derbyHolds    = function () return false end
 -- The drag ladder's hooks on `race`, all inert by default, so a drag.lua that
 -- fails to load costs the drag tab only:
 --   dragUnderWay     a pass is on the strip (no racing grid onto it)
@@ -2881,6 +2883,12 @@ function RM_onSetSpectating(pid, rawData)
       and '[PhoenixRM] A session is running. Use Retire to pull out of it; you '
         .. 'can sit the next one out once this ends.'
       or  '[PhoenixRM] A session is running: you can rejoin the field when it ends.')
+    return
+  end
+  -- Nor out of a derby they are still in: a ghost cannot be damaged, and wins.
+  if want and race.derbyHolds(pid) then
+    MP.SendChatMessage(pid, '[PhoenixRM] You are in the derby. You can sit the '
+      .. 'next one out once you are out of it or it ends.')
     return
   end
   rec.spectating = want
@@ -7710,6 +7718,7 @@ derbyMod.init({
 
 -- Installed by the host; the inert defaults apply if the module fails to load.
 race.derbyUnderWay    = derbyMod.underWay
+race.derbyHolds       = derbyMod.holds
 race.derbyLateEntry   = derbyMod.lateEntry
 derbyEntryListChanged = derbyMod.entryListChanged
 
