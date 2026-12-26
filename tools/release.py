@@ -38,7 +38,7 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STAMPS = [
     ('server/RaceManager/main.lua', r"^local RM_BUILD = '([^']*)'", "local RM_BUILD = '{v}'"),
     ('lua/ge/extensions/raceManager.lua', r"^local RM_BUILD = '([^']*)'", "local RM_BUILD = '{v}'"),
-    ('ui/modules/apps/RaceManager/app.js', r"APP_BUILD = '([^']*)';", "APP_BUILD = '{v}';"),
+    ('ui/modules/apps/RaceManager/panel/names.js', r"APP_BUILD = '([^']*)';", "APP_BUILD = '{v}';"),
     ('ui/modules/apps/RaceManager/app.json', r'"version": "([^"]*)",', '"version": "{v}",'),
     ('ui/modules/apps/RaceManagerLights/app.json', r'"version": "([^"]*)",', '"version": "{v}",'),
     ('ui/modules/apps/RaceManagerRadar/app.json', r'"version": "([^"]*)",', '"version": "{v}",'),

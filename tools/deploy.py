@@ -38,6 +38,7 @@ import datetime
 import hashlib
 import io
 import os
+import re
 import shutil
 import sys
 import zipfile
@@ -62,10 +63,26 @@ CLIENT_TREES = [
 ]
 
 
+# The panel's source is in parts: the game loads one script and one template for
+# an app, so app.js and app.html name them and the zip gets the whole.
+PANEL = 'ui/modules/apps/RaceManager/'
+JOINED = (PANEL + 'app.js', PANEL + 'app.html')
+
+
+def joined(path):
+    """The file with each `@include panel/x` line replaced by that part."""
+    def text(p):
+        with open(p, encoding='utf-8', newline='') as f:
+            return f.read()
+    return re.sub(r'.*@include (\S+).*\n', lambda m: text(PANEL + m.group(1)), text(path))
+
+
 def client_files():
     out = []
     for tree in CLIENT_TREES:
         for root, _, names in os.walk(tree):
+            if root.replace(os.sep, '/') == PANEL + 'panel':
+                continue
             for n in sorted(names):
                 if n.endswith(('.lua', '.html', '.js', '.json', '.png')):
                     out.append(os.path.join(root, n).replace(os.sep, '/'))
@@ -148,7 +165,10 @@ def build(write=True, package=False):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
         for f in files:
-            z.write(f, f)
+            if f in JOINED:
+                z.writestr(zipfile.ZipInfo.from_file(f, f), joined(f), zipfile.ZIP_DEFLATED)
+            else:
+                z.write(f, f)
     client = buf.getvalue()
 
     server_lua = server_files()

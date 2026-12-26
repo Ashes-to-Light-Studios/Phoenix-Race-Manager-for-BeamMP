@@ -185,10 +185,15 @@ jobs:
           unzip -l "package/Client/PhoenixRM Client.zip"
           fail() { echo "::error::$1"; exit 1; }
           test -f "package/Client/PhoenixRM Client.zip" || fail "Client/PhoenixRM Client.zip missing (check the folder case)"
-          want=$(git ls-files scripts lua ui locales | sort)
+          # The panel's parts are joined into its app.js and app.html.
+          want=$(git ls-files scripts lua ui locales ':!ui/modules/apps/RaceManager/panel/' | sort)
           got=$(unzip -Z1 "package/Client/PhoenixRM Client.zip" | sort)
           [ -n "$want" ] && [ "$got" = "$want" ] || { diff <(echo "$want") <(echo "$got") || true
             fail "the client zip is not what git has (< missing, > extra): the mod can mount and then fail its require"; }
+          for f in app.js app.html; do
+            ! unzip -p "package/Client/PhoenixRM Client.zip" "ui/modules/apps/RaceManager/$f" | grep -n '@include' \
+              || fail "the panel's $f is missing a part"
+          done
           want=$( { git ls-files 'server/RaceManager/*.lua' | sed 's|.*/||'; echo LICENSE; } | sort)
           got=$(ls "package/Server/PhoenixRM Server" | sort)
           [ "$got" = "$want" ] || { diff <(echo "$want") <(echo "$got") || true

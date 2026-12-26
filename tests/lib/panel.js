@@ -13,7 +13,9 @@ const fs = require('fs');
 const vm = require('vm');
 
 const DIR = 'ui/modules/apps/RaceManager/';
-const read = (name) => fs.readFileSync(DIR + name, 'utf8');
+const file = (name) => fs.readFileSync(DIR + name, 'utf8');
+// Joined as tools/deploy.py does it.
+const read = (name) => file(name).replace(/.*@include (\S+).*\n/g, (line, part) => file(part));
 
 function element() {
   return {

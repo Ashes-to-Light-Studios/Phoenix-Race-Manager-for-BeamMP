@@ -316,12 +316,7 @@ check(#sent == sentBefore, 'no switch tells the server')
 -- The app wires it
 -- ---------------------------------------------------------------------------
 do
-  local function read(p)
-    local f = assert(io.open(p, 'r'))
-    local s = f:read('*a')
-    f:close()
-    return s
-  end
+  local read = dofile('tests/lib/ui.lua')
   local js, html = read('ui/modules/apps/RaceManager/app.js'), read('ui/modules/apps/RaceManager/app.html')
   for _, fn in ipairs({ 'setShowPoles', 'setShowPitGates', 'setShowJokerGates' }) do
     check(js:find('raceManager.' .. fn .. '(', 1, true) ~= nil, 'the app calls ' .. fn)
