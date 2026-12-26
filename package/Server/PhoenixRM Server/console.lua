@@ -23,10 +23,10 @@ local host
 -- ---------------------------------------------------------------------------
 -- Settings
 -- ---------------------------------------------------------------------------
--- { group, what it is }, then in each: { name to type, rule in rules.lua, what
+-- { group, what it is }, then in each: { name to type, rule in settings.lua, what
 -- it does, unit }. tests/console_test.lua fails a rule that is not in here.
 M.GROUPS = {
-  { 'race',     'length and flags' },
+  { 'race',     'length, flags, and what happens after it' },
   { 'start',    'grid, pace lap and jump starts' },
   { 'quali',    'qualifying' },
   { 'heats',    'heats and transfers' },
@@ -36,10 +36,30 @@ M.GROUPS = {
   { 'pits',     'pit lane, stops and services' },
   { 'tires',    'tire wear, tire heat and brake cooling' },
   { 'joker',    'rallycross joker lap' },
+  { 'hits',     'hits and takedowns, and race control\'s contacts list' },
   { 'server',   'voting, results and names' },
 }
 
 M.SETTINGS = {
+  hits = {
+    { 'derby-hits',       'hitsDerby',       'score hits and takedowns in a derby' },
+    { 'race-hits',        'hitsRace',        'score hits in a race' },
+    { 'hit-light',        'hitLight',        'points for a light hit' },
+    { 'hit-medium',       'hitMedium',       'points for a medium hit' },
+    { 'hit-heavy',        'hitHeavy',        'points for a heavy hit' },
+    { 'hit-mutual',       'hitMutual',       'percent of those each car gets for a mutual hit' },
+    { 'hit-takedown',     'hitTakedown',     'points for a takedown' },
+    { 'hit-out',          'hitOut',          'points for hitting a car already out' },
+    { 'hit-repeat',       'hitRepeatSeconds', 'seconds before the same car scores on the same car again' },
+    { 'takedown-time',    'hitTakedownSeconds', 'seconds before a car stopped that a hit still took it down' },
+    { 'derby-on-points',  'hitDerbyWinner',  'the most points win a derby, not the last car standing' },
+    { 'hits-in-cup',      'hitCup',          'race hit points count toward the cup' },
+    { 'door-foul',        'hitDoorFoul',     'a hit on the driver\'s door scores nothing and is flagged' },
+    { 'medium-from',      'hitMediumKph',    'closing speed, in km/h, that makes a contact medium' },
+    { 'heavy-from',       'hitHeavyKph',     'closing speed, in km/h, that makes a contact heavy' },
+    { 'contacts-list',    'incidentList',    'list each race\'s contacts for race control' },
+    { 'incident-time',    'incidentSeconds', 'seconds after a contact that a spin makes it an incident' },
+  },
   race = {
     { 'laps',             'totalLaps',       'laps in a race' },
     { 'race-time',        'raceTimeLimit',   'race clock, 0 for a race to laps', 'time' },
@@ -50,6 +70,8 @@ M.SETTINGS = {
     { 'drafting',         'drafting',        'slipstream between cars' },
     { 'black-flag-stop',  'blackFlagSeconds', 'how long a black flag holds a car', 'time' },
     { 'black-flag-laps',  'blackFlagLaps',   'laps to serve a black flag in' },
+    { 'review-minutes',   'reviewMinutes',   'minutes results stay provisional, 0 for final at the flag' },
+    { 'driver-reports',   'driverReports',   'drivers may report one another to race control' },
   },
   start = {
     { 'ready-check',      'readyCheck',      'drivers press Ready to be placed' },
@@ -160,6 +182,7 @@ M.SETTINGS = {
     { 'vote-percent',     'mapVotePercent',  'share of everyone connected who must vote yes' },
     { 'save-results',     'saveResultsOnServer', 'save results in the server\'s results folder' },
     { 'copy-results',     'copyResultsToAdmins', 'copy results to each admin\'s PC' },
+    { 'results-laps',     'lapsInResults',   'list every lap in a race\'s results file' },
     { 'display-names',    'nametags',        'show the names admins gave on nametags' },
     { 'approved-cars',    'garageEnforce',   'only cars on the garage list may spawn' },
     { 'auto-practice',    'autoPractice',    'time everyone on the loaded track between sessions' },
@@ -177,6 +200,8 @@ local SERVER = {
     'RM_onSetResultsSave', function (v) return { server = v } end },
   copyResultsToAdmins = { function () return host.CFG.copyResultsToAdmins == true end, true,
     'RM_onSetResultsSave', function (v) return { admins = v } end },
+  lapsInResults = { function () return host.CFG.lapsInResults == true end, true,
+    'RM_onSetResultsSave', function (v) return { laps = v } end },
   nametags = { function () return host.race.nametags == true end, true,
     'RM_onSetNametags', function (v) return { enabled = v } end },
   garageEnforce = { function () return host.garage().enforce == true end, true,
@@ -420,7 +445,7 @@ end
 
 function CMD.admins()
   local function names(list) return #list > 0 and table.concat(list, ', ') or 'none' end
-  host.auth.reloadLists()
+  host.config.reloadLists()
   say('Signed in by their BeamMP account as they join:')
   row(column('Admins', 12) .. names(host.CFG.admins))
   row(column('Moderators', 12) .. names(host.CFG.moderators))

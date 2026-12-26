@@ -8,6 +8,224 @@ tag, the packaged zip, and the build stamp the app shows - see the note in
 
 <!-- New entries go in changes/<topic>.md, not here (changes/README.md). -->
 
+## 0.39.0 - Penalties after the race, derby hit scoring, lap charts
+
+#### Added
+
+- **Penalties after the race.** Once a race is over, the Race control strip becomes
+  **After the race** until the next grid: add or remove time, give or take a lap,
+  disqualify or reinstate a driver, each with an **Undo**. The board, the results
+  file, the cup, heat transfers, lap records, **Laps**, the Discord post and the
+  League Manager all follow. See [After the race](docs/REFERENCE.md#after-the-race).
+- **Provisional results.** Off by default: Race tab, **After the race**, **Results
+  provisional for**. Set how many minutes race control has before a race's results
+  are final. Every panel counts it down, and the results file, Discord and the
+  overlay say provisional. **Make final** ends it early, **+5 min** adds to it, and
+  the next grid ends it too. The League Manager gets the race once it is final.
+- **Driver reports.** Off by default, in the same place. Drivers in a race get a
+  **Report** button, and race control gets a list with **Watch**, **Rule on** and
+  **No action**. Nobody else sees a report, and whoever sent it is told the outcome.
+- The [race control page](docs/REFERENCE.md#race-control-page) has all of it, and
+  the broadcast feed's `session` has `results`: provisional, final or corrected.
+- **Contact Lab (test).** A full admin can test contact detection alone, on their
+  own server, with two or more cars they spawned: Admin tab, Contacts (test).
+  The other cars hold still, ram you or ram each other, and six scenarios
+  (head-on, rear-end, T-bone, side rub, parked car, three-car pile-up) run
+  themselves and say PASS or FAIL. Lag can be simulated on one car. Every
+  contact is listed with its attacker, sides, closing speed, damage, grade and
+  points. It writes nothing to results, the cup, Discord or the League Manager.
+- **Contacts and incidents, for race control.** Off by default: Race tab,
+  **Contacts and incidents**, **List contacts**. Every contact between two cars in
+  a race is listed under Race control with the lap, where on the track, both
+  drivers, how hard, whether both games saw it, and the likely cause with its
+  reason ("closing 25 km/h faster, front into rear"). It is marked as an incident
+  when it was medium or heavy, or when within 5 seconds a car in it spun, left the
+  track, stopped, reset or lost a place. **Watch** puts your camera on the car. It
+  never gives a penalty and tells drivers nothing: you decide.
+- **Medium from** and **Heavy from** set the closing speeds that grade a contact,
+  20 and 45 km/h as shipped, for the hit scores and this list.
+- Contact Lab: a column with what race control would see.
+- **Hits and takedowns in a derby.** Off by default: Derby panel, **Score hits**.
+  A light, medium or heavy hit is 1, 3 or 5 points to the car that did it, a
+  mutual one half each, and a takedown 10. A takedown is the last hit on a car
+  while it was still moving, up to 5 seconds before it stopped for good or left
+  the arena, so nobody steals one by hitting a wreck. In deathmatch every life
+  counts. The board, the results file and the League Manager get the hits,
+  takedowns and points, and the most takedowns is **Most Lethal**.
+- **A derby won on points.** Off by default: Derby panel, **Winner**, *Most
+  points*. The derby still ends with one car left.
+- **Hits in a banger race.** Off by default: Race tab, **Hits (banger race)**. A
+  score beside the race, with a **Best Wrecker**; the finishing order does not
+  change. **Count in the cup** adds the points to the cup, and is off too.
+- **Driver's door foul.** Off by default, for both. A nose or a tail into the
+  driver's door scores nothing and is flagged to the admins. It knows
+  right-hand-drive cars.
+- Every number above can be changed, is kept in rulesets, and is `prm settings
+  hits` on the server console. Only a hit both cars' games saw scores, and the
+  results say how many of the contacts that was.
+- Contact Lab: a seventh scenario, **Driver's door**.
+- **Every lap is kept, and there is a lap chart.** **Laps** on the menu, for
+  everyone, has the last eight qualifying and race sessions: each car's place lap
+  by lap from the grid on, every driver's average pace and how steady it was, and
+  up to three drivers' laps side by side. Cautions, pit stops, resets and skipped
+  checkpoints are marked, and left out of the averages. See
+  [Lap history](docs/REFERENCE.md#lap-history).
+- **Laps in the results file.** A race's file ends with every driver's laps and the
+  lap chart, and so does the copy sent to admins and to Discord. **With every
+  lap** on the Save results row turns that off. See
+  [Laps in the results file](docs/REFERENCE.md#laps-in-the-results-file).
+- **Laps in the League Manager's results.** Each driver's laps go with the results,
+  with the place and what was on each. The League Manager does not show them yet.
+- **Wrong passwords lock the login.** Five of them lock that player out of the
+  admin login for a minute, and longer each time after, up to 15 minutes.
+  Reconnecting does not get round it, and race control is told who it was. See
+  [Wrong passwords](docs/REFERENCE.md#wrong-passwords).
+- **A warning while the admin password is still the default.** On the server
+  console at every start, and to full admins in chat and on the panel, with a
+  button to the box that changes it.
+- **Ended cups are kept.** End Cup writes the final standings to a file in
+  `Data/cups/` first, and does not end the cup if it cannot. See
+  [Cups that were ended](docs/REFERENCE.md#cups-that-were-ended).
+- **Lap times are checked against the server's clock.** One more than 5 seconds
+  quicker than the server measured sets no best lap, qualifying time or record.
+  The lap still counts, and the driver and race control are told. `lapTimeSlack`
+  in `config.json` changes the 5 seconds, and 0 turns it off. See
+  [Lap times and the server's clock](docs/REFERENCE.md#lap-times-and-the-servers-clock).
+
+#### Changed
+
+- **A fraction in a whole-number setting in `config.json` is cut to the whole
+  number.** `"totalLaps": 7.8` is 7 laps. Some settings kept the fraction and
+  some rounded it. Half-second settings still take halves.
+- **Contacts log (test).** Each contact now says which car hit which, where, how
+  fast they closed, the damage from that hit alone, and light, medium or heavy.
+  It tells apart several cars of one player, and works on games that list no
+  collisions, marking those contacts inferred. The CSV has new columns.
+- **Ending a cup needs the admin password** once anything has been scored, and so
+  does Start New Cup over a paused one. A moderator could do both.
+
+#### Fixed
+
+- **The green falls before a wide start/finish line too.** After a pace lap, and
+  at a restart, it falls at a random point 5 to 15 m before the line. That was
+  measured to the middle of the line, so on a wide one, crossed well off the
+  middle, the green only came as the leader crossed it. It is measured to the
+  line itself now, and so are GET READY and the white and checkered flags shown
+  on the approach. See [Pace lap](docs/REFERENCE.md#pace-lap).
+- **And ahead of a fast leader.** At more than about 60 km/h (37 MPH) the leader
+  could go past a green point 5 m out before the server saw them there, and the
+  green came at the line. Cars on the run to the green now report often enough
+  for well over 200 km/h (125 MPH).
+- **The car of somebody who joins mid-race is a ghost.** They were told it was,
+  but it was solid for everyone racing. Now it is a ghost from the moment it
+  appears. See
+  [Joining while a session is running](docs/REFERENCE.md#joining-while-a-session-is-running).
+- **Every car of a driver who is out of the race is one.** Finished, retired,
+  sitting out or waiting for another heat: only one car each was a ghost, so a
+  second car, a car they swapped to, a trailer hitched up later and their
+  character on foot were solid.
+- **Joining mid-race, you no longer hit those cars.** On the newcomer's own
+  screen they were all solid.
+- **A barrier stays solid while its owner sits out.** A prop could be made the
+  ghost in place of their car.
+- **A driver who disconnects keeps their own result.** BeamMP gives a free
+  player slot to the next player who joins. If that happened before the next
+  grid, the newcomer took over the leaver's place: their laps, their DNF, their
+  cup points and their League Manager entry, and the driver who raced was in
+  none of them. Now the result stays with the driver who drove it, and the
+  newcomer starts with nothing.
+- **Drivers who reconnect in another order no longer swap results.** After a
+  dropout during a session, each driver gets their own laps, qualifying time,
+  heat transfer or disqualification back, whichever slot they come back on.
+  **Put in** then carries on from their own lap.
+- **A guest who reconnects can have their race back.** BeamMP gives a guest a new
+  name on every join, so the server cannot know them. Set their display name
+  again, or assign them on the Cup tab, and they have the laps they left with;
+  then **Put in**. Both lists mark who has left, and the Cup tab's **Drivers**
+  list now keeps up as players join and leave.
+- **Drag: an entrant who reconnects is called to their lane again**, after a
+  server restart too. They stayed offline on the ladder and lost every pass they
+  had left.
+- **Derby and drag: the same for a driver who has left.** A derby result no
+  longer takes the display name or cup entry of whoever has the slot now, or
+  their number and color on the broadcast board. A drag tournament that somebody
+  left before the end is scored for the cup again: the whole round was lost. A
+  winner who left still gets the win.
+- **Derby: a driver who drops out in the 3-2-1 is out of the derby.** They stayed
+  In Arena with no car, were never counted out, and could win as the last one
+  standing.
+- **Race control's lists follow the driver.** Contacts, Reports and After the
+  race point at the right driver after a slot changes hands, and only somebody
+  who was in the race can report.
+- **Deadlines after a pace lap name the lap the board shows.** A black flag, and
+  penalty seconds to be served in the pits, gave a lap one too high: a driver
+  told "by lap 6" was disqualified as they started lap 6. Only the number was
+  wrong. When a driver is disqualified has not changed.
+- **So do the other messages.** After a pace lap these were one too high too: a
+  lap given or taken by race control, the lap a caution came out on, passes and
+  pit stops under caution (the results file included), contacts, a timed race's
+  final lap, and the lap number beside a driver's own lap time, in qualifying as
+  well.
+- **Take lap stops at lap 1 after a pace lap.** It could take a driver back below
+  it. Without a pace lap it was already refused.
+- **Pit In works however long a car has been out.** On a track with a Pit In and
+  a Pit Out, a car that had driven more than a lap since it last left the pits
+  was not counted in as it crossed Pit In: no pit limiter, no PIT LANE notice,
+  and under a caution race control did not have it in the pits. Pitting again
+  within a lap worked, so the limiter seemed to come and go.
+- **No false green flag in the pit lane.** A car over the pit lane speed that
+  slowed down to it, or left the pits still over it, was shown GREEN FLAG on
+  PhoenixRM Lights and heard the start tone. Now SLOW DOWN just goes out. A real
+  green that falls while SLOW DOWN is up is heard as it falls.
+- **The pit limiter also comes on after a stop when Pit In was missed.** A driver
+  who went by the end of the Pit In gate and cut across to a stall got the stop,
+  but no limiter on the way out, and race control's caution rules did not count
+  them as in the pits. A stop in a stall now counts, until Pit Out. The limiter
+  still only cuts the throttle, so brake for the pit entry.
+- **A driver put in after a pace lap drives the race distance.** They had to
+  drive one lap more than everyone else, and could be credited with a lap led
+  that they never led. In qualifying they got one timed lap too many. See
+  [Putting a driver in](docs/REFERENCE.md#putting-a-driver-in).
+- **A driver put back in is told the lap the board shows.** After a pace lap, and
+  in qualifying, it was one too high in chat, on their screen and in the Race
+  control list. So was the lap on race control's rulings in the results file.
+- **Flags for a driver put back in.** On the way to the line they could be shown
+  the white flag with two laps to go, or the checkered flag with one. One who had
+  retired was not told their place at the finish.
+- **A driver who disconnects after qualifying keeps their time.** Dropping out
+  between qualifying and the grid lost it, and they started last. Now they have
+  it again when they are back, whichever slot they come back on, and so do the
+  results file and the League Manager. That also goes for a driver who misses a
+  race and is back for the next one, and for a whole server that drops out and
+  returns in another order. A guest has it once an admin sets their display name
+  or assigns them on the Cup tab.
+- **An old qualifying time no longer orders a new night's grid.** On a server
+  that is never restarted, a driver could come back days later, or on another
+  map, with the last qualifying's time. A map switch now clears every time, and
+  a driver who comes back more than six hours after qualifying has none.
+- **Race times were too short.** The server's clock ran slow, by about 9% on the
+  server it was measured on, so a race whose laps add up to 1:47.8 was filed as
+  1:38.2. It now runs in real time. **Race times will read longer than before:
+  the old ones were short.** Lap times were always right, and results already
+  saved are not changed. See
+  [Lap times and the server's clock](docs/REFERENCE.md#lap-times-and-the-servers-clock).
+- **Everything else on that clock is real seconds too:** gaps, the length of a
+  timed race and of timed qualifying (ten minutes ran for eleven), the finish
+  countdown, reset ghosts, penalty windows, derby times and the timeout of a
+  drag pass.
+- **The check for a lap time that is too quick is as strict as it says.** The
+  slow clock let a 90 second lap be about 13 seconds too quick, not 5.
+- **A drag pass staged by rolling in timed out in half the time it was given.**
+  Its clock ran at double speed from the tree on.
+- **A car that is gone leaves PhoenixRM Radar at once.** When the last car near
+  you vanished (reset or teleported away, spectating, left the server), it
+  stayed drawn where it had been for up to a second, its red or amber spotter
+  bar lit with it, and the radar faded a second late. The app failed on every
+  "nobody near" message, up to eight each time, and logged an error for each.
+- **The Track editor counts an empty track as Main (0)**, not Main (). The same
+  mistake in the main app, which also stopped it partway through reading the
+  game's state offline.
+
 ## 0.38.1 - Pit stops under caution, big pit countdown, who to let by
 
 #### Added

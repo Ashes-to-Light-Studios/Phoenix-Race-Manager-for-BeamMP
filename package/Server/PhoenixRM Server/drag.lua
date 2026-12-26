@@ -174,6 +174,8 @@ local ladder = {
 -- The pass in front of you. Rebuilt whole each time: a stale field is the bug
 -- the derby's endsAt note describes.
 local pass = { lanes = {}, times = {}, time = 0, greenAt = nil }
+-- What moves pass.time, started wherever that goes to 0 with the tick running.
+local passClock = require('clock').new(DRAG_TICK_MS)
 
 -- A PRACTICE PASS: one run that scores nothing (try the strip without a field,
 -- find a dial-in). The REAL machinery, on a round NOT in ladder.rounds; only the
@@ -511,7 +513,7 @@ local function ladderToDisk()
   local entrants = {}
   for _, e in ipairs(ladder.entrants) do
     entrants[#entrants + 1] = {
-      seed = e.seed, name = e.name, alias = e.alias, status = e.status,
+      seed = e.seed, name = e.name, alias = e.alias, account = e.account, status = e.status,
       wins = e.wins, losses = e.losses, passes = e.passes,
       dial = e.dial, points = e.points, outRound = e.outRound,
       bestET = e.bestET, bestRT = e.bestRT, bestSpeed = e.bestSpeed,
@@ -613,6 +615,7 @@ local function loadLadder()
         points = clampInt(row.points, 0, 99999, 0),
         outRound = tonumber(row.outRound),
         alias = type(row.alias) == 'string' and row.alias or nil,
+        account = type(row.account) == 'string' and row.account or nil,
         dial = tonumber(row.dial), bestET = tonumber(row.bestET),
         bestRT = tonumber(row.bestRT), bestSpeed = tonumber(row.bestSpeed),
       }
@@ -974,7 +977,7 @@ local function lowETEntrant()
 end
 
 -- Built as text, then sent wherever the Admin panel's Save results row says
--- (main.lua's resultsOut.save): { name, text, path, sent, err }.
+-- (results.lua's save): { name, text, path, sent, err }.
 local function writeResults(cupRound)
   local buf = {}
   -- f:write adds to the text: the layout below is written as it always was.
@@ -1075,7 +1078,8 @@ finishTournament = function (reason)
   if cupOnDragComplete then
     local low = lowETEntrant()
     local okCup, banked = pcall(cupOnDragComplete, dragClassification(), {
-      lowETPid = low and low.id or nil,
+      -- An entrant who has left has no id: the cup knows them by their own row.
+      lowETPid = low and (low.id or low) or nil,
       format   = drag.format,
       entrants = #ladder.entrants,
     })
@@ -1281,6 +1285,7 @@ local function stagePass(index)
            -- rollup only: how long the field has been creeping, and when the
            -- tree is due once everybody is in the beams.
            armAt = nil }
+  passClock.start()
   drag.phase = 'staging'
   releaseSpectators('drag')   -- a fresh pass: nobody carries a stale lock
   -- The strip is closed while a pass is on it: everyone else stands down until
@@ -1396,6 +1401,7 @@ local function runPass()
   pass.tree = preroll + treeLightsFor(drag.tree)
   drag.phase = 'tree'
   pass.time = 0
+  passClock.start()
   for i, e in ipairs(p.lanes) do
     if e.id and not (pass.ready and pass.ready[i] == false) then
       MP.TriggerClientEvent(e.id, 'RM_DragTree', Util.JsonEncode({
@@ -1410,6 +1416,8 @@ local function runPass()
   MP.TriggerClientEvent(-1, 'RM_DragTreeWatch', Util.JsonEncode({
     pattern = drag.tree, preroll = preroll,
   }))
+  -- Roll-up has one running since staging, and a second would tick beside it.
+  MP.CancelEventTimer('RM_DragTick')
   MP.CreateEventTimer('RM_DragTick', DRAG_TICK_MS)
   broadcastDragState()
   print(string.format('[PhoenixRM] Drag tree dropped: %s pass %d (%s, preroll %.2fs)',
@@ -1452,6 +1460,7 @@ settlePass = function (reason)
   drag.phase = 'result'
   pass.resultUntil = drag.holdResult
   pass.time = 0
+  passClock.start()
   local top = nil
   for _, t in ipairs(results) do if t.pos == 1 then top = t end end
   -- All three numbers in chat, labelled (two of them are seconds).
@@ -1475,6 +1484,7 @@ local function afterResult()
   -- and their camera back, whether they are still in the tournament or not.
   releaseSpectators('drag')
   pass = { lanes = {}, times = {}, staged = {}, time = 0 }
+  dragEntryListChanged()
   -- A practice pass leaves the ladder exactly where it was.
   if practice.on then
     practice.on, practice.round = false, nil
@@ -1500,7 +1510,7 @@ function RM_DragTick()
     MP.CancelEventTimer('RM_DragTick')
     return
   end
-  pass.time = pass.time + DRAG_TICK_MS / 1000
+  pass.time = pass.time + passClock.step()
   -- STAGING, under roll-up. Two things can end it: the field gets into the
   -- beams, or it runs out of patience.
   if drag.phase == 'staging' then
@@ -1577,6 +1587,8 @@ local function candidates()
         -- The alias, separately: the roster matches on it, never on the guest
         -- name, or every round scores against a fresh placeholder.
         alias = rec and rec.alias or nil,
+        -- The account finds an unnamed driver's own cup entry, once they have left.
+        account = rec and rec.account or nil,
         -- Their qualifying time on the strip, for seeding (and a first dial).
         best = rec and rec.qualiBest or nil,
       }
@@ -1711,7 +1723,7 @@ function RM_onDragBuild(pid, rawData)
   seedField(list, order)
   for i, c in ipairs(list) do
     ladder.entrants[i] = {
-      id = c.id, seed = i, name = c.name, alias = c.alias, status = 'in',
+      id = c.id, seed = i, name = c.name, alias = c.alias, account = c.account, status = 'in',
       wins = 0, losses = 0, passes = 0, points = 0,
       -- Their qualifying time is the first guess at their dial-in, because it
       -- is the only number anybody has yet. They can change it before they run.
@@ -2034,6 +2046,7 @@ function drag.waveOff(why)
   -- even though nobody ran: without it the lane cars stay frozen.
   MP.TriggerClientEvent(-1, 'RM_DragAborted', Util.JsonEncode({ reason = 'waved off' }))
   releaseSpectators('drag')
+  dragEntryListChanged()
   broadcastDragState()
   MP.SendChatMessage(-1, '[PhoenixRM] Drag pass waved off (' .. why .. '). Re-staging.')
   print('[PhoenixRM] Drag pass waved off: ' .. why)
@@ -2227,15 +2240,22 @@ dragEntryListChanged = function ()
     if e.id and not online[e.id] then e.id = nil; changed = true end
     if e.id then claimed[e.id] = true end
   end
+  -- Not into the pass that is on: leaving it was a DNF. Asked again once it is
+  -- over (afterResult, drag.waveOff).
+  local onStrip = {}
+  for _, lane in ipairs(pass.lanes or {}) do onStrip[lane] = true end
   -- A name coming back reclaims its seed: a deliberate, narrow exception (inside
   -- a running ladder only, no points hang on it) to refusing name matching.
   for _, e in ipairs(ladder.entrants) do
-    if not e.id and e.status ~= 'withdrawn' then
+    if not e.id and e.status ~= 'withdrawn' and not onStrip[e] then
       for id, name in pairs(online) do
         local rec = players[id]
         local shown = rec and displayName(rec) or name
-        if not claimed[id] and shown == e.name then
+        -- By account too: they may have been renamed since the draw.
+        if not claimed[id] and (e.account and rec and rec.account == e.account
+            or shown == e.name) then
           e.id, claimed[id] = id, true
+          e.account = rec and rec.account or e.account
           changed = true
           break
         end
@@ -2246,6 +2266,8 @@ dragEntryListChanged = function ()
 end
 
 function RM_Drag_onPlayerDisconnect(pid)
+  -- Found first: the lane below can be this same row, and loses its id.
+  local e = entrantFor(pid)
   -- A lane whose driver left is DNF at once. Before the ladder: a practice pass
   -- has lanes and no entrants.
   local settled = false
@@ -2261,7 +2283,6 @@ function RM_Drag_onPlayerDisconnect(pid)
     end
   end
   lineup.ids[pid] = nil
-  local e = entrantFor(pid)
   if not e and not settled then return end
   if e then e.id = nil end
   if not settled then broadcastDragState() end

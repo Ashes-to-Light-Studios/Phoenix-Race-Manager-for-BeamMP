@@ -37,6 +37,7 @@
 
 local M = {}
 local host
+local disk = require('disk')
 
 -- Relative to the server's working directory, which is where BeamMP keeps
 -- ServerConfig.toml. Tests point `root` at a scratch folder.
@@ -102,35 +103,13 @@ M.setBlocked = nil  -- MP.Set was refused by the host (seen, not configured)
 -- ---------------------------------------------------------------------------
 -- Files
 -- ---------------------------------------------------------------------------
-local function at(p)
-  if M.paths.root == '' then return p end
-  return M.paths.root .. '/' .. p
-end
-
-local function readFile(path)
-  local f = io.open(path, 'rb')
-  if not f then return nil end
-  local s = f:read('a')
-  f:close()
-  return s
-end
-
-local function exists(path)
-  local f = io.open(path, 'rb')
-  if f then f:close(); return true end
-  return false
-end
-
--- A few tries a few tenths apart. A handle left by the Management Tool's
--- config read or a download stream fails a rename for a moment, not for good.
-local function pause(seconds)
-  local stop = os.clock() + seconds
-  while os.clock() < stop do end
-end
+local function at(p) return disk.under(M.paths.root, p) end
 
 -- BeamMP's FS.Rename replaces an existing destination on Windows; os.rename
 -- does not. The destination is checked afterwards either way, because the two
--- disagree about what they return.
+-- disagree about what they return. A few tries a few tenths apart: a handle left
+-- by the Management Tool's config read or a download stream fails a rename for a
+-- moment, not for good.
 local function rename(from, to)
   for try = 1, 4 do
     if FS and FS.Rename then
@@ -138,22 +117,22 @@ local function rename(from, to)
     else
       os.rename(from, to)
     end
-    if exists(to) and not exists(from) then return true end
-    if try < 4 then pause(0.25) end
+    if disk.exists(to) and not disk.exists(from) then return true end
+    if try < 4 then disk.pause(0.25) end
   end
   return false
 end
 
 local function move(from, to)
-  if not exists(from) then return false, from .. ' is missing' end
-  if exists(to) then return false, to .. ' already exists' end
+  if not disk.exists(from) then return false, from .. ' is missing' end
+  if disk.exists(to) then return false, to .. ' already exists' end
   if not rename(from, to) then return false, 'could not move ' .. from .. ' to ' .. to end
   return true
 end
 
 -- The config's ResourceFolder, so a server that renamed Resources still works.
 local function resourceFolder()
-  local text = readFile(at(M.paths.config)) or ''
+  local text = disk.read(at(M.paths.config)) or ''
   return text:match('\n[ \t]*ResourceFolder[ \t]*=[ \t]*"([^"\r\n]+)"') or 'Resources'
 end
 
@@ -272,7 +251,7 @@ end
 
 function M.loadNames()
   local names, ok = {}, true
-  local text = readFile(namesPath())
+  local text = disk.read(namesPath())
   if text then
     local parsed, data = pcall(host.jsonParse, text)
     ok = parsed and type(data) == 'table'
@@ -295,7 +274,7 @@ local function saveNames()
   for _, e in pairs(M.names) do out[e.name] = e.label; any = true end
   if not any then
     host.removeFile(namesPath())
-    return readFile(namesPath()) == nil
+    return disk.read(namesPath()) == nil
   end
   host.makeDirectory(at(M.paths.data))
   return host.writeFile(namesPath(), host.jsonStringify(out)) ~= nil
@@ -405,7 +384,7 @@ function M.served()
   local ok, major, minor = pcall(MP.GetServerVersion)
   major, minor = tonumber(major), tonumber(minor)
   if ok and major and minor and (major > 3 or (major == 3 and minor >= 9)) then
-    local text = readFile(clientDir() .. '/mods.json')
+    local text = disk.read(clientDir() .. '/mods.json')
     local parsed, data = pcall(host.jsonParse, text or '')
     if text and parsed and type(data) == 'table' then
       local out = {}
@@ -460,7 +439,7 @@ end
 local function dataPath(name) return at(M.paths.data .. '/' .. name) end
 
 local function readJson(path)
-  local text = readFile(path)
+  local text = disk.read(path)
   if not text then return nil end
   local ok, v = pcall(host.jsonParse, text)
   return ok and type(v) == 'table' and v or nil
@@ -476,7 +455,7 @@ local function writeJson(path, t)
 end
 
 function M.clearPin()
-  if exists(dataPath('mapPin.json')) then host.removeFile(dataPath('mapPin.json')) end
+  if disk.exists(dataPath('mapPin.json')) then host.removeFile(dataPath('mapPin.json')) end
   M.pin = nil
 end
 
@@ -681,6 +660,7 @@ local function begin(name, by)
       .. 'stopped again so soon.'
   end
   local left = math.max(M.COUNTDOWN, hold)
+  if host.leaving then host.leaving('the map is changing') end
   M.lastError = nil
   M.state = {
     phase = 'countdown', left = left, target = target, fromEntry = fromEntry,
@@ -1080,7 +1060,7 @@ end
 local haveTools, tools = pcall(require, 'hosttools')
 if haveTools and type(tools) == 'table' and tools.maps then
   tools.maps(M, {
-    at = at, readFile = readFile, exists = exists, pause = pause, rename = rename, move = move,
+    at = at, rename = rename, move = move,
     clientDir = clientDir, storeDir = storeDir, dataPath = dataPath, writeJson = writeJson,
     boot = boot, cfg = cfg, fail = fail, timerOff = timerOff, writePin = writePin,
     pendingPath = pendingPath,

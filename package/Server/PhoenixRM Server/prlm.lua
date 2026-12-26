@@ -21,6 +21,12 @@
 -- PRLM files it in the league's review inbox. Nothing is scored until staff
 -- press Save there, or the league turned on auto-save.
 --
+-- EVERY SEND IS A NEW ENTRY in that inbox: nothing replaces the last one. So a
+-- race whose results are provisional waits in prlm/held until they are final
+-- (review.lua), and one ruled on after that goes once more, named as corrected,
+-- a while after the last ruling. The admins' PCs get no .json before then
+-- either: the feed's page can send a new file by itself.
+--
 -- NOTHING GLOBAL AT FILE SCOPE: BeamMP runs every .lua in the plugin folder on
 -- its own too, so the RM_Prlm* handlers are installed by init().
 --
@@ -33,6 +39,7 @@
 
 local M = {}
 local host
+local disk = require('disk')
 
 M.FILE        = 'prlm.json'
 M.SCHEMA      = 'prm-results/1'
@@ -71,32 +78,14 @@ end
 -- ---------------------------------------------------------------------------
 -- Files
 -- ---------------------------------------------------------------------------
-local function at(p)
-  if M.paths.root == '' or p:match('^%a:') or p:sub(1, 1) == '/' then return p end
-  return M.paths.root .. '/' .. p
-end
-
-local function readFile(path)
-  local f = io.open(path, 'rb')
-  if not f then return nil end
-  local s = f:read('a')
-  f:close()
-  return s
-end
-
-local function writeFile(path, data)
-  local f = io.open(path, 'wb')
-  if not f then return false end
-  local ok = f:write(data)
-  f:close()
-  return ok ~= nil and readFile(path) == data
-end
+local function at(p) return disk.under(M.paths.root, p) end
 
 local function cfgPath() return M.paths.data .. '/' .. M.FILE end
 local function baseDir() return M.paths.data .. '/prlm' end
 local function jobDir() return baseDir() .. '/job' end
 local function outboxDir() return baseDir() .. '/outbox' end
 local function refusedDir() return baseDir() .. '/refused' end
+local function heldDir() return baseDir() .. '/held' end
 
 local function listed(dir)
   local ok, names = pcall(host.listDirectory, at(dir))
@@ -167,7 +156,7 @@ local cache = { text = nil }
 -- The link, or nil and why when a file is there but cannot be used. nil, nil
 -- when there is no file: this server is not linked and shows nothing.
 function M.link()
-  local text = readFile(at(cfgPath()))
+  local text = disk.read(at(cfgPath()))
   if not text then
     cache.text = nil
     return nil, nil
@@ -241,6 +230,23 @@ local function entry(rec, row)
   return row
 end
 
+-- What a driver's hits came to, in a session that scored them.
+local function hitFields(row, kind, rec)
+  local last = host.race.hitsLast and host.race.hitsLast()
+  if not (last and last.kind == kind) then return end
+  local h = rec.hit or {}
+  row.hits, row.hit_points = h.n or 0, h.p or 0
+  if kind == 'derby' then row.takedowns = h.t or 0 end
+  if last.rules.door then row.door_fouls = h.f or 0 end
+end
+
+-- Every lap (laps.lua).
+local function lapFields(row, rec, kind)
+  local laps = host.race.lapsLeague and host.race.lapsLeague(rec, kind)
+  for k, v in pairs(laps or {}) do row[k] = v end
+  return row
+end
+
 -- Qualifying by best lap (not the grid: until Generate Grid, gridPos is the
 -- slot a car started qualifying from).
 local function qualiSession()
@@ -258,8 +264,8 @@ local function qualiSession()
   end)
   local rows = {}
   for i, rec in ipairs(list) do
-    rows[i] = entry(rec, { pos = i, status = rec.qualiBest and 'finished' or 'dns',
-      driver = driver(rec), best_lap_ms = ms(rec.qualiBest), laps = rec.qualiLaps or 0 })
+    rows[i] = lapFields(entry(rec, { pos = i, status = rec.qualiBest and 'finished' or 'dns',
+      driver = driver(rec), best_lap_ms = ms(rec.qualiBest), laps = rec.qualiLaps or 0 }), rec, 'quali')
   end
   return { kind = 'qualifying', name = 'Qualifying', rows = rows }
 end
@@ -295,9 +301,10 @@ function M.build.race(data)
       row.resets = { used = rec.resets or 0, allowed = r.maxResets, blocked = rec.resetsBlocked or 0 }
     end
     if r.jokerEnabled then row.joker = { taken = rec.jokerTaken or 0, lap = rec.jokerLap } end
+    hitFields(row, 'race', rec)
     local pits = type(r.pitStopRun) == 'table' and r.pitStopRun.required or 0
     if pits > 0 then row.pit_stops = { made = rec.pitCounted or 0, required = pits } end
-    rows[i] = entry(rec, row)
+    rows[i] = lapFields(entry(rec, row), rec, 'race')
   end
 
   local kind, name = 'race', 'Race'
@@ -332,6 +339,16 @@ function M.build.race(data)
     aw.hard_charger = { driver = driver(hc), from = awards.hardChargerFrom, to = awards.hardChargerTo }
   end
 
+  local bw = r.hitsBest and r.hitsBest('race', final)
+  if bw then
+    aw.best_wrecker = { driver = driver(bw), hit_points = bw.hit.p, hits = bw.hit.n }
+  end
+
+  -- The inbox shows this name, so it is where a correction says it is one.
+  if data.corrected then
+    name = name .. ' (corrected' .. (data.corrected > 1 and ' ' .. data.corrected or '') .. ')'
+  end
+
   local race = { kind = kind, name = name, heat = kind == 'heat' and r.heatCurrent or nil,
     distance = distance, laps_run = leaderLaps, ended = data.reason and clean(data.reason, 120) or nil,
     restart = data.restart == true or nil, cautions = (r.cautionCount or 0) > 0 and r.cautionCount or nil,
@@ -354,13 +371,29 @@ function M.build.derby(data)
     local result = rec.status == 'winner' and 'winner' or rec.status == 'alive' and 'survived'
       or 'eliminated'
     local row = { pos = i, status = 'finished', result = result, driver = driver(rec) }
-    if result == 'eliminated' then
+    -- Decided on points, the winner may be a car that went out.
+    if result == 'eliminated' or (result == 'winner' and rec.elimTime) then
       row.out_at_ms = ms(rec.elimTime)
       row.reason = rec.reason and clean(rec.reason, 80) or nil
     end
+    hitFields(row, 'derby', rec)
     rows[i] = entry(rec, row)
   end
-  return { { kind = 'derby', name = 'Demo Derby',
+  -- Who wrecked whom, in the order the cars went.
+  local r, byId, takedowns = host.race, {}, nil
+  for _, rec in ipairs(list) do byId[rec.id] = rec end
+  local last = r.hitsLast and r.hitsLast()
+  for _, t in ipairs(last and last.kind == 'derby' and last.takedowns or {}) do
+    if byId[t.by] and byId[t.victim] then
+      takedowns = takedowns or {}
+      takedowns[#takedowns + 1] = { driver = driver(byId[t.by]), victim = driver(byId[t.victim]),
+        at_ms = ms(t.time), how = t.how }
+    end
+  end
+  local top = r.hitsBest and r.hitsBest('derby', list)
+  return { { kind = 'derby', name = 'Demo Derby', takedowns = takedowns,
+    decided_on = last and last.kind == 'derby' and data.byPoints and 'points' or nil,
+    awards = top and { most_lethal = { driver = driver(top), takedowns = top.hit.t, hit_points = top.hit.p } } or nil,
     arena = type(data.arena) == 'string' and clean(data.arena, 60) or nil,
     duration_ms = ms(data.duration), ended = data.reason and clean(data.reason, 120) or nil,
     rows = rows } }
@@ -386,6 +419,15 @@ function M.build.drag(data)
     ended = data.reason and clean(data.reason, 120) or nil, rows = rows } }
 end
 
+-- tonightId, as it was when the race was run: `data.post` is one table per race
+-- (review.lua), and the next one may be loaded before this one is final.
+local function raceId(data)
+  local post = data.post
+  if not post then return M.tonightId() end
+  if post.prlmRace == nil then post.prlmRace = M.tonightId() or false end
+  return post.prlmRace or nil
+end
+
 -- The whole file for one closed session: `sessions` from a builder.
 function M.document(sessions, data)
   local map = host.getCurrentMap()
@@ -399,12 +441,27 @@ function M.document(sessions, data)
     map_name = type(map) == 'string' and clean(host.mapLabel(map), 60) or nil,
     layout = track and { name = clean(track, 60), point_to_point = host.race.pointToPoint == true }
       or nil,
-    ended_at = iso(),
+    -- closedAt: when the race ended, for one sent once it is final.
+    ended_at = iso(host.race.closedAt),
     results_file = type(data.name) == 'string' and data.name or nil,
+    provisional = data.hold and not data.corrected or nil,
+    corrected = data.corrected,
     -- Phase 4: the PRLM race this session was loaded from, so it arrives attached.
-    prlm_race_id = M.tonightId(),
+    prlm_race_id = raceId(data),
     sessions = sessions,
   }
+end
+
+-- The document without its laps, for a copy they make too big, or nil when it
+-- has none. Takes them out of `doc`.
+function M.trimmed(doc)
+  for _, session in ipairs(doc.sessions) do
+    for _, row in ipairs(session.rows or {}) do
+      if row.lap_times_ms then doc.laps_trimmed = true end
+      row.lap_times_ms, row.lap_marks, row.lap_places = nil, nil, nil
+    end
+  end
+  return doc.laps_trimmed and doc or nil
 end
 
 -- ---------------------------------------------------------------------------
@@ -557,8 +614,8 @@ local function sent(job, why, again, never, body)
   if never then
     -- Kept for a manual import (Smart Import takes the file), never sent again.
     host.makeDirectory(at(refusedDir()))
-    local data = readFile(at(outboxDir() .. '/' .. name))
-    if data then writeFile(at(refusedDir() .. '/' .. name), data) end
+    local data = disk.read(at(outboxDir() .. '/' .. name))
+    if data then disk.write(at(refusedDir() .. '/' .. name), data) end
     os.remove(at(outboxDir() .. '/' .. name))
     M.tries[name] = nil
     M.last = { ok = false, what = job.what, at = os.time(), error = why }
@@ -583,7 +640,7 @@ end
 local function poll()
   local job = M.job
   local dir = jobDir()
-  local text = readFile(at(dir .. '/send.done'))
+  local text = disk.read(at(dir .. '/send.done'))
   local code = text and tonumber(text:match('%d+'))
   if not code then
     if os.time() - job.started <= M.SECONDS + 30 then return end
@@ -595,8 +652,8 @@ local function poll()
     return sent(job, why, true, false)
   end
   M.job = nil
-  local http = readFile(at(dir .. '/send.code'))
-  local body = readFile(at(dir .. '/send.resp'))
+  local http = disk.read(at(dir .. '/send.code'))
+  local body = disk.read(at(dir .. '/send.resp'))
   M.clearJob()
   local why, again, never = M.sendError(code, http and http:match('%d+'), body)
   if job.kind == 'ping' then return pinged(job, why, body) end
@@ -615,6 +672,7 @@ local function nextFile()
 end
 
 local function whatOf(name)
+  if name:find('corrected_', 1, true) then return 'corrected race results' end
   if name:find('derby', 1, true) then return 'derby results' end
   if name:find('drag', 1, true) then return 'drag results' end
   return 'race results'
@@ -645,7 +703,7 @@ function M.tick()
     for _, t in pairs(M.tries) do if t.n < M.TRIES then return end end
     return timerOff()
   end
-  local body = readFile(at(outboxDir() .. '/' .. name))
+  local body = disk.read(at(outboxDir() .. '/' .. name))
   if not body then
     M.tries[name] = nil
     return
@@ -679,7 +737,7 @@ function M.enqueue(name, text)
   host.makeDirectory(at(outboxDir()))
   seq = seq + 1
   local file = string.format('%d_%03d_%s', os.time(), seq % 1000, name)
-  if not writeFile(at(outboxDir() .. '/' .. file), text) then
+  if not disk.write(at(outboxDir() .. '/' .. file), text) then
     tell('[PhoenixRM] League Manager: could not write to ' .. outboxDir()
       .. ', so these results are not sent.')
     return false
@@ -695,31 +753,55 @@ end
 -- race, derby or drag; `data` what that kind's builder reads, plus `name`
 -- (the text results' name) and `file` (its path on the server, if saved
 -- there). True when the results were kept somewhere by this: on the server,
--- on an admin's PC, or on their way to PRLM.
+-- on an admin's PC, or on their way to PRLM. A race also brings `hold` while it
+-- may still change, `corrected`, the number of the correction, and `post`.
 -- ---------------------------------------------------------------------------
+-- The file this race left in held/: a newer version replaces it. One from
+-- before a restart is not touched (M.warm).
+local held = nil
+local function release()
+  if held then os.remove(at(heldDir() .. '/' .. held)) end
+  held = nil
+end
+
 function M.session(kind, data)
   local link = M.link()
   if not link or not M.build[kind] then return false end
   data = data or {}
   local sessions = M.build[kind](data)
   if not sessions or #sessions == 0 then return false end
-  local text = host.jsonStringify(M.document(sessions, data))
+  local doc = M.document(sessions, data)
+  local text = host.jsonStringify(doc)
+  local short = M.trimmed(doc)
+  local brief = short and host.jsonStringify(short)
   local base = type(data.name) == 'string' and data.name:gsub('%.txt$', '')
     or os.date((kind == 'race' and '' or (kind .. '_')) .. 'results_%Y-%m-%d_%H-%M-%S')
+  -- A name of its own: the feed's page keeps track of what it sent by name.
+  if data.corrected then
+    base = 'corrected_' .. base .. (data.corrected > 1 and '_' .. data.corrected or '')
+  end
   local name = base .. '.json'
   local kept = false
   -- 1. Beside the text file on the server.
   if type(data.file) == 'string' and data.file:match('%.txt$') then
-    if writeFile(data.file:gsub('%.txt$', '.json'), text) then kept = true end
+    if disk.write(data.file:gsub('%.txt$', '.json'), text) then kept = true end
+  end
+  if kind == 'race' then release() end
+  if data.hold then
+    host.makeDirectory(at(baseDir()))
+    host.makeDirectory(at(heldDir()))
+    held = name
+    return disk.write(at(heldDir() .. '/' .. name), text) or kept
   end
   -- 2. The admins' PCs: with the text copy, and always while the server
   -- cannot send it itself (the feed's League Manager page sends it from there).
   if host.CFG.copyResultsToAdmins or not M.online() then
-    local n = host.sendToAdmins and host.sendToAdmins(name, text) or 0
+    local n = host.sendToAdmins and host.sendToAdmins(name, text, brief) or 0
     if (n or 0) > 0 then kept = true end
   end
   -- 3. To PRLM, from the outbox.
   if M.online() then
+    if #text > M.MAX_BYTES and brief then text = brief end
     if #text > M.MAX_BYTES then
       tell('[PhoenixRM] League Manager: these results are too large to send (' .. #text
         .. ' bytes). Import the .json file in Smart Import instead.')
@@ -834,6 +916,18 @@ function M.warm()
         .. M.KEEP_DAYS .. ' days')
     end
   end
+  -- Results that were still provisional when the server went down stand as they
+  -- were. With nobody here yet to hand them to, a server that does not send
+  -- leaves them where they are.
+  for _, name in ipairs(listed(heldDir())) do
+    if M.online() then
+      local text = disk.read(at(heldDir() .. '/' .. name))
+      if text and M.enqueue(name, text) then os.remove(at(heldDir() .. '/' .. name)) end
+    else
+      print('[PhoenixRM] League Manager: ' .. name .. ' was not sent before the restart. It is in '
+        .. heldDir() .. ' for Smart Import.')
+    end
+  end
   local waiting = outboxCount()
   print('[PhoenixRM] League Manager: linked to ' .. link.league.name
     .. (link.label and (' (' .. link.label .. ')') or '') .. ', key ' .. M.hint(link.key)
@@ -857,7 +951,7 @@ end
 -- The half that sends, when this install has it.
 local haveTools, tools = pcall(require, 'hosttools')
 if haveTools and type(tools) == 'table' and tools.prlm then
-  tools.prlm(M, { at = at, jobDir = jobDir, baseDir = baseDir, writeFile = writeFile })
+  tools.prlm(M, { at = at, jobDir = jobDir, baseDir = baseDir })
 end
 
 return M

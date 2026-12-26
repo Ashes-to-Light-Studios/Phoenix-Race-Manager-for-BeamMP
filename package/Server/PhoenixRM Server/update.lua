@@ -27,6 +27,11 @@
 
 local M = {}
 local host
+local disk = require('disk')
+-- Not require(): a hosted install has no hosttools.lua, and a copy of this file
+-- left there by a full one must still run on its own without an error.
+local haveTools, tools = pcall(require, 'hosttools')
+if not haveTools then tools = {} end
 
 local IS_WINDOWS = package.config:sub(1, 1) == '\\'
 
@@ -75,51 +80,17 @@ M.pendingCheck = false
 -- ---------------------------------------------------------------------------
 -- Files
 -- ---------------------------------------------------------------------------
-local function at(p)
-  if M.paths.root == '' or p:match('^%a:') or p:sub(1, 1) == '/' then return p end
-  return M.paths.root .. '/' .. p
-end
+local function at(p) return disk.under(M.paths.root, p) end
 
-local function readFile(path)
-  local f = io.open(path, 'rb')
-  if not f then return nil end
-  local s = f:read('a')
-  f:close()
-  return s
-end
-
-local function exists(path)
-  local f = io.open(path, 'rb')
-  if f then f:close(); return true end
-  return false
-end
-
-local function pause(seconds)
-  local stop = os.clock() + seconds
-  while os.clock() < stop do end
-end
-
--- Read back every time: a full disk writes short without raising. A few tries,
--- because a handle a download stream left open fails a write for a moment.
-local function writeFile(path, data)
-  for try = 1, 4 do
-    local f = io.open(path, 'wb')
-    if f then
-      local ok = f:write(data)
-      f:close()
-      if ok and readFile(path) == data then return true end
-    end
-    if try < 4 then pause(0.25) end
-  end
-  return false
-end
+-- A few tries: a handle a download stream left open fails a write for a moment.
+local function writeFile(path, data) return disk.write(path, data, 4) end
 
 local function removeFile(path)
-  if not exists(path) then return true end
+  if not disk.exists(path) then return true end
   for try = 1, 4 do
     host.removeFile(path)
-    if not exists(path) then return true end
-    if try < 4 then pause(0.25) end
+    if not disk.exists(path) then return true end
+    if try < 4 then disk.pause(0.25) end
   end
   return false
 end
@@ -129,7 +100,7 @@ local function workDir() return M.paths.data .. '/update' end
 local function clientDir()
   local res = M.paths.plugin:match('^(.+)/[Ss]erver/[^/]+$')
   if not res then
-    local text = readFile(at('ServerConfig.toml')) or ''
+    local text = disk.read(at('ServerConfig.toml')) or ''
     res = text:match('\n[ \t]*ResourceFolder[ \t]*=[ \t]*"([^"\r\n]+)"') or 'Resources'
   end
   return res .. '/Client'
@@ -691,29 +662,9 @@ end
 -- exit code, polled from the tick: the Lua state never waits on the network.
 -- On Windows it goes through Start-Process for the reason in maps.lua: a child
 -- started any other way keeps the server's UDP socket.
-local function batQuote(s) return (tostring(s):gsub('%%', '%%%%')) end
-local function shQuote(s) return "'" .. tostring(s):gsub("'", "'\\''") .. "'" end
-local function psQuote(s) return "'" .. tostring(s):gsub("'", "''") .. "'" end
-local function native(p) return IS_WINDOWS and (p:gsub('/', '\\')) or p end
+local batQuote, shQuote, native = tools.batQuote, tools.shQuote, tools.native
 
--- The server's folder, asked once. A test's absolute root stands in for it.
-function M.cwd()
-  if M.cwdCache then return M.cwdCache end
-  local root = M.paths.root
-  if root:match('^%a:') or root:sub(1, 1) == '/' then
-    M.cwdCache = root
-    return root
-  end
-  local ok, pipe = pcall(M.sys.popen, IS_WINDOWS and 'cd' or 'pwd')
-  if ok and pipe then
-    local line = pipe:read('l')
-    pipe:close()
-    if type(line) == 'string' and line:match('%S') then
-      M.cwdCache = (line:gsub('%s+$', ''):gsub([[\]], '/'))
-    end
-  end
-  return M.cwdCache
-end
+function M.cwd() return tools.folder(M) end
 
 local function abs(p)
   if p:match('^%a:') or p:sub(1, 1) == '/' then return p end
@@ -765,16 +716,7 @@ end
 
 function M.spawn(job)
   if not writeFile(at(job.script), M.jobScript(job)) then return false end
-  local path, ok, res = abs(job.script)
-  if IS_WINDOWS then
-    ok, res = pcall(M.sys.execute, 'powershell -NoProfile -NonInteractive -Command "'
-      .. 'Start-Process -FilePath ' .. psQuote(native(path))
-      .. ' -WorkingDirectory ' .. psQuote(native(job.cwd)) .. ' -WindowStyle Hidden"')
-  else
-    ok, res = pcall(M.sys.execute, '(command -v bash >/dev/null && nohup bash ' .. shQuote(path)
-      .. ' || nohup sh ' .. shQuote(path) .. ') > /dev/null 2>&1 < /dev/null &')
-  end
-  return ok and res == true
+  return tools.spawn(M, abs(job.script), job.cwd)
 end
 
 local timerOn, timerOff
@@ -825,7 +767,7 @@ end
 local function pollJob()
   local job = M.job
   if not job then return end
-  local text = readFile(at(job.doneRel))
+  local text = disk.read(at(job.doneRel))
   local code = text and tonumber(text:match('%d+'))
   if not code then
     if os.time() - job.started <= job.seconds + 30 then return end
@@ -833,7 +775,7 @@ local function pollJob()
     return job.onDone(nil, 'no answer after ' .. (job.seconds + 30) .. ' seconds')
   end
   M.job = nil
-  local err = readFile(at(job.errRel))
+  local err = disk.read(at(job.errRel))
   for _, p in ipairs({ job.script, job.errRel, job.doneRel }) do removeFile(at(p)) end
   if code ~= 0 then
     removeFile(at(job.outRel))
@@ -953,7 +895,7 @@ local function checked(path, err, repo)
     print('[PhoenixRM] Could not check for an update: ' .. err)
     return push()
   end
-  local text = readFile(path)
+  local text = disk.read(path)
   removeFile(path)
   local ok, data = pcall(host.jsonParse, text or '')
   local rel, why = M.readRelease(ok and data or nil, repo)
@@ -1022,6 +964,7 @@ local function startCountdown(s)
     s.note = (s.note and (s.note .. ' ') or '') .. 'Waiting until the server has run long '
       .. 'enough: a game panel does not restart a server that stopped again so soon.'
   end
+  if host.leaving then host.leaving('the server is updating') end
   s.phase, s.left = 'countdown', left
   MP.SendChatMessage(-1, string.format('[PhoenixRM] Updating Phoenix Race Manager to v%s (%s). '
     .. 'Everyone is disconnected in %d seconds and the server restarts.', s.target.version, s.by, left))
@@ -1062,7 +1005,7 @@ local function fetched(path, err)
   s.phase = 'verifying'
   push()
   local clock = os.clock()
-  local data = readFile(path)
+  local data = disk.read(path)
   removeFile(path)
   if not data or #data ~= rel.size then
     return fail('The download is ' .. tostring(data and #data or 0) .. ' bytes, not the '
@@ -1292,7 +1235,7 @@ end
 -- runs every .lua in the folder. Data/ is never touched; it is not in a release.
 function M.apply(files, version)
   local plugin, client = M.paths.plugin, clientDir()
-  if not exists(at(plugin .. '/main.lua')) then
+  if not disk.exists(at(plugin .. '/main.lua')) then
     return false, plugin .. ' has no main.lua, so it is not the plugin. Nothing was changed.'
   end
   local attic = M.paths.attic .. '/update-' .. host.RM_BUILD .. '-to-' .. version .. '_'
@@ -1325,7 +1268,7 @@ function M.apply(files, version)
   host.makeDirectory(at(attic .. '/Client'))
   host.makeDirectory(at(attic .. '/Server/' .. M.SERVER_NAME))
   for _, p in ipairs(plan) do
-    p.old = readFile(at(p.path)) or false
+    p.old = disk.read(at(p.path)) or false
     if p.old and not writeFile(at(p.backup), p.old) then
       return false, 'Could not back up ' .. p.path .. ' into ' .. attic .. '. Nothing was changed.'
     end
@@ -1486,7 +1429,7 @@ function M.warm()
   for _, name in ipairs(listed and found or {}) do
     if name ~= 'last.json' then removeFile(at(dir .. '/' .. name)) end
   end
-  local text = readFile(at(dir .. '/last.json'))
+  local text = disk.read(at(dir .. '/last.json'))
   local ok, rec = pcall(host.jsonParse, text or '')
   if ok and type(rec) == 'table' and type(rec.to) == 'string' then
     if rec.ok == nil then
