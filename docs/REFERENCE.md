@@ -3915,6 +3915,9 @@ Press it and:
    15 m** before the line, drawn fresh for every pace lap so the field cannot
    learn the spot and jump it. The point is never sent to any client.
 
+   Both distances are to the **line itself**, wherever across it the car is
+   heading, not to its middle. So a wide line works like a narrow one.
+
    **The pole-sitter runs the start**, whatever the running order says: a car
    that gets ahead of P1 on the formation lap does not call GET READY or the
    green. If P1 is no longer on the pace lap (retired, sat out, or already

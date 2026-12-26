@@ -589,6 +589,7 @@ local function newRecord(pid)
     position   = nil,        -- current place in the running order (1 = leader)
     cpCleared  = 0,          -- checkpoints passed on the current lap
     distNext   = nil,        -- meters from the car to the next checkpoint center
+    toLine     = nil,        -- meters to the line itself, on the way to it (progress.toLine)
     -- Split timing: [lap][checkpoint] = race.time reached, and the last stamp.
     splits     = nil,        -- built lazily by progress.record
     lineAt     = nil,        -- race.time of the last line crossing; not sent
@@ -625,8 +626,15 @@ local progress = {}
 -- a car in it is still in it.
 function progress.clear(rec, crossing)
   rec.cpCleared = 0
-  rec.distNext  = nil
+  rec.distNext, rec.toLine = nil, nil
   if not crossing then rec.pitLane, rec.pitStopped = nil, nil end
+end
+
+-- Meters to the line, for the green alone. distNext is to the gate's CENTER: a
+-- car crossing a wide line off the middle never gets it down to the green
+-- point. An older client sends only that. nil before the first report.
+function progress.toLine(rec)
+  return rec.toLine or rec.distNext
 end
 
 -- Laps completed. A running car's currentLap is the lap it is ON; a classified
@@ -4719,13 +4727,14 @@ end
 -- short final sector the call comes at its start (a back straight can pass near
 -- the line mid-lap).
 function race.greenApproach(leader)
-  if not race.greenReady and leader.distNext <= CFG.paceReadyAt then
+  local left = progress.toLine(leader)
+  if not race.greenReady and left <= CFG.paceReadyAt then
     race.greenReady = true
     print(string.format('[PhoenixRM] GET READY: %s is %.0fm from the line',
-      leader.name, leader.distNext))
+      leader.name, left))
     broadcastState()
   end
-  return leader.distNext <= (race.greenZone or CFG.paceGreenNear)
+  return left <= (race.greenZone or CFG.paceGreenNear)
 end
 
 -- Who leads the pace lap: raceOrderLess over the drivers still ON it (owing
@@ -4746,8 +4755,8 @@ end
 
 -- The pace lap, one tick at a time. The field STARTS at the line, so the green
 -- needs a latch: armed once the leader is genuinely away, then fired on the way
--- back. leader.distNext is METERS TO THE LINE on an out lap only (see
--- reportProgress on the client before changing either side).
+-- back. progress.toLine is METERS TO THE LINE all the way round on an out lap
+-- only (see reportProgress on the client before changing either side).
 local function paceLapWatch()
   -- A red flag holds everything; the admin's manual green ends the pace lap.
   if race.flag == 'red' then return end
@@ -4758,32 +4767,33 @@ local function paceLapWatch()
     return
   end
   -- No telemetry yet: wait.
-  if not leader.distNext then return end
+  local left = progress.toLine(leader)
+  if not left then return end
   if race.slotCount >= 2 then
     -- The final sector opens the run in, as for a restart.
     if (leader.cpCleared or 0) < race.slotCount - 1 then return end
     if not race.paceArmed then
       race.paceArmed = true
       print(string.format('[PhoenixRM] Pace lap on its final sector: %s leads, %.0fm from the line',
-        leader.name, leader.distNext))
+        leader.name, left))
     end
     if race.greenApproach(leader) then
-      dropGreenFlag(string.format('%s is %.1fm from the line', leader.name, leader.distNext))
+      dropGreenFlag(string.format('%s is %.1fm from the line', leader.name, left))
     end
     return
   else
     -- No route on the server: the distance latch and the fixed green point.
     if not race.paceArmed then
-      if leader.distNext > CFG.paceArmAt then
+      if left > CFG.paceArmAt then
         race.paceArmed = true
         print(string.format('[PhoenixRM] Pace lap under way: %s leads, %.0fm from the line',
-          leader.name, leader.distNext))
+          leader.name, left))
       end
       return
     end
   end
-  if leader.distNext <= CFG.paceGreenAt then
-    dropGreenFlag(string.format('%s is %.1fm from the line', leader.name, leader.distNext))
+  if left <= CFG.paceGreenAt then
+    dropGreenFlag(string.format('%s is %.1fm from the line', leader.name, left))
   end
 end
 
@@ -5150,6 +5160,7 @@ end
 --   lap  -- the lap it believes it is on (a sanity check only)
 --   cp   -- checkpoints cleared on the current lap (metric 2)
 --   dist -- meters to the next checkpoint's center (metric 3)
+--   toLine -- meters to the line itself, on the way to it (the green, no metric)
 -- Stored, never broadcast here: the tick pushes the order on its own cadence.
 local MAX_CHECKPOINTS = 500      -- sanity clamp on a reported checkpoint count
 local MAX_REPORT_DIST = 1e6      -- meters; anything beyond this is nonsense
@@ -5188,6 +5199,8 @@ function RM_onProgress(pid, rawData)
   if dist and dist >= 0 and dist <= MAX_REPORT_DIST then
     rec.distNext = dist
   end
+  local toLine = tonumber(data.toLine)
+  rec.toLine = toLine and toLine >= 0 and toLine <= MAX_REPORT_DIST and toLine or nil
 
   -- Between the pit entry and the pit exit, or not. Nil on a layout without
   -- both gates, and from an older client (caution.pitted).
@@ -5195,6 +5208,13 @@ function RM_onProgress(pid, rawData)
   if rec.pitLane then rec.pitSeen = true end
   -- Out of the pits: the next visit starts with no stop made.
   if rec.pitLane == false then rec.pitStopped = nil end
+
+  -- THE GREEN, ON ARRIVAL too: a fast leader's last report short of the line and
+  -- its crossing can both land between two ticks.
+  if rec.toLine then
+    if race.pacing then paceLapWatch()
+    elseif race.restartPending then caution.watchRestart() end
+  end
 end
 
 -- A client crossed the S/F line after every checkpoint. ONE handler for both

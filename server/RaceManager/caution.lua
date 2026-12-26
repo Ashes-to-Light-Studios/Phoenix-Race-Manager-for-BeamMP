@@ -891,12 +891,13 @@ function M.watchRestart()
   if race.flag == 'red' then return end
   if race.slotCount <= 0 then return end
   local leader = M.leader()
-  if not leader or not leader.distNext then return end
+  local left = leader and progress.toLine(leader)
+  if not left then return end
   if (leader.cpCleared or 0) < race.slotCount - 1 then return end
   if race.greenApproach(leader) then
     local lap = leader.currentLap
     -- Short of the line, so the leader's crossing is still a lap under caution.
-    if M.restart(string.format('%s is %.1fm from the line', leader.name, leader.distNext)) then
+    if M.restart(string.format('%s is %.1fm from the line', leader.name, left)) then
       race.restartLap = lap
     end
   end

@@ -151,6 +151,11 @@ local TUNE = {
   RESET_FACE_STILL  = 3.0,
   RESET_FACE_TURNS  = 3,
   PROGRESS_EVERY = 0.3,   -- seconds between live-position reports
+  -- The run to a green (pace lap, restart): within AT meters of the line, extra
+  -- reports every EVERY seconds. At PROGRESS_EVERY alone a car over 60 km/h can
+  -- go from short of a green point 5 m out to past the line between two.
+  GREEN_RUN_AT    = 50,
+  GREEN_RUN_EVERY = 0.05,
   -- CHECKPOINT SKIPS. A frame whose segment is longer than this many meters is
   -- a teleport (a reset to the last checkpoint, a recovery, a vehicle switch),
   -- never a skip: it can cut straight through gates. Racing speed is well under
@@ -1409,6 +1414,23 @@ local function gateDims(wp)
   end
   return w, clampHeight(wp.height or track.checkpointHeight),
          clampDepth(wp.depth or track.checkpointDepth)
+end
+
+-- Meters from `pos` to the nearest point of a gate's rectangle, the one
+-- rectCrossesGate scores. To its CENTER, a car crossing a wide line well off
+-- the middle never reads close to it. No heading: to the center, all there is.
+function track.metersTo(wp, pos)
+  local dx, dy, dz = pos.x - wp.x, pos.y - wp.y, pos.z - wp.z
+  local hx, hy = wp.hx or 0, wp.hy or 0
+  local len = math.sqrt(hx * hx + hy * hy)
+  if len > 1e-4 then
+    local w, h, d = gateDims(wp)
+    local side = math.abs(dx * hy - dy * hx) / len
+    dx = (dx * hx + dy * hy) / len
+    dy = math.max(side - w * 0.5, 0)
+    dz = math.max(dz - h, -d - dz, 0)
+  end
+  return math.sqrt(dx * dx + dy * dy + dz * dz)
 end
 
 -- ---------------------------------------------------------------------------
@@ -2973,10 +2995,7 @@ local function whiteFlagWatch()
   local _, pos = sampledVehicle()
   if not pos then return end
   local wp = track.route[#track.route]
-  if not wp then return end
-  local dx, dy, dz = pos.x - wp.x, pos.y - wp.y, pos.z - wp.z
-  local limit = TUNE.WHITE_FLAG_AT * TUNE.WHITE_FLAG_AT
-  if (dx * dx + dy * dy + dz * dz) > limit then return end
+  if not wp or track.metersTo(wp, pos) > TUNE.WHITE_FLAG_AT then return end
 
   flags[latch] = session.localLap
   if which == 'checkered' then
@@ -2995,18 +3014,23 @@ local function reportProgress(dt)
   if #track.route == 0 then return end
 
   progressLeft = progressLeft - dt
-  if progressLeft > 0 then return end
+  -- An extra report on the run to a green, between two regular ones.
+  if session.runLeft then session.runLeft = session.runLeft - dt end
+  local regular = progressLeft <= 0
+  if not regular and (session.runLeft or 1) > 0 then return end
 
   local veh, pos = sampledVehicle()
   if not veh or not pos then return end
-  progressLeft = TUNE.PROGRESS_EVERY
+  if regular then progressLeft = TUNE.PROGRESS_EVERY end
+  session.runLeft = nil
 
   -- The gate this car is driving towards (nearest, on a branched slot).
   -- ON AN OUT LAP IT IS THE S/F LINE, ON PURPOSE: paceLapWatch waves the green
-  -- off this as meters-to-the-line, and pointed at the armed gate the formation
+  -- off the meters to the line, and pointed at the armed gate the formation
   -- lap ended at checkpoint 1. `cp` is progress round the route; `dist` is to
   -- the line on the lap that is given away.
-  local wp = onOutLap() and track.route[#track.route] or branch.nearestAt(session.armedWp, pos)
+  local out = onOutLap()
+  local wp = out and track.route[#track.route] or branch.nearestAt(session.armedWp, pos)
   if not wp then return end
 
   local dx, dy, dz = pos.x - wp.x, pos.y - wp.y, pos.z - wp.z
@@ -3017,6 +3041,16 @@ local function reportProgress(dt)
     cp   = session.armedWp - 1,
     dist = math.sqrt(dx * dx + dy * dy + dz * dz),
   }
+  -- THE GREEN IS JUDGED ON `toLine`, THE ORDER ON `dist`. Not one number: the
+  -- server lays `dist` against legs measured center to center.
+  local last = session.armedWp >= #track.route
+  if out or last then
+    payload.toLine = track.metersTo(wp, pos)
+    if last and (session.pacing or session.restartPending)
+        and payload.toLine <= TUNE.GREEN_RUN_AT then
+      session.runLeft = TUNE.GREEN_RUN_EVERY
+    end
+  end
   -- In the pit lane or not, where the layout has a pit entry and a pit exit:
   -- under a caution the server lets cars by from one to the other.
   if pit.lane.mode == 'gates' then payload.pit = pit.lane.inside end
@@ -3025,8 +3059,9 @@ local function reportProgress(dt)
   if inMultiplayer() then
     TriggerServerEvent('RM_Progress', jsonEncode(payload))
   end
-  -- Same cadence to the driver's own header readout.
-  guihooks.trigger('RaceManagerProgress', payload)
+  -- The driver's own header readout. Not the extra reports: each push redraws
+  -- the panel.
+  if regular then guihooks.trigger('RaceManagerProgress', payload) end
 end
 
 local function editorMsg(msg)
