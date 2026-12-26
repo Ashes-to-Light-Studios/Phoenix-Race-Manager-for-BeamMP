@@ -160,7 +160,8 @@ function luaStrings(code) {
       p.scope.layoutUi.selected = NASTY; p.call('deleteLayout'); p.call('confirmLayoutAction');
     },
     'a points system': () => { p.scope.cupUi.saveName = NASTY; p.call('cupSavePreset'); },
-    'a map': () => { p.call('mapsPick', { name: NASTY }); p.call('mapsSwitch'); }
+    'a map': () => { p.call('mapsPick', { name: NASTY }); p.call('mapsSwitch'); },
+    'a car class': () => { p.scope.garageClassUi.input[0] = NASTY; p.call('applyGarageClass', 0); }
   };
   for (const [what, press] of Object.entries(boxes)) {
     const sent = sentBy(p, press);
@@ -170,6 +171,9 @@ function luaStrings(code) {
   p.scope.cupUi.name = "O'Neil \"x\"";
   p.call('cupStart');
   same(luaStrings(p.last()), ["O'Neil x"], 'a cup name loses its double quotes');
+  p.scope.cupUi.name = 'Winter \\';
+  p.call('cupStart');
+  same(luaStrings(p.last()), ['Winter \\'], 'and one that ends in a backslash still arrives');
 }
 
 // ---------------------------------------------------------------------------

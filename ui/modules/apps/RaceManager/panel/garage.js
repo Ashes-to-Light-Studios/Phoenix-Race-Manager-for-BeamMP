@@ -105,8 +105,8 @@
       // Tag an entry with the class its car runs in. Blank clears it.
       $scope.applyGarageClass = function (index) {
         var v = $scope.garageClassUi.input[index];
-        bngApi.engineLua('raceManager.setGarageClass(' + (index + 1) + ", '"
-          + String(v === undefined || v === null ? '' : v).replace(/'/g, '') + "')");
+        bngApi.engineLua('raceManager.setGarageClass(' + (index + 1) + ', '
+          + luaStr(v === undefined || v === null ? '' : v) + ')');
       };
       // More than one class among the DRIVERS? Set when the field arrives (as
       // splitField): as a template function it was a scan per row per digest.

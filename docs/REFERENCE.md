@@ -5683,7 +5683,8 @@ behave exactly as they do without the feature. Everything below lives on the
    races unassigned still scores, into a placeholder; assigning them afterwards
    moves those points onto them, so being late costs nothing. A guest who left
    during a race gets that race back with it.
-3. Press **Start New Cup**, optionally naming it.
+3. Press **Start New Cup**, optionally naming it: letters, digits, spaces and
+   `- _ .` only. Any other name is refused, and chat says so.
 4. Run races and derbies as normal. Each finished event banks a **round**.
 5. Watch the standings on the same tab.
 6. **End Cup** clears every point in it. It asks twice, needs the **admin**

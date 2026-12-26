@@ -298,8 +298,8 @@
       };
 
       $scope.cupStart = function () {
-        bngApi.engineLua('raceManager.cupStart("'
-          + String($scope.cupUi.name || '').replace(/"/g, '') + '")');
+        bngApi.engineLua('raceManager.cupStart('
+          + luaStr(String($scope.cupUi.name || '').replace(/"/g, '')) + ')');
         $scope.cupUi.confirmReset = false;
         $scope.cupUi.confirmReplace = false;
       };
