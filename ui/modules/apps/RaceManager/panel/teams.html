@@ -1,0 +1,151 @@
+  <!-- ================= Teams and car numbers (admins) =====================
+       League-wide, kept on the server (server/RaceManager/teams.lua, which
+       checks every field). The stream overlay draws a driver's team color,
+       logo and number from them. Custom dropdowns, a hex box and a palette:
+       a native <select> or color picker never opens in BeamNG's UI. -->
+  <div class="rm-cup rm-teams" ng-if="isAdminTab('teams')">
+    <div class="rm-cup-head">
+      <span class="rm-cup-title">Teams and car numbers</span>
+      <span class="rm-cup-state">{{ teamsList.length }} team{{ teamsList.length === 1 ? '' : 's' }} ·
+        {{ teamEntries.length }} driver{{ teamEntries.length === 1 ? '' : 's' }} listed</span>
+    </div>
+    <div class="rm-cup-hint">
+      For the broadcast overlay: every streamer's overlay shows a driver's team
+      color, logo and car number. A driver can have a color of their own below,
+      no team needed. Kept on the server for the whole league.
+    </div>
+
+    <div class="rm-cup-sep">Teams</div>
+    <div class="rm-cup-hint" ng-if="!teamsList.length">No teams yet. Add the first below.</div>
+    <div class="rm-teams-row" ng-repeat="t in teamsList track by t.id">
+      <span class="rm-teams-swatch" ng-style="{'background-color': t.color}"></span>
+      <b class="rm-teams-short">{{ t.short }}</b>
+      <span class="rm-teams-name">{{ t.name }}</span>
+      <span class="rm-cup-off" ng-if="t.stall" title="The team's pit stall: its drivers stop here unless they have their own">PIT {{ t.stall }}</span>
+      <span class="rm-cup-off" ng-if="t.logo" title="{{ t.logo }}">logo</span>
+      <span class="rm-teams-actions" ng-if="teamsUi.removeAsk !== t.id">
+        <button class="rm-btn rm-btn-mini" ng-click="teamsEdit(t)">Edit</button>
+        <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="teamsRemoveAsk(t)">Remove</button>
+      </span>
+      <span class="rm-confirm" ng-if="teamsUi.removeAsk === t.id">
+        Remove {{ t.short }}? Its drivers keep their numbers.
+        <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="teamsRemove(t)">Yes, remove</button>
+        <button class="rm-btn rm-btn-mini" ng-click="teamsRemoveCancel()">Cancel</button>
+      </span>
+    </div>
+    <div class="rm-teams-form">
+      <div class="rm-cup-row">
+        <label>{{ teamsUi.editing ? 'Edit team' : 'New team' }}</label>
+        <input type="text" class="rm-login-input rm-teams-input-name" maxlength="32"
+               ng-model="teamsUi.name" placeholder="Team name">
+        <input type="text" class="rm-login-input rm-teams-input-short" maxlength="4"
+               ng-model="teamsUi.short" placeholder="Code" title="2 to 4 letters or digits, like PHX">
+      </div>
+      <div class="rm-cup-row">
+        <label>Color</label>
+        <span class="rm-teams-swatch rm-teams-swatch-big"
+              ng-style="{'background-color': teamsColorOk(teamsUi.color) ? teamsUi.color : 'transparent'}"></span>
+        <input type="text" class="rm-login-input rm-teams-input-hex" maxlength="7"
+               ng-model="teamsUi.color" placeholder="#ff7a1a"
+               ng-class="{'rm-input-bad': !teamsColorOk(teamsUi.color)}">
+        <span class="rm-teams-palette">
+          <span class="rm-teams-chip" ng-repeat="c in TEAM_PALETTE track by c"
+                ng-style="{'background-color': c}" ng-click="teamsPickColor(c)" title="{{ c }}"></span>
+        </span>
+      </div>
+      <div class="rm-cup-row">
+        <label>Logo link</label>
+        <input type="text" class="rm-login-input rm-teams-input-logo" maxlength="256"
+               ng-model="teamsUi.logo" placeholder="https://… (optional: a PNG or SVG on your league's site)">
+      </div>
+      <div class="rm-cup-row">
+        <label>Pit stall</label>
+        <input type="text" class="rm-login-input rm-teams-input-num" maxlength="2"
+               ng-model="teamsUi.stall" placeholder="–"
+               ng-class="{'rm-input-bad': !teamsStallOk(teamsUi.stall)}"
+               title="The stall this team's drivers stop in (1 to 99), shared by teammates. A driver's own stall wins. Empty: none.">
+        <span class="rm-cup-hint">Optional. A driver's own stall, set below, wins over the team's.</span>
+      </div>
+      <div class="rm-cup-row">
+        <label></label>
+        <button class="rm-btn rm-btn-mini rm-btn-start" ng-disabled="!teamsFormOk()" ng-click="teamsSave()">
+          {{ teamsUi.editing ? 'Save team' : 'Add team' }}</button>
+        <button class="rm-btn rm-btn-mini" ng-if="teamsUi.editing" ng-click="teamsCancelEdit()">Cancel</button>
+        <span class="rm-cup-hint">Discord attachment links stop working within a day: host the logo
+          somewhere lasting, or give it to streamers to upload in the style editor.</span>
+      </div>
+    </div>
+
+    <div class="rm-cup-sep">Drivers, colors, car numbers and pit stalls</div>
+    <div class="rm-cup-hint">
+      Matched by display name, then BeamMP name. A driver's color is theirs on
+      the stream and the Mini-Map, over their team's; Team color uses the
+      team's. A number is 1 to 3 digits and belongs to one driver (07 and 7 are
+      different numbers). A pit stall (1 to 99) is where the driver stops;
+      empty uses their team's. Stopping in another driver's stall adds the
+      seconds set in Race settings.
+    </div>
+    <div class="rm-cup-hint" ng-if="!teamsDrivers.length">Nobody to list yet: drivers show here when they connect.</div>
+    <div class="rm-teams-row" ng-repeat="e in teamsDrivers track by e.key">
+      <span class="rm-teams-online" ng-class="{'rm-teams-online-on': e.online}"
+            title="{{ e.online ? 'On the server now' : 'Not connected' }}"></span>
+      <span class="rm-teams-name rm-teams-driver">{{ e.name }}</span>
+      <!-- THE DRIVER'S OWN COLOR: a palette, a hex box, or back to the team's.
+           Custom, as the team dropdown: a native color picker never opens in
+           BeamNG's UI. -->
+      <div class="rm-layout-dropdown rm-teams-color"
+           ng-class="{'rm-layout-dropdown-open': teamsColorMenuOpen(e.key)}">
+        <button type="button" class="rm-layout-trigger" ng-click="teamsToggleColorMenu(e.key)"
+                title="This driver's color on the stream and the Mini-Map. Team color: their team's.">
+          <span class="rm-teams-swatch" ng-style="{'background-color': teamsDriverSwatch(e)}"></span>
+          <span class="rm-layout-caret">▾</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="teamsColorMenuOpen(e.key)">
+          <div class="rm-layout-option" ng-class="{'rm-layout-option-active': !teamsUi.colors[e.key]}"
+               ng-click="teamsPickDriverColor(e, '')">Team color</div>
+          <div class="rm-layout-option rm-teams-palette">
+            <span class="rm-teams-chip" ng-repeat="c in TEAM_PALETTE track by c"
+                  ng-style="{'background-color': c}" ng-click="teamsPickDriverColor(e, c)" title="{{ c }}"></span>
+          </div>
+          <div class="rm-layout-option">
+            <input type="text" class="rm-login-input rm-teams-input-hex" maxlength="7"
+                   ng-model="teamsUi.colors[e.key]" placeholder="#ff7a1a"
+                   ng-class="{'rm-input-bad': !teamsDriverColorOk(e)}">
+          </div>
+        </div>
+      </div>
+      <input type="text" class="rm-login-input rm-teams-input-num" maxlength="3"
+             ng-model="teamsUi.numbers[e.key]" placeholder="#"
+             ng-class="{'rm-input-bad': !teamsNumberOk(e)}">
+      <input type="text" class="rm-login-input rm-teams-input-num" maxlength="2"
+             ng-model="teamsUi.stalls[e.key]" placeholder="{{ teamsTeamStall(e) ? 'P' + teamsTeamStall(e) : 'Pit' }}"
+             ng-class="{'rm-input-bad': !teamsDriverStallOk(e)}"
+             title="This driver's pit stall (1 to 99). Empty: their team's{{ teamsTeamStall(e) ? ' (PIT ' + teamsTeamStall(e) + ')' : '' }}, or none.">
+      <div class="rm-layout-dropdown rm-teams-picker"
+           ng-class="{'rm-layout-dropdown-open': teamsMenuOpen(e.key)}">
+        <button type="button" class="rm-layout-trigger"
+                ng-class="{'rm-layout-trigger-empty': !teamsUi.teamOf[e.key]}"
+                ng-click="teamsToggleMenu(e.key)">
+          <span class="rm-layout-trigger-label">{{ teamsTeamLabel(e) }}</span>
+          <span class="rm-layout-caret">▾</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="teamsMenuOpen(e.key)">
+          <div class="rm-layout-option" ng-class="{'rm-layout-option-active': !teamsUi.teamOf[e.key]}"
+               ng-click="teamsPickTeam(e, null)">No team</div>
+          <div class="rm-layout-option" ng-repeat="t in teamsList track by t.id"
+               ng-class="{'rm-layout-option-active': t.id === teamsUi.teamOf[e.key]}"
+               ng-click="teamsPickTeam(e, t)">
+            <span class="rm-teams-swatch" ng-style="{'background-color': t.color}"></span> {{ t.short }} · {{ t.name }}
+          </div>
+        </div>
+      </div>
+      <button class="rm-btn rm-btn-mini" ng-disabled="!teamsDriverChanged(e) || !teamsNumberOk(e) || !teamsDriverStallOk(e) || !teamsDriverColorOk(e)"
+              ng-click="teamsDriverSave(e)">Save</button>
+    </div>
+    <div class="rm-cup-row rm-teams-add">
+      <input type="text" class="rm-login-input rm-teams-input-name" maxlength="32"
+             ng-model="teamsUi.newName" placeholder="Someone not listed: their display name"
+             ng-keydown="$event.keyCode === 13 && teamsAddDriver()">
+      <button class="rm-btn rm-btn-mini" ng-click="teamsAddDriver()">Add to the list</button>
+    </div>
+  </div>

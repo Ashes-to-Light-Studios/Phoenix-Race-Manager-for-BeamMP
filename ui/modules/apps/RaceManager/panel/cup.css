@@ -1,0 +1,232 @@
+  /* Scoring editor */
+  .rm-cup-scoring {
+    margin: 4px 0 6px;
+    padding: 5px 6px;
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 3px;
+    background: rgba(0, 0, 0, 0.2);
+  }
+  .rm-cup-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 4px;
+  }
+  .rm-cup-row > label {
+    min-width: 84px;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--rm-muted, #9aa0a6);
+  }
+  /* Twenty-four cells wrap onto as many lines as the app is wide enough for,
+     rather than forcing a horizontal scrollbar into a narrow HUD app. */
+  .rm-cup-table-row { gap: 3px; }
+  .rm-cup-cell { display: inline-flex; align-items: center; gap: 2px; }
+  .rm-cup-pos { font-size: 9px; color: var(--rm-faint, #5f6368); width: 20px; text-align: right; }
+  /* The typed points line. Wide, monospaced digits, and it grows with the
+     row rather than sitting at a fixed width: a 24-deep table is a long line
+     and a box that truncated it would defeat the point of showing it. */
+  .rm-cup-line {
+    flex: 1;
+    min-width: 0;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 3px;
+    color: #e8eaed;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    padding: 3px 6px;
+  }
+  .rm-cup-num {
+    width: 38px;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 3px;
+    color: #e8eaed;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    padding: 1px 3px;
+    text-align: right;
+  }
+
+  /* Standings */
+  .rm-cup-standings { margin-top: 5px; max-height: 150px; overflow-y: auto; }
+  .rm-cup-strow {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 2px 4px;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+  }
+  .rm-cup-strow:hover { background: rgba(255, 255, 255, 0.05); }
+  .rm-cup-sthead {
+    color: var(--rm-muted, #9aa0a6);
+    font-size: 9px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  }
+  .rm-cup-sthead:hover { background: none; }
+  .rm-cup-stpos { width: 20px; text-align: right; color: #fbbc05; font-weight: 700; }
+  .rm-cup-stname {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #e8eaed;
+  }
+  .rm-cup-stnum { width: 36px; text-align: right; color: var(--rm-muted, #9aa0a6); }
+  .rm-cup-adj { color: #fdd663; }
+  .rm-cup-adjbtn { margin-left: 4px; padding: 0 5px; }
+  /* Manual adjustment editor, opened from a standings row. */
+  .rm-cup-adjust {
+    margin: 2px 0 6px 20px;
+    padding: 5px 6px;
+    border-left: 2px solid rgba(251, 188, 5, 0.5);
+    background: rgba(0, 0, 0, 0.25);
+  }
+  .rm-cup-reason {
+    flex: 1;
+    min-width: 120px;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 3px;
+    color: #e8eaed;
+    font-size: 11px;
+    padding: 2px 5px;
+  }
+  .rm-cup-ledger { margin-top: 4px; max-height: 90px; overflow-y: auto; }
+  .rm-cup-ledrow {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 1px 2px;
+    font-size: 10px;
+  }
+  .rm-cup-leddelta {
+    width: 34px;
+    text-align: right;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .rm-cup-ledwhy {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #e8eaed;
+  }
+  .rm-cup-ledby { color: var(--rm-faint, #5f6368); }
+  .rm-cup-racingas { font-size: 10px; color: var(--rm-muted, #9aa0a6); min-width: 90px; }
+  /* The cup pickers reuse the track-layout dropdown, which exists because a
+     native <select> popup never renders in BeamNG's CEF UI. Narrower here:
+     these sit inline in a settings row rather than filling a control bar. */
+  .rm-cup-picker { min-width: 150px; max-width: 210px; }
+  .rm-cup-sttotal { width: 42px; text-align: right; color: #e8eaed; font-weight: 700; }
+
+  /* Garage list */
+  .rm-garage {
+    padding: 6px 10px;
+    border-bottom: 1px solid rgba(66, 133, 244, 0.3);
+    background: rgba(66, 133, 244, 0.05);
+  }
+  .rm-garage-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 5px;
+  }
+  .rm-garage-title {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #8ab4f8;
+    font-weight: 700;
+  }
+  .rm-garage-count { color: var(--rm-muted, #9aa0a6); font-size: 10px; margin-left: auto; }
+  .rm-garage-controls { display: flex; gap: 5px; flex-wrap: wrap; }
+  .rm-garage-list { margin-top: 5px; max-height: 110px; overflow-y: auto; }
+  .rm-garage-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 4px;
+    font-size: 11px;
+  }
+  .rm-garage-row:hover { background: rgba(255, 255, 255, 0.05); }
+  .rm-garage-idx { width: 18px; text-align: right; color: #8ab4f8; font-weight: 700; }
+  .rm-garage-label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: #e8eaed;
+  }
+  .rm-garage-model { color: var(--rm-muted, #9aa0a6); font-size: 10px; }
+  .rm-garage-hint { margin-top: 5px; font-size: 11px; color: var(--rm-muted, #9aa0a6); }
+  .rm-garage-warn {
+    margin-bottom: 5px;
+    padding: 3px 6px;
+    font-size: 10px;
+    color: #f5c26b;
+    border-left: 2px solid #f5c26b;
+    background: rgba(245, 194, 107, 0.1);
+  }
+  .rm-garage-mode {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-bottom: 5px;
+  }
+  .rm-garage-mode-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--rm-muted, #9aa0a6);
+  }
+  .rm-garage-mode-note {
+    font-size: 10px;
+    color: var(--rm-muted, #9aa0a6);
+    margin-left: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* Saved garage sets. Its own note class rather than rm-garage-mode-note:
+     that one is nowrap with an ellipsis, sized for a single line beside the
+     mode buttons, and would clip this to a few words. */
+  .rm-garage-sets {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 1px solid #2c2f33;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .rm-garage-setlist { display: flex; gap: 4px; flex-wrap: wrap; }
+  .rm-garage-sets-note {
+    font-size: 10px;
+    color: var(--rm-muted, #9aa0a6);
+    line-height: 1.4;
+  }
+  .rm-garage-bad {
+    margin-top: 5px;
+    padding: 4px 6px;
+    border-left: 2px solid #e06c5f;
+    background: rgba(224, 108, 95, 0.1);
+  }
+  .rm-garage-bad-title {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #e06c5f;
+    font-weight: 700;
+  }
+  .rm-garage-bad-row { display: flex; align-items: center; gap: 6px; font-size: 11px; }
+  .rm-garage-bad-name { color: #e8eaed; }

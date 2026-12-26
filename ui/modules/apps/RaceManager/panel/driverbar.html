@@ -1,0 +1,328 @@
+  <!-- ================= Driver bar (minimal mode only) ===================== -->
+  <!-- The only chrome a non-admin keeps during a live session: leaderboard
+       opacity, a size reset, and a way back to the login prompt. -->
+  <!-- Fill comes from --rm-panel-bg like every other surface here. It used to
+       be mixed inline at 0.8x the slider, so the bar sat visibly lighter than
+       the board directly beneath it at every setting but zero. -->
+  <div class="rm-driverbar" ng-if="minimalMode()">
+    <!-- THE SAME STATUS RUN AS THE ADMIN HEADER, IN THE SAME ORDER:
+         phase, CP, next, race clock, lap, line, joker, resets, flag.
+
+         It used to be its own order with its own subset, so switching between
+         admin and driver moved every number and the flag was never in the same
+         place twice. ui_bindings_test pins the order in both panels now. -->
+    <span class="rm-phase rm-driverbar-phase" ng-class="'rm-phase-' + phase"
+          ng-if="phase !== 'waiting'">{{ phaseLabel() }}</span>
+    <!-- ================= THE LIVE TIMING ROW =============================
+         ITS OWN LINE, ALWAYS, and the clock is the first thing on it.
+
+         Every readout here is conditional -- the checkpoint counter, the
+         distance, the lap and sector holds all come and go mid-session -- and
+         they were sharing one wrapping line with the title, the phase and the
+         mode badge. So the line broke in a different place depending on which
+         of them happened to be showing, and the race clock moved between row
+         one and row two while it was being read. A clock you have to find is
+         not a clock.
+
+         Two rules fix it and both are needed. The run gets a line of its own
+         (flex-basis 100%), so nothing above it can push it around; and the
+         CLOCK GOES FIRST within it, so the things that appear and disappear
+         are all downstream of the one number that has to stay put. Reading it
+         is then the same eye movement every lap.
+
+         The admin header and the driver bar carry the same run in the same
+         order, which ui_bindings_test pins -- switching between them must not
+         move a number. -->
+    <span class="rm-timing" ng-if="showTiming()">
+    <span class="rm-driverbar-label" ng-if="phase === 'racing' || phase === 'finished'">
+      {{ sessionClockDown() ? 'LEFT' : 'RACE' }} <b ng-class="{'rm-clock-down': sessionClockDown(), 'rm-clock-stopped': clockStopped}"
+              title="{{ clockStopped ? 'Race clock stopped: red flag' : (sessionClockDown() ? 'Time remaining' : 'Time elapsed') }}">{{ sessionClock() }}</b>
+    </span>
+    <!-- QUALIFYING'S CLOCK, which this bar never had: a driver qualifying
+         could not see how long the session had left. -->
+    <span class="rm-driverbar-label" ng-if="phase === 'qualifying' && qualiLeft !== null && !finalLap"
+          title="Qualifying time remaining">
+      Q <b class="rm-quali-clock">{{ qualiClock() }}</b>
+    </span>
+    <span class="rm-driverbar-label rm-final-lap" ng-if="phase === 'qualifying' && finalLap"
+          title="The qualifying clock has expired: the lap you are on is your last">FINAL LAP</span>
+    <!-- How the race ends, as in the header: FINAL LAP, FLAG OUT, ENDS m:ss. -->
+    <span class="rm-driverbar-label rm-final-lap" ng-if="raceEndState()" title="{{ raceEndTitle() }}">{{ raceEndState() }}</span>
+    <span class="rm-driverbar-label" ng-if="(phase === 'racing' || phase === 'qualifying') && routeWaypoints.length">
+      CP <b>{{ nextWp }}/{{ routeWaypoints.length }}</b>
+    </span>
+    <span class="rm-driverbar-label" ng-if="phase === 'racing' && progress && progress.dist != null">
+      NEXT <b>{{ formatDistance(progress.dist) }}</b>
+    </span>
+    <!-- Own lap clock. A held time (just-completed lap) takes the slot for a few
+         seconds and is styled differently so it never reads as a stalled clock;
+         the live clock underneath never stops. -->
+    <span class="rm-laptime" ng-if="showLapTime()">
+      <!-- QUALIFYING, and auto practice once at the line. In a race the lap
+           is scored either way, so "TIMING FROM HERE" announced a distinction
+           that changed nothing for the driver, in the slot their lap time
+           belongs in, at the moment the green fell. -->
+      <span class="rm-laptime-out" ng-if="lapHolding() && outLapDone() && sessionKind === 'quali' && !practice"
+            title="Your out lap is over: the lap you are on now is being timed">
+        OUT LAP DONE, TIMING
+      </span>
+      <!-- Auto practice's first crossing of the line: no out lap was announced. -->
+      <span class="rm-laptime-out" ng-if="lapHolding() && outLapDone() && practice"
+            title="You crossed the line: this lap is being timed">
+        PRACTICE STARTED
+      </span>
+      <span class="rm-laptime-hold" ng-if="lapHolding() && !outLapDone()">
+        LAP<b ng-if="lapHold.lap">&nbsp;{{ lapHold.lap }}</b> {{ formatLap(lapHold.lapTime) }}<span
+          class="rm-delta" ng-class="deltaClass(lapHold.delta)"
+          ng-if="lapHold.delta !== null && lapHold.delta !== undefined"
+          title="Against your previous lap. Green is faster.">&nbsp;{{ formatDelta(lapHold.delta) }}</span><span
+          class="rm-lapcut" ng-if="lapHold.cut"
+          title="A checkpoint was skipped on this lap: its time does not count for a best lap, the fastest lap or qualifying.">&nbsp;CUT</span>
+      </span>
+      <!-- SECTORS ON THE DRIVER BAR TOO, and this is the board that needs them
+           most: it is the whole HUD for a non-admin, who has no header above it
+           and no panel beside it. A delta only shown to admins would be a
+           timing aid for the person least likely to be driving. -->
+      <span class="rm-sector-hold" ng-if="sectorHolding()"
+            ng-class="{'rm-sector-best': sectorHold.best}"
+            title="Sector time, against your best for this sector. Green is faster.">
+        S{{ sectorHold.sector }} {{ formatLapLive(sectorHold.time) }}<span
+          class="rm-delta" ng-class="deltaClass(sectorHold.delta)"
+          ng-if="sectorHold.delta !== null && sectorHold.delta !== undefined"
+          >&nbsp;{{ formatDelta(sectorHold.delta) }}</span>
+      </span>
+      <!-- No clock on the out lap. A running number on a lap that is not being
+           timed is a lie, and this bar is the whole HUD for a driver. -->
+      <!-- SHORT, because this is the LAP CLOCK's slot and the badges beside it
+           already say which lap it is. On a pace lap this used to read "LAP 1:
+           NOT TIMED" next to a badge reading "PACE LAP: NOT SCORED" next to one
+           reading "PACE LAP 50 MPH" -- three things telling a driver the same
+           fact, in the one place they have least room to read. What belongs
+           HERE is only why there is no time running. -->
+      <!-- QUALIFYING ONLY, for the reason the comment above already gives: on a
+           pace lap this sat beside a badge reading "PACE LAP ... NOT SCORED",
+           the same fact twice where a driver has least room to read it. A
+           race's first lap counts, so the clock simply runs. -->
+      <span class="rm-laptime-out" ng-if="!lapHolding() && lapLive && onOutLap() && sessionKind === 'quali'"
+            title="{{ outLapNote() }}">
+        NOT TIMED
+      </span>
+      <span class="rm-laptime-live"
+            ng-if="!lapHolding() && lapLive && !pacing && (!onOutLap() || sessionKind !== 'quali')">
+        LAP {{ formatLapLive(lapElapsed()) }}
+      </span>
+    </span>
+    <!-- ================= End of the first row =========================
+         The same layout the header uses, for the same reason: the flag and the
+         window controls sit hard right in the corner, at the same place
+         whatever the numbers to their left are currently doing. -->
+    <span class="rm-bar-corner">
+    <span class="rm-flag rm-flag-{{ driverFlag }}" ng-if="flagShowing()"
+          title="{{ flagTitle() }}">&#x2691;&#xFE0E;</span>
+    <!-- Paired with the collapse in every state, for the reason the header
+         copy of this button spells out. -->
+    <button class="rm-driverbar-btn" ng-click="resetLeaderboardSize()"
+            title="Reset the leaderboard size">⤢</button>
+    <!-- In minimal mode THIS bar is the whole HUD, so collapsing drops the
+         leaderboard and leaves the driver their own lap clock. The button stays
+         for the same reason it does in the header. -->
+    <button class="rm-driverbar-btn" ng-click="toggleCollapsed()"
+            title="{{ hudCollapsed ? 'Show the leaderboard' : 'Hide the leaderboard' }}">{{ hudCollapsed ? '▼' : '▲' }}</button>
+    </span>
+
+    <!-- ================= Second row onward ============================
+         LEFT ALIGNED and flowing. The rules in force, the states, and the
+         controls. The wide text is down here because JOKER PENDING, RESETS and
+         WAITING ON n come and go mid-session, and up in the run they were what
+         moved the corner controls while a driver was reaching for one.
+
+         NO SPACER. One used to sit in this row and shove everything after it to
+         the right-hand edge, which is what made the second row read as a right
+         aligned strip of its own. The two controls that belong in the corner
+         are in the corner now; the rest line up under the readouts. -->
+    <span class="rm-bar-break"></span>
+    <!-- Which way round this driver is going. On a head-on layout it is the one
+         thing they most need to be sure of. -->
+    <!-- THE FORMATION LAP, for as long as it lasts. The yellow flag is already
+         on screen, but yellow is also what a caution looks like, and "form up
+         and hold position" is very nearly the opposite of "race back to the
+         line" -- so the instruction gets said rather than inferred. -->
+    <!-- THE RACE IS NEUTRALISED, said in the one place a driver is looking. The
+         yellow flag alone does not say it: an advisory yellow means "hazard,
+         race back to the line" and a caution means very nearly the opposite. The
+         frozen board has to announce that it is frozen, or it reads as broken. -->
+    <!-- THREE BADGES, THREE STATES, and only ever one of them up. Racing back to
+         the line, frozen, and being restarted are three different instructions
+         to a driver, and the one badge that used to say POSITIONS FROZEN for all
+         of them was telling two thirds of a caution the wrong thing. -->
+    <!-- SLOW DOWN: this car is over the caution speed (pace lap, or its caution
+         place has locked). Speed off the 3 Hz push. -->
+    <span class="rm-slow-badge" ng-if="mySlow"
+          title="You are over the speed you are held to. Slow down: it is {{ mySlow.limit }}.">SLOW DOWN &middot; {{ mySlow.speed }} &middot; LIMIT {{ mySlow.limit }}</span>
+    <!-- THE SPEED LIMITER holding this car: the pit lane, or the caution or
+         pace lap speed. A car with no limiter (ok false) is told to hold the
+         speed itself. -->
+    <span class="rm-limiter-badge" ng-if="myLimiter &amp;&amp; myLimiter.ok !== false"
+          title="Your car's speed limiter is holding you to {{ myLimiter.limit }}. It cuts the throttle and never brakes: arrive fast and you coast down to it.">{{ myLimiter.kind === 'pit' ? 'PIT LIMITER' : 'LIMITER' }} &middot; {{ myLimiter.limit }}</span>
+    <span class="rm-limiter-badge rm-limiter-none" ng-if="myLimiter &amp;&amp; myLimiter.ok === false"
+          title="This car has no speed limiter the mod can switch on: hold {{ myLimiter.limit }} yourself.">{{ myLimiter.kind === 'pit' ? 'PIT LANE' : 'LIMIT' }} &middot; HOLD {{ myLimiter.limit }} &middot; NO LIMITER</span>
+    <!-- Official is not locked: a car behind the leader is still racing back. -->
+    <span class="rm-pace-badge" ng-if="cautionPending || myRacingBack"
+          title="The yellow is out and the field is racing back to the line. Positions lock as you complete this lap, on the lap the leader is on.">CAUTION &middot; RACE BACK TO THE LINE</span>
+    <span class="rm-pace-badge" ng-if="caution &amp;&amp; !restartPending &amp;&amp; !myRacingBack &amp;&amp; !myCatchUp"
+          title="{{ cautionFrozenTitle() }}">CAUTION &middot; POSITIONS FROZEN<b ng-if="cautionLaps"> &middot; LAP {{ cautionLaps }}</b></span>
+    <!-- Behind the safety car, locked and not caught up: free until then. -->
+    <span class="rm-pace-badge" ng-if="caution &amp;&amp; !restartPending &amp;&amp; myCatchUp &amp;&amp; !cautionSpeed.only"
+          title="Safety car: only the cars that have caught up are held to the caution speed. Close up to the car ahead, no overtaking: your limiter comes on once you reach it.">SAFETY CAR &middot; CATCH UP TO THE CAR AHEAD</span>
+    <span class="rm-pace-badge" ng-if="caution &amp;&amp; !restartPending &amp;&amp; myCatchUp &amp;&amp; cautionSpeed.only"
+          title="Only the leader is held to the caution speed. Close up to the car ahead, no overtaking.">CAUTION &middot; LEADER HELD &middot; CLOSE UP, NO OVERTAKING</span>
+    <span class="rm-restart-badge" ng-if="caution &amp;&amp; restartPending &amp;&amp; !greenReady"
+          title="A restart is called: GET READY comes as the restart leader nears the line, then the green at a random point before it.">RESTART THIS LAP &middot; GREEN ON THE RUN IN</span>
+    <!-- ONE BADGE FOR THE WHOLE FORMATION LAP: what it is, what to do, and that
+         it does not count. Three badges used to carry those between them and a
+         driver forming up has no time to read three. -->
+    <span class="rm-pace-badge" ng-if="pacing &amp;&amp; !greenReady &amp;&amp; !myPaceFree"
+          title="Pace lap: hold position, no overtaking, {{ mySpeedText }}. It is not timed and is not one of the race laps. GET READY comes as the P1 starter nears the line, then the green at a random point before it.">PACE LAP &middot; HOLD &middot; {{ mySpeedText }} &middot; NOT SCORED</span>
+    <!-- Leader only on the pace lap: the leader is held, this car is not. -->
+    <span class="rm-pace-badge" ng-if="pacing &amp;&amp; !greenReady &amp;&amp; myPaceFree"
+          title="Pace lap, leader only: only the leader is held to {{ mySpeedText }}. Close up to the car ahead, no overtaking. It is not timed and is not one of the race laps.">PACE LAP &middot; LEADER HELD &middot; CLOSE UP &middot; NOT SCORED</span>
+    <span class="rm-ready-badge" ng-if="greenReady &amp;&amp; (pacing || restartPending)"
+          title="The run to the line has begun: the green flag falls at a random point before it. Hold position until it does.">GET READY &middot; HOLD UNTIL THE GREEN FLAG</span>
+    <span class="rm-driverbar-label" ng-if="jokerEnabled">
+      JOKER <b ng-class="{'rm-joker-done': jokerTaken}">{{ jokerTaken ? 'DONE (lap ' + jokerLap + ')' : 'PENDING' }}</b>
+    </span>
+    <!-- Checkpoint skips: this driver's warnings, time penalty and a lift-off
+         to serve, only once there is one. -->
+    <span class="rm-driverbar-label" ng-if="cpSkipEnabled &amp;&amp; myCpSkip"
+          title="Your checkpoint skips: warnings used, the time penalty on your race time, and a lift-off to serve">
+      CUTS <b class="rm-cp-mine">{{ myCpLabel() }}</b>
+    </span>
+    <span class="rm-driverbar-label" ng-if="myBlack"
+          title="Your black flag: stop in a pit stall by this lap, or you are disqualified">
+      BLACK FLAG <b class="rm-cp-black">{{ myBlackLabel() }}</b>
+    </span>
+    <span class="rm-driverbar-label" ng-if="resetsLimited()">
+      RESETS <b ng-class="{'rm-reset-low': myResetsLow()}">{{ resetsUsed }}/{{ maxResets }}</b>
+      <!-- OUT, said in words and kept on screen.
+           The flash cannot be driven off the key press: once the allowance is
+           spent the reset actions are filtered out in C++ and the press never
+           reaches Lua at all, so nothing in the mod ever learns it happened.
+           A driver pressing a dead key needs the answer to be ALREADY THERE
+           rather than to arrive, so this stays up for the rest of the
+           session instead of appearing for two seconds and going. -->
+      <span class="rm-reset-out" ng-if="myResetsLow()">OUT</span>
+    </span>
+    <!-- TIRES: the tread left (wear) and the heat (warm-up) of each of our
+         tires, front left first. -->
+    <span class="rm-driverbar-label" ng-if="tires.on &amp;&amp; tires.wheels.length"
+          title="Your tires, front left first. {{ tires.wear ? 'Percent: tread left; a worn tire has less grip. ' : '' }}{{ tires.warm ? 'Degrees: tire heat; a cold tire has less grip and warms as you drive. ' : '' }}A pit stop with Tires fits fresh, cold ones, and so does the start of a session{{ tireWear.resetFresh ? ' and every reset' : '' }}.">
+      TIRES <span class="rm-tire" ng-repeat="w in tires.wheels" ng-class="tireClass(w)" title="{{ tireTitle(w) }}">{{ w.name }} <b ng-if="tireLost(w)">{{ tireLost(w) }}</b><b ng-if="!tireLost(w) &amp;&amp; tires.wear">{{ tireLeft(w) }}%</b><b ng-if="!tireLost(w) &amp;&amp; tires.warm" ng-class="tireHeatClass(w)">{{ tireTemp(w) }}</b></span>
+    </span>
+    <span class="rm-waiting" ng-if="driverFlag === 'checkered' && stillRacing() > 0"
+          title="You are waiting on the drivers still out on track">
+      WAITING ON <b>{{ stillRacing() }}</b>
+    </span>
+    <span class="rm-driverbar-label rm-entry-out" ng-if="spectating">👁 SPECTATING</span>
+    <!-- THEIR OWN PARTICIPATION, reachable from the only thing they can see.
+         Both of these used to live in the Race Entry row, which is hidden for a
+         non-admin for exactly as long as a session is live -- so a driver could
+         not retire from a race, which is the one moment retiring is for. -->
+    <!-- This driver's next pit stop, as in the Race Entry row. -->
+    <span class="rm-driverbar-act" ng-if="pitPlanShown()">
+      PIT
+      <span ng-if="pitStopRule.lockPlan" title="Race control has locked the pit strategy: every stop gets every service it allows, all four tires included.">LOCKED</span>
+      <span ng-if="!pitStopRule.allowFuel &amp;&amp; !pitTiresPossible() &amp;&amp; !pitStopRule.allowRepair"
+            title="Race control allows no service: a stop is a stop and go.">STOP AND GO</span>
+      <button class="rm-driverbar-btn" ng-if="pitStopRule.allowFuel" ng-class="{'rm-flag-on': pitPlan.fuel}" ng-click="togglePitService('fuel')" ng-disabled="pitStopRule.lockPlan"
+              title="Your next pit stop fills the tank{{ pitPlan.fuelTo < 100 ? ' to ' + pitPlan.fuelTo + '%' : '' }}{{ pitStopRule.fuelLimit > 0 ? ', ' + pitStopRule.fuelLimit + ' L at most' : '' }}: {{ pitStopRule.fuel }}s plus up to {{ pitStopRule.fuelTank }}s for an empty one. Off: you leave with the fuel you came in with.">{{ pitPlan.fuel ? '&#10003; ' : '' }}Fuel</button>
+      <button class="rm-driverbar-btn" ng-if="pitStopRule.allowFuel &amp;&amp; !pitStopRule.lockPlan" ng-click="cyclePitFuelTo()"
+              title="How full your next pit stop leaves the tank: less fuel is a shorter stop. With more than that on board you keep it. Click for the next: 100, 75, 50 or 25%.">To {{ pitPlan.fuelTo }}%</button>
+      <button class="rm-driverbar-btn" ng-if="pitTiresPossible()" ng-class="{'rm-flag-on': pitPlan.tires}" ng-click="togglePitService('tires')" ng-disabled="pitStopRule.lockPlan"
+              title="Your next pit stop fits new tires: {{ pitStopRule.tireSet }}s a whole set, {{ pitStopRule.tires }}s a tire for fewer. BeamNG fixes a flat only by resetting the car, so a damaged car with a flat is repaired too and pays the repair time.">{{ pitPlan.tires ? '&#10003; ' : '' }}Tires</button>
+      <button class="rm-driverbar-btn" ng-if="pitTiresPossible() &amp;&amp; pitTireSetShown()" ng-click="cyclePitTireSet()"
+              title="Which tires your next pit stop changes: all four ({{ pitStopRule.tireSet }}s), {{ pitStopRule.tireChange === 'pair' ? 'or a pair' : 'a pair or one tire' }} at {{ pitStopRule.tires }}s a tire. Click for the next one race control allows.">{{ tireSetText() }}</button>
+      <button class="rm-driverbar-btn" ng-if="pitStopRule.allowRepair" ng-class="{'rm-flag-on': pitPlan.repair}" ng-click="togglePitService('repair')" ng-disabled="pitStopRule.lockPlan"
+              title="Your next pit stop repairs the car: {{ pitStopRule.repair }}s. A flat tire is fixed too and pays its tire time. Off: you keep your damage.">{{ pitPlan.repair ? '&#10003; ' : '' }}Repair</button>
+    </span>
+    <!-- Their brake cooling, as in the Race Entry row. -->
+    <span class="rm-driverbar-act" ng-if="tires.cooling" title="{{ brakeCoolingTitle() }}">
+      BRAKE COOLING
+      <span ng-if="tires.cooling.none">NOT ON THIS CAR</span>
+      <span ng-if="tires.cooling.locked &amp;&amp; !tires.cooling.none">F <b>{{ tires.cooling.front }}%</b> {{ discTemp(tires.cooling.frontC) }}
+        &middot; R <b>{{ tires.cooling.rear }}%</b> {{ discTemp(tires.cooling.rearC) }}</span>
+      <label class="rm-cooling" ng-if="!tires.cooling.locked &amp;&amp; !tires.cooling.none">F
+        <input type="range" min="50" max="150" step="5" ng-model="brakeUi.front" ng-change="applyBrakeCooling()">
+        <b>{{ brakeUi.front }}%</b> {{ discTemp(tires.cooling.frontC) }}</label>
+      <label class="rm-cooling" ng-if="!tires.cooling.locked &amp;&amp; !tires.cooling.none">R
+        <input type="range" min="50" max="150" step="5" ng-model="brakeUi.rear" ng-change="applyBrakeCooling()">
+        <b>{{ brakeUi.rear }}%</b> {{ discTemp(tires.cooling.rearC) }}</label>
+      <button class="rm-driverbar-btn" ng-if="!tires.cooling.locked &amp;&amp; !tires.cooling.none &amp;&amp; !brakeCoolingStock()" ng-click="stockBrakeCooling()"
+              title="Back to the car's own cooling, front and rear.">Stock</button>
+    </span>
+    <span class="rm-driverbar-act" ng-if="canRetire() && !retireUi.confirm">
+      <button class="rm-driverbar-btn rm-driverbar-retire" ng-click="retireUi.confirm = true"
+              title="Pull out of this session. You keep a classified position and score like any other retirement.">Retire</button>
+    </span>
+    <span class="rm-driverbar-act" ng-if="canRetire() && retireUi.confirm">
+      Retire?
+      <button class="rm-driverbar-btn rm-driverbar-retire" ng-click="retire(); retireUi.confirm = false">Yes</button>
+      <button class="rm-driverbar-btn" ng-click="retireUi.confirm = false">No</button>
+    </span>
+    <span class="rm-driverbar-act" ng-if="reportCan()">
+      <button class="rm-driverbar-btn" ng-class="{'rm-flag-on': reportUi.open}" ng-click="reportToggle()"
+              title="Tell race control about another driver. Only they see it.">Report</button>
+    </span>
+    <span class="rm-driverbar-act" ng-if="!sessionUnderWay()">
+      <!-- The same absolute pair as the full panel: see the Race Entry row. -->
+      <button class="rm-driverbar-btn" ng-class="{'rm-flag-on': !spectating}"
+              ng-click="setSpectating(false)"
+              title="Race. You are in the field for the next session.">Race</button>
+      <button class="rm-driverbar-btn" ng-class="{'rm-flag-on': spectating}"
+              ng-click="setSpectating(true)"
+              title="Sit the next session out. Your car stays where it is as a ghost.">👁 Spectate</button>
+    </span>
+    <!-- The driver's own tire switch, as in the Race Entry row. -->
+    <span class="rm-driverbar-act" ng-if="tires.canOff"
+          title="Race control lets you switch {{ tiresOffName() | lowercase }} off for your own car between sessions, to test alone. Every session and started practice puts it back on.">
+      {{ tiresOffName() | uppercase }}
+      <button class="rm-driverbar-btn" ng-class="{'rm-flag-on': !tiresOff}"
+              ng-click="toggleTiresOff()">{{ tiresOff ? 'Off' : '&#10003; On' }}</button>
+    </span>
+    <span class="rm-driverbar-act" ng-if="tires.on">
+      TIRES
+      <button class="rm-driverbar-btn" ng-class="{'rm-flag-on': tireDetails}" ng-click="toggleTireDetails()"
+              title="In the PhoenixRM Tire Wear app, in place of the car: each tire's grip, camber, load and brake temperature, and where its heat comes from and goes. Only you see it. Add the PhoenixRM Tire Wear app to your HUD first, and make it big enough to read.">{{ tireDetails ? '&#10003; ' : '' }}Details</button>
+      <button class="rm-driverbar-btn" ng-class="{'rm-flag-on': tires.logging}" ng-click="toggleTireLog()"
+              title="Writes every tire's temperatures, load, slip, wear and grip to a spreadsheet file, ten times a second, until you click again or leave the server. {{ tires.logFile ? 'Writing ' + tires.logFile + ' in your BeamNG user folder.' : 'It goes in settings/raceManager/tirelogs in your BeamNG user folder.' }}">{{ tires.logging ? '&#10003; Logging' : 'Log' }}</button>
+    </span>
+    <button class="rm-driverbar-btn" ng-if="spectatorView() && !hudCollapsed"
+            ng-click="toggleBroadcast()"
+            title="Switch to the broadcast board: the whole field, the drivers who are out, and click a name to put the camera on them">&#x1F4FA;</button>
+    <span class="rm-menu-group" ng-if="!hudCollapsed">
+      <button class="rm-driverbar-btn" ng-click="menuToggleGroup('gatesBar')"
+              title="{{ gatesTitle() }}"><span class="rm-poles-icon" ng-class="{'rm-poles-off': !gatesAllShown()}"></span></button>
+      <!-- Opens rightward: this button can start a wrapped row. Spans, not
+           divs: tests read this bar up to its first closing div. -->
+      <span class="rm-menu-drop rm-gates-drop rm-gates-drop-bar" ng-if="menu.group === 'gatesBar'">
+        <label class="rm-menu-option rm-gate-row" ng-repeat="k in gateKinds track by k.key" title="{{ k.tip }}">
+          <input type="checkbox" ng-checked="gatesShown[k.key]" ng-click="toggleGate(k)"> {{ k.label }}
+        </label>
+        <span class="rm-gates-note">For you only. Hidden gates still count.</span>
+      </span>
+    </span>
+    <button class="rm-driverbar-btn" ng-click="toggleSound()" ng-if="!hudCollapsed"
+            title="{{ soundOn ? 'Start sounds on. Click to mute.' : 'Start sounds muted. Click to turn them on.' }}">{{ soundOn ? '&#x1F50A;' : '&#x1F507;' }}</button>
+    <button class="rm-driverbar-btn" ng-click="openLogin()" ng-if="!hudCollapsed"
+            title="Admin login">🔒</button>
+    <!-- Text size of this bar, for a driver who cannot read the clock. -->
+    <span class="rm-bar-font" ng-if="!hudCollapsed">
+      <button class="rm-driverbar-btn" ng-click="barFont(-1)" ng-disabled="!barFontCan(-1)"
+              title="Smaller text on this bar">A&minus;</button>
+      <button class="rm-driverbar-btn" ng-click="barFont(1)" ng-disabled="!barFontCan(1)"
+              title="Larger text on this bar">A+</button>
+    </span>
+    <label class="rm-driverbar-op" title="Leaderboard background opacity" ng-if="!hudCollapsed">
+      <span>◑</span>
+      <input type="range" min="0" max="1" step="0.05" ng-model="lbUi.opacity" ng-change="applyOpacity()">
+    </label>
+  </div>

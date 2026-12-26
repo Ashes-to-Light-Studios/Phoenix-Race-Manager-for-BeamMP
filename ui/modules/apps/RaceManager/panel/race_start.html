@@ -1,0 +1,246 @@
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('start')">
+        <span class="rm-fold-caret">{{ foldOpen('start') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Start</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('start')">{{ foldSummary('start') }}</span>
+        <span class="rm-fold-warn" ng-if="!foldOpen('start') &amp;&amp; foldWarn('start')">{{ foldWarn('start') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('start')">
+    <!-- Module 5: the pace lap -->
+    <span class="rm-setting" title="Start the race behind a pace car: the field is released under yellow, forms up, and the green falls as the P1 starter returns to the line.">
+      <label>Pace lap</label>
+      <!-- Never armable on a sprint stage, which is driven once from the first
+           gate to the last and so has no lap to form up on. The server refuses
+           it too; this is so the switch does not look available in the first
+           place. -->
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': paceLap}"
+              ng-click="togglePaceLap()"
+              ng-disabled="!canSetRules() || pointToPoint">
+        {{ paceLap ? '&#10003; Enabled' : 'Disabled' }}
+      </button>
+      <span class="rm-setting-val" ng-if="paceLap &amp;&amp; !pointToPoint">
+        Start Race, not Start Countdown &middot; formation lap is not scored
+      </span>
+      <span class="rm-setting-warn" ng-if="pointToPoint">
+        A sprint stage is driven once: there is no lap to form up on.
+      </span>
+    </span>
+    <!-- THE FREE START: no freeze through the countdown, so launches differ.
+         The lights' start only: a pace lap start has no countdown. -->
+    <span class="rm-setting" title="Cars are let go when the countdown starts instead of at the green. Hold the car on the brakes; rolling off before GO is a jump start.">
+      <label>Free start</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': freeStart}"
+              ng-click="toggleFreeStart()"
+              ng-disabled="!canSetRules()">
+        {{ freeStart ? '&#10003; Enabled' : 'Disabled' }}
+      </button>
+      <span class="rm-setting-val" ng-if="!freeStart">Cars are held until the green</span>
+      <span class="rm-setting-val" ng-if="freeStart &amp;&amp; paceLap">Not used with a pace lap</span>
+    </span>
+    <span class="rm-setting" ng-if="freeStart" title="What a driver who rolls off before GO gets.">
+      <label>Jump start</label>
+      <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('jumpStart')}">
+        <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('jumpStart')" ng-disabled="!canSetRules()">
+          <span class="rm-layout-trigger-label">{{ choiceWord('jumpStart', jumpStart.mode) }}</span>
+          <span class="rm-layout-caret">&#9662;</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="choiceOpen('jumpStart')">
+          <div class="rm-layout-option" ng-repeat="o in choices.jumpStart" title="{{ o.tip }}"
+               ng-class="{'rm-layout-option-active': o.v === jumpStart.mode}"
+               ng-click="closeChoice(); setJumpStart(o.v)">{{ o.t }}</div>
+        </div>
+      </div>
+      <span class="rm-setting-sub">
+        <span class="rm-setting-unit">+</span>
+        <input type="number" class="rm-width-num" min="0" max="60" step="0.5" ng-model="settingsUi.jumpSecs"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyJumpStart()"
+               ng-disabled="!canSetRules()"
+               title="Under Double joker, what applies where two joker runs cannot be taken.">
+        <span class="rm-setting-unit">s</span>
+      </span>
+      <span class="rm-setting-val" ng-if="jumpStart.mode === 'joker' &amp;&amp; !jokerEnabled">No joker lap armed: the seconds apply</span>
+      <span class="rm-setting-val" ng-if="jumpStart.mode === 'joker' &amp;&amp; jokerEnabled">Pick Time where the joker is the shorter way round</span>
+      <span class="rm-setting-val" ng-if="jumpStart.mode === 'time' &amp;&amp; !(jumpStart.seconds > 0)">0: no penalty</span>
+    </span>
+    <!-- Start from the pit stalls: the race's own switch (qualifying has one). -->
+    <span class="rm-setting" title="Line the race up in the pit stalls instead of on the grid: stall 1 is pole, or each car in its assigned stall. The first lap is an untimed out lap that counts as lap 1. Uses the track grid if there are fewer stalls than drivers.">
+      <label>Start in pits</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': raceFromPits}"
+              ng-click="togglePitStart('race')"
+              ng-disabled="!canSetRules() || (!raceFromPits &amp;&amp; !pitRoute.length)">
+        {{ raceFromPits ? '✓ Enabled' : 'Disabled' }}
+      </button>
+      <div class="rm-layout-dropdown rm-choice" ng-if="raceFromPits"
+           ng-class="{'rm-layout-dropdown-open': choiceOpen('pitOrderRace')}">
+        <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('pitOrderRace')" ng-disabled="!canSetRules()">
+          <span class="rm-layout-trigger-label">{{ choiceWord('pitOrderRace', pitStartOrder('race')) }}</span>
+          <span class="rm-layout-caret">&#9662;</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="choiceOpen('pitOrderRace')">
+          <div class="rm-layout-option" ng-repeat="o in choices.pitOrderRace" title="{{ o.tip }}"
+               ng-class="{'rm-layout-option-active': o.v === pitStartOrder('race')}"
+               ng-click="closeChoice(); setPitStartOrder('race', o.v)">{{ o.t }}</div>
+        </div>
+      </div>
+      <span class="rm-setting-val" ng-if="raceFromPits &amp;&amp; pitStartOrder('race') === 'grid'">Stall 1 is pole &middot; lap 1 is an untimed out lap</span>
+      <span class="rm-setting-val" ng-if="raceFromPits &amp;&amp; pitStartOrder('race') === 'assigned'">Each car in its own stall &middot; lap 1 is an untimed out lap</span>
+      <span class="rm-setting-warn" ng-if="!pitRoute.length">No pit stalls on this layout.</span>
+    </span>
+      </div>
+    </div>
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('pits')">
+        <span class="rm-fold-caret">{{ foldOpen('pits') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Pits</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('pits')">{{ foldSummary('pits') }}</span>
+        <span class="rm-fold-warn" ng-if="!foldOpen('pits') &amp;&amp; foldWarn('pits')">{{ foldWarn('pits') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('pits')">
+    <!-- MANDATORY PIT STOPS. One per lap counts; a finisher short of them is
+         disqualified or given seconds per missing stop. Needs stalls, like
+         Required serving: with none it does not run. -->
+    <span class="rm-setting" title="Every driver must make this many pit stops in the race, at most one counted per lap. 0 turns it off.">
+      <label>Pit stops</label>
+      <input type="number" class="rm-width-num" min="0" max="10" step="1" ng-model="settingsUi.pitStopsRequired"
+             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+             ng-change="applyPitStopRule()"
+             ng-disabled="!canSetRules()">
+      <span class="rm-setting-sub" ng-if="pitStopRule.required > 0">
+        <label>If missed</label>
+        <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('pitStopMissed')}">
+          <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('pitStopMissed')" ng-disabled="!canSetRules()">
+            <span class="rm-layout-trigger-label">{{ choiceWord('pitStopMissed', pitStopRule.missed) }}</span>
+            <span class="rm-layout-caret">&#9662;</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="choiceOpen('pitStopMissed')">
+            <div class="rm-layout-option" ng-repeat="o in choices.pitStopMissed" title="{{ o.tip }}"
+                 ng-class="{'rm-layout-option-active': o.v === pitStopRule.missed}"
+                 ng-click="closeChoice(); setPitStopMissed(o.v)">{{ o.t }}</div>
+          </div>
+        </div>
+      </span>
+      <span class="rm-setting-sub" ng-if="pitStopRule.required > 0 &amp;&amp; pitStopRule.missed === 'time'">
+        <span class="rm-setting-unit">+</span>
+        <input type="number" class="rm-width-num" min="1" max="600" step="0.5" ng-model="settingsUi.pitStopSecs"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyPitStopRule()"
+               ng-disabled="!canSetRules()">
+        <span class="rm-setting-unit">s per stop</span>
+      </span>
+      <span class="rm-setting-val" ng-if="pitStopRule.required > 0">One stop counted per lap</span>
+      <span class="rm-setting-warn" ng-if="pitStopRule.required > 0 &amp;&amp; !pitRoute.length">
+        No pit stalls on this layout: the rule does not run.
+      </span>
+    </span>
+    <!-- WHAT DRIVERS MAY PIT FOR. Each driver picks what their stop does in
+         their own panel or with a key; Lock strategy takes that away. -->
+    <span class="rm-setting" title="The services a driver may pick for a pit stop. One that is off is not done and not offered. Tires with tire wear off are a reset, so they also need Repair on. All off: a stop is a stop and go.">
+      <label>Drivers may pit for</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': pitStopRule.allowFuel}"
+              ng-click="togglePitAllow('fuel')" ng-disabled="!canSetRules()">{{ pitStopRule.allowFuel ? '&#10003; ' : '' }}Fuel</button>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': pitStopRule.allowTires}"
+              ng-click="togglePitAllow('tires')" ng-disabled="!canSetRules()">{{ pitStopRule.allowTires ? '&#10003; ' : '' }}Tires</button>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': pitStopRule.allowRepair}"
+              ng-click="togglePitAllow('repair')" ng-disabled="!canSetRules()">{{ pitStopRule.allowRepair ? '&#10003; ' : '' }}Repair</button>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': pitStopRule.lockPlan}"
+              ng-click="togglePitAllow('lock')" ng-disabled="!canSetRules()"
+              title="Lock the pit strategy: every stop gets every service turned on here, all four tires included, and drivers cannot change it.">{{ pitStopRule.lockPlan ? '&#10003; Locked' : 'Lock strategy' }}</button>
+      <span class="rm-setting-val" ng-if="pitStopRule.lockPlan">Locked: every stop gets all of these</span>
+      <span class="rm-setting-val" ng-if="!pitStopRule.allowRepair">No repairs: damage and flats stay on the car</span>
+      <span class="rm-setting-val" ng-if="pitStopRule.allowTires &amp;&amp; !pitStopRule.allowRepair &amp;&amp; !tireWear.on">Tires need tire wear or repairs on</span>
+    </span>
+    <!-- PIT SERVICES: what each part of a stop costs, the tires under Tires.
+         A reset fixes everything, so a stop pays for what its reset fixed. -->
+    <span class="rm-setting" title="How long a pit stop's repair holds the car. A repair is BeamNG's reset, which fixes the whole car, flats included, and so is a tire stop with tire wear off or with a flat. A stop pays for what its reset fixed: the repair on a damaged car, a tire for each flat (Pit tires, under Tires). 0 makes it free.">
+      <label>Pit repair</label>
+      <input type="number" class="rm-width-num" min="0" max="120" step="0.5" ng-model="settingsUi.pitRepairSecs"
+             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+             ng-change="applyPitStopRule()"
+             ng-disabled="!canSetRules()">
+      <span class="rm-setting-unit">s</span>
+      <span class="rm-setting-val">Paid by a reset on a damaged car</span>
+    </span>
+    <span class="rm-setting" title="How long a pit stop's fuel holds the car: the first seconds once any fuel goes in, plus the second for a whole tank, less for a part-full one. A car with a nearly full tank is out quicker. Batteries charge the same way.">
+      <label>Pit fuel</label>
+      <span class="rm-setting-sub">
+        <input type="number" class="rm-width-num" min="0" max="60" step="0.5" ng-model="settingsUi.pitFuelSecs"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyPitStopRule()"
+               ng-disabled="!canSetRules()">
+        <span class="rm-setting-unit">s +</span>
+      </span>
+      <span class="rm-setting-sub">
+        <input type="number" class="rm-width-num" min="0" max="300" step="0.5" ng-model="settingsUi.pitFuelTankSecs"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyPitStopRule()"
+               ng-disabled="!canSetRules()">
+        <span class="rm-setting-unit">s a full tank</span>
+      </span>
+      <span class="rm-setting-val">Half a tank: {{ pitFuelHalf() }}s</span>
+    </span>
+    <span class="rm-setting" title="The most fuel a pit stop fills a car to, in liters, every fuel tank together. A car already holding more keeps what it has, and is charged nothing for fuel. Batteries still charge to the driver's own amount. 0 is no limit.">
+      <label>Pit fuel limit</label>
+      <input type="number" class="rm-width-num" min="0" max="2000" step="1" ng-model="settingsUi.pitFuelLimit"
+             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+             ng-change="applyPitStopRule()"
+             ng-disabled="!canSetRules()">
+      <span class="rm-setting-unit">L</span>
+      <span class="rm-setting-val">{{ pitStopRule.fuelLimit > 0 ? 'Filled to ' + pitStopRule.fuelLimit + ' L at most' : 'Off: every tank filled' }}</span>
+    </span>
+    <!-- ASSIGNED PIT STALLS (Teams panel): a driver with a stall of their own
+         who stops in another driver's is held this much longer. A stall nobody
+         has is free; a driver with none uses any stall at the normal time. -->
+    <span class="rm-setting" title="A driver with an assigned pit stall (Teams panel) who stops in another driver's stall is held this many seconds longer, in the race and in qualifying. 0 turns it off.">
+      <label>Wrong stall</label>
+      <span class="rm-setting-sub">
+        <span class="rm-setting-unit">+</span>
+        <input type="number" class="rm-width-num" min="0" max="60" step="0.5" ng-model="settingsUi.pitWrongSecs"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyPitStopRule()"
+               ng-disabled="!canSetRules()">
+        <span class="rm-setting-unit">s</span>
+      </span>
+      <span class="rm-setting-val" ng-if="pitStopRule.wrongStall > 0">Added to a stop in another driver's assigned stall (Teams panel)</span>
+      <span class="rm-setting-val" ng-if="!(pitStopRule.wrongStall > 0)">Off: every stall is the usual stop</span>
+    </span>
+    <!-- THE PIT LANE SPEED: from the pit entry to the pit exit, held by the
+         same limiter. Without both gates the pit lane is the stall radius.
+         Typed in this admin's units, like the caution speed. -->
+    <span class="rm-setting" title="The pit lane speed limit, held by each car's own speed limiter from the pit entry to the pit exit.">
+      <label>Pit lane speed</label>
+      <span class="rm-setting-sub">
+        <input type="number" class="rm-width-num" min="10" max="200" step="1" ng-model="settingsUi.pitSpeed"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyPitSpeed()"
+               ng-disabled="!isAdmin">
+        <span class="rm-setting-unit">{{ pitSpeedUnit() === 'kmh' ? 'KM/H' : 'MPH' }}</span>
+      </span>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': pitSpeed.limiter}"
+              ng-click="togglePitSpeedLimiter()"
+              ng-disabled="!isAdmin"
+              title="On: every car is held at the pit lane speed from the pit entry to the pit exit. Off: the pit lane has no speed limit.">
+        {{ pitSpeed.limiter ? '&#10003; Limiter' : 'Off' }}
+      </button>
+      <span class="rm-setting-sub" ng-if="pitSpeed.limiter &amp;&amp; pitLaneMode === 'stalls'">
+        <label>Within</label>
+        <input type="number" class="rm-width-num" min="5" max="100" step="1" ng-model="settingsUi.pitLaneRadius"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyPitLaneRadius()"
+               ng-disabled="!isAdmin"
+               title="This layout has no Pit In and Pit Out gates, so the pit lane is anywhere this close to a stall. Keep it small if the track runs past the stalls, or place the gates.">
+        <span class="rm-setting-unit">m of a stall</span>
+      </span>
+      <span class="rm-setting-val" ng-if="pitSpeed.limiter &amp;&amp; pitLaneMode === 'gates'">
+        {{ myPitSpeedText }} from Pit In to Pit Out
+      </span>
+      <span class="rm-setting-val" ng-if="pitSpeed.limiter &amp;&amp; pitLaneMode === 'stalls'">
+        {{ myPitSpeedText }} &middot; no Pit In and Pit Out on this layout
+      </span>
+      <span class="rm-setting-val" ng-if="pitSpeed.limiter &amp;&amp; !pitLaneMode">
+        {{ myPitSpeedText }} &middot; this layout has no pit lane
+      </span>
+      <span class="rm-setting-val" ng-if="!pitSpeed.limiter">No pit lane speed limit</span>
+    </span>
+      </div>
+    </div>

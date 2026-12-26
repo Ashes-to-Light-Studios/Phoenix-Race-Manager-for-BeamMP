@@ -1,0 +1,416 @@
+  <!-- ================= Derby standings ===================================
+       Shown to a driver from form-up onward, and to an admin for as long as
+       they are in Derby mode - so it is the board behind the Derby Editor as
+       well, and there is exactly one copy of it in the app. -->
+  <div class="rm-table-wrap" ng-if="derbyBoardOnly() && !broadcastMode()" ng-style="minimalMode() && lbStyle()">
+    <table class="rm-table" ng-if="derby.players.length">
+      <thead>
+        <tr>
+          <th class="rm-col-grid">Pos</th>
+          <th class="rm-col-name">Driver</th>
+          <th class="rm-col-status">Status</th>
+          <th class="rm-col-reset" ng-if="derbyLivesOn()" title="Lives left. A driver counted out with lives in hand goes back to their start slot instead of out of the derby.">Lives</th>
+          <th class="rm-col-time">Out At</th>
+          <th class="rm-col-reset" ng-if="derby.hitsOn" title="Hits that counted">Hits</th>
+          <th class="rm-col-reset" ng-if="derby.hitsOn" title="Takedowns: cars this driver put out">TD</th>
+          <th class="rm-col-reset" ng-if="derby.hitsOn" title="Points for hits and takedowns{{ derby.byPoints ? '. The most points win.' : '' }}">Pts</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr ng-repeat="p in derby.players track by p.id"
+            ng-class="{'rm-derby-row-out': p.status === 'eliminated', 'rm-derby-row-winner': p.status === 'winner'}">
+          <td class="rm-col-grid">{{ $index + 1 }}</td>
+          <td class="rm-col-name" title="{{ driverName(p) }}{{ realName(p) ? ' (' + realName(p) + ')' : '' }}">{{ driverName(p) }}</td>
+          <td class="rm-col-status">
+            <span class="rm-light" ng-class="{'rm-light-called': derbyReadyShown() && p.ready === false, 'rm-light-racing': p.status === 'alive' && !(derbyReadyShown() && p.ready === false), 'rm-light-dnf': p.status === 'eliminated', 'rm-light-finished': p.status === 'winner'}"></span>
+            <span class="rm-status-text">{{ derbyStatusLabel(p) }}</span>
+            <button class="rm-btn rm-btn-mini" ng-if="isAdmin && derbyReadyShown() && p.ready === false"
+                    ng-click="derbyReadyDriver(p)" title="Put this driver on their slot now">Place</button>
+          </td>
+          <td class="rm-col-reset" ng-if="derbyLivesOn()">{{ p.status === 'eliminated' ? '-' : (p.lives == null ? '-' : p.lives) }}</td>
+          <td class="rm-col-time">{{ p.elimTime ? formatDerbyTime(p.elimTime) : '-' }}</td>
+          <td class="rm-col-reset" ng-if="derby.hitsOn">{{ hitNum(p, 'n') }}</td>
+          <td class="rm-col-reset" ng-if="derby.hitsOn">{{ hitNum(p, 't') }}</td>
+          <td class="rm-col-reset" ng-if="derby.hitsOn">{{ hitNum(p, 'p') }}</td>
+        </tr>
+      </tbody>
+    </table>
+    <!-- Empty states. An admin can sit in Derby mode with no derby run yet, and
+         a bare table header reads as something that failed to load. -->
+    <div class="rm-derby-hint" ng-if="!derby.players.length && derby.phase === 'idle'">
+      No derby yet. Set the rules, build an arena in the <b>Derby Editor</b>,
+      then <b>Form Up</b>: the field appears here.
+    </div>
+    <div class="rm-derby-hint" ng-if="derby.lethal">
+      <b>Most Lethal:</b> {{ derby.lethal.name }}, {{ derby.lethal.t }} takedown{{ derby.lethal.t === 1 ? '' : 's' }}
+    </div>
+    <div class="rm-derby-hint" ng-if="!derby.players.length && derby.phase !== 'idle'">
+      No participants recorded.
+    </div>
+    <div class="rm-lb-grip" ng-if="minimalMode()" ng-mousedown="startLeaderboardResize($event)"
+         title="Drag to resize the leaderboard"></div>
+  </div>
+
+  <!-- ================= Drag ladder board =================
+       In drag mode this replaces the race table, for the reason the derby's
+       does: `drivers` still holds the LAST race's field while a ladder runs, so
+       leaving the race table up would show the previous race's results and let
+       an admin read them as the drag standings.
+
+       A DRIVER GETS THIS WITHOUT ASKING. They have no tab row to open, so the
+       board follows the ladder: it appears when one is built and stays until it
+       is cleared. -->
+  <!-- ---------------- the ladder ----------------
+       OUTSIDE the admin body, and that is the fix rather than the tidy. It used
+       to live inside the Drag tab, which is wrapped in ng-if="isAdmin" -- so
+       the one thing every driver in the tournament wants to look at was the one
+       thing only the admin could see. Reported from a live session as the
+       bracket not being visible for non admins.
+
+       Nothing about the bracket itself changed: same board, same rows, same
+       rules. It is a SCOREBOARD, and it now hangs off the same gate the drag
+       standings do, so an admin gets it in drag mode and a driver gets it
+       whenever a ladder is running. -->
+  <div class="rm-drag-ladder" ng-if="dragBoardOnly() && !broadcastMode() && drag.board.length">
+    <div class="rm-drag-round" ng-repeat="r in drag.board track by r.n"
+         ng-class="{'rm-drag-round-live': r.n === drag.round}">
+      <div class="rm-drag-round-head">
+        {{ r.label }}
+        <span class="rm-drag-side" ng-if="r.side === 'l'">losers bracket</span>
+      </div>
+      <div class="rm-drag-pass-row" ng-repeat="p in r.passes track by $index"
+           ng-class="{'rm-drag-pass-done': p.done}">
+        <!-- ADMIN RE-PAIRING: click a driver, then the one to trade places
+             with (same pass: lanes; another pass: opponents). Passes still to
+             run in the live round only, never the one on the strip. -->
+        <span class="rm-drag-lane" ng-repeat="ln in p.lanes track by ln.lane"
+              ng-class="{'rm-drag-lane-through': ln.through,
+                         'rm-drag-lane-out': p.done && !ln.through,
+                         'rm-drag-lane-pickable': dragPickable(r, p),
+                         'rm-drag-lane-picked': dragPickable(r, p) && dragPick.seed === ln.seed}"
+              ng-click="dragPickLane(r, p, ln)"
+              title="{{ dragPickable(r, p) ? (dragPick.seed === null ? 'Click, then click another driver to trade places with' : 'Click to trade places with the driver picked') : '' }}">
+          <b>{{ ln.seed }}</b> {{ ln.name }}
+          <i ng-if="p.done">{{ dragET(ln.et) }}</i>
+          <em ng-if="dragLaneNote(ln)">{{ dragLaneNote(ln) }}</em>
+        </span>
+        <span class="rm-drag-bye" ng-if="p.bye">bye</span>
+        <span class="rm-drag-gridspot" ng-if="dragGridLabel(r, $index)">{{ dragGridLabel(r, $index) }}</span>
+        <button class="rm-btn rm-btn-mini" ng-if="dragStageable(r, p)"
+                ng-click="dragStagePass($index)"
+                title="Stage this pass next, out of running order">Stage</button>
+        <button class="rm-btn rm-btn-mini" ng-if="dragRerunable(r, p, $index)"
+                ng-click="dragRerun($index)"
+                title="Void this result and run the pair again. Every record the pass changed goes back.">Rerun</button>
+      </div>
+    </div>
+    <div class="rm-derby-hint" ng-if="isAdmin && dragLive() && drag.phase !== 'complete' && !drag.practice">
+      Click a driver, then another, to trade their places in passes still to run.
+      <span ng-if="dragPick.seed !== null">Seed {{ dragPick.seed }} picked: click who they swap with, or them again to drop it.</span>
+    </div>
+  </div>
+
+  <div class="rm-table-wrap" ng-if="dragBoardOnly() && !broadcastMode()" ng-style="minimalMode() && lbStyle()">
+    <!-- ---------------- my dial-in ----------------
+         OUTSIDE the admin body, for the reason the ladder is. It used to sit in
+         the Drag tab, which is wrapped in ng-if="isAdmin", so on a bracket night
+         the one control every entrant needs was on the host's screen alone.
+         Reported from a live session as the dial-in not showing for anyone
+         except the host. The server always took a driver's own dial: only the
+         box was missing.
+
+         Only for a driver still in the ladder: somebody knocked out, withdrawn
+         or watching has no pass left to dial for. Locked only while THEIR car
+         is on the line, which is the one time the server refuses it. -->
+    <div class="rm-derby-settings rm-drag-dial" ng-if="drag.dialIn && dragMyEntry() && dragMyEntry().status === 'in'">
+      <span class="rm-setting" title="The elapsed time you expect to run. The slower car leaves first by the difference between the two dials, so this is what puts you on equal terms with a quicker car.">
+        <label>My dial-in</label>
+        <input type="number" class="rm-width-num" min="0.1" max="99" step="0.01" ng-model="dragUi.dial">
+        <button class="rm-btn rm-btn-mini" ng-click="dragSetDial()"
+                ng-disabled="dragDialLocked()">Set</button>
+        <button class="rm-btn rm-btn-mini" ng-click="dragDialFromLast()"
+                ng-if="dragLast.et != null" ng-disabled="dragDialLocked()"
+                title="Take the elapsed time you just ran as your dial-in.">Use {{ dragET(dragLast.et) }}</button>
+      </span>
+    </div>
+    <table class="rm-table" ng-if="drag.entrants.length">
+      <thead>
+        <tr>
+          <th class="rm-col-grid" title="Where this driver was seeded in the draw">Sd</th>
+          <th class="rm-col-name">Driver</th>
+          <th class="rm-col-status">Status</th>
+          <th ng-if="drag.format === 'points'">Pts</th>
+          <th ng-if="drag.format !== 'points'" title="Passes won, and passes they did not come out of">W-L</th>
+          <th ng-if="drag.dialIn" title="The elapsed time this driver expects to run">Dial</th>
+          <th title="Quickest elapsed time this driver has run in the tournament">Best ET</th>
+          <th title="Best reaction time. A red light never sets one.">Best RT</th>
+          <th title="Fastest trap speed at the finish line">MPH</th>
+          <!-- Admin only, and only while there is a tournament to pull somebody
+               out of. A driver reading the board does not need a column of
+               buttons they cannot press. -->
+          <th ng-if="isAdmin && dragLive()"></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr ng-repeat="e in dragStandings() track by e.seed"
+            ng-class="{'rm-derby-row-out': e.status === 'out' || e.status === 'withdrawn',
+                       'rm-derby-row-winner': e.status === 'champion',
+                       'rm-drag-row-me': e.you}">
+          <td class="rm-col-grid">{{ e.seed }}</td>
+          <td class="rm-col-name">{{ e.name }}</td>
+          <td class="rm-col-status">
+            <span class="rm-light" ng-class="{'rm-light-racing': e.status === 'in' && e.online,
+                                              'rm-light-dnf': e.status === 'out' || e.status === 'withdrawn',
+                                              'rm-light-finished': e.status === 'champion'}"></span>
+            <span class="rm-status-text">{{ dragEntrantStatus(e) }}</span>
+            <span class="rm-drag-gridspot" ng-if="e.grid" title="Their position on the drag grid">grid {{ e.grid }}</span>
+          </td>
+          <td ng-if="drag.format === 'points'">{{ e.points }}</td>
+          <td ng-if="drag.format !== 'points'">{{ e.wins }}-{{ e.losses }}</td>
+          <td ng-if="drag.dialIn">{{ dragET(e.dial) }}</td>
+          <td>{{ dragET(e.bestET) }}</td>
+          <td>{{ dragET(e.bestRT) }}</td>
+          <td>{{ dragMPH(e.bestSpeed) }}</td>
+          <td ng-if="isAdmin && dragLive()">
+            <button class="rm-btn rm-btn-mini" ng-click="dragWithdraw(e.seed)"
+                    ng-if="e.status === 'in'" ng-disabled="dragActive()"
+                    title="Pull this driver out for good. Whoever else is in their remaining passes gets the walkover, which is better than a lane that never reports and a pass that runs to its limit.">Withdraw</button>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <!-- Empty states. An admin can sit in Drag mode with no ladder built, and a
+         bare table header reads as something that failed to load.
+
+         ADMIN ONLY, because both of them are instructions: build a strip, press
+         Build Ladder. A driver has neither button, and now that this board is
+         theirs too they would be told to press things that are not on their
+         screen -- in the one window between a ladder existing and its entrants
+         arriving, which is where a driver sees this at all. -->
+    <div class="rm-derby-hint" ng-if="isAdmin && !drag.entrants.length && !dragStripReady()">
+      No drag strip loaded. A strip is a point-to-point layout with a finish
+      line and one start position per lane: build one in <b>Track</b>.
+    </div>
+    <div class="rm-derby-hint" ng-if="isAdmin && !drag.entrants.length && dragStripReady()">
+      No ladder yet. Set the format and press <b>Build Ladder</b>: the field
+      appears here with its bracket.
+    </div>
+    <div class="rm-lb-grip" ng-if="minimalMode()" ng-mousedown="startLeaderboardResize($event)"
+         title="Drag to resize the leaderboard"></div>
+  </div>
+
+  <!-- ================= Qualifying table ================= -->
+  <div class="rm-table-wrap" ng-if="isQualiView() && !derbyBoardOnly() && !dragBoardOnly() && !broadcastMode()" ng-style="minimalMode() && lbStyle()">
+    <table class="rm-table">
+      <thead>
+        <tr>
+          <!-- This column is the provisional GRID only when the grid is filled
+               from the qualifying order. Under a reverse, random or custom grid
+               it is the qualifying position and nothing more - labelling it Grid
+               there would promise a slot the grid is about to contradict. -->
+          <th class="rm-col-grid"
+              title="{{ qualiOrderIsGrid() ? 'Provisional grid: what Generate Grid will use' : 'Qualifying position. The grid is filled by ' + gridModeLabel() + ', so it will differ.' }}">{{ qualiOrderIsGrid() ? 'Grid' : 'Pos' }}</th>
+          <th class="rm-col-name">Driver</th>
+          <th class="rm-col-time">Best Lap</th>
+          <!-- QUALIFYING'S GAP IS A LAP, NOT A CLOCK. The session is scored on
+               the best lap, so two drivers who set identical times ten minutes
+               apart are level; the server sends no clock delta for a qualifying
+               session at all and this is worked out from the two best laps. -->
+          <th class="rm-col-time" title="Behind the fastest lap of the session">Gap</th>
+          <th class="rm-col-led" title="Timed qualifying laps completed. The out lap is not one of them.">Laps</th>
+          <th class="rm-col-status">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr ng-repeat="row in drivers track by row.id" ng-class="{'rm-row-out': row.spectating}">
+          <td class="rm-col-grid">P{{ $index + 1 }}</td>
+          <td class="rm-col-name" title="{{ driverName(row) }}{{ realName(row) ? ' (' + realName(row) + ')' : '' }}">{{ driverName(row) }}</td>
+          <!-- Fastest lap of the session, in gold. Qualifying is scored on the
+               quali best, so that is the number highlighted here; the race table
+               below highlights the race best. One id from the server either way. -->
+          <!-- A driver still on their out lap has no time and is not going to
+               have one this lap. An em dash says "no time yet" and leaves the
+               reason open; this says which of the two it is, which is what
+               stops a spectator (or the driver's own team) reading a blank as a
+               lap gone wrong. -->
+          <td class="rm-col-time rm-col-outlap" ng-if="showOutLap(row)"
+              title="On the out lap: not timed, not scored, and not counted against the lap allowance">OUT LAP</td>
+          <td class="rm-col-time" ng-if="!showOutLap(row)"
+              ng-class="{'rm-best-lap': row.id === bestLapPid && row.qualiBest}"
+              title="{{ row.id === bestLapPid && row.qualiBest ? 'Fastest lap of the session' : '' }}">{{ formatLap(row.qualiBest) }}</td>
+          <td class="rm-col-time rm-bc-gap">{{ qualiGapLabel(row, $index) }}</td>
+          <td class="rm-col-led">{{ row.qualiLaps || 0 }}{{ qualiLapLimit > 0 ? '/' + qualiLapLimit : '' }}</td>
+          <td class="rm-col-status">
+            <span class="rm-light" ng-class="'rm-light-' + row.status"></span>
+            <span class="rm-status-text">{{ row.spectating ? 'Spectating' : statusLabel(row.status) }}</span>
+            <button class="rm-btn rm-btn-mini" ng-if="isAdmin && phase === 'grid' && row.status === 'called'"
+                    ng-click="readyDriver(row)" title="Put this driver on their slot now">Place</button>
+            <span class="rm-nofield-tag rm-added-tag" ng-if="row.adminEntry"
+                  title="Added by an admin: in the field with or without a car, until they leave the server">ADDED</span>
+            <button class="rm-btn rm-btn-mini" ng-if="isAdmin && row.adminEntry"
+                    ng-click="addDriver(row, false)" title="Take back the Add: with no car, they are left out again">Remove</button>
+          </td>
+        </tr>
+        <tr ng-if="!drivers.length">
+          <td colspan="6" class="rm-empty">
+            No drivers on track yet: lap times appear on the <b>second</b> crossing of the
+            start/finish gate. The first is the out lap: it starts from a standing grid, so
+            it is not timed and does not count.
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="rm-lb-grip" ng-if="minimalMode()" ng-mousedown="startLeaderboardResize($event)"
+         title="Drag to resize the leaderboard"></div>
+  </div>
+
+  <!-- ================= Race table ================= -->
+  <div class="rm-table-wrap" ng-if="!isQualiView() && !derbyBoardOnly() && !dragBoardOnly() && !broadcastMode()" ng-style="minimalMode() && lbStyle()">
+    <table class="rm-table">
+      <thead>
+        <tr>
+          <th class="rm-col-pos" title="Live position: laps, then checkpoints cleared, then distance to the next checkpoint">Pos</th>
+          <th class="rm-col-grid" title="Starting grid position">Start</th>
+          <th class="rm-col-name">Driver</th>
+          <!-- A SPRINT STAGE HAS NO LAPS, so the column stops pretending it
+               does. It read "1/5" on a stage driven once -- a lap count against
+               a lap box the server ignores -- while the number a driver on a
+               sprint actually wants is how far through the gates they are. -->
+          <th class="rm-col-lap" ng-if="!pointToPoint">Lap</th>
+          <th class="rm-col-lap" ng-if="pointToPoint" title="Checkpoints cleared on this stage">CP</th>
+          <!-- Nor a lap TIME. The first lap of a race sets none by design and a
+               sprint stage is nothing but that lap, so the column is empty for
+               everybody, all the way to the flag. The run time is the result and
+               it is in Status. -->
+          <th class="rm-col-time" ng-if="!pointToPoint">Best Lap</th>
+          <!-- Time behind the leader, measured at this driver's last checkpoint
+               -- the last point the two of them have both actually reached. It
+               reads "+1 LAP" rather than a number of seconds once a driver is
+               lapped, because seconds that exceed a lap time are the one figure
+               here that would mislead. -->
+          <th class="rm-col-time" title="Time behind the leader at this driver's last checkpoint">Gap</th>
+          <!-- LAPS LED IS A LAP COUNT TOO. On a stage driven once it is 1 for
+               whoever is in front and 0 for everybody else, which is the
+               position column again in a worse hat. -->
+          <th class="rm-col-led" ng-if="!pointToPoint">Led</th>
+          <!-- Which heat this driver ran, where they finished it, and whether
+               that was a transfer. Present only during a heat program, because
+               outside one every cell would be empty. -->
+          <!-- THE CLASS COLUMN, present only when a class is actually being run.
+               Same rule as the Heat column beside it: a single-class night has
+               the board it has always had, with no empty column on it. -->
+          <th class="rm-col-class" ng-if="hasClasses" title="Class, and this driver's position within it">Class</th>
+          <th class="rm-col-heat" ng-if="heatCount" title="Heat, finishing position in it, and a tick for a transfer">Heat</th>
+          <th class="rm-col-joker" ng-if="jokerEnabled" title="Joker route: the lap it was taken on">Joker</th>
+          <th class="rm-col-reset" ng-if="resetsLimited()" title="Vehicle resets used / allowed, plus any attempts blocked after the allowance ran out">Rst</th>
+          <th class="rm-col-reset" ng-if="hitsOn" title="Hits on other cars that counted">Hits</th>
+          <th class="rm-col-reset" ng-if="hitsOn" title="Points for hits. The finishing order does not change.">Pts</th>
+          <th class="rm-col-status">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <!-- Rendered in the order the server sent, which IS position order:
+             assignPositions stamps `position = i` while walking the sorted
+             array, so the two cannot disagree. This used to carry an
+             `orderBy:positionOrder`, which re-sorted the whole field on every
+             digest -- three times a second for the length of a race, on every
+             machine on the server -- to reproduce an order it had already been
+             given. tests/stress_test.lua pins the invariant down across every
+             phase, including a finish with finishers, DSQs and DNFs mixed.
+             `track by row.id` makes Angular move the existing rows rather than
+             rebuild them, so overtakes reorder the table without flicker. -->
+        <tr ng-repeat="row in drivers track by row.id"
+            ng-class="{'rm-row-finished': row.status === 'finished', 'rm-row-dnf': row.status === 'dnf', 'rm-row-dsq': row.status === 'dsq'}">
+          <td class="rm-col-pos">
+            <span class="rm-pos" ng-class="{'rm-pos-leader': row.position === 1 && row.status === 'racing'}">{{ positionLabel(row) }}</span>
+            <span class="rm-pos-move" ng-class="'rm-pos-move-' + posMove(row)" ng-if="posMove(row)">{{ posMove(row) === 'up' ? '▲' : '▼' }}</span>
+          </td>
+          <td class="rm-col-grid">
+            <!-- Custom grid: the admin types the slot this driver starts from -->
+            <span ng-if="!canEditGrid()">{{ row.gridPos || '-' }}</span>
+            <input ng-if="canEditGrid()" type="number" class="rm-grid-pin" min="1" max="99"
+                   ng-model="gridUi.slot[row.id]" placeholder="{{ row.customGrid || row.gridPos || '-' }}"
+                   ng-keydown="$event.keyCode === 13 && pinGridSlot(row)"
+                   ng-blur="pinGridSlot(row)"
+                   title="Type a starting slot and press Enter to pin this driver to it">
+          </td>
+          <td class="rm-col-name" title="{{ driverName(row) }}{{ realName(row) ? ' (' + realName(row) + ')' : '' }}">{{ driverName(row) }}<span
+              class="rm-ucpass" ng-if="row.ucPassed"
+              title="Passed {{ row.ucPassed }} under caution and has not given the place back. The board keeps the frozen order until the green.">&#9888; owes a place</span><span
+              class="rm-ucpass rm-cp-pen" ng-if="row.lapsOwed && row.tailBehind"
+              title="Awarded {{ row.lapsOwed }} lap(s) back: restarts at the tail of the lead lap, and must drop behind {{ row.tailBehind }}. The laps count once there, and not if the green falls first.">&#9888; out of position</span><span
+              class="rm-ucpass rm-cp-pen" ng-if="caution && row.resetTail && row.tailBehind"
+              title="Reset under caution: restarts at the tail of its lap, and must drop behind {{ row.tailBehind }}. Not there by the green, the reset penalty applies. Race control can place it by hand.">&#9888; reset: to the tail</span><span
+              class="rm-ucpass rm-cp-lift" ng-if="caution && row.pitRejoin"
+              title="Pitted under caution: restarts where it rejoins the field, behind every car of its lap that went by meanwhile. Its place is set at the pit exit (at the first checkpoint after the stop on a track with no pit entry and exit).">IN PITS</span><span
+              class="rm-ucpass rm-pit-done" ng-if="caution && (row.cautionCredited || (row.lapsOwed && !row.tailBehind))"
+              title="Laps back taken: at the tail of the lead lap, where the board has this car.">&#10003; in position</span><span
+              class="rm-ucpass rm-cp-pen" ng-if="row.penaltySeconds || row.pitStopPenalty"
+              title="{{ penaltyTitle(row) }}">{{ penaltyLabel(row) }}</span><span
+              class="rm-ucpass rm-cp-lift" ng-if="row.liftOwed"
+              title="Owes a lift-off for a skipped checkpoint. Not served in time, or still owed at the flag, it becomes a time penalty.">LIFT</span><span
+              class="rm-ucpass rm-cp-pen" ng-if="row.pitMissed"
+              title="Did not serve the penalty in the pits in time: disqualified at the flag.">PIT &#10005;</span><span
+              class="rm-ucpass rm-cp-black" ng-if="row.blackFlag != null"
+              title="{{ blackTitle(row) }}">BLACK</span><span
+              class="rm-ucpass" ng-if="pitStopsShown()"
+              ng-class="pitStopsDone(row) ? 'rm-pit-done' : 'rm-cp-lift'"
+              title="Mandatory pit stops made of those required. One counts per lap.">{{ pitStopsLabel(row) }}</span><span
+              class="rm-cp-warn" ng-if="cpWarnShown(row)"
+              title="Checkpoint-skip warnings used">{{ cpWarnLabel(row) }}</span></td>
+          <td class="rm-col-lap" ng-if="!pointToPoint" title="{{ (row.outLap && sessionKind === 'quali') ? 'Out lap: not timed, not counted' : (row.cpCleared ? row.cpCleared + ' checkpoint(s) cleared this lap' : '') }}">{{ lapLabel(row) }}</td>
+          <td class="rm-col-lap" ng-if="pointToPoint" title="Checkpoints cleared of the stage's total">{{ stageProgress(row) }}</td>
+          <!-- Fastest lap of the session, in gold. A plain equality test per
+               row, evaluated by the same digest that already renders the cell. -->
+          <td class="rm-col-time" ng-if="!pointToPoint" ng-class="{'rm-best-lap': row.id === bestLapPid && row.raceBest}"
+              title="{{ row.id === bestLapPid && row.raceBest ? 'Fastest lap of the session' : '' }}">{{ formatLap(row.raceBest) }}</td>
+          <td class="rm-col-time rm-bc-gap" ng-class="{'rm-bc-lapped': lapsDown(row)}">{{ gapLabel(row) }}</td>
+          <td class="rm-col-led" ng-if="!pointToPoint">{{ row.lapsLed || 0 }}</td>
+          <!-- NO "Line" COLUMN. A branch gate is another way through a checkpoint
+               rather than a route a driver is on, so there is nothing to report:
+               two cars at opposite ends of a head-on oval are ranked next to each
+               other because they have cleared the same checkpoints, which is the
+               whole claim the leaderboard is making. -->
+          <td class="rm-col-class" ng-if="hasClasses">{{ classLabel(row) }}</td>
+          <td class="rm-col-heat" ng-if="heatCount"
+              ng-class="{'rm-heat-transfer': row.transferred === true}">{{ myHeatLabel(row) }}</td>
+          <td class="rm-col-joker" ng-if="jokerEnabled"
+              ng-class="{'rm-joker-missing': !row.jokerTaken, 'rm-joker-done': row.jokerTaken === 1}">
+            {{ jokerLabel(row) }}
+          </td>
+          <td class="rm-col-reset" ng-if="resetsLimited()"
+              ng-class="{'rm-reset-low': resetsLow(row)}">{{ resetLabel(row) }}</td>
+          <td class="rm-col-reset" ng-if="hitsOn">{{ hitNum(row, 'n') }}</td>
+          <td class="rm-col-reset" ng-if="hitsOn">{{ hitNum(row, 'p') }}</td>
+          <td class="rm-col-status">
+            <span class="rm-light" ng-class="'rm-light-' + row.status"></span>
+            <span ng-if="row.status === 'finished'" class="rm-finished-flag">🏁</span>
+            <span class="rm-status-text" title="{{ row.outReason }}">{{ (row.finishTime != null && row.status !== 'dsq') ? formatLap(row.finishTime) : outcomeLabel(row) }}</span>
+            <button class="rm-btn rm-btn-mini" ng-if="isAdmin && phase === 'grid' && row.status === 'called'"
+                    ng-click="readyDriver(row)" title="Put this driver on their slot now">Place</button>
+            <span class="rm-nofield-tag rm-added-tag" ng-if="row.adminEntry"
+                  title="Added by an admin: in the field with or without a car, until they leave the server">ADDED</span>
+            <button class="rm-btn rm-btn-mini" ng-if="isAdmin && row.adminEntry"
+                    ng-click="addDriver(row, false)" title="Take back the Add: with no car, they are left out again">Remove</button>
+          </td>
+        </tr>
+        <tr ng-if="!drivers.length">
+          <!-- COUNTS EVERY HEADER CELL IN THE TABLE, including the pairs that
+               are alternatives to each other (Lap/CP, and the three a sprint
+               stage hides). At most twelve ever render at once, so this is one
+               wider than it needs to be -- which costs nothing, spans the table
+               in every case, and keeps the count checkable against the header.
+               (No angle-bracketed tag name in this comment on purpose: the
+               binding test counts header cells by scanning the markup.) -->
+          <td colspan="15" class="rm-empty">
+            No drivers yet: join a BeamMP server running the PhoenixRM plugin, then press
+            <b>Start Quali</b> (or <b>Generate Grid</b> to go straight to a race),
+            followed by <b>Start Countdown</b> &mdash; or <b>Start Race</b>, if the
+            pace lap is on.
+          </td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="rm-lb-grip" ng-if="minimalMode()" ng-mousedown="startLeaderboardResize($event)"
+         title="Drag to resize the leaderboard"></div>
+  </div>

@@ -1,0 +1,259 @@
+  <!-- ================= DRAG RACING =====================================
+       The tournament ladder, its rules and the pass in front of you.
+
+       THERE IS NO STRIP EDITOR HERE, and that is the whole reuse: a drag strip
+       is an ordinary point-to-point layout built in the Track tab. Its start
+       positions are the lanes and its last gate is the finish line, so the
+       Track editor already builds one and this panel only ever runs it.
+
+       The STANDINGS are not repeated in this panel. In drag mode the
+       leaderboard at the bottom of the app IS the ladder board, so the field is
+       read from one place - the same arrangement the derby settled on after
+       having the table on screen twice. -->
+  <div class="rm-drag" ng-if="isAdminTab('drag')">
+    <div class="rm-derby-title">
+      Drag Racing
+      <span class="rm-derby-phase rm-drag-phase-{{ drag.phase }}">{{ dragPhaseLabel() }}</span>
+      <span class="rm-derby-markers" ng-if="drag.roundLabel">{{ drag.roundLabel }}</span>
+      <span class="rm-derby-markers" ng-if="drag.passCount">Pass {{ drag.passIndex }} / {{ drag.passCount }}</span>
+      <span class="rm-derby-markers" ng-if="drag.phase === 'staging' && drag.stageMode === 'rollup'">
+        {{ dragStagedCount() }} / {{ drag.current.lanes.length }} staged
+      </span>
+      <span class="rm-derby-markers">{{ drag.stripLanes }} lane{{ drag.stripLanes === 1 ? '' : 's' }} on the strip</span>
+    </div>
+
+    <!-- The strip has to exist before anything else can. Said plainly, with
+         what to do about it, rather than leaving Build Ladder looking broken. -->
+    <div class="rm-derby-hint" ng-if="!dragStripReady()">
+      No drag strip loaded. Build one in the <b>Track</b> tab: type
+      <b>Drag</b>, a start line and a finish line, and one start position per
+      lane. Then load it from <b>Layouts</b>.
+    </div>
+
+    <!-- ---------------- the rules ---------------- -->
+    <div class="rm-derby-settings">
+      <span class="rm-setting rm-setting-mode" title="How the ladder narrows. Single elimination sends you home on one loss. Double gives you a losers bracket and a second life. Points runs everybody every round and cuts the bottom of the board between them.">
+        <label>Format</label>
+        <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('dragFormat')}">
+          <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('dragFormat')" ng-disabled="dragLive()">
+            <span class="rm-layout-trigger-label">{{ choiceWord('dragFormat', dragUi.format) }}</span>
+            <span class="rm-layout-caret">&#9662;</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="choiceOpen('dragFormat')">
+            <div class="rm-layout-option" ng-repeat="o in choices.dragFormat" title="{{ o.tip }}"
+                 ng-class="{'rm-layout-option-active': o.v === dragUi.format}"
+                 ng-click="closeChoice(); dragSetFormat(o.v)">{{ o.t }}</div>
+          </div>
+        </div>
+      </span>
+      <span class="rm-setting" title="Cars on the line at once. Two is a drag race; eight is a shootout. Capped by the start positions the loaded strip has.">
+        <label>Lanes</label>
+        <input type="number" class="rm-width-num" min="2" max="8" step="1" ng-model="dragUi.lanes"
+               ng-model-options="{debounce: 600}" ng-change="dragApplyConfig()"
+               ng-disabled="dragLive()">
+      </span>
+      <span class="rm-setting" ng-if="dragUi.format !== 'points'" title="How many come out of each pass still in it. One with two lanes is the classic ladder; four with eight lanes is top half of the shootout goes through. The pass that decides the tournament always advances exactly one.">
+        <label>Through</label>
+        <input type="number" class="rm-width-num" min="1" max="7" step="1" ng-model="dragUi.advance"
+               ng-model-options="{debounce: 600}" ng-change="dragApplyConfig()"
+               ng-disabled="dragLive()">
+      </span>
+      <span class="rm-setting" ng-if="dragUi.format === 'points'" title="How many are cut from the bottom of the standings after each round. Zero runs the whole field to the end and ranks it on points.">
+        <label>Cut</label>
+        <input type="number" class="rm-width-num" min="0" max="32" step="1" ng-model="dragUi.cut"
+               ng-model-options="{debounce: 600}" ng-change="dragApplyConfig()"
+               ng-disabled="dragLive()">
+      </span>
+      <span class="rm-setting" ng-if="dragUi.format === 'points'" title="How many rounds the shootout runs.">
+        <label>Rounds</label>
+        <input type="number" class="rm-width-num" min="1" max="32" step="1" ng-model="dragUi.rounds"
+               ng-model-options="{debounce: 600}" ng-change="dragApplyConfig()"
+               ng-disabled="dragLive()">
+      </span>
+      <span class="rm-setting rm-setting-mode" title="The pro tree drops all three ambers together and greens four tenths later. The sportsman tree steps them half a second apart. Pro rewards a practised light; sportsman is what most brackets run.">
+        <label>Tree</label>
+        <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('dragTree')}">
+          <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('dragTree')" ng-disabled="dragActive()">
+            <span class="rm-layout-trigger-label">{{ choiceWord('dragTree', dragUi.tree) }}</span>
+            <span class="rm-layout-caret">&#9662;</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="choiceOpen('dragTree')">
+            <div class="rm-layout-option" ng-repeat="o in choices.dragTree" title="{{ o.tip }}"
+                 ng-class="{'rm-layout-option-active': o.v === dragUi.tree}"
+                 ng-click="closeChoice(); dragSetTree(o.v)">{{ o.t }}</div>
+          </div>
+        </div>
+      </span>
+      <span class="rm-setting rm-setting-mode" title="How the ladder is seeded. Qualifying reads the best lap set on this strip, which on a point-to-point layout is a timed pass down it: run a qualifying session first and the ladder draws itself.">
+        <label>Seed</label>
+        <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('dragSeed')}">
+          <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('dragSeed')" ng-disabled="dragLive()">
+            <span class="rm-layout-trigger-label">{{ choiceWord('dragSeed', dragUi.seed) }}</span>
+            <span class="rm-layout-caret">&#9662;</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="choiceOpen('dragSeed')">
+            <div class="rm-layout-option" ng-repeat="o in choices.dragSeed" title="{{ o.tip }}"
+                 ng-class="{'rm-layout-option-active': o.v === dragUi.seed}"
+                 ng-click="closeChoice(); dragSetSeed(o.v)">{{ o.t }}</div>
+          </div>
+        </div>
+      </span>
+      <span class="rm-setting rm-setting-mode" title="Bracket racing in the drag strip sense: every entrant declares the time they expect to run, and the slower car leaves first by the difference. Run your number and you arrive together, so a street car and a race car meet on equal terms.">
+        <label>Dial-in</label>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': dragUi.dialIn}"
+                ng-click="dragToggleDialIn()" ng-disabled="dragActive()">{{ dragUi.dialIn ? 'On' : 'Off' }}</button>
+        <button class="rm-btn rm-btn-mini" ng-if="dragUi.dialIn"
+                ng-class="{'rm-admin-tab-active': dragUi.breakout}"
+                ng-click="dragToggleBreakout()" ng-disabled="dragActive()"
+                title="Running quicker than your own dial-in is a breakout, and a breakout loses the pass however fast it was.">Breakout {{ dragUi.breakout ? 'on' : 'off' }}</button>
+      </span>
+      <span class="rm-setting rm-setting-mode" title="How a car gets onto the line. Roll up is what a drag strip does: the car is placed a few metres short and the driver creeps into the beams themselves. Hold places it on the line and freezes it, which is quicker for an eight-wide shootout where waiting for eight people to creep is most of the evening.">
+        <label>Staging</label>
+        <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('dragStage')}">
+          <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('dragStage')" ng-disabled="dragActive()">
+            <span class="rm-layout-trigger-label">{{ choiceWord('dragStage', dragUi.stageMode) }}</span>
+            <span class="rm-layout-caret">&#9662;</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="choiceOpen('dragStage')">
+            <div class="rm-layout-option" ng-repeat="o in choices.dragStage" title="{{ o.tip }}"
+                 ng-class="{'rm-layout-option-active': o.v === dragUi.stageMode}"
+                 ng-click="closeChoice(); dragSetStageMode(o.v)">{{ o.t }}</div>
+          </div>
+        </div>
+      </span>
+      <span class="rm-setting rm-setting-mode" ng-if="dragUi.stageMode === 'rollup'" title="Automatic drops the tree by itself once every lane is in the beams, which is what a starter does. Manual leaves it to Run. Run works either way: under automatic it is the override for a driver who will not stage.">
+        <label>Start</label>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': dragUi.autoStart}"
+                ng-click="dragToggleAutoStart()" ng-disabled="dragActive()">{{ dragUi.autoStart ? 'Automatic' : 'Manual' }}</button>
+      </span>
+      <span class="rm-setting" ng-if="dragUi.stageMode === 'rollup'" title="How long the pass waits for the field to stage before the tree drops on whoever is in the beams. A car still creeping is late, which is a result rather than a deadlock.">
+        <label>Courtesy stage</label>
+        <input type="number" class="rm-width-num" min="5" max="300" step="5" ng-model="dragUi.stageWait"
+               ng-model-options="{debounce: 600}" ng-change="dragApplyStaging()"
+               ng-disabled="dragActive()">
+        <span class="rm-setting-val">s</span>
+      </span>
+      <span class="rm-setting" title="How long a car has to reach the finish line before the pass gives up on it and records no time. Measured from the green, not from the button.">
+        <label>Pass limit</label>
+        <input type="number" class="rm-width-num" min="10" max="600" step="5" ng-model="dragUi.timeout"
+               ng-model-options="{debounce: 600}" ng-change="dragApplyConfig()"
+               ng-disabled="dragActive()">
+        <span class="rm-setting-val">s</span>
+      </span>
+      <span class="rm-setting rm-setting-mode" title="Putting a car on the strip or the drag grid. Repair on: the car arrives fixed, as a reset does. Off: it arrives with the damage it had, so a car that hurt itself last pass runs hurt. Fuel is the other switch.">
+        <label>On the strip</label>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': dragUi.repair}"
+                ng-click="dragToggleRepair()" ng-disabled="dragActive()">Repair {{ dragUi.repair ? 'on' : 'off' }}</button>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': dragUi.refuel}"
+                ng-click="dragToggleRefuel()" ng-disabled="dragActive()"
+                title="Refuel on: the tanks are refilled each time a car is put on the strip. Off: the fuel a car had goes back in, so fuel carries through the night.">Refuel {{ dragUi.refuel ? 'on' : 'off' }}</button>
+      </span>
+    </div>
+
+    <!-- ---------------- running it ---------------- -->
+    <div class="rm-derby-settings">
+      <button class="rm-btn" ng-click="dragBuild()"
+              ng-disabled="!dragStripReady() || dragLive()"
+              title="Snapshot the field, seed it and draw the first round. The entry list is taken ONCE: a bracket that redrew itself every time somebody joined to watch would not be a bracket.">Build Ladder</button>
+      <button class="rm-btn" ng-click="dragStage()"
+              ng-disabled="drag.phase !== 'ready'"
+              title="Put the next pass's cars on their lanes. Any other pass of the round can be staged out of order from its row on the ladder. Pairs still to run wait on the drag grid behind the lanes, moved up a group each pass.">Stage</button>
+      <button class="rm-btn" ng-click="dragGenerateGrid()"
+              ng-disabled="drag.phase !== 'ready' || dragGridPasses() < 1"
+              title="Put every pair of this round on the start positions, held: the next pass on the lanes (positions 1 to {{ drag.lanes }}), the one after on the next {{ drag.lanes }}, and so on, as far as the strip has positions for whole passes ({{ dragGridPasses() }} here). Re-pair them on the ladder first.">Generate Drag Grid</button>
+      <button class="rm-btn" ng-click="dragPractice()"
+              ng-disabled="!dragStripTestable() || dragActive()"
+              title="One pass down the strip that scores nothing: everybody here, up to the lanes the strip has, staged and timed exactly as a real pass. It works with one car, so the strip can be tried before a field turns up, and it is where a dial-in comes from.">Practice Pass</button>
+      <button class="rm-btn rm-btn-go" ng-click="dragRunPass()"
+              ng-if="readyUi.confirm !== 'drag'"
+              ng-disabled="drag.phase !== 'staging' || dragReadyNobody()"
+              title="Drop the tree now. Under automatic starting this is the override for a driver who will not stage, which is the job the courtesy stage rule does at a real strip.">{{ drag.stageMode === 'rollup' && drag.autoStart ? 'Run now' : 'Run' }}</button>
+      <span class="rm-ready-sum" ng-if="dragReadyShown()"
+            ng-class="{'rm-ready-all': dragReadyCount().ready === dragReadyCount().total}"
+            title="Lane drivers on the strip. A lane not ready when the tree drops is a no-show.">
+        Ready {{ dragReadyCount().ready }}/{{ dragReadyCount().total }}
+      </span>
+      <button class="rm-btn rm-btn-mini" ng-if="dragReadyShown() && dragReadyCount().ready < dragReadyCount().total && readyUi.confirm !== 'drag'"
+              ng-click="dragReadyAll()"
+              title="Put every lane driver who has not pressed Ready on the strip now">Ready All</button>
+      <span class="rm-confirm" ng-if="readyUi.confirm === 'drag'">
+        Run without {{ notReadyNames('drag') }}? They are a no-show.
+        <button class="rm-btn rm-btn-mini rm-btn-start" ng-click="readyConfirmStart()">Run anyway</button>
+        <button class="rm-btn rm-btn-mini" ng-click="readyCancelStart()">Wait</button>
+      </span>
+      <button class="rm-btn" ng-click="dragAbort()"
+              ng-disabled="!dragActive() || drag.phase === 'result'"
+              title="Wave this pass off. Nothing is scored and the same pass is offered again.">Wave Off</button>
+      <button class="rm-btn" ng-if="drag.phase === 'result' && !drag.practice"
+              ng-click="dragRerun(drag.passIndex - 1)"
+              title="Void the result just in and run this pair again. Every record the pass changed goes back. Only while the result is up: the last pass of a round draws the next round when it ends.">Rerun Pass</button>
+      <button class="rm-btn rm-btn-danger" ng-click="dragClearLadder()"
+              ng-disabled="drag.phase === 'idle'"
+              title="Tear the whole tournament down. The results file of a finished one is already written.">Clear Ladder</button>
+    </div>
+
+    <div class="rm-drag-champion" ng-if="drag.champion">🏆 WINNER: {{ drag.champion }}</div>
+
+    <!-- ---------------- the pass in front of you ---------------- -->
+    <div class="rm-drag-pass" ng-if="drag.current">
+      <div class="rm-drag-pass-head">
+        <span ng-if="!drag.practice">{{ drag.current.roundLabel }} &middot; pass {{ drag.current.index }} of {{ drag.current.count }}</span>
+        <span ng-if="drag.practice">Practice pass &middot; nothing is scored</span>
+        <span class="rm-drag-bye" ng-if="drag.current.bye && !drag.practice">BYE RUN</span>
+      </div>
+      <table class="rm-table rm-drag-lanes">
+        <thead>
+          <tr>
+            <th class="rm-col-grid">Ln</th>
+            <th class="rm-col-name">Driver</th>
+            <th ng-if="drag.dialIn">Dial</th>
+            <th ng-if="drag.dialIn" title="The head start this lane's dial-in buys it. The slower car leaves first.">Head start</th>
+            <th ng-if="drag.stageMode === 'rollup'" title="Whether this car is in the beams yet. Half means pre-staged: rolled up far enough for the first bulb, not yet the second.">Stg</th>
+            <th title="Reaction time: the gap between this driver's green and their car moving. A negative number is a red light.">RT</th>
+            <th title="Elapsed time: stage to finish line.">ET</th>
+            <th>MPH</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr ng-repeat="ln in drag.current.lanes track by ln.lane"
+              ng-class="{'rm-drag-row-through': ln.through, 'rm-drag-row-foul': ln.foul}">
+            <td class="rm-col-grid">{{ ln.lane }}</td>
+            <td class="rm-col-name">{{ ln.name }}</td>
+            <td ng-if="drag.dialIn">{{ dragET(ln.dial) }}</td>
+            <td ng-if="drag.dialIn">{{ dragET(ln.delay) }}</td>
+            <td ng-if="drag.stageMode === 'rollup'" class="rm-drag-note">{{ ln.staged ? 'IN' : (ln.prestaged ? 'pre' : '--') }}</td>
+            <td>{{ dragET(ln.rt) }}</td>
+            <td>{{ dragET(ln.et) }}</td>
+            <td>{{ dragMPH(ln.speed) }}</td>
+            <td class="rm-drag-note">{{ dragLaneNote(ln) }}
+              <button class="rm-btn rm-btn-mini" ng-if="isAdmin && drag.phase === 'staging' && ln.ready === false"
+                      ng-click="dragReadyDriver(ln)" title="Put this driver on the strip now">Place</button>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- ---------------- dial-ins ----------------
+         Only the admin's form is here. A driver's own dial-in box sits with the
+         drag standings, outside the admin body: see "my dial-in" there. -->
+    <div class="rm-derby-settings" ng-if="drag.dialIn">
+      <span class="rm-setting" title="Set a dial for somebody who has not opened the app. Their seed number is on the board.">
+        <label>Set for seed</label>
+        <input type="number" class="rm-width-num" min="1" max="64" step="1" ng-model="dragUi.dialSeed">
+        <input type="number" class="rm-width-num" min="0.1" max="99" step="0.01" ng-model="dragUi.dialFor">
+        <button class="rm-btn rm-btn-mini" ng-click="dragSetDialFor()"
+                ng-disabled="dragActive()">Set</button>
+      </span>
+    </div>
+
+    <!-- The ladder itself is NOT here any more: it moved out to sit with the
+         drag leaderboard, because a bracket is something a DRIVER reads. See
+         "the ladder" below the drag standings table. -->
+
+    <div class="rm-derby-hint" ng-if="drag.phase === 'idle' && dragStripReady()">
+      Strip loaded and ready. Set the rules, then <b>Build Ladder</b>: the field
+      is snapshotted, seeded and drawn into rounds.
+    </div>
+  </div>

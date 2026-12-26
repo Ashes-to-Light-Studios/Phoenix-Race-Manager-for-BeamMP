@@ -1,0 +1,113 @@
+  <!-- ================= Menu bar (outside the driver HUD) ==================
+       ONE ROW for everything that is not the race in front of you. An item
+       opens its panel in the space under this row and the board steps aside
+       until it is closed, so neither is squeezed under the other. A closed
+       panel is not built at all, which is fewer watchers than the collapsed
+       sections this replaced.
+
+       The admin items are the old tab row: picking one selects that tab, so
+       Derby and Drag still put the panel in their mode, and the mode outlives
+       the panel being closed. The underline marks the mode. Stacking is by CSS
+       `order` (see "Stacking" in the stylesheet), not by where things sit here. -->
+  <div class="rm-menubar" ng-if="!minimalMode() && !broadcastMode()">
+    <button class="rm-btn rm-btn-mini" ng-if="isAdmin"
+            ng-class="{'rm-admin-tab-active': menuIsTab('race'), 'rm-menu-mode': isMode('race')}"
+            ng-click="menuTab('race')"
+            title="Race rules: qualifying, the grid and heats, distance, the start, pits, cautions and the joker">Race</button>
+    <!-- LAYOUTS: a dropdown, not a panel. A panel would hide the board and cost
+         a click on every race; this opens no editor, so a load never swaps the
+         race visuals for the authoring ones. A row loads for everyone and puts
+         the panel in that layout's mode. -->
+    <span class="rm-menu-group" ng-if="isAdmin">
+      <button class="rm-btn rm-btn-mini"
+              ng-class="{'rm-admin-tab-active': menu.group === 'layouts'}"
+              ng-click="menuToggleGroup('layouts')"
+              title="Saved tracks, strips and arenas on this map. Click one to load it for everyone.">Layouts <span class="rm-tab-count" ng-if="layoutCount()">{{ layoutCount() }}</span> &#9662;</button>
+      <div class="rm-menu-drop rm-lm" ng-if="menu.group === 'layouts'">
+        <div class="rm-lm-group" ng-repeat="k in layoutKinds track by k.key">
+          <div class="rm-lm-head">{{ k.label }}</div>
+          <div class="rm-lm-none" ng-if="!layoutMenu[k.key].length">None on this map</div>
+          <div class="rm-menu-option rm-lm-row"
+               ng-repeat="r in layoutMenu[k.key] track by r.name"
+               ng-class="{'rm-lm-off': layoutsBlock(r.kind), 'rm-lm-loaded': isLoadedRow(r)}"
+               ng-click="layoutsPick(r)"
+               title="{{ layoutsBlock(r.kind) || 'Load for everyone' }}">
+            <span class="rm-lm-name">{{ r.name }}</span>
+            <span class="rm-lm-facts">{{ r.facts }}</span>
+            <span class="rm-lm-tag" ng-if="r.practice">practice</span>
+            <span class="rm-lm-tag rm-lm-tag-loaded" ng-if="isLoadedRow(r)">LOADED</span>
+          </div>
+        </div>
+      </div>
+    </span>
+    <button class="rm-btn rm-btn-mini" ng-if="isAdmin" ng-class="{'rm-admin-tab-active': menuIsTab('track')}"
+            ng-click="menuTab('track')"
+            title="Track layouts, the checkpoint editor, the starting grid and free practice">Track <span class="rm-tab-count" ng-if="routeWaypoints.length">{{ routeWaypoints.length }}</span></button>
+    <button class="rm-btn rm-btn-mini" ng-if="isAdmin" ng-class="{'rm-admin-tab-active': menuIsTab('garage')}"
+            ng-click="menuTab('garage')"
+            title="Allowed vehicles and setups">Garage <span class="rm-tab-count" ng-if="garage.length">{{ garage.length }}</span></button>
+    <button class="rm-btn rm-btn-mini" ng-if="!isAdmin && garageSpawnable.length" ng-class="{'rm-admin-tab-active': menu.open === 'garage'}"
+            ng-click="menuPanel('garage')"
+            title="The cars you may run, ready to take">Garage <span class="rm-tab-count">{{ garageSpawnable.length }}</span></button>
+    <button class="rm-btn rm-btn-mini" ng-if="isAdmin" ng-class="{'rm-admin-tab-active': menuIsTab('cup')}"
+            ng-click="menuTab('cup')"
+            title="Championship points across several races and derbies: scoring, bonuses and standings">Cup <span class="rm-tab-count" ng-if="cup.enabled">R{{ cup.round }}</span></button>
+    <button class="rm-btn rm-btn-mini" ng-if="isAdmin" ng-class="{'rm-admin-tab-active': menuIsTab('teams')}"
+            ng-click="menuTab('teams')"
+            title="League teams (name, code, color, logo) and car numbers, for the broadcast overlay">Teams <span class="rm-tab-count" ng-if="teamsList.length">{{ teamsList.length }}</span></button>
+    <button class="rm-btn rm-btn-mini" ng-if="!isAdmin && cup.enabled" ng-class="{'rm-admin-tab-active': menu.open === 'cup'}"
+            ng-click="menuPanel('cup')"
+            title="The championship standings">Cup <span class="rm-tab-count">R{{ cup.round }}</span></button>
+    <button class="rm-btn rm-btn-mini" ng-if="isAdmin"
+            ng-class="{'rm-admin-tab-active': menuIsTab('derby'), 'rm-menu-mode': isMode('derby')}"
+            ng-click="menuTab('derby')"
+            title="Demo Derby: rules, entry, live standings and the arena editor">Derby <span class="rm-tab-count" ng-if="derby.boundaryCount">{{ derby.boundaryCount }}</span></button>
+    <button class="rm-btn rm-btn-mini" ng-if="isAdmin"
+            ng-class="{'rm-admin-tab-active': menuIsTab('drag'), 'rm-menu-mode': isMode('drag')}"
+            ng-click="menuTab('drag')"
+            title="Drag racing: the tournament ladder, the tree and the strip. The strip is a Drag layout built in Track.">Drag <span class="rm-tab-count" ng-if="drag.entrants.length">{{ drag.entrants.length }}</span></button>
+    <button class="rm-btn rm-btn-mini" ng-if="canPractice() || practice || practiceComplete" ng-class="{'rm-admin-tab-active': menu.open === 'practice'}"
+            ng-click="menuPanel('practice')"
+            title="Run timed laps on your own on an approved track">Practice</button>
+    <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': menu.open === 'records'}"
+            ng-click="menuPanel('records')"
+            title="Each driver's best lap on every saved layout of this map">Records</button>
+    <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': menu.open === 'laps'}"
+            ng-click="menuPanel('laps')"
+            title="Every lap of the last few sessions: the lap chart, each driver's pace, and laps side by side">Laps</button>
+    <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': menu.open === 'feed'}"
+            ng-click="menuPanel('feed')"
+            title="Race data for your stream's overlay (OBS, vMix), served on this PC">Feed <span class="rm-tab-count" ng-if="feed.running">ON</span></button>
+    <button class="rm-btn rm-btn-mini" ng-if="!isAdmin && maps.voting && !maps.vote" ng-class="{'rm-admin-tab-active': menu.open === 'maps'}"
+            ng-click="menuPanel('maps')"
+            title="Call a vote to switch the server to another map">Map</button>
+    <button class="rm-btn rm-btn-mini" ng-if="isAdmin" ng-class="{'rm-admin-tab-active': menuIsTab('admin')}"
+            ng-click="menuTab('admin')"
+            title="Master password, results housekeeping and the session">Admin</button>
+    <span class="rm-menu-right">
+      <!-- GATES YOU SEE: three switches behind one button. Drawing only. -->
+      <span class="rm-menu-group">
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': menu.group === 'gates'}"
+                ng-click="menuToggleGroup('gates')"
+                title="{{ gatesTitle() }}"><span class="rm-poles-icon" ng-class="{'rm-poles-off': !gatesAllShown()}"></span> &#9662;</button>
+        <span class="rm-menu-drop rm-gates-drop" ng-if="menu.group === 'gates'">
+          <label class="rm-menu-option rm-gate-row" ng-repeat="k in gateKinds track by k.key" title="{{ k.tip }}">
+            <input type="checkbox" ng-checked="gatesShown[k.key]" ng-click="toggleGate(k)"> {{ k.label }}
+          </label>
+          <span class="rm-gates-note">For you only. Hidden gates still count.</span>
+        </span>
+      </span>
+      <button class="rm-btn rm-btn-mini" ng-click="toggleSound()"
+              title="{{ soundOn ? 'Start sounds on: beeps for the countdown, GET READY and the drag tree, a tone for GO and the green. Click to mute.' : 'Start sounds muted. Click to turn them on.' }}">{{ soundOn ? '&#x1F50A;' : '&#x1F507;' }}</button>
+    </span>
+  </div>
+
+  <!-- The open panel's title and its close. Keep open stops a session going
+       live from closing it; off, a live session puts the board back. -->
+  <div class="rm-pop-head" ng-if="menuShowing()">
+    <span class="rm-pop-title">{{ menuTitle() }}</span>
+    <button class="rm-btn rm-btn-mini" ng-if="isAdmin" ng-class="{'rm-admin-tab-active': !autoSlim}"
+            ng-click="toggleAutoSlim()"
+            title="Keep this panel open when a session goes live. Off, the board comes back as the session starts. Remembered.">Keep open</button>
+    <button class="rm-btn rm-btn-mini" ng-click="menuClose()" title="Close, back to the board">&#x2715;</button>
+  </div>

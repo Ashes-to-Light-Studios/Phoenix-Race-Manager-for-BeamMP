@@ -1,0 +1,173 @@
+    <!-- TIRES: a group of its own, shut unless opened. The pit tire times
+         apply with wear off too: a flat fixed at a stop pays its tire. -->
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('tires')">
+        <span class="rm-fold-caret">{{ foldOpen('tires') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Tires and drafting</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('tires')">{{ foldSummary('tires') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('tires')">
+    <!-- TIRE WEAR: every driver's own tires wear as they are worked and lose
+         grip, in and out of sessions. Locked during a session, like the pit
+         stop rules. -->
+    <span class="rm-setting" title="Tires wear with how hard they are worked (wheelspin, sliding, braking, cornering) and lose grip as they do, on every driver's own car, in and out of sessions. Fresh tires at the start of each session, at a pit stop with Tires, and on a reset outside a session. Rate: how fast, 100 is normal. Worn grip: the grip a worn-out tire keeps.">
+      <label>Tire wear</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': tireWear.on}"
+              ng-click="toggleTire('on')" ng-disabled="!canSetRules()">{{ tireWear.on ? '&#10003; On' : 'Off' }}</button>
+      <span class="rm-setting-sub" ng-if="tireWear.on">
+        <label>Rate</label>
+        <input type="number" class="rm-width-num" min="10" max="1000" step="10" ng-model="settingsUi.tireWearRate"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyTireWear()"
+               ng-disabled="!canSetRules()">
+        <span class="rm-setting-unit">%</span>
+      </span>
+      <span class="rm-setting-sub" ng-if="tireWear.on">
+        <label>Worn grip</label>
+        <input type="number" class="rm-width-num" min="50" max="99" step="1" ng-model="settingsUi.tireWearGrip"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyTireWear()"
+               ng-disabled="!canSetRules()">
+        <span class="rm-setting-unit">%</span>
+      </span>
+      <span class="rm-setting-val" ng-if="tireWear.on">Always on, in and out of sessions</span>
+      <span class="rm-setting-val" ng-if="!tireWear.on">Off: tires never wear</span>
+    </span>
+    <!-- FLAT AT 0%: a worn-out tire deflates instead of running on at worn
+         grip. Only a reset fixes a flat, so in a session that is a pit stop. -->
+    <span class="rm-setting" ng-if="tireWear.on"
+          title="A tire worn to 0% goes flat, the way the game deflates a punctured tire, instead of running on at Worn grip. Only a reset fixes a flat. In a session or practice the wear stays through a reset, so a reset puts the tire back up and it goes flat again at once: new tires at a pit stop fix it, which needs Repair allowed. Outside them a reset is a fresh set, as always.">
+      <label>Flat when worn out</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': tireWear.flat}"
+              ng-click="toggleTire('flat')" ng-disabled="!canSetRules()">{{ tireWear.flat ? '&#10003; At 0%' : 'Off' }}</button>
+      <span class="rm-setting-val" ng-if="tireWear.flat">A tire worn to 0% goes flat until new tires at a pit stop</span>
+      <span class="rm-setting-val" ng-if="!tireWear.flat">Off: a worn-out tire keeps its worn grip</span>
+    </span>
+    <!-- TIRE WARM-UP: cold tires grip less until driven up to heat. -->
+    <span class="rm-setting" title="Tires start cold and grip less until they are driven up to working heat: sliding and wheelspin warm them fastest, rolling under load slowly, and they cool when the car stands or the tire is no longer worked. Fresh tires are cold: at the start of each session, after a pit stop with Tires, and on a reset outside a session. Rate: how much heat sliding makes, 100 is normal; much more and tires run too hot at race pace. Cold grip: the grip of a stone-cold tire.">
+      <label>Tire warm-up</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': tireWear.warmup}"
+              ng-click="toggleTire('warmup')" ng-disabled="!canSetRules()">{{ tireWear.warmup ? '&#10003; On' : 'Off' }}</button>
+      <span class="rm-setting-sub" ng-if="tireWear.warmup">
+        <label>Rate</label>
+        <input type="number" class="rm-width-num" min="25" max="400" step="5" ng-model="settingsUi.tireWarmupRate"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyTireWear()"
+               ng-disabled="!canSetRules()">
+        <span class="rm-setting-unit">%</span>
+      </span>
+      <span class="rm-setting-sub" ng-if="tireWear.warmup">
+        <label>Cold grip</label>
+        <input type="number" class="rm-width-num" min="50" max="99" step="1" ng-model="settingsUi.tireColdGrip"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyTireWear()"
+               ng-disabled="!canSetRules()">
+        <span class="rm-setting-unit">%</span>
+      </span>
+      <span class="rm-setting-val" ng-if="tireWear.warmup">Fresh tires start cold &middot; drivers see each tire's heat</span>
+      <span class="rm-setting-val" ng-if="!tireWear.warmup">Off: tires always have full grip when cold</span>
+    </span>
+    <!-- WHAT HEAT DOES: each needs warm-up, heat wear needs wear as well. -->
+    <span class="rm-setting" ng-if="tireWear.warmup"
+          title="Hot brakes warm the tire from the inside, so hard braking brings tires up to heat sooner and can overheat them.">
+      <label>Brake heat</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': tireWear.brakeHeat}"
+              ng-click="toggleTire('brakeHeat')" ng-disabled="!canSetRules()">{{ tireWear.brakeHeat ? '&#10003; On' : 'Off' }}</button>
+      <span class="rm-setting-val" ng-if="tireWear.brakeHeat">Hot brakes warm the tires</span>
+      <span class="rm-setting-val" ng-if="!tireWear.brakeHeat">Off: brakes do not warm the tires</span>
+    </span>
+    <span class="rm-setting" ng-if="tireWear.warmup"
+          title="A tire driven above its working heat loses grip until it cools. Hot grip: the grip of a tire 40 degrees too hot.">
+      <label>Overheating</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': tireWear.overheat}"
+              ng-click="toggleTire('overheat')" ng-disabled="!canSetRules()">{{ tireWear.overheat ? '&#10003; On' : 'Off' }}</button>
+      <span class="rm-setting-sub" ng-if="tireWear.overheat">
+        <label>Hot grip</label>
+        <input type="number" class="rm-width-num" min="50" max="99" step="1" ng-model="settingsUi.tireHotGrip"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyTireWear()"
+               ng-disabled="!canSetRules()">
+        <span class="rm-setting-unit">%</span>
+      </span>
+      <span class="rm-setting-val" ng-if="!tireWear.overheat">Off: a hot tire keeps full grip</span>
+    </span>
+    <span class="rm-setting" ng-if="tireWear.on &amp;&amp; tireWear.warmup"
+          title="A tire above its working heat wears faster, much faster the hotter it gets, and a cold tire that slides wears a little faster.">
+      <label>Heat changes wear</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': tireWear.heatWear}"
+              ng-click="toggleTire('heatWear')" ng-disabled="!canSetRules()">{{ tireWear.heatWear ? '&#10003; On' : 'Off' }}</button>
+      <span class="rm-setting-val" ng-if="tireWear.heatWear">Overheated tires wear faster</span>
+      <span class="rm-setting-val" ng-if="!tireWear.heatWear">Off: heat does not change wear</span>
+    </span>
+    <!-- A RESET IN A SESSION: keeps the tires as they are, or fits a new set.
+         Outside one it always fits a new set. -->
+    <span class="rm-setting" ng-if="tireWear.on || tireWear.warmup"
+          title="What a driver's reset does to their tires during a session or started practice. Keep: wear and heat stay, so a reset is no free tire change. Fresh tires: every allowed reset, and a vehicle reload, fits a new, cold set. A pit stop still changes only the tires it is asked to. Outside a session a reset always fits fresh tires.">
+      <label>Reset in a session</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': tireWear.resetFresh}"
+              ng-click="toggleTire('resetFresh')" ng-disabled="!canSetRules()">{{ tireWear.resetFresh ? '&#10003; Fresh tires' : 'Keep tires' }}</button>
+      <span class="rm-setting-val" ng-if="tireWear.resetFresh">Every allowed reset is a new, cold set</span>
+      <span class="rm-setting-val" ng-if="!tireWear.resetFresh">Wear and heat stay through a reset</span>
+    </span>
+    <!-- BRAKE COOLING: the drivers' own setting, where this allows it. -->
+    <span class="rm-setting" title="Let each driver set the front and rear brake cooling of their own car between sessions, 50 to 150% of stock. Less cooling runs hotter brakes, more cooling colder ones.">
+      <label>Brake cooling</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': tireWear.brakeCooling}"
+              ng-click="toggleTire('brakeCooling')" ng-disabled="!canSetRules()">{{ tireWear.brakeCooling ? '&#10003; Drivers choose' : 'Stock' }}</button>
+      <span class="rm-setting-val" ng-if="tireWear.brakeCooling">Set per car between sessions, locked during them</span>
+      <span class="rm-setting-val" ng-if="!tireWear.brakeCooling">Every car on its stock cooling</span>
+    </span>
+    <!-- THE DRIVERS' OWN SWITCH: all of the above off for their own car between
+         events, to test alone. Every event runs on the rules above. -->
+    <span class="rm-setting" ng-if="tireWear.on || tireWear.warmup || tireWear.brakeCooling"
+          title="Let each driver switch everything above (wear, warm-up and brake cooling) off for their own car while no session or started practice is running, to test alone. Auto practice counts as between sessions, and laps with tires switched off set no practice times. Every session and started practice runs on the rules here, whatever a driver picked.">
+      <label>Drivers may switch off</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': tireWear.optOut}"
+              ng-click="toggleTire('optOut')" ng-disabled="!canSetRules()">{{ tireWear.optOut ? '&#10003; Between sessions' : 'Never' }}</button>
+      <span class="rm-setting-val" ng-if="tireWear.optOut">For their own car; every session runs on these rules</span>
+    </span>
+    <span class="rm-setting" title="How long new tires hold the car at a pit stop: all four take the set time, fewer take the tire time each. With tire wear off a tire stop is all four. A flat fixed at a stop pays one tire. 0 makes them free.">
+      <label>Pit tires</label>
+      <span class="rm-setting-sub">
+        <input type="number" class="rm-width-num" min="0" max="30" step="0.5" ng-model="settingsUi.pitTireSecs"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyPitStopRule()"
+               ng-disabled="!canSetRules()">
+        <span class="rm-setting-unit">s a tire</span>
+      </span>
+      <span class="rm-setting-sub">
+        <input type="number" class="rm-width-num" min="0" max="60" step="0.5" ng-model="settingsUi.pitTireSetSecs"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyPitStopRule()"
+               ng-disabled="!canSetRules()">
+        <span class="rm-setting-unit">s a set</span>
+      </span>
+      <span class="rm-setting-val">A flat pays one tire</span>
+    </span>
+    <span class="rm-setting" ng-if="pitStopRule.allowTires &amp;&amp; tireWear.on &amp;&amp; !pitStopRule.lockPlan"
+          title="The smallest tire change a driver may pick. Whole set: all four, the set time. Pairs: all four, or the fronts, rears, lefts or rights. Single tires: any of those or one tire. Less than a whole set is the per-tire time.">
+      <label>Tire changes</label>
+      <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('tireChange')}">
+        <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('tireChange')" ng-disabled="!canSetRules()">
+          <span class="rm-layout-trigger-label">{{ choiceWord('tireChange', pitStopRule.tireChange) }}</span>
+          <span class="rm-layout-caret">&#9662;</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="choiceOpen('tireChange')">
+          <div class="rm-layout-option" ng-repeat="o in choices.tireChange" title="{{ o.tip }}"
+               ng-class="{'rm-layout-option-active': o.v === pitStopRule.tireChange}"
+               ng-click="closeChoice(); setTireChange(o.v)">{{ o.t }}</div>
+        </div>
+      </div>
+      <span class="rm-setting-val">The smallest change a driver may pick</span>
+    </span>
+    <!-- DRAFTING: BeamNG's own (core_interAero), on or off for every driver,
+         in and out of sessions. Locked during a session, like tire wear. -->
+    <span class="rm-setting" title="BeamNG's drafting: a car close behind or beside another gets a tow from its slipstream. Off for every driver, in and out of sessions. Ghosts give and take a tow too while it is on.">
+      <label>Drafting</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': drafting}"
+              ng-click="toggleDrafting()" ng-disabled="!canSetRules()">{{ drafting ? '&#10003; On' : 'Off' }}</button>
+      <span class="rm-setting-val" ng-if="drafting">The game's slipstream, as in single player</span>
+      <span class="rm-setting-val" ng-if="!drafting">Off: no car gets a tow</span>
+    </span>
+      </div>
+    </div>

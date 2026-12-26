@@ -1,0 +1,416 @@
+  /* ============ Module 5: the broadcast board ============================
+     ONE RULE FOLDS THE APP AWAY, exactly like the collapse above and for the
+     same reason: every panel here is a direct child of .rm-root, so a
+     `&& !broadcastMode()` bolted onto forty ng-ifs is the version that goes
+     wrong - the fortieth gets missed, or the forty-first is added next year,
+     and one panel hangs on screen over a live stream.
+
+     NOTHING SURVIVES IT, and that is the difference from a collapse. A collapse
+     keeps the alerts because they are the app telling a DRIVER something is
+     happening to them - a countdown, an out-of-bounds timer, a rejected
+     vehicle. A broadcaster is not in the session, so every one of those belongs
+     to somebody else and would go out over the stream. The board carries the
+     phase, the clock, the flag and the fastest lap itself, which is the whole
+     of what is left worth keeping. */
+  .rm-broadcast > *:not(.rm-broadcast-board) { display: none !important; }
+  /* Same as minimal mode: the root stops painting itself so only the board's
+     own opacity-controlled panel sits over the picture. */
+  .rm-broadcast {
+    background: transparent !important;
+    overflow: visible;
+  }
+  .rm-broadcast-board {
+    font-size: 11px;
+    /* The board is the app here, so it takes its own size rather than the
+       leftover height a leaderboard gets under a stack of panels. */
+    flex: none;
+    align-self: flex-start;
+    position: relative;
+    /* Wide enough for the status bar to land in two lines rather than three.
+       Undragged, the board is as wide as its widest child, and the points table
+       is narrow enough to fold the bar into a stack of one control per row. */
+    min-width: 280px;
+    max-width: 100%;
+    overflow: auto;
+    box-sizing: border-box;
+    /* Clear space under the last row for the resize grip. Without it the grip
+       is drawn straight over the bottom-right cell, which in the points view is
+       the championship leader's points total. */
+    padding-bottom: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 4px;
+    /* No native `resize: both`, for the reason on .rm-minimal .rm-table-wrap. */
+  }
+  .rm-bc-bar {
+    /* Positioning context for .rm-bar-corner. Without it the group pins
+       itself to .rm-root and the lower bars put it in the wrong place. */
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    row-gap: 2px;
+    /* The right-hand figure is the PINNED CORNER'S RESERVED SPACE, not a
+       margin: it keeps the status run from sliding underneath the group.
+       It lives in the shorthand deliberately. As its own `padding-right`
+       rule it lost to whichever `padding:` came later in the sheet, which
+       is what silently reset the board's to 8px and put the fastest-lap
+       name under the close button. Measured (the group is 76px wide), plus clearance. */
+    padding: 3px 82px 3px 8px;
+    font-size: 10px;
+    color: var(--rm-soft, #bdc1c6);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+    /* Follows the opacity slider, like the sticky table header: a fixed fill
+       would stay as a solid strip across an otherwise faded-out board. */
+    background: var(--rm-panel-bg, rgba(15, 17, 22, 0.95));
+    position: sticky;
+    top: 0;
+    z-index: 2;
+  }
+  .rm-bc-phase { font-size: 9px; }
+  .rm-bc-stat { letter-spacing: 0.5px; font-variant-numeric: tabular-nums; }
+  .rm-bc-stat b { color: #e8eaed; }
+  .rm-bc-final { color: #fdd663; font-weight: 700; }
+  /* Derby red, the same shade the header badge uses, so a glance at the strip
+     says which mode the board is reading without reading the words. */
+  .rm-bc-derby, .rm-bc-derby b { color: #f28b82; }
+  .rm-bc-fastest b { color: #fdd663; }
+  .rm-bc-views { display: flex; gap: 3px; }
+  /* Shorter than the header and driver-bar copies of the same control: this bar
+     carries more than either of them and is the width of a board rather than a
+     windscreen. */
+  .rm-bc-bar .rm-driverbar-op input[type="range"] { width: 46px; }
+  /* NOT sticky, unlike every other table here. The status bar above is, and two
+     strips both pinned to top: 0 land on top of each other -- so the one that
+     must stay readable keeps the position and the column headers scroll with the
+     field they label. */
+  .rm-bc-table th {
+    position: static;
+    background: transparent;
+    font-size: 9px;
+    padding: 3px 8px;
+  }
+  .rm-bc-table td {
+    padding: 3px 8px;
+    border-bottom-color: rgba(255, 255, 255, 0.08);
+  }
+  .rm-bc-col-pos  { width: 62px; text-align: left; white-space: nowrap; }
+  .rm-bc-col-name { max-width: 170px; overflow: hidden; text-overflow: ellipsis; }
+  .rm-bc-col-lap  { width: 46px; text-align: center; }
+  .rm-bc-col-time { width: 76px; text-align: right; }
+  .rm-bc-col-note { width: 96px; text-align: right; color: var(--rm-muted, #9aa0a6); font-size: 10px; }
+  /* A name is a control here, so it has to look like one. Pointer and underline
+     on hover only: a permanently underlined column of names reads as a page of
+     links rather than a leaderboard. */
+  .rm-bc-pick { cursor: pointer; }
+  .rm-bc-pick:hover { color: #ffb380; text-decoration: underline; }
+  .rm-bc-eye { margin-right: 4px; font-size: 9px; vertical-align: middle; }
+  /* Which car the camera is actually on. Set from the client Lua's answer, not
+     from the click, so a row can never claim a camera that never got there. */
+  .rm-bc-watched td { background: rgba(255, 102, 0, 0.14); }
+  .rm-bc-delta {
+    font-size: 9px;
+    margin-left: 3px;
+    font-variant-numeric: tabular-nums;
+  }
+  /* The gap and the interval read as measurements rather than headlines: the
+     position and the driver are what the eye should land on first. */
+  .rm-bc-gap, .rm-bc-int {
+    font-variant-numeric: tabular-nums;
+    color: var(--rm-soft, #bdc1c6);
+  }
+  .rm-bc-int { color: var(--rm-muted, #9aa0a6); }
+  /* A lapped driver's "gap" is a count of laps, not a time. Colored apart so it
+     is never read as a very large number of seconds. */
+  .rm-bc-lapped { color: #fdd663; font-weight: 600; }
+  .rm-bc-gain { color: #7ee2a8; }
+  .rm-bc-loss { color: #f28b82; }
+  .rm-bc-out { border-top: 1px solid rgba(255, 255, 255, 0.15); }
+  .rm-bc-out-head {
+    padding: 3px 8px;
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: #f28b82;
+  }
+  .rm-bc-out .rm-bc-table td { opacity: 0.75; }
+  .rm-bc-outtag {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    color: #f28b82;
+  }
+  .rm-bc-dsq { color: #fdd663; }
+  .rm-bc-foot {
+    padding: 3px 8px;
+    font-size: 9px;
+    color: var(--rm-muted, #9aa0a6);
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .rm-bc-cupname {
+    padding: 4px 8px 2px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.5px;
+    color: #e8eaed;
+  }
+  .rm-bc-round { color: var(--rm-muted, #9aa0a6); font-weight: 400; }
+  .rm-bc-points { font-weight: 700; color: #e8eaed; }
+
+  /* Identity: the team color as a bar, the car number as a chip. */
+  .rm-bc-teambar {
+    display: inline-block;
+    width: 3px;
+    height: 11px;
+    margin-right: 4px;
+    border-radius: 1px;
+    vertical-align: -1px;
+  }
+  .rm-bc-carno {
+    display: inline-block;
+    min-width: 15px;
+    margin-right: 5px;
+    padding: 0 3px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.14);
+    color: #e8eaed;
+    font-size: 9px;
+    font-weight: 700;
+    line-height: 13px;
+    text-align: center;
+    font-variant-numeric: tabular-nums;
+    box-sizing: border-box;
+  }
+  .rm-bc-last { color: var(--rm-soft, #bdc1c6); }
+  .rm-bc-pb { color: #7ee2a8; }
+  /* Inside a second of the car ahead: the gap a commentator calls a fight. */
+  .rm-bc-battle { color: #ffb380; font-weight: 700; }
+  .rm-bc-tag {
+    display: inline-block;
+    margin-right: 3px;
+    padding: 0 3px;
+    border-radius: 2px;
+    background: rgba(255, 255, 255, 0.12);
+    color: #e8eaed;
+    font-size: 8px;
+    font-weight: 700;
+    letter-spacing: 0.3px;
+    line-height: 12px;
+    vertical-align: 1px;
+  }
+  .rm-bc-tag-joker { background: rgba(168, 85, 247, 0.35); }
+  .rm-bc-tag-pen { background: rgba(253, 214, 99, 0.25); color: #fdd663; }
+  .rm-bc-tag-black { background: #000; color: #fff; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.4); }
+  .rm-bc-col-lives { width: 54px; text-align: left; color: #f28b82; letter-spacing: 1px; font-size: 10px; }
+  .rm-bc-lost { color: rgba(255, 255, 255, 0.18); }
+  .rm-bc-winner { color: #fdd663; font-weight: 700; }
+  .rm-bc-mode { color: var(--rm-muted, #9aa0a6); font-size: 9px; }
+  /* Race control: the latest few events, newest on top. */
+  .rm-bc-log { border-top: 1px solid rgba(255, 255, 255, 0.15); padding-bottom: 2px; }
+  .rm-bc-log-head {
+    padding: 3px 8px;
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: var(--rm-muted, #9aa0a6);
+  }
+  .rm-bc-log-row {
+    display: flex;
+    gap: 8px;
+    padding: 1px 8px;
+    font-size: 10px;
+    line-height: 14px;
+  }
+  .rm-bc-log-head + .rm-bc-log-row .rm-bc-log-text { color: #e8eaed; }
+  .rm-bc-log-clock {
+    flex: none;
+    width: 38px;
+    color: var(--rm-muted, #9aa0a6);
+    font-variant-numeric: tabular-nums;
+  }
+  .rm-bc-log-text { color: var(--rm-soft, #bdc1c6); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .rm-bc-log-row::before {
+    content: '';
+    flex: none;
+    width: 3px;
+    margin: 2px 0;
+    border-radius: 1px;
+    background: rgba(255, 255, 255, 0.2);
+  }
+  .rm-bc-log-lead::before, .rm-bc-log-win::before { background: #fdd663; }
+  .rm-bc-log-fastest::before { background: #c58af9; }
+  .rm-bc-log-out::before, .rm-bc-log-red::before { background: #f28b82; }
+  .rm-bc-log-life::before { background: #ffb380; }
+  .rm-bc-log-caution::before, .rm-bc-log-penalty::before { background: #fdd663; }
+  .rm-bc-log-flag::before { background: #7ee2a8; }
+  .rm-bc-log-pit::before { background: #8ab4f8; }
+  .rm-bc-log-joker::before { background: #a855f7; }
+
+  /* The drag ladder on the board: the pass, the bracket, the field. */
+  .rm-bc-drag, .rm-bc-drag b { color: #ffb380; }
+  .rm-bc-col-lane { width: 34px; text-align: left; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .rm-bc-col-num  { width: 50px; text-align: right; font-variant-numeric: tabular-nums; }
+  .rm-bc-seed {
+    display: inline-block;
+    min-width: 14px;
+    margin-right: 4px;
+    font-size: 9px;
+    color: var(--rm-muted, #9aa0a6);
+    font-variant-numeric: tabular-nums;
+  }
+  .rm-bc-red { color: #f28b82; font-weight: 700; }
+  .rm-bc-pass { border-bottom: 1px solid rgba(255, 255, 255, 0.15); }
+  .rm-bc-pass-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 8px 2px;
+    font-size: 10px;
+  }
+  .rm-bc-pass-label { font-weight: 600; letter-spacing: 0.5px; color: #e8eaed; }
+  .rm-bc-pass-tag {
+    margin-left: auto;
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+    color: #ffb380;
+  }
+  .rm-bc-pass .rm-bc-et { font-weight: 700; color: #e8eaed; }
+  .rm-bc-pass-win td { background: linear-gradient(90deg, rgba(52, 168, 83, 0.22), transparent 80%); }
+  .rm-bc-pass-win .rm-bc-col-note { color: #7ee2a8; font-weight: 700; }
+  .rm-bc-pass-lose td { opacity: 0.55; }
+  /* The tree, sideways and small: the same lamps as the driver's, in a row. */
+  .rm-bc-tree {
+    display: inline-flex;
+    gap: 3px;
+    padding: 2px 4px;
+    border-radius: 7px;
+    background: rgba(0, 0, 0, 0.45);
+  }
+  .rm-bc-bulb {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: #23252b;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+  }
+  .rm-bc-bulb-amber { background: #3a2a12; }
+  .rm-bc-bulb-green { background: #12301c; }
+  .rm-bc-bulb-red   { background: #3a1512; }
+  .rm-bc-bulb-amber.rm-bc-lit { background: #ff9d1f; box-shadow: 0 0 6px 1px rgba(255, 138, 0, 0.75); }
+  .rm-bc-bulb-green.rm-bc-lit { background: #3ee06f; box-shadow: 0 0 6px 1px rgba(24, 210, 75, 0.75); }
+  .rm-bc-bulb-red.rm-bc-lit   { background: #ff4433; box-shadow: 0 0 6px 1px rgba(255, 43, 28, 0.75); }
+  /* Each lane's own prestage and stage bulbs, ahead of its number. */
+  .rm-bc-stage {
+    display: inline-block;
+    width: 5px;
+    height: 5px;
+    margin-right: 2px;
+    border-radius: 50%;
+    vertical-align: middle;
+    background: #3a3624;
+  }
+  .rm-bc-stage-on { background: #fff3b0; box-shadow: 0 0 4px rgba(255, 243, 176, 0.8); }
+  /* The bracket. Fixed card widths so the columns never reflow under the
+     lines; a wide ladder scrolls sideways inside the board. */
+  .rm-bc-bk {
+    overflow-x: auto;
+    overflow-y: hidden;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+  }
+  .rm-bc-bk-inner {
+    position: relative;
+    width: max-content;
+    padding: 4px 8px 6px;
+  }
+  .rm-bc-bk-lines {
+    position: absolute;
+    left: 0;
+    top: 0;
+    pointer-events: none;
+  }
+  /* Block, or the inline baseline gap makes the layer taller than the ladder. */
+  .rm-bc-bk-lines svg { display: block; }
+  .rm-bc-bk-lines path {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.28);
+    stroke-width: 1.2;
+  }
+  .rm-bc-bk-lines path.rm-bc-bk-live { stroke: #ff8a3d; stroke-opacity: 0.8; }
+  .rm-bc-bk-lines path.rm-bc-bk-tbdline { stroke-dasharray: 3 3.5; stroke-opacity: 0.5; }
+  .rm-bc-bk-side { display: flex; gap: 22px; }
+  .rm-bc-bk-side + .rm-bc-bk-side {
+    margin-top: 6px;
+    padding-top: 4px;
+    border-top: 1px dashed rgba(255, 255, 255, 0.12);
+  }
+  .rm-bc-bk-col { display: flex; flex-direction: column; width: 128px; }
+  .rm-bc-bk-head {
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: var(--rm-muted, #9aa0a6);
+    padding: 0 2px 3px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .rm-bc-bk-colive .rm-bc-bk-head { color: #ffb380; }
+  /* Later rounds sit centred between the passes that feed them. */
+  .rm-bc-bk-cards {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    gap: 5px;
+  }
+  .rm-bc-match {
+    position: relative;
+    z-index: 1;
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 3px;
+    background: rgba(20, 22, 28, 0.92);
+    overflow: hidden;
+  }
+  .rm-bc-match-live {
+    border-color: #ff8a3d;
+    box-shadow: 0 0 0 1px rgba(255, 138, 61, 0.35), 0 0 8px rgba(255, 102, 0, 0.35);
+  }
+  .rm-bc-match-tbd { border-style: dashed; background: rgba(20, 22, 28, 0.55); }
+  .rm-bc-mlane {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 15px;
+    padding: 0 4px;
+    font-size: 10px;
+  }
+  .rm-bc-mlane + .rm-bc-mlane { border-top: 1px solid rgba(255, 255, 255, 0.07); }
+  .rm-bc-mname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rm-bc-match-tbd .rm-bc-mname { color: var(--rm-muted, #9aa0a6); font-style: italic; }
+  .rm-bc-met { font-size: 9px; color: var(--rm-soft, #bdc1c6); font-variant-numeric: tabular-nums; }
+  .rm-bc-mlane-win { background: linear-gradient(90deg, rgba(52, 168, 83, 0.25), transparent 85%); }
+  .rm-bc-mlane-win .rm-bc-mname { font-weight: 700; color: #e8eaed; }
+  .rm-bc-mlane-lose > * { opacity: 0.5; }
+  .rm-bc-mlane.rm-bc-watched { background: rgba(255, 102, 0, 0.18); }
+  .rm-bc-bye { color: var(--rm-muted, #9aa0a6); font-size: 9px; letter-spacing: 0.8px; }
+  .rm-bc-bk-champcol { width: 112px; }
+  .rm-bc-champ {
+    position: relative;
+    z-index: 1;
+    padding: 5px 6px;
+    border: 1px solid #fdd663;
+    border-radius: 3px;
+    background: rgba(253, 214, 99, 0.14);
+    color: #fdd663;
+    font-weight: 700;
+    font-size: 11px;
+    text-align: center;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }

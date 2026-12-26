@@ -1,0 +1,313 @@
+  /* ============ Module 3: minimalist driver view ========================= */
+  /* Not logged in + a live session: the app is nothing but the leaderboard.
+     The root loses its own background and border so only the table's own
+     (opacity-controlled) panel is painted over the driving view. */
+  .rm-minimal {
+    background: transparent !important;
+    overflow: visible;
+    /* THE ROOT IS NEVER SIZED FROM THE BOARD, and that is the whole lesson of
+       this block. Doing it collapsed the app: the root took its width from the
+       board, the board's max-width is 100% OF THE ROOT, and every pass shrank
+       both until the leaderboard was a stripe and the grip that would have fixed
+       it had gone with it.
+
+       The BAR is sized from the board instead (below). That direction has no
+       feedback in it -- the board's width does not depend on the bar -- so the
+       measurement settles on the first pass. */
+  }
+  /* The bar matches the board and DOUBLES UP when it will not fit on one line.
+     It is the only thing here wide enough to need it: lap clock, joker, resets,
+     checkpoint counter, distance, race clock, a slider and three buttons.
+     `auto` until the board has been laid out and measured, so it never collapses
+     to nothing waiting for a number. */
+  .rm-minimal .rm-driverbar {
+    width: var(--rm-lb-width, auto);
+    max-width: 100%;
+    /* The board's width INCLUDING the corner's reserved padding, or the bar ran
+       that much past the board and the HUD window clipped the corner buttons. */
+    box-sizing: border-box;
+    flex-wrap: wrap;
+    row-gap: 2px;
+  }
+  /* The notices and the login belong to the board as much as the bar does: a
+     FASTEST LAP banner running the width of the windscreen while the board it
+     is about is a third of that reads as two different apps. Same measured
+     width, same one-way dependency. */
+  .rm-minimal .rm-notice,
+  .rm-minimal .rm-flagband,
+  .rm-minimal .rm-login,
+  .rm-minimal .rm-spectator-bar,
+  .rm-minimal .rm-vehicle-error,
+  .rm-minimal .rm-pit,
+  .rm-minimal .rm-ghost,
+  .rm-minimal .rm-report {
+    width: var(--rm-lb-width, auto);
+    max-width: 100%;
+    box-sizing: border-box;
+  }
+  /* EVERY FULL-WINDOW OVERLAY IS CONFINED TO THE PANEL IN MINIMAL MODE.
+     ONE RULE, LISTING ALL OF THEM.
+     
+     These are `position: absolute; inset: 0` against the root, and the root is
+     the whole HUD app window and always will be, so `inset: 0` can never mean
+     "the panel". Pinned to the top-left corner at the panel's measured size
+     instead.
+     
+     The countdown was fixed on its own and the derby's OUT OF BOUNDS warning was
+     not, so a non-admin driving a derby got a red flash across their entire
+     screen. Patching them one at a time is what let that happen: anything new
+     that covers the window belongs in this selector list, not in a rule of its
+     own. */
+  .rm-minimal .rm-countdown {
+    right: auto;
+    bottom: auto;
+    width: var(--rm-lb-width, 100%);
+    height: var(--rm-lb-height, 100%);
+  }
+  /* A driver's panel is narrow, so the gantry shrinks with it rather than
+     pushing the lamps off the side. The drag tree is a COLUMN pinned down one
+     edge, so what it runs out of is height rather than width -- seven bulbs at
+     full size are taller than a minimal panel is. It is not in the
+     full-window confinement group above because it is not a full-window
+     overlay: it is already inside the panel by construction. */
+  .rm-minimal .rm-drag-bulb { width: 16px; height: 16px; border-width: 2px; }
+  .rm-minimal .rm-drag-bulb-stage { width: 13px; height: 13px; }
+  .rm-minimal .rm-drag-bulbs { gap: 3px; padding: 5px 7px; }
+  .rm-minimal .rm-lamp { width: 22px; height: 22px; border-width: 2px; }
+  .rm-minimal .rm-lights { gap: 8px; }
+  .rm-minimal .rm-count-num { font-size: 30px; }
+  .rm-minimal .rm-table-wrap {
+    flex: none;
+    align-self: flex-start;
+    position: relative;
+    max-width: 100%;
+    overflow: auto;
+    /* Same reason as .rm-root: the 1px border below must be inside the width
+       the grip stores, not added on top of it. */
+    box-sizing: border-box;
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 4px;
+    /* NO NATIVE `resize: both`. Chromium's resizer owns the corner and takes the
+       press before .rm-lb-grip, then writes an inline size the app never
+       stores: the next opacity change or rejoin snapped the board back, and the
+       stored max-height capped its height. The JS grip is the only resizer. */
+  }
+  .rm-minimal .rm-table th { background: transparent; }
+  .rm-minimal .rm-table td { border-bottom-color: rgba(255, 255, 255, 0.1); }
+  /* Drag grip in the bottom-right corner of the leaderboard. */
+  .rm-lb-grip {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 14px;
+    height: 14px;
+    cursor: nwse-resize;
+    background:
+      linear-gradient(135deg, transparent 45%, rgba(255, 255, 255, 0.5) 45%,
+        rgba(255, 255, 255, 0.5) 55%, transparent 55%),
+      linear-gradient(135deg, transparent 70%, rgba(255, 255, 255, 0.5) 70%,
+        rgba(255, 255, 255, 0.5) 80%, transparent 80%);
+    z-index: 3;
+  }
+  /* Same grip on the app root, for every view that is not minimal mode. The
+     root is position:relative already, so it anchors to the panel's own
+     bottom-right corner; it sits above the tab panels rather than a table, so
+     it needs to outrank the dropdown menus that open near it. */
+  .rm-hud-grip { z-index: 60; }
+  /* The one strip of chrome a driver keeps: opacity, size reset, login.
+     .rm-driverbar-op is shared with the header copy of the same control. */
+  .rm-driverbar {
+    /* Positioning context for .rm-bar-corner. Without it the group pins
+       itself to .rm-root and the lower bars put it in the wrong place. */
+    position: relative;
+    background: var(--rm-panel-bg, rgba(15, 17, 22, 0.85));
+    display: flex;
+    align-items: center;
+    /* Stated here rather than only in .rm-minimal below: the row break above is
+       a flex-basis trick, and without wrapping it is an invisible no-op that
+       silently puts the controls back on the info row. */
+    flex-wrap: wrap;
+    row-gap: 2px;
+    gap: 8px;
+    align-self: flex-start;
+    /* The right-hand figure is the PINNED CORNER'S RESERVED SPACE, not a
+       margin: it keeps the status run from sliding underneath the group.
+       It lives in the shorthand deliberately. As its own `padding-right`
+       rule it lost to whichever `padding:` came later in the sheet, which
+       is what silently reset the board's to 8px and put the fastest-lap
+       name under the close button. Measured (the group is 74px wide), plus clearance. */
+    padding: 2px calc(78px * var(--rm-bar-scale, 1)) 2px 6px;
+    margin-bottom: 3px;
+    border-radius: 4px;
+    font-size: calc(10px * var(--rm-bar-scale, 1));
+    color: var(--rm-soft, #bdc1c6);
+  }
+  /* ---------------------------------------------------------------------
+     THE STATUS BARS ARE TWO ROWS ON PURPOSE
+     ---------------------------------------------------------------------
+     A zero-height item that fills the line, so everything after it lands on the
+     next one. All three bars already wrap; what they did not do is wrap in the
+     SAME PLACE twice running.
+
+     Every readout on the first row changes width as it changes value -- a lap
+     clock going from 0:09.9 to 0:10.0, a checkpoint counter reaching double
+     figures, a fastest-lap holder called `guest5961302` replacing one called
+     `Ana` -- and the controls sat immediately after them. So the buttons moved
+     while you were reaching for them, and how many of them ended up on the
+     second row depended on the width of a number. Splitting it deliberately
+     costs one row of height and puts every control in the same place forever.
+
+     Information above the break, anything you press below it. That is the whole
+     rule, and it is why the break sits where it does in each of the three bars.
+
+     NOT WHEN COLLAPSED. Collapsing exists to leave a driver ONE line carrying
+     the phase, the clock and the way back; a forced second row there would
+     defeat the point of the control that got them there. */
+  /* THE LIVE TIMING RUN OWNS A LINE. Same trick as .rm-bar-break, but as a
+     container rather than a marker: the readouts inside are conditional, and a
+     marker only says "break here" -- it cannot stop the run itself being
+     dragged up onto the line above when the things before it happen to be
+     narrow enough that frame. A box with flex-basis:100% can never share a
+     line with anything, whatever is showing. */
+  .rm-timing {
+    flex: 0 0 100%;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 10px;
+    row-gap: 4px;
+    /* Lets the run shrink inside the bar rather than forcing the bar wider. */
+    min-width: 0;
+  }
+  .rm-driverbar .rm-timing { gap: 8px; }
+  /* A RESERVED WIDTH, so the readouts after it do not slide left and right as
+     the clock ticks through 9:59 into 10:00. tabular-nums holds the digits
+     steady; this holds the field steady. */
+  .rm-timing > .rm-clock,
+  .rm-timing > .rm-driverbar-label:first-child { min-width: 62px; }
+  .rm-bar-break {
+    flex-basis: 100%;
+    width: 100%;
+    height: 0;
+    margin: 0;
+  }
+  /* THE CORNER IS PINNED, NOT PUSHED, and the difference is the whole of a
+     reported bug. A flex push only distributes space AFTER the browser has
+     decided where the lines break, so a bar that is marginally too wide wraps
+     its LAST item onto row two and then inflates the push on row one. That is
+     one control stranded on its own line and a lake of empty space after the
+     lap clock, from the same cause -- and it happens exactly when the panel is
+     busiest, which is when a race is running.
+
+     Out of flow, none of that can happen: the group is where it is put, at
+     every width, in every state, and wrapping cannot reach it. `padding:
+     inherit` is deliberately NOT used to inset it -- the bars reserve their
+     space with padding-right, and inheriting that would shove the group back
+     inward by the width of its own reservation. */
+  .rm-bar-corner {
+    position: absolute;
+    top: 0;
+    right: 0;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  /* The corner's own inset matches each bar's padding, so the group sits where
+     the bar's content would have. The SPACE it needs is reserved in the bar's
+     own `padding:` shorthand rather than here -- see the note on each. */
+  .rm-header    .rm-bar-corner { padding: 6px 10px; }
+  .rm-driverbar .rm-bar-corner { padding: 2px 6px; }
+  .rm-bc-bar    .rm-bar-corner { padding: 3px 8px; }
+  /* NEITHER STANDS DOWN WHEN COLLAPSED, and that is a correction.
+     They did, on the reasoning that collapsing exists to leave one line and a
+     push would strand the buttons against the edge of a bar with nothing to
+     fill it. Both halves of that were wrong. The header carries its badges and
+     its admin controls whether or not the app is folded, so standing the break
+     down did not produce one line -- it produced one long wrapping run. And
+     with the push gone the corner pair fell back into the middle of that run,
+     which is precisely the wandering this pair exists to stop.
+
+     The bar is laid out the same way in every state now. Collapsing removes the
+     panels BELOW the header; it does not rearrange the header itself. */
+  .rm-driverbar-label { letter-spacing: 0.5px; }
+  .rm-driverbar-label b { color: #e8eaed; }
+  .rm-driverbar-op { display: flex; align-items: center; gap: 4px; }
+  .rm-driverbar-op input[type="range"] { width: 70px; accent-color: #ff6600; }
+  /* Header copy: same control, sized to sit among the header badges. */
+  .rm-hud-op { font-size: 10px; color: var(--rm-soft, #bdc1c6); cursor: pointer; }
+  .rm-hud-op input[type="range"] { width: 56px; }
+  .rm-driverbar-btn {
+    background: transparent;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    color: var(--rm-soft, #bdc1c6);
+    border-radius: 3px;
+    padding: 0 5px;
+    font-size: 10px;
+    cursor: pointer;
+  }
+  .rm-driverbar-btn:hover { background: rgba(255, 255, 255, 0.15); }
+  /* The pillar switch: two posts on a ground line, drawn in CSS, since no glyph
+     in the game's fonts reads as a gate. Bare white posts read as PAUSE, so
+     they wear the armed gate's green (render.lua palette). Hidden is grey with
+     a slash, like the muted speaker beside it. */
+  .rm-poles-icon {
+    position: relative;
+    display: inline-block;
+    box-sizing: border-box;
+    width: 0.95em;
+    height: 1em;
+    vertical-align: -0.15em;
+    border-left: 0.2em solid #40ff73;
+    border-right: 0.2em solid #40ff73;
+  }
+  .rm-poles-icon::before {
+    content: '';
+    position: absolute;
+    left: -0.4em;
+    right: -0.4em;
+    bottom: -0.1em;
+    border-top: 0.1em solid currentColor;
+  }
+  /* Hidden is ANY of the three gate kinds off: the tooltip names which. */
+  .rm-poles-icon.rm-poles-off { border-color: currentColor; opacity: 0.6; }
+  .rm-poles-icon.rm-poles-off::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: -0.15em;
+    bottom: -0.15em;
+    border-left: 0.14em solid currentColor;
+    transform: translateX(-50%) rotate(40deg);
+  }
+  .rm-bar-font { display: inline-flex; gap: 2px; }
+  .rm-bar-font .rm-driverbar-btn[disabled] { opacity: 0.35; cursor: default; }
+  /* THE BAR'S TEXT SIZE (A- / A+). Every size inside the driver bar, and in the
+     header's timing run, is a multiple of --rm-bar-scale. Something new on the
+     bar with its own font-size needs a line here, or it stays put while the
+     rest grows. */
+  .rm-driverbar .rm-driverbar-phase,
+  .rm-driverbar .rm-reset-out { font-size: calc(9px * var(--rm-bar-scale, 1)); }
+  .rm-driverbar .rm-pace-badge,
+  .rm-driverbar .rm-restart-badge,
+  .rm-driverbar .rm-ready-badge,
+  .rm-driverbar .rm-slow-badge,
+  .rm-driverbar .rm-limiter-badge,
+  .rm-driverbar .rm-waiting,
+  .rm-driverbar .rm-driverbar-act,
+  .rm-driverbar .rm-driverbar-btn,
+  .rm-timing .rm-wp-progress,
+  .rm-timing .rm-dist { font-size: calc(10px * var(--rm-bar-scale, 1)); }
+  .rm-timing .rm-laptime-live,
+  .rm-timing .rm-laptime-hold,
+  .rm-timing .rm-laptime-out,
+  .rm-timing .rm-sector-hold { font-size: calc(11px * var(--rm-bar-scale, 1)); }
+  .rm-header .rm-timing { font-size: calc(12px * var(--rm-bar-scale, 1)); }
+  .rm-driverbar .rm-flag { font-size: calc(14px * var(--rm-bar-scale, 1)); }
+  .rm-timing > .rm-clock,
+  .rm-timing > .rm-driverbar-label:first-child { min-width: calc(62px * var(--rm-bar-scale, 1)); }
+  /* The clocks get the see-through outline at every fade: they are what a
+     driver is reading, often over a bright sky. */
+  .rm-clock,
+  .rm-final-lap,
+  .rm-driverbar-label b,
+  .rm-bc-stat b { text-shadow: 0 0 2px rgba(0, 0, 0, 0.95), 0 1px 2px rgba(0, 0, 0, 0.9); }

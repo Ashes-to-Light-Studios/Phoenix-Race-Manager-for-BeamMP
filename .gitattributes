@@ -6,6 +6,7 @@
 *.lua  text eol=lf
 *.js   text eol=lf
 *.html text eol=lf
+*.css  text eol=lf
 *.json text eol=lf
 # The Linux installer runs under bash, which a CRLF checkout breaks.
 *.sh   text eol=lf

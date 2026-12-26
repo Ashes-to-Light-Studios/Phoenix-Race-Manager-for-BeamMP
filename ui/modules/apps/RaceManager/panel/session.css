@@ -1,0 +1,409 @@
+  /* Unlit is dark glass rather than nothing, so the gantry reads as three
+     lamps waiting rather than as however many happen to be on. Lit, they are
+     the drag tree's bulbs above, which are the Lights app's. */
+  .rm-lamp {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 3px solid #0b0c0f;
+    box-shadow: 0 0 0 1px #34373d;
+    background: radial-gradient(ellipse 30% 18% at 36% 26%, rgba(255, 255, 255, 0.2), rgba(255, 255, 255, 0) 100%),
+                radial-gradient(circle at 38% 32%, #4a4e57 0%, #1d1f24 60%, #0d0e11 100%);
+  }
+  /* RED 3, 2, 1, as the Lights app counts. The number matches its lamps. */
+  .rm-count-num {
+    font-size: 44px;
+    font-weight: 800;
+    color: #ff6a55;
+    text-shadow: 0 0 18px rgba(255, 43, 28, 0.65);
+    line-height: 1;
+  }
+  .rm-count-num.rm-count-go { color: #6dff95; text-shadow: 0 0 18px rgba(24, 210, 75, 0.7); }
+
+  /* The header lamp. Small on purpose: it shares a strip with the phase, the
+     clock and the lap, and none of those may move to make room for it. */
+  /* DRAWN, NOT TYPED.
+     
+     This was the ⚑ character, and the font renders it as an EMOJI: it carries
+     its own color and ignores `color` completely, so the flag sat there green
+     while a yellow was out. The chat line and the notice were right the whole
+     time, which is what made it look like a state bug rather than a font one.
+     
+     A pole and a cloth, both from CSS, so the color is ours. Static on purpose:
+     the lamp this replaced pulsed, and a symbol that flickers is harder to read
+     at speed than one that simply is. */
+  /* U+2691 plus U+FE0E. The variation selector requests the TEXT form of the
+     glyph; without it this arrives as an emoji, which carries its own color and
+     ignores `color` entirely. The font stack is the same request made a second
+     way: name symbol fonts so the emoji font is not the one that answers.
+     NO PSEUDO-ELEMENTS. They used to draw a pole and cloth over the element,
+     which also painted over the checkered flag in the results table, since that
+     borrows this class for its own glyph. */
+  .rm-flag {
+    display: inline-block;
+    vertical-align: middle;
+    font-family: 'Segoe UI Symbol', 'Apple Symbols', 'DejaVu Sans', sans-serif;
+    font-size: 14px;
+    line-height: 1;
+    text-shadow: 0 0 7px currentColor;
+  }
+  /* The Lights app's lamp colors, so a flag is the same color in both apps. */
+  .rm-flag-green  { color: #18d24b; }
+  .rm-flag-yellow { color: #ffd60a; }
+  .rm-flag-white  { color: #ffffff; }
+  /* Blue: you are about to be lapped. An azure, not a flag navy: navy goes
+     nearly black on a dark panel. */
+  .rm-flag-blue   { color: #2f7dff; }
+  .rm-flag-red    { color: #ff2b1c; }
+  /* Black: a glyph that would vanish on the panel, so it carries a white edge. */
+  .rm-flag-black  { color: #000000; text-shadow: 0 0 2px #ffffff, 0 0 2px #ffffff; }
+  /* Checkered: the flag glyph is monochrome, so it takes the plain foreground
+     rather than a color of its own. It is the one flag that is about THIS
+     driver rather than the session, which is why it outranks the rest. */
+  .rm-flag-checkered { color: #e8eaed; }
+  .rm-waiting {
+    font-size: 10px;
+    color: var(--rm-muted, #9aa0a6);
+    white-space: nowrap;
+  }
+  .rm-waiting b { color: #e8eaed; }
+  /* The phase pill in the driver bar: same colors as the header's, smaller,
+     so both panels open their status run the same way. */
+  .rm-driverbar-phase { font-size: 9px; padding: 1px 5px; }
+  .rm-driverbar-act { display: inline-flex; gap: 4px; align-items: center; font-size: 10px; }
+  .rm-driverbar-retire { border-color: rgba(234, 67, 53, 0.8); color: #ff8a8a; }
+  /* Tire wear: one wheel's tread left, colored as it runs down. */
+  .rm-tire { margin-left: 4px; white-space: nowrap; }
+  /* Two classes deep: .rm-driverbar-label b, later in this sheet, whitens a
+     single-class rule. Heat after wear, so a tire's own heat class wins. */
+  .rm-tire.rm-tire-ok b { color: #81c995; }
+  .rm-tire.rm-tire-low b, .rm-tire.rm-tire-warming b { color: #fdd663; }
+  .rm-tire.rm-tire-worn b, .rm-tire.rm-tire-flat b, .rm-tire.rm-tire-over b { color: #ff8a8a; }
+  .rm-tire.rm-tire-cold b { color: #8ab4f8; }
+  .rm-tire b.rm-tire-ok { color: #81c995; }
+  .rm-tire b.rm-tire-warming { color: #fdd663; }
+  .rm-tire b.rm-tire-cold { color: #8ab4f8; }
+  .rm-tire b.rm-tire-over { color: #ff8a8a; }
+  .rm-tire b + b { margin-left: 3px; }
+  .rm-entry-out { color: var(--rm-muted, #9aa0a6); font-style: italic; }
+  .rm-flagset { display: inline-flex; gap: 4px; }
+  .rm-entryset { display: inline-flex; gap: 4px; }
+  .rm-btn-redflag { border-color: rgba(255, 82, 82, 0.85); color: #ff8a8a; }
+  .rm-btn-caution { border-color: rgba(251, 188, 5, 0.85); color: #fdd663; }
+  /* A pass under caution: amber like the caution, on the passer's row. */
+  .rm-ucpass {
+    margin-left: 6px;
+    padding: 0 4px;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 700;
+    color: #1a1a1a;
+    background: #fdd663;
+  }
+  /* Checkpoint skips, beside the name like the pass under caution: a time
+     penalty in red, a lift owed in amber, warnings used as a quiet tag. */
+  .rm-cp-pen { color: #fff; background: #d93025; }
+  .rm-cp-lift { color: #1a1a1a; background: #fbbc05; }
+  .rm-cp-black { color: #ffffff; background: #000000; box-shadow: inset 0 0 0 1px #ffffff; }
+  /* Mandatory pit stops all made. */
+  .rm-pit-done { color: #1a1a1a; background: #81c995; }
+  .rm-cp-warn {
+    margin-left: 6px;
+    font-size: 10px;
+    color: var(--rm-muted, #9aa0a6);
+  }
+  .rm-cp-mine { color: #ff8a80; }
+  .rm-lapcut { color: #ff8a80; font-weight: 700; }
+  .rm-uc-passes {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 10px;
+    padding: 4px 10px;
+    font-size: 11px;
+    border-top: 1px solid rgba(251, 188, 5, 0.35);
+    max-height: 64px;
+    overflow-y: auto;
+  }
+  .rm-uc-title { font-weight: 700; color: #fdd663; }
+  /* Race control's strip: the same shape, in black and white. */
+  .rm-steward {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    padding: 4px 10px;
+    font-size: 11px;
+    border-top: 1px solid rgba(255, 255, 255, 0.3);
+  }
+  .rm-steward-title { font-weight: 700; color: #ffffff; }
+  /* The contacts list under it: a few rows high, then it scrolls. */
+  .rm-incidents { padding: 4px 10px; font-size: 11px; border-top: 1px solid rgba(255, 255, 255, 0.3); }
+  .rm-incidents-head { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+  .rm-incidents-list { max-height: 170px; overflow: auto; margin-top: 4px; }
+  .rm-incidents-list .rm-table td { white-space: normal; }
+  .rm-incident td:first-child { box-shadow: inset 3px 0 0 #fbbc05; }
+  .rm-incident-why { color: #fdd663; }
+  .rm-incident-unsure { opacity: 0.6; }
+  .rm-steward-pick { min-width: 140px; max-width: 180px; }
+  /* After the race: its state, the rulings on their own line, the reports. */
+  .rm-review-badge {
+    padding: 1px 6px;
+    border-radius: 3px;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    font-variant-numeric: tabular-nums;
+    background: rgba(255, 255, 255, 0.14);
+    color: #e8eaed;
+  }
+  .rm-review-provisional { background: rgba(251, 188, 5, 0.2); color: #fdd663; }
+  .rm-review-final { background: rgba(52, 168, 83, 0.22); color: #7ee2a8; }
+  .rm-rulings { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 4px 12px; max-height: 64px; overflow-y: auto; }
+  .rm-report-for { color: #fdd663; }
+  .rm-report-done td { opacity: 0.6; }
+  .rm-incidents-list .rm-table td.rm-report-act { white-space: nowrap; }
+  .rm-report {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 8px;
+    padding: 4px 10px;
+    font-size: 11px;
+    box-sizing: border-box;
+    background: var(--rm-panel-bg);
+    border-top: 1px solid rgba(255, 255, 255, 0.3);
+  }
+  .rm-report-note { flex: 1 1 140px; min-width: 120px; }
+  .rm-steward-reason { width: 150px; }
+  .rm-btn-black { background: #000000; border-color: #ffffff; color: #ffffff; font-weight: 700; }
+  .rm-uc-pass { color: #ff8a65; }
+  .rm-uc-restored { color: var(--rm-muted, #9aa0a6); }
+  /* The full-course yellow and the restart out of it. Heavier than the advisory
+     flag buttons beside them, because they change what the race IS rather than
+     what is being shown to it. */
+  .rm-btn-fcy { font-weight: 700; border-width: 2px; }
+  .rm-btn-restart { font-weight: 700; border-width: 2px; }
+  .rm-btn-waveoff { font-weight: 700; border-width: 2px; }
+  /* Called, waiting on the leader: a state, not a control. Styled as text and
+     not as a disabled button, because a grayed-out button reads as "this is
+     the thing to press once it wakes up" and there is nothing to press. */
+  /* Race control's +1 / -1 lap, and the distance once it moved. */
+  .rm-lap-adjust { display: inline-flex; align-items: center; gap: 4px; }
+  .rm-race-pending {
+    display: inline-flex; align-items: center;
+    padding: 0 8px; font-weight: 700; font-size: 11px;
+    letter-spacing: 0.04em; color: #fdd663;
+  }
+  /* A driver who took a transfer spot out of their heat. Green, because it is
+     the same "you are through" the checkered column means. */
+  .rm-heat-transfer { color: #7ee2a8; font-weight: 700; }
+  /* The class box on a garage row, and the class cell on the board. Sized for
+     the twelve characters the server accepts and no more, so a long name is
+     refused at the box rather than shearing the results table later. */
+  .rm-garage-class {
+    width: 76px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 3px;
+    color: #e8eaed;
+    font-size: 11px;
+    padding: 1px 4px;
+  }
+  .rm-col-class { color: #b0c4de; font-weight: 700; }
+  .rm-btn-green   { border-color: rgba(52, 168, 83, 0.85); color: #7ee2a8; }
+  /* The flag currently out. Marked rather than hidden, so the sequence is
+     always visible and the current state is never a guess. */
+  /* BOTH BUTTON CLASSES. This was `.rm-btn.rm-flag-on` alone, and the driver
+     bar's buttons are `.rm-driverbar-btn` -- a different class that does not
+     contain the other -- so its Race / Spectate pair wore a state class nothing
+     answered to and showed no sign of which one was on. The board's Race /
+     Points toggle is the same pair of controls and would have inherited it. */
+  .rm-btn.rm-flag-on,
+  .rm-driverbar-btn.rm-flag-on { background: rgba(255, 255, 255, 0.16); font-weight: 700; }
+
+  /* Tables */
+  /* overflow-x TOO. It was overflow-y alone, so a wide row -- the race table
+     runs to ten columns with the joker and reset ones armed -- had its last
+     column clipped at the panel edge with no way to reach it. Scrolling to it
+     beats not having it. */
+  .rm-table-wrap { flex: 1; overflow: auto; }
+  .rm-table { width: 100%; border-collapse: collapse; }
+  .rm-table th {
+    text-align: left;
+    padding: 4px 8px;
+    color: var(--rm-muted, #9aa0a6);
+    font-weight: 600;
+    text-transform: uppercase;
+    font-size: 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
+    position: sticky;
+    top: 0;
+    /* Follows the HUD opacity slider (the controller writes --rm-panel-bg onto
+       the root). A fixed near-opaque fill here would stay as a solid strip
+       across an otherwise faded-out panel. */
+    background: var(--rm-panel-bg, rgba(15, 17, 22, 0.95));
+  }
+  .rm-table td {
+    padding: 4px 8px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+  .rm-col-grid   { width: 42px; text-align: center; }
+  .rm-col-name   { max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+  .rm-col-lap    { width: 52px; text-align: center; }
+  .rm-col-led    { width: 36px; text-align: center; }
+  .rm-col-status { width: 110px; }
+  .rm-col-time   { width: 84px; text-align: right; }
+  .rm-row-finished td { background: rgba(52, 168, 83, 0.07); }
+  .rm-row-dnf td { opacity: 0.45; }
+  .rm-empty { text-align: center; color: var(--rm-muted, #9aa0a6); padding: 16px 6px !important; white-space: normal !important; }
+
+  /* Status lights */
+  .rm-light {
+    display: inline-block;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    margin-right: 5px;
+    vertical-align: middle;
+    background: #5f6368;
+  }
+  .rm-light-waiting    { background: #9aa0a6; }
+  .rm-light-qualifying { background: #ab47bc; box-shadow: 0 0 5px rgba(171, 71, 188, 0.8); }
+  .rm-light-gridded    { background: #2f7dff; box-shadow: 0 0 5px rgba(47, 125, 255, 0.8); }
+  .rm-light-called     { background: #ffd60a; box-shadow: 0 0 5px rgba(255, 214, 10, 0.8); }
+  /* The call to the grid: the driver's Ready prompt and the admin's count. */
+  .rm-ready { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #e8eaed; }
+  .rm-btn-ready { font-weight: 700; letter-spacing: 0.5px; padding: 4px 14px; }
+  .rm-ready-sum { font-size: 12px; font-weight: 700; color: #fbbc05; }
+  .rm-ready-sum.rm-ready-all { color: #7ee2a8; }
+  .rm-readybar {
+    padding: 6px 10px;
+    border-bottom: 1px solid rgba(251, 188, 5, 0.5);
+    background: rgba(251, 188, 5, 0.12);
+  }
+  .rm-readybar.rm-readybar-done {
+    border-bottom-color: rgba(52, 168, 83, 0.45);
+    background: rgba(52, 168, 83, 0.08);
+  }
+  .rm-light-racing     { background: #18d24b; box-shadow: 0 0 6px rgba(24, 210, 75, 0.9); }
+  .rm-light-finished   { background: #f5f5f5; }
+  .rm-light-dnf        { background: #ff2b1c; }
+  .rm-finished-flag { margin-right: 3px; vertical-align: middle; }
+  .rm-status-text { vertical-align: middle; }
+
+  /* ============ Live positions =========================================== */
+  .rm-col-pos { width: 54px; text-align: center; }
+  .rm-pos {
+    display: inline-block;
+    min-width: 26px;
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+    color: #e8eaed;
+  }
+  .rm-pos-leader { color: #fdd663; text-shadow: 0 0 8px rgba(251, 188, 5, 0.45); }
+  /* Gain/loss arrow, faded in for a couple of seconds after a place changes. */
+  .rm-pos-move {
+    font-size: 9px;
+    margin-left: 2px;
+    vertical-align: middle;
+    animation: rm-pos-fade 2.5s ease-out forwards;
+  }
+  .rm-pos-move-up   { color: #7ee2a8; }
+  .rm-pos-move-down { color: #f28b82; }
+  @keyframes rm-pos-fade {
+    0%   { opacity: 1; }
+    70%  { opacity: 1; }
+    100% { opacity: 0; }
+  }
+  /* Rows shift as places change; a short background transition keeps the
+     movement readable instead of abrupt. */
+  .rm-table tbody tr { transition: background-color 0.25s linear; }
+  .rm-dist { font-size: 10px; color: var(--rm-muted, #9aa0a6); font-variant-numeric: tabular-nums; }
+
+  /* ============ Module 1/2/4: regulation controls + banners ============== */
+  .rm-btn-toggle { border-color: #9aa0a6; color: var(--rm-soft, #bdc1c6); }
+  .rm-btn-toggle-on {
+    border-color: #34a853;
+    color: #7ee2a8;
+    background: rgba(52, 168, 83, 0.18);
+  }
+
+  /* Editor route tabs (main lap vs joker route) */
+  .rm-route-tabs {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    margin-bottom: 6px;
+    flex-wrap: wrap;
+  }
+  .rm-route-tab-active {
+    background: rgba(255, 102, 0, 0.28);
+    border-color: #ff6600;
+    color: #ffb380;
+  }
+  .rm-route-tab-joker { border-color: #a64dff; color: #d1a8ff; }
+  .rm-route-tab-joker-active {
+    background: rgba(166, 77, 255, 0.28);
+    border-color: #a64dff;
+    color: #e0c4ff;
+  }
+  /* ---------------------------------------------------------------------
+     Collapsed HUD
+     ---------------------------------------------------------------------
+     Every panel in this app is a DIRECT child of .rm-root, so folding the whole
+     thing away is one rule rather than a `&& !hudCollapsed` bolted onto forty
+     ng-ifs -- which is the version that goes wrong, because the fortieth gets
+     missed and one panel hangs on screen with nothing around it.
+
+     WHAT SURVIVES A COLLAPSE IS THE POINT. The header (or, for a driver mid
+     session, the driver bar) stays, because it carries the phase, the clock and
+     the button that brings the app back; a HUD that could hide its own restore
+     control is not collapsed, it is gone.
+
+     THE BROADCAST BOARD IS ON THAT LIST FOR THE SAME REASON. In broadcast mode
+     it is the only chrome there is -- the sweep further down folds the header
+     and the driver bar away -- and the button that leaves the mode sits on it.
+     Two sweeps that each hide what the other kept leaves an app with nothing on
+     screen and no way back but the game's app editor.
+
+     So do the ALERTS. A countdown, an out-of-bounds timer, a rejected vehicle, a
+     regulation notice, a pit or ghost readout -- none of those are panels a
+     driver went looking for, they are the app telling them something is
+     happening to them right now. Collapsing hides what you browse, never what
+     finds you. */
+  .rm-collapsed > *:not(.rm-header):not(.rm-driverbar):not(.rm-broadcast-board):not(.rm-countdown):not(.rm-flagband):not(.rm-vehicle-error):not(.rm-notice):not(.rm-spectator-bar):not(.rm-pit):not(.rm-ghost) {
+    display: none !important;
+  }
+  /* The dragged HEIGHT belongs to the expanded panel: collapsed, the root is
+     whatever its one remaining bar needs, or a HUD dragged tall folds into a
+     tall empty box. The inline width and the opacity background stay -- they are
+     set by the same ng-style, and dropping the lot would leave the collapsed bar
+     an unstyled default-width strip that jumps every time it is toggled. */
+  .rm-collapsed {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible;
+  }
+  .rm-btn-collapse { min-width: 22px; }
+
+  .rm-route-tab-note { font-size: 10px; color: var(--rm-muted, #9aa0a6); }
+  .rm-editor-joker { color: #d1a8ff; }
+  .rm-editor-branch { color: #7fe6f7; }
+
+  /* Cup / series points. Gold, because a championship is the one thing in this
+     app that outlives the session: it should not read as another race setting. */
+  .rm-cup {
+    padding: 6px 10px;
+    border-bottom: 1px solid rgba(251, 188, 5, 0.3);
+    background: rgba(251, 188, 5, 0.05);
+  }
+  /* The driver-facing copy: same rows, no controls, and only between sessions. */
+  .rm-cup-driver {
+    padding: 5px 10px;
+    border-bottom: 1px solid rgba(251, 188, 5, 0.25);
+    background: rgba(251, 188, 5, 0.04);
+  }
+  .rm-cup-driver .rm-cup-standings { max-height: 110px; }

@@ -1,0 +1,211 @@
+    <!-- Gate list (main lap / joker route) -->
+    <div class="rm-editor-list" ng-if="editorWaypoints().length && !editingGrid()">
+      <div class="rm-editor-wp-wrap" ng-repeat="wp in editorWaypoints() track by $index"
+           ng-init="mIndex = $index">
+        <div class="rm-editor-wp"
+             ng-class="{'rm-editor-wp-sel': selectedCp === $index + 1,
+                        'rm-editor-wp-over': dragOverIndex === $index}"
+             ng-click="selectCheckpoint($index + 1)"
+             data-wp-index="{{ $index }}"
+             title="Click to open this gate's size controls. Drag the grip to move it in the running order.">
+          <!-- The grip is the affordance, not the mechanism: the whole row is
+               draggable, because a 4px target is not something you hit while
+               also driving. Branch gates are not draggable at all - they are
+               addressed by the checkpoint they belong to, not by a position in
+               this list, so there is no order here to change. -->
+          <span class="rm-editor-grip" ng-if="editorTarget !== 'branch'"
+                title="Drag to reorder">⠿</span>
+          <!-- A branch gate is numbered by the CHECKPOINT it belongs to, not by
+               its place in this list: it is not a checkpoint of its own, it is
+               the other way of taking one that already exists. -->
+          <span class="rm-editor-idx" ng-class="{'rm-editor-finish': $last && editorTarget === 'main', 'rm-editor-joker': editorTarget === 'joker', 'rm-editor-branch': editorTarget === 'branch', 'rm-marker-idx': editorTarget === 'marker', 'rm-prop-idx': editorTarget === 'prop'}">{{ (editorTarget === 'branch') ? ('CP ' + wp.slot) : (($last && editorTarget === 'main') ? '🏁' : ($index + 1)) }}</span>
+          <span class="rm-editor-coords">{{ wp.x.toFixed(1) }}, {{ wp.y.toFixed(1) }}, {{ wp.z.toFixed(1) }}</span>
+          <!-- How many other ways there are through this corner. -->
+          <span class="rm-editor-lanes" ng-if="editorTarget === 'main' && slotBranchCount($index + 1)"
+                title="Other gates that clear this checkpoint. Driving through any one of them counts.">
+            ⤳ {{ slotBranchCount($index + 1) }} branch{{ slotBranchCount($index + 1) === 1 ? '' : 'es' }}
+          </span>
+          <!-- Which sectors end and start here, so the list reads as the lap. -->
+          <span class="rm-editor-sector" ng-if="editorTarget === 'main' && sectorBadge($index + 1)"
+                title="Sectors whose clock stops or starts at this gate">{{ sectorBadge($index + 1) }}</span>
+          <!-- Re-point a placed branch gate at a different checkpoint. Not
+               ng-model: the branch gate list is rebuilt each digest, so a two-way
+               binding into it would write to an array nobody reads. -->
+          <div class="rm-layout-dropdown rm-lane-picker" ng-if="editorTarget === 'branch'"
+               ng-class="{'rm-layout-dropdown-open': laneMenuOpen('gate' + $index)}"
+               ng-click="$event.stopPropagation()">
+            <button type="button" class="rm-layout-trigger" ng-click="laneToggleMenu('gate' + $index)"
+                    title="Which checkpoint this gate is another way through">
+              <span class="rm-layout-trigger-label">CP {{ wp.slot }}</span>
+              <span class="rm-layout-caret">▾</span>
+            </button>
+            <div class="rm-layout-menu" ng-if="laneMenuOpen('gate' + $index)">
+              <div class="rm-layout-option" ng-repeat="s in routeSlots() track by s"
+                   ng-class="{'rm-layout-option-active': s === wp.slot}"
+                   ng-click="pickGateSlot($index + 1, s)">CP {{ s }}</div>
+            </div>
+          </div>
+          <!-- WHICH SIGN THIS ONE IS. Markers only, and inside the gate row
+               rather than in a list of their own: sharing the row is what gives
+               a marker click-to-select, the width/height editor underneath, Go,
+               Move Here, delete and drag-reorder without any of it being
+               written twice.
+
+               mIndex, NOT $index. This is a repeat inside a repeat, and the
+               inner one shadows $index with the SYMBOL's position -- so every
+               button pointed at a marker numbered after the arrow it drew,
+               which is why pressing them appeared to do nothing at all. -->
+          <span class="rm-marker-kinds rm-marker-kinds-row" ng-if="editorTarget === 'marker'">
+            <button class="rm-btn rm-btn-mini rm-marker-kind"
+                    ng-repeat="k in markerKinds track by k"
+                    ng-class="{'rm-marker-kind-on': wp.kind === k}"
+                    ng-click="$event.stopPropagation(); setMarkerKind(k, mIndex + 1)"
+                    title="{{ markerLabelOf(k) }}">{{ markerGlyph(k) }}</button>
+          </span>
+          <!-- A prop's kind, solidity and a half turn. mIndex, as above. -->
+          <div class="rm-marker-kinds rm-marker-kinds-row" ng-if="editorTarget === 'prop'"
+               ng-click="$event.stopPropagation()">
+            <div class="rm-layout-dropdown rm-lane-picker"
+                 ng-class="{'rm-layout-dropdown-open': laneMenuOpen('prop' + mIndex)}">
+              <button type="button" class="rm-layout-trigger" ng-click="laneToggleMenu('prop' + mIndex)"
+                      title="Swap this prop for another kind, in place">
+                <span class="rm-layout-trigger-label">{{ propLabelOf(wp.kind) }}</span>
+                <span class="rm-layout-caret">▾</span>
+              </button>
+              <div class="rm-layout-menu" ng-if="laneMenuOpen('prop' + mIndex)">
+                <div class="rm-layout-option" ng-repeat="k in propKinds track by k"
+                     ng-class="{'rm-layout-option-active': k === wp.kind}"
+                     ng-click="setPropKind(k, mIndex + 1)">{{ propLabelOf(k) }}</div>
+              </div>
+            </div>
+            <button class="rm-btn rm-btn-mini" ng-class="{'rm-p2p-on': wp.solid !== false}"
+                    ng-click="setPropSolid(mIndex + 1, wp.solid === false)"
+                    title="Solid: cars hit it. Ghost: drawn only, cars pass through.">{{ wp.solid === false ? 'Ghost' : 'Solid' }}</button>
+            <button class="rm-btn rm-btn-mini" ng-click="flipProp(mIndex + 1)"
+                    title="Turn it half way round">↻ 180°</button>
+          </div>
+          <span class="rm-editor-dims" ng-if="editorTarget !== 'pit' && editorTarget !== 'prop'">
+            <span ng-class="{'rm-dim-set': wp.width != null}">W{{ cpDim(wp, 'width') }}</span>
+            <span ng-class="{'rm-dim-set': wp.height != null}">↑{{ cpDim(wp, 'height') }}</span>
+            <span ng-class="{'rm-dim-set': wp.depth != null}">↓{{ cpDim(wp, 'depth') }}</span>
+          </span>
+          <!-- A stall is a box on the ground: across and along, nothing vertical. -->
+          <span class="rm-editor-dims" ng-if="editorTarget === 'pit'">
+            <span class="rm-dim-set">W{{ cpDim(wp, 'width') }}</span>
+            <span class="rm-dim-set">L{{ cpDim(wp, 'length') }}</span>
+          </span>
+          <!-- The same pair the starting grid has: stand the car on a placed
+               gate, or move the gate to where the car is. Without them a gate
+               that landed a meter wide meant deleting and re-driving the route.
+               ng-click stopPropagation so they do not also toggle the row's
+               width/height editor open and shut. -->
+          <!-- OPEN ROW ONLY. These three used to sit on every gate in the
+               route, so a twenty-gate track carried sixty buttons the admin was
+               not using and each row ran past the edge of the panel and wrapped.
+               The gate being worked on is the one that needs them. -->
+          <button class="rm-btn rm-btn-mini" ng-if="selectedCp === $index + 1"
+                  title="Put your car on this gate, facing the way through it"
+                  ng-click="$event.stopPropagation(); previewCheckpoint($index + 1)">Go</button>
+          <button class="rm-btn rm-btn-mini rm-btn-grid" ng-if="selectedCp === $index + 1"
+                  title="Move this gate to where your car is standing now"
+                  ng-click="$event.stopPropagation(); moveCheckpoint($index + 1)">Move Here</button>
+          <!-- Taking things back. Undo only ever removed the LAST gate, so a gate
+               placed out of order, or one missing from the middle, meant undoing
+               back to it and re-driving everything after. -->
+          <button class="rm-btn rm-btn-mini"
+                  ng-if="editorTarget !== 'branch' && editorTarget !== 'prop' && selectedCp === $index + 1"
+                  title="Place a new gate at your car, BEFORE this one"
+                  ng-click="$event.stopPropagation(); insertCheckpoint($index + 1)">+ Before</button>
+          <button class="rm-btn rm-btn-mini rm-btn-end"
+                  title="Delete just this gate; the rest close up"
+                  ng-click="$event.stopPropagation(); removeCheckpoint($index + 1)">✕</button>
+        </div>
+        <!-- Per-checkpoint override editor (expands under the selected gate) -->
+        <div class="rm-cp-edit" ng-if="selectedCp === $index + 1 && editorTarget === 'pit'">
+          <span class="rm-setting rm-cp-dim" title="Across the stall, side to side"><label>W</label>
+            <input type="range" min="2" max="20" step="0.5" ng-model="cpEdit.width"
+                   ng-change="applyPitSize()">
+            <input type="number" min="2" max="20" step="0.5" ng-model="cpEdit.width"
+                   placeholder="width"></span>
+          <span class="rm-setting rm-cp-dim" title="Along the stall, the way the car faces"><label>L</label>
+            <input type="range" min="3" max="30" step="0.5" ng-model="cpEdit.length"
+                   ng-change="applyPitSize()">
+            <input type="number" min="3" max="30" step="0.5" ng-model="cpEdit.length"
+                   placeholder="length"></span>
+          <button class="rm-btn rm-btn-mini rm-btn-start" ng-click="applyPitSize()">Apply</button>
+          <button class="rm-btn rm-btn-mini" ng-click="resetPitSize()"
+                  title="Back to the standard 3.5 x 6 m box. Only this stall changes.">Default</button>
+        </div>
+        <div class="rm-cp-edit" ng-if="selectedCp === $index + 1 && editorTarget !== 'pit' && editorTarget !== 'prop'">
+          <!-- Same ranges and the same slider-plus-number pairing as the
+               defaults above, so a gate dimension is adjusted the same way
+               wherever it is being edited. Blank still means "inherit". -->
+          <span class="rm-setting rm-cp-dim"><label>W</label>
+            <input type="range" min="2" max="120" step="1" ng-model="cpEdit.width"
+                   ng-change="applyCheckpointOverride()">
+            <input type="number" min="2" max="120" ng-model="cpEdit.width"
+                   placeholder="width"></span>
+          <span class="rm-setting rm-cp-dim" title="How far the gate rises ABOVE where it was placed"><label>Up</label>
+            <input type="range" min="1" max="100" step="1" ng-model="cpEdit.height"
+                   ng-change="applyCheckpointOverride()">
+            <input type="number" min="1" max="100" ng-model="cpEdit.height"
+                   placeholder="height"></span>
+          <span class="rm-setting rm-cp-dim" title="How far it drops BELOW where it was placed. Zero keeps the gate entirely above the surface."><label>Dn</label>
+            <input type="range" min="0" max="100" step="1" ng-model="cpEdit.depth"
+                   ng-change="applyCheckpointOverride()">
+            <input type="number" min="0" max="100" ng-model="cpEdit.depth"
+                   placeholder="depth"></span>
+          <button class="rm-btn rm-btn-mini rm-btn-start" ng-click="applyCheckpointOverride()">Apply</button>
+          <button class="rm-btn rm-btn-mini" ng-click="resetCheckpointOverride()"
+                  title="Back to the standard size. Only this gate changes.">Default</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Starting grid list: every placed slot stays editable -->
+    <div class="rm-editor-list" ng-if="editingGrid() && startPositions.length">
+      <div class="rm-editor-wp rm-start-row" ng-repeat="sp in startPositions track by $index"
+           ng-class="{'rm-start-picked': slotPicked($index + 1)}">
+        <button class="rm-btn rm-btn-mini rm-pick" ng-class="{'rm-pick-on': slotPicked($index + 1)}"
+                ng-click="toggleSlotPick($index + 1)"
+                title="Pick this slot to move it together with the others you pick">{{ slotPicked($index + 1) ? '✓' : '' }}</button>
+        <span class="rm-editor-idx rm-start-idx">P{{ $index + 1 }}</span>
+        <span class="rm-editor-coords">{{ sp.x.toFixed(1) }}, {{ sp.y.toFixed(1) }}, {{ sp.z.toFixed(1) }}</span>
+        <button class="rm-btn rm-btn-mini" ng-click="previewStartPosition($index + 1)"
+                title="Put your car on this slot to check the spacing">Go</button>
+        <button class="rm-btn rm-btn-mini rm-btn-grid" ng-click="moveStartPosition($index + 1)"
+                title="Move this slot to where your car is standing now">Move Here</button>
+        <button class="rm-btn rm-btn-mini" title="Move this slot one place earlier: slot 1 is pole"
+                ng-disabled="$first" ng-click="reorderCheckpoint($index + 1, $index)">▲</button>
+        <button class="rm-btn rm-btn-mini" title="Move this slot one place later"
+                ng-disabled="$last" ng-click="reorderCheckpoint($index + 1, $index + 2)">▼</button>
+        <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="removeStartPosition($index + 1)"
+                title="Delete this slot; the rest of the grid closes up">✕</button>
+      </div>
+    </div>
+    <div class="rm-editor-hint" ng-if="editingGrid() && !startPositions.length">
+      Drive to each grid slot <b>facing down the track</b> and press
+      <b>+ Place Start Position Here</b>. Slot 1 is pole. When a race is formed
+      every driver is put on their slot and held there until the countdown ends.
+      The grid is saved and loaded with the track layout.
+    </div>
+    <div class="rm-editor-hint" ng-if="!routeWaypoints.length && editorTarget === 'main'">
+      Drive through each checkpoint location <b>in the direction of travel</b> and press
+      <b>+ Checkpoint Here</b>. Each checkpoint becomes a flat rectangle standing
+      perpendicular to your heading; the last one placed is the <b>start/finish line</b>.
+      Click a placed checkpoint to override its <b>width</b>, and how far it
+      rises <b>up</b> and drops <b>down</b> from where it was placed. Height and
+      depth are separate so a gate can stand tall enough to see without an equal
+      amount of it hanging under the road.
+    </div>
+    <div class="rm-editor-hint" ng-if="!jokerRoute.length && editorTarget === 'joker'">
+      Drive the <b>alternate rallycross route</b> and drop a gate at its entry, through it,
+      and at its exit. Drivers must complete this route <b>exactly once per race</b> and
+      <b>never on lap 1</b>; the server disqualifies anyone who misses it. The joker route is
+      saved and loaded together with the layout.
+    </div>
+    <div class="rm-editor-hint" ng-if="!props.length && editorTarget === 'prop'">
+      Pick a prop above and press <b>+ Ahead</b>, or turn on <b>✋ Place</b> and
+      <b>ctrl+click</b> the ground. Clicked in a row, each one faces on from the last,
+      so a line of barriers follows the road. Every player gets them when the layout is loaded.
+    </div>

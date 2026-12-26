@@ -1,0 +1,450 @@
+    <!-- Which route is being built: the main lap or the rallycross joker -->
+    <div class="rm-route-tabs">
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-route-tab-active': editorTarget === 'main'}"
+              ng-click="setEditorTarget('main')">Main ({{ routeWaypoints.length }})</button>
+      <button class="rm-btn rm-btn-mini rm-route-tab-joker"
+              ng-class="{'rm-route-tab-joker-active': editorTarget === 'joker'}"
+              ng-click="setEditorTarget('joker')"
+              title="The alternate rallycross route. Saved with the layout, driven once per race.">
+        Joker ({{ jokerRoute.length }})
+      </button>
+      <!-- ONE CATEGORY. The three pit lists are one feature and used to sit in
+           the row as three peers among eight, so "Pit In" read as a sibling of
+           "Branch" rather than as part of "Pit". Boxed together they read as
+           what they are: the stalls, and the way in and out of them. -->
+      <span class="rm-route-tab-group">
+        <span class="rm-route-tab-group-label">Pit</span>
+        <button class="rm-btn rm-btn-mini rm-route-tab-pit"
+                ng-class="{'rm-route-tab-pit-active': editorTarget === 'pit'}"
+                ng-click="setEditorTarget('pit')"
+                title="Drive into a stall and press the button. A stall stops, repairs and releases the car. Not a checkpoint.">
+          Stalls ({{ pitRoute.length }})
+        </button>
+      <!-- THE LANE'S MOUTH AND ITS EXIT. Optional signs: neither shows or
+           hides anything. The stalls (and PIT OUT) are drawn whenever a car
+           is within 200 m of them, so a lane far away costs nothing and no
+           gate a driver crosses can hide a stall from them. -->
+        <button class="rm-btn rm-btn-mini rm-route-tab-pit"
+                ng-class="{'rm-route-tab-pit-active': editorTarget === 'pitEntry'}"
+                ng-click="setEditorTarget('pitEntry')"
+                title="The way into the pit lane: a sign with a big P, drawn all race. Optional.">
+          In ({{ pitEntry.length }})
+        </button>
+        <button class="rm-btn rm-btn-mini rm-route-tab-pit"
+                ng-class="{'rm-route-tab-pit-active': editorTarget === 'pitExit'}"
+                ng-click="setEditorTarget('pitExit')"
+                title="The way out: a gate labeled PIT OUT, drawn when you are near it. Optional.">
+          Out ({{ pitExit.length }})
+        </button>
+      </span>
+      <button class="rm-btn rm-btn-mini rm-route-tab-branch"
+              ng-class="{'rm-route-tab-branch-active': editorTarget === 'branch'}"
+              ng-click="setEditorTarget('branch')"
+              title="Another way through a checkpoint that already exists. Drive through either gate and it counts, so the whole field scores together.">
+        Branch ({{ branches.length }})
+      </button>
+      <button class="rm-btn rm-btn-mini rm-route-tab-marker"
+              ng-class="{'rm-route-tab-marker-active': editorTarget === 'marker'}"
+              ng-click="setEditorTarget('marker')"
+              title="Signage. A marker is placed like a checkpoint and does nothing at all: not armed, not timed, not counted. For telling drivers which way a long stage goes.">
+        Marker ({{ markers.length }})
+      </button>
+      <button class="rm-btn rm-btn-mini rm-route-tab-prop"
+              ng-class="{'rm-route-tab-prop-active': editorTarget === 'prop'}"
+              ng-click="setEditorTarget('prop')"
+              title="Cones, barriers and signs, saved with the layout. Real objects that cars hit.">
+        Props ({{ props.length }})
+      </button>
+      <button class="rm-btn rm-btn-mini rm-route-tab-start"
+              ng-class="{'rm-route-tab-start-active': editorTarget === 'start'}"
+              ng-click="setEditorTarget('start')"
+              title="Drive to each slot and press the button. Slot 1 is pole.">
+        Grid ({{ startPositions.length }})
+      </button>
+      <!-- Circuit or sprint. Setting a circuit to one lap times the same thing,
+           which is why that was the workaround - but it reads as a one-lap
+           circuit everywhere it is shown, and a driver on a sprint stage should
+           be told they are on one. Drag is a sprint filed under Drag Strip in
+           the Layouts menu. Saved with the layout. -->
+      <span class="rm-route-tab-group" ng-if="editorTarget === 'main'">
+        <span class="rm-route-tab-group-label">Type</span>
+        <button class="rm-btn rm-btn-mini rm-p2p-toggle"
+                ng-class="{'rm-p2p-on': trackKind() === 'race'}"
+                ng-click="setTrackKind('race')" ng-disabled="!canEdit()"
+                title="Laps a start/finish line.">⟳ Circuit</button>
+        <button class="rm-btn rm-btn-mini rm-p2p-toggle"
+                ng-class="{'rm-p2p-on': trackKind() === 'p2p'}"
+                ng-click="setTrackKind('p2p')" ng-disabled="!canEdit()"
+                title="Driven once, first gate to last.">⇥ P2P</button>
+        <button class="rm-btn rm-btn-mini rm-p2p-toggle"
+                ng-class="{'rm-p2p-on': trackKind() === 'drag'}"
+                ng-click="setTrackKind('drag')" ng-disabled="!canEdit()"
+                title="Point to point, filed as a drag strip. One start position per lane.">Drag</button>
+      </span>
+      <span class="rm-route-tab-note" ng-if="editorTarget === 'joker'">
+        Joker gates are drawn violet. Enable the joker lap in Race settings to enforce it.
+      </span>
+      <span class="rm-route-tab-note" ng-if="editorTarget === 'pit'">
+        Stalls are amber boxes on the ground. A driver stops inside, nose to the white line, and
+        the box turns green while they are in it. Click a stall to set its width and length.
+        Stalls are drawn for any driver within 200 m of them.
+        For a start from the pits, stall 1 is pole: number them from the pit exit back.
+        <b ng-if="pitStartSplit">{{ checkpointName(pitFirstCheckpoint) }} runs between stalls
+          {{ pitStartSplit[0] }} and {{ pitStartSplit[1] }}: with more than {{ pitStartSplit[0] }}
+          cars, a start from the pits would put them on both sides of it, so the server uses the
+          track grid instead. Move that gate, or set <b>Pit start</b> below to a checkpoint ahead
+          of every stall.</b>
+      </span>
+      <span class="rm-route-tab-note" ng-if="editorTarget === 'pitEntry'">
+        Place this where the lane leaves the track. A sign with a big P, drawn all race so
+        drivers can see where the pits are. It does not show or hide the stalls.
+      </span>
+      <span class="rm-route-tab-note" ng-if="editorTarget === 'pitExit'">
+        Place this where the lane rejoins. A sign labeled PIT OUT, drawn when a driver is
+        within 200 m of it, like the stalls.
+      </span>
+      <span class="rm-route-tab-note" ng-if="editorTarget === 'start'">
+        Slot 1 is pole. Drivers are placed here and held until the countdown ends.
+        <b ng-if="gridOffLine">This grid is away from the start/finish line, so the first lap is an out lap and is not timed.</b>
+        <span ng-if="gridOffLine && firstCheckpoint === 1 && routeWaypoints.length > 1 && !pointToPoint">
+          Set <b>First checkpoint</b> below to the first gate ahead of the grid, or the out lap starts at CP 1.</span>
+      </span>
+      <!-- WHICH SIGN. Sets what the next marker will be, and doubles as the
+           legend: the same seven buttons appear on every placed marker's row
+           below, so choosing one here and correcting one down there are visibly
+           the same control. -->
+      <div class="rm-marker-kinds" ng-if="editorTarget === 'marker'">
+        <button class="rm-btn rm-btn-mini rm-marker-kind"
+                ng-repeat="k in markerKinds track by k"
+                ng-class="{'rm-marker-kind-on': markerKind === k}"
+                ng-click="setMarkerKind(k)"
+                title="{{ markerLabelOf(k) }}">{{ markerGlyph(k) }}</button>
+        <span class="rm-route-tab-note">{{ markerLabelOf(markerKind) }}</span>
+      </div>
+      <span class="rm-route-tab-note" ng-if="editorTarget === 'marker'">
+        Markers are signs, not gates. Nothing arms them and nothing scores them:
+        place them where a stage turns, then set what each one says. The symbol
+        repeats across the board, so a wider marker reads from further away.
+      </span>
+      <!-- The custom menu, not a native <select>: CEF draws no OS popup. -->
+      <div class="rm-marker-kinds" ng-if="editorTarget === 'prop'">
+        <div class="rm-layout-dropdown rm-lane-picker"
+             ng-class="{'rm-layout-dropdown-open': laneMenuOpen('propKind')}">
+          <button type="button" class="rm-layout-trigger" ng-click="laneToggleMenu('propKind')"
+                  title="What the next placed prop is">
+            <span class="rm-layout-trigger-label">{{ propLabelOf(propKind) }}</span>
+            <span class="rm-layout-caret">▾</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="laneMenuOpen('propKind')">
+            <div class="rm-layout-option" ng-repeat="k in propKinds track by k"
+                 ng-class="{'rm-layout-option-active': k === propKind}"
+                 ng-click="setPropKind(k)">{{ propLabelOf(k) }}</div>
+          </div>
+        </div>
+      </div>
+      <span class="rm-route-tab-note" ng-if="editorTarget === 'prop'">
+        Props are real objects, loaded for everyone with the layout. While this tab is
+        open they are ghosts you can drive through; leave it and they turn solid, except
+        any your car is still touching. A driven prop goes a few meters ahead of your car.
+        Set one to <b>Ghost</b> for a guide that never stops a car.
+      </span>
+      <span class="rm-route-tab-note" ng-if="editorTarget === 'branch'">
+        Branch gates are drawn cyan. Both they and the main gate are armed together, so
+        driving through <b>either</b> clears that checkpoint. They never add one.
+      </span>
+    </div>
+    <div class="rm-editor-controls">
+      <button class="rm-btn rm-btn-grid" ng-if="editorTarget === 'prop'" ng-click="editorAdd()"
+              title="Place it a few meters in front of your car, facing the way you face">+ {{ propLabelOf(propKind) }} Ahead</button>
+      <button class="rm-btn rm-btn-grid"  ng-click="editorAdd()" ng-if="editorTarget !== 'prop'"
+              ng-disabled="editorTarget === 'branch' && !routeWaypoints.length">+ {{ editorTarget === 'joker' ? 'Joker Gate' : (editorTarget === 'start' ? 'Place Start Position' : (editorTarget === 'pit' ? 'Place Pit Stall' : (editorTarget === 'pitEntry' ? 'Place Pit Entry' : (editorTarget === 'pitExit' ? 'Place Pit Exit' : (editorTarget === 'branch' ? ('Branch Gate for CP ' + branchSlot) : (editorTarget === 'marker' ? ('Marker ' + markerGlyph(markerKind)) : 'Checkpoint')))))) }} Here</button>
+      <button class="rm-btn"              ng-click="editorUndo()"  ng-disabled="!editorWaypoints().length">Undo</button>
+      <button class="rm-btn rm-btn-end"   ng-click="editorClear()" ng-disabled="!editorWaypoints().length">Clear</button>
+      <button class="rm-btn" ng-click="editorToggleVisualize()">{{ visualize ? 'Hide' : 'Show' }} Gates</button>
+      <button class="rm-btn" ng-class="{'rm-btn-nudge-on': nudgeOn}" ng-click="toggleNudge()"
+              title="Place, move and turn gates with the mouse. Releases the cursor from the camera.">
+        {{ nudgeOn ? '✋ Place: ON' : '✋ Place' }}
+      </button>
+    </div>
+    <div class="rm-nudge-hint" ng-if="nudgeOn">
+      <div><b>Click</b> a gate to pick it, <b>drag</b> to move it, <b>scroll</b> to
+      turn it, <b>shift+scroll</b> to raise and lower it, or use the buttons below
+      if your mouse has no wheel (hold an arrow to go faster). <b>Ctrl+click</b>
+      open ground to place a new one, which lands after the picked gate if there
+      is one. Works on whichever tab you are editing.</div>
+      <div ng-if="editorTarget === 'start'"><b>Shift+click</b> more slots to pick
+      them too. Dragging, turning or lowering any picked slot moves them all as one
+      block, and each stays on the ground under it.</div>
+      <div class="rm-nudge-row">
+        <button class="rm-btn rm-btn-mini" ng-click="nudgeTurn(-1)"
+                ng-disabled="!nudgeSel" title="Turn the picked gate anticlockwise">↺</button>
+        <button class="rm-btn rm-btn-mini" ng-click="nudgeTurn(1)"
+                ng-disabled="!nudgeSel" title="Turn the picked gate clockwise">↻</button>
+        <button class="rm-btn rm-btn-mini" ng-mousedown="nudgeLiftDown(1, $event)"
+                ng-mouseup="nudgeLiftUp()" ng-mouseleave="nudgeLiftUp()"
+                ng-disabled="!nudgeSel"
+                title="Raise 0.1 m. Hold to keep going, faster the longer you hold.">▲ Up</button>
+        <button class="rm-btn rm-btn-mini" ng-mousedown="nudgeLiftDown(-1, $event)"
+                ng-mouseup="nudgeLiftUp()" ng-mouseleave="nudgeLiftUp()"
+                ng-disabled="!nudgeSel"
+                title="Lower 0.1 m. Hold to keep going, faster the longer you hold. A gate stops at the ground; a start position can go 1 m under it.">▼ Down</button>
+        <button class="rm-btn rm-btn-end rm-btn-mini" ng-click="nudgeDelete()"
+                ng-disabled="!nudgeSel" title="Delete the picked gate, or every picked slot">
+          ✕ Delete picked
+        </button>
+        <span class="rm-nudge-sel">{{ !nudgeSel ? 'nothing picked'
+          : (editorTarget === 'start' && gridPicked.length > 1 ? gridPicked.length + ' slots picked' : 'picked #' + nudgeSel) }}</span>
+      </div>
+      <div>Turning this off leaves the cursor free, so use your own camera key to
+      give the mouse back to the view.</div>
+    </div>
+    <div class="rm-editor-msg" ng-if="editorMsg">{{ editorMsg }}</div>
+
+    <!-- ===== Sectors: stretches of the lap, timed on their own =====
+         NOT CHECKPOINTS. A sector names the two gates it runs between, so a
+         track can have thirty gates and three sectors. Each driver's own
+         machine times them, against their best for that sector, exactly as the
+         per-checkpoint splits were; with none defined that is still what they
+         get. sIndex, not $index, inside the pickers: they repeat inside this
+         repeat, and the inner $index is the OPTION's. -->
+    <div class="rm-lanes rm-sectors" ng-if="editorTarget === 'main' && routeWaypoints.length > 1">
+      <div class="rm-lanes-row">
+        <span class="rm-sectors-title">Sectors</span>
+        <button class="rm-btn rm-btn-mini rm-btn-grid" ng-click="addSector()"
+                ng-disabled="!canEdit() || sectors.length >= maxSectors"
+                title="A new sector, starting where the last one ends. Set its two ends below.">+ Add Sector</button>
+        <span class="rm-route-tab-note" ng-if="!sectors.length">
+          None defined, so every checkpoint is a sector of its own.
+        </span>
+      </div>
+      <div class="rm-lanes-row" ng-repeat="sec in sectors track by $index" ng-init="sIndex = $index">
+        <span class="rm-sector-name">S{{ sIndex + 1 }}</span>
+        <div class="rm-layout-dropdown rm-lane-picker"
+             ng-class="{'rm-layout-dropdown-open': laneMenuOpen('secFrom' + sIndex)}">
+          <button type="button" class="rm-layout-trigger" ng-click="laneToggleMenu('secFrom' + sIndex)"
+                  ng-disabled="!canEdit()" title="The gate this sector's clock starts at">
+            <span class="rm-layout-trigger-label">{{ sectorFromName(sec.from) }}</span>
+            <span class="rm-layout-caret">▾</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="laneMenuOpen('secFrom' + sIndex)">
+            <div class="rm-layout-option" ng-repeat="g in sectorStarts() track by g"
+                 ng-class="{'rm-layout-option-active': g === sectorKeyOf(sec.from)}"
+                 ng-click="pickSectorEnd(sIndex + 1, 'from', g)">{{ sectorFromName(g) }}</div>
+          </div>
+        </div>
+        <label class="rm-lane-label">to</label>
+        <div class="rm-layout-dropdown rm-lane-picker"
+             ng-class="{'rm-layout-dropdown-open': laneMenuOpen('secTo' + sIndex)}">
+          <button type="button" class="rm-layout-trigger" ng-click="laneToggleMenu('secTo' + sIndex)"
+                  ng-disabled="!canEdit()" title="The gate this sector's clock stops at">
+            <span class="rm-layout-trigger-label">{{ sectorToName(sec.to) }}</span>
+            <span class="rm-layout-caret">▾</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="laneMenuOpen('secTo' + sIndex)">
+            <div class="rm-layout-option" ng-repeat="g in sectorEnds() track by g"
+                 ng-class="{'rm-layout-option-active': g === sectorKeyOf(sec.to)}"
+                 ng-click="pickSectorEnd(sIndex + 1, 'to', g)">{{ sectorToName(g) }}</div>
+          </div>
+        </div>
+        <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="removeSector(sIndex + 1)"
+                ng-disabled="!canEdit()"
+                title="Delete this sector. The ones after it move up a number.">✕</button>
+        <span class="rm-route-tab-note rm-sector-bad" ng-if="sectorEmpty(sec)">
+          Starts and ends at the same gate, so it times nothing and the layout will not save.
+        </span>
+      </div>
+      <div class="rm-editor-hint" ng-if="!sectors.length">
+        Group checkpoints into sectors, such as <b>S1</b> from the start/finish to
+        <b>CP 3</b> and <b>S2</b> from <b>CP 3</b> to <b>CP 6</b>. Each driver sees each
+        sector's time against their own best for it. Sectors are saved with the layout.
+      </div>
+    </div>
+
+    <!-- ===== Branch gates: the other ways through a checkpoint ===== -->
+    <div class="rm-lanes" ng-if="editorTarget === 'branch'">
+      <div class="rm-lanes-row">
+        <label class="rm-lane-label">Next gate is another</label>
+        <!-- The custom menu, not a native <select>: CEF never draws an OS popup
+             over the game, so a native one renders and then does nothing. -->
+        <div class="rm-layout-dropdown rm-lane-picker"
+             ng-class="{'rm-layout-dropdown-open': laneMenuOpen('next')}">
+          <button type="button" class="rm-layout-trigger" ng-click="laneToggleMenu('next')"
+                  title="Which checkpoint this gate is another way through. Driving through either one clears it.">
+            <span class="rm-layout-trigger-label">CP {{ branchSlot }}</span>
+            <span class="rm-layout-caret">▾</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="laneMenuOpen('next')">
+            <div class="rm-layout-option" ng-repeat="s in routeSlots() track by s"
+                 ng-class="{'rm-layout-option-active': s === branchSlot}"
+                 ng-click="pickBranchSlot(s)">CP {{ s }}</div>
+          </div>
+        </div>
+        <span class="rm-route-tab-note">
+          Drive to the other way through <b>CP {{ branchSlot }}</b>, facing the way traffic goes
+          <b>there</b>, then press the button above.
+        </span>
+      </div>
+      <div class="rm-lanes-list" ng-if="branches.length">
+        <button class="rm-btn rm-btn-mini" ng-repeat="g in branches track by $index"
+                ng-click="removeBranchGate($index + 1)"
+                title="Delete this branch gate. Its checkpoint and every other gate on it are untouched.">
+          ✕ CP {{ g.slot }}</button>
+      </div>
+      <div class="rm-editor-hint" ng-if="!branches.length">
+        A <b>branch gate</b> is another way through a checkpoint that already exists. Drive
+        through <b>either</b> gate and that checkpoint is cleared, so a split lane and a
+        head-on oval are the same thing: the whole field is scored together on one clock,
+        and nothing tracks which way anybody went.
+        <br><br>
+        For a head-on <b>“suicide”</b> oval: place the main route clockwise
+        (CP 1 turn 1, CP 2 back stretch, CP 3 turn 2, start/finish). Then stand at
+        <b>turn 2 facing anti-clockwise</b> and place a branch gate for <b>CP 1</b>, and at
+        <b>turn 1 facing anti-clockwise</b> place one for <b>CP 3</b>. Leave CP 2 and the
+        start/finish alone: with gates scoring both ways, those two count for everyone.
+        Finally, in <b>Start Grid</b>, turn half the slots around with <b>Flip</b>.
+      </div>
+    </div>
+
+    <!-- ===== Building a grid without driving every slot ===== -->
+    <div class="rm-lanes" ng-if="editingGrid()">
+      <div class="rm-lanes-row">
+        <label class="rm-lane-label">Generate</label>
+        <input type="number" class="rm-lane-num" min="1" max="60" ng-model="gridGen.count">
+        <label class="rm-lane-label">slots,</label>
+        <input type="number" class="rm-lane-num" min="1" max="8" ng-model="gridGen.width"
+               title="Cars per row. Two is a road-race grid, three and four suit short track, one is single file.">
+        <label class="rm-lane-label">abreast, from</label>
+        <!-- Pole is a decision you make once, by standing on it. Anchoring on a
+             placed slot is what lets the sliders below re-lay the grid out
+             without driving back there to do it. -->
+        <div class="rm-layout-dropdown rm-lane-picker"
+             ng-class="{'rm-layout-dropdown-open': laneMenuOpen('anchor')}">
+          <button type="button" class="rm-layout-trigger" ng-click="laneToggleMenu('anchor')"
+                  title="Where the front row goes: your car, or a start position you have already placed.">
+            <span class="rm-layout-trigger-label">{{ gridAnchorLabel() }}</span>
+            <span class="rm-layout-caret">▾</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="laneMenuOpen('anchor')">
+            <div class="rm-layout-option" ng-class="{'rm-layout-option-active': !gridGen.from}"
+                 ng-click="pickGridAnchor(0)">My car</div>
+            <div class="rm-layout-option" ng-repeat="sp in startPositions track by $index"
+                 ng-class="{'rm-layout-option-active': gridGen.from === $index + 1}"
+                 ng-click="pickGridAnchor($index + 1)">Slot P{{ $index + 1 }}</div>
+          </div>
+        </div>
+        <button class="rm-btn rm-btn-grid" ng-click="generateStartPositions()"
+                title="Lay slots back from the anchor. From a placed slot, rebuilds from there and keeps what came before. Editor only, not the race grid.">Generate Slots</button>
+      </div>
+      <!-- The spacing sliders. Only offered once there is a generated grid to
+           move: they own the block the generator laid out, and respacing a grid
+           somebody placed by hand would throw that work away. Headings survive
+           the move, so a head-on grid keeps its turned-around half while you
+           drag, which is the only thing splitting that field. -->
+      <div class="rm-lanes-row" ng-if="gridGenerated">
+        <label class="rm-lane-label">Rows</label>
+        <input type="range" class="rm-grid-slider" min="2" max="40" step="0.5"
+               ng-model="gridGen.spacing" ng-change="respaceGrid()">
+        <span class="rm-setting-val">{{ gridGen.spacing }}m apart</span>
+        <label class="rm-lane-label">Cars</label>
+        <input type="range" class="rm-grid-slider" min="0" max="30" step="0.5"
+               ng-model="gridGen.stagger" ng-change="respaceGrid()">
+        <span class="rm-setting-val">{{ gridGen.stagger }}m across</span>
+      </div>
+      <!-- Width is a slider too: changing it re-flows the same slots into
+           different rows, and the headings follow the SLOT rather than the row,
+           so a head-on grid keeps its split whatever shape the rows end up. -->
+      <div class="rm-lanes-row" ng-if="gridGenerated">
+        <label class="rm-lane-label">Abreast</label>
+        <input type="range" class="rm-grid-slider" min="1" max="8" step="1"
+               ng-model="gridGen.width" ng-change="respaceGrid()">
+        <span class="rm-setting-val">{{ gridGen.width }} car{{ gridGen.width === 1 ? '' : 's' }} per row
+          · {{ gridRows() }} row{{ gridRows() === 1 ? '' : 's' }}</span>
+      </div>
+      <!-- TURN AROUND IS HOW A HEAD-ON FIELD IS SPLIT. There is nothing to tag:
+           the way a slot faces is the only thing that decides which direction a
+           driver races, because every gate for the next checkpoint is armed for
+           everybody. Build one block, turn half of it round, done. -->
+      <div class="rm-lanes-row" ng-if="startPositions.length">
+        <label class="rm-lane-label">Slots</label>
+        <input type="number" class="rm-lane-num" min="1" ng-model="laneRange.from">
+        <label class="rm-lane-label">to</label>
+        <input type="number" class="rm-lane-num" min="1" ng-model="laneRange.to">
+        <button class="rm-btn rm-btn-mini rm-btn-grid" ng-click="flipStartPositions()"
+                title="Turn these slots 180°. Build one block, flip half of it, and that is a head-on grid.">↻ Turn Around</button>
+      </div>
+      <!-- PICKED SLOTS MOVE AS ONE BLOCK. Ticks in the list below or shift+click
+           in Place mode; a drag, turn, Up/Down or Delete on one picked slot does
+           the same to all of them. -->
+      <div class="rm-lanes-row" ng-if="startPositions.length">
+        <label class="rm-lane-label">Picked</label>
+        <span class="rm-setting-val">{{ gridPicked.length }} of {{ startPositions.length }}</span>
+        <button class="rm-btn rm-btn-mini" ng-click="pickAllSlots(true)"
+                ng-disabled="gridPicked.length === startPositions.length">All</button>
+        <button class="rm-btn rm-btn-mini" ng-click="pickAllSlots(false)"
+                ng-disabled="!gridPicked.length">None</button>
+        <button class="rm-btn rm-btn-mini rm-btn-grid" ng-click="movePickedHere()"
+                ng-disabled="!gridPicked.length"
+                title="Move the picked slots as one block: the first lands where your car is, facing your way, and the rest keep their places around it.">Move Picked Here</button>
+      </div>
+      <!-- WHERE THE OUT LAP STARTS. A grid part way round meets some checkpoint
+           before the line; arming CP 1 left that whole run with nothing lit.
+           Anything past CP 1 also makes the first lap an out lap. -->
+      <div class="rm-lanes-row" ng-if="routeWaypoints.length > 1 && !pointToPoint">
+        <label class="rm-lane-label">First checkpoint</label>
+        <div class="rm-layout-dropdown rm-lane-picker"
+             ng-class="{'rm-layout-dropdown-open': laneMenuOpen('firstCp')}">
+          <button type="button" class="rm-layout-trigger" ng-click="laneToggleMenu('firstCp')"
+                  ng-disabled="!canEdit()"
+                  title="The first gate drivers are sent to from the grid. The run from the grid to the line is an untimed out lap.">
+            <span class="rm-layout-trigger-label">{{ checkpointName(firstCheckpoint) }}</span>
+            <span class="rm-layout-caret">▾</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="laneMenuOpen('firstCp')">
+            <div class="rm-layout-option" ng-repeat="s in routeSlots() track by s"
+                 ng-class="{'rm-layout-option-active': s === firstCheckpoint}"
+                 ng-click="pickFirstCheckpoint(s)">{{ checkpointName(s) }}</div>
+          </div>
+        </div>
+        <span class="rm-route-tab-note" ng-if="firstCheckpoint > 1">
+          The out lap runs from the grid through <b>{{ checkpointName(firstCheckpoint) }}</b> to the line.
+          It is not timed; in a race it counts as lap 1.
+        </span>
+      </div>
+    </div>
+
+    <!-- WHERE AN OUT LAP FROM THE PITS STARTS: the Grid tab's First checkpoint,
+         for a field started in the stalls. Every car is sent to it, so the
+         server only grids a field there when it runs between none of them. -->
+    <div class="rm-lanes" ng-if="editorTarget === 'pit' && pitRoute.length && routeWaypoints.length > 1 && !pointToPoint">
+      <div class="rm-lanes-row">
+        <label class="rm-lane-label">Pit start</label>
+        <div class="rm-layout-dropdown rm-lane-picker"
+             ng-class="{'rm-layout-dropdown-open': laneMenuOpen('pitFirstCp')}">
+          <button type="button" class="rm-layout-trigger" ng-click="laneToggleMenu('pitFirstCp')"
+                  ng-disabled="!canEdit()"
+                  title="The first gate drivers are sent to when a session starts from the pit stalls. It must be ahead of every stall.">
+            <span class="rm-layout-trigger-label">{{ checkpointName(pitFirstCheckpoint) }}</span>
+            <span class="rm-layout-caret">▾</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="laneMenuOpen('pitFirstCp')">
+            <div class="rm-layout-option" ng-repeat="s in routeSlots() track by s"
+                 ng-class="{'rm-layout-option-active': s === pitFirstCheckpoint}"
+                 ng-click="pickPitFirstCheckpoint(s)">{{ checkpointName(s) }}</div>
+          </div>
+        </div>
+        <span class="rm-route-tab-note">
+          A start from the pits sends every car to <b>{{ checkpointName(pitFirstCheckpoint) }}</b> first,
+          then round to the line: an untimed out lap.
+        </span>
+      </div>
+    </div>
+
+    <!-- No global gate size. There used to be one, and every gate without its
+         own override read it live -- so nudging a slider resized the whole
+         circuit at once, retroactively, with nothing to undo it. A gate now
+         takes its size when it is placed, inheriting from the gate before it,
+         and keeps it. Size is edited on the gate itself, below. -->
+    <div class="rm-editor-hint" ng-if="!editingGrid() && editorWaypoints().length && editorTarget !== 'prop'">
+      Each gate keeps its own size and passes it on to the next one you place.
+      Click a gate to change it: nothing else moves.
+    </div>

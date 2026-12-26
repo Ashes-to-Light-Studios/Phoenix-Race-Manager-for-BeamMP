@@ -1,0 +1,225 @@
+  /* Race settings */
+  .rm-settings {
+    display: flex;
+    gap: 16px;
+    padding: 5px 10px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    flex-wrap: wrap;
+    align-items: center;
+  }
+  .rm-setting { display: flex; align-items: center; gap: 5px; }
+  .rm-setting label { color: var(--rm-muted, #9aa0a6); font-size: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .rm-setting input[type="number"] {
+    width: 46px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: #e8eaed;
+    border-radius: 3px;
+    padding: 2px 5px;
+    font-size: 11px;
+  }
+  .rm-setting input[type="range"] { width: 90px; accent-color: #ff6600; }
+  .rm-setting-val { color: var(--rm-muted, #9aa0a6); font-size: 10px; font-variant-numeric: tabular-nums; }
+  /* A label + input pair that appears inside a setting row rather than being
+     the row: the half of a laps/timed choice that is currently in use. Same
+     flex rules as the row itself so it lays out as if it were part of it. */
+  .rm-setting-sub { display: flex; align-items: center; gap: 5px; }
+  /* A row with more groups than a default-width panel holds (checkpoint skips):
+     the groups wrap instead of running off the right edge. */
+  .rm-setting.rm-setting-wrap { flex-wrap: wrap; row-gap: 4px; }
+  /* Rulesets: the whole first line of the Race tab, chips wrapping. */
+  .rm-rulesets { flex-basis: 100%; }
+  .rm-ruleset-chips { flex-wrap: wrap; gap: 4px; }
+  .rm-ruleset-default { font-style: italic; }
+  .rm-ruleset-save .rm-layout-name { flex: 0 1 150px; }
+  /* Folding groups, Race and Admin tabs: each a full-width line, stacked tight. */
+  .rm-settings.rm-settings-folds { row-gap: 0; }
+  .rm-fold { flex-basis: 100%; min-width: 0; }
+  .rm-fold-head {
+    display: flex;
+    align-items: baseline;
+    gap: 8px;
+    width: 100%;
+    box-sizing: border-box;
+    padding: 5px 2px;
+    background: none;
+    border: 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    color: #e8eaed;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .rm-fold-head:hover { background: rgba(255, 255, 255, 0.05); }
+  .rm-fold-caret { flex: none; width: 12px; font-size: 13px; line-height: 1; color: var(--rm-muted, #9aa0a6); }
+  .rm-fold-name {
+    flex: none;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.6px;
+    text-transform: uppercase;
+    color: #ffb380;
+  }
+  /* One line, cut short: the open group has the whole of it. */
+  .rm-fold-sum {
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 10px;
+    color: var(--rm-muted, #9aa0a6);
+  }
+  .rm-fold-warn { flex: none; font-size: 10px; color: #fdd663; }
+  .rm-fold-body {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 16px;
+    padding: 2px 0 8px 18px;
+  }
+  /* A narrow panel squeezes an unwrapped row: labels and buttons fold onto two
+     lines and inline inputs overlap. Rows break between groups instead; keep
+     an input and its units in a .rm-setting-sub so they break together. */
+  .rm-fold-body .rm-setting { flex-wrap: wrap; row-gap: 4px; }
+  .rm-fold-body .rm-setting label,
+  .rm-fold-body .rm-setting .rm-btn { white-space: nowrap; }
+  .rm-setting-unit { font-size: 10px; color: #c8cbd0; white-space: nowrap; }
+  /* Admin: bars that carry their own padding and rule, stacked. */
+  .rm-adminbar-panel .rm-fold-head {
+    padding: 6px 10px;
+    border-top: 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  .rm-adminbar-panel .rm-fold-body { display: block; padding: 0 0 0 14px; }
+
+  /* Checkpoint editor */
+  .rm-editor {
+    padding: 6px 10px;
+    border-bottom: 1px solid rgba(255, 102, 0, 0.35);
+    background: rgba(255, 102, 0, 0.06);
+  }
+  .rm-editor-controls { display: flex; gap: 5px; flex-wrap: wrap; }
+  .rm-editor-msg { margin-top: 5px; font-size: 11px; color: #fdd663; }
+  .rm-editor-hint { margin-top: 5px; font-size: 11px; color: var(--rm-muted, #9aa0a6); }
+  .rm-editor-list { margin-top: 5px; max-height: 150px; overflow-y: auto; }
+  .rm-editor-wp {
+    display: flex;
+    gap: 8px;
+    padding: 2px 4px;
+    font-size: 11px;
+    font-variant-numeric: tabular-nums;
+    cursor: pointer;
+    border-radius: 3px;
+    align-items: center;
+  }
+  .rm-editor-wp:hover { background: rgba(255, 255, 255, 0.06); }
+  .rm-editor-wp-sel { background: rgba(255, 102, 0, 0.15); }
+  /* The drag grip. Dim until the row is hovered, because twenty of them at
+     full strength is a column of noise down the side of the list. */
+  .rm-editor-grip {
+    cursor: grab;
+    color: #6b7078;
+    font-size: 12px;
+    line-height: 1;
+    padding: 0 1px;
+    user-select: none;
+  }
+  .rm-editor-wp:hover .rm-editor-grip { color: var(--rm-soft, #bdc1c6); }
+  .rm-editor-grip:active { cursor: grabbing; }
+  /* Where the dragged gate would land. A line above the row rather than a fill:
+     the question is "between which two" and a filled row answers a different
+     one. */
+  .rm-editor-wp-over { box-shadow: inset 0 2px 0 0 #ff8c1a; }
+  /* Direction markers: cyan, matching what they draw in the world, and not any
+     of the colors a driver has already learned to read as a gate. */
+  .rm-route-tab-marker { border-color: rgba(45, 220, 255, 0.55); color: #9fe9ff; }
+  .rm-route-tab-marker-active {
+    background: rgba(45, 220, 255, 0.22);
+    border-color: rgba(45, 220, 255, 0.9);
+    color: #d6f6ff;
+  }
+  .rm-marker-idx { background: rgba(45, 220, 255, 0.2); color: #9fe9ff; }
+  .rm-route-tab-prop { border-color: rgba(215, 195, 140, 0.55); color: #e6d9b3; }
+  .rm-route-tab-prop-active {
+    background: rgba(215, 195, 140, 0.22);
+    border-color: rgba(215, 195, 140, 0.9);
+    color: #f6efd9;
+  }
+  .rm-prop-idx { background: rgba(215, 195, 140, 0.2); color: #e6d9b3; }
+  .rm-marker-kinds { display: flex; gap: 3px; align-items: center; flex-wrap: wrap; }
+  .rm-marker-kinds-row { flex: 1; min-width: 0; }
+  .rm-marker-kind {
+    padding: 1px 6px;
+    font-size: 13px;
+    line-height: 1.1;
+    min-width: 24px;
+  }
+  .rm-marker-kind-on {
+    background: rgba(45, 220, 255, 0.28);
+    border-color: rgba(45, 220, 255, 0.9);
+    color: #e6fbff;
+  }
+  .rm-editor-idx { width: 22px; text-align: right; color: #ff6600; font-weight: 700; }
+  .rm-editor-finish { color: #e8eaed; }
+  .rm-editor-coords { color: var(--rm-soft, #bdc1c6); flex: 1; }
+  .rm-editor-dims { color: var(--rm-muted, #9aa0a6); display: flex; gap: 6px; }
+  .rm-editor-dims .rm-dim-set { color: #ffb380; font-weight: 700; }
+  /* Per-checkpoint override editor */
+  .rm-cp-edit {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 5px 6px 6px 26px;
+    margin-bottom: 3px;
+    border-left: 2px solid rgba(255, 102, 0, 0.5);
+    background: rgba(255, 102, 0, 0.05);
+  }
+  .rm-cp-edit .rm-setting input[type="number"] { width: 52px; }
+
+  /* Track layouts */
+  .rm-layouts {
+    display: flex;
+    gap: 10px;
+    margin-top: 7px;
+    padding-top: 7px;
+    border-top: 1px dashed rgba(255, 102, 0, 0.35);
+    align-items: flex-start;
+  }
+  .rm-layouts-left { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+  .rm-layouts-title {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #ffb380;
+    font-weight: 700;
+  }
+  .rm-layouts-map { color: var(--rm-muted, #9aa0a6); font-weight: 400; text-transform: none; }
+  /* WRAPS RATHER THAN SQUEEZES.
+     This column is about 300px wide (the rest goes to the route preview), and
+     without wrapping the flex children just compress: the name field collapsed
+     to a sliver and the buttons folded their OWN text onto two and three lines,
+     which is the worst of both -- unreadable labels and a taller row than
+     wrapping would have cost anyway. Wrap the row, never the words. */
+  .rm-layouts-row {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .rm-layouts-row .rm-btn { white-space: nowrap; }
+  .rm-layout-name {
+    flex: 1;
+    /* Enough to read a name in. At min-width 0 this collapsed to a few pixels
+       the moment the button beside it needed room, so the field you type the
+       name into was the first thing to disappear. */
+    min-width: 120px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: #e8eaed;
+    border-radius: 3px;
+    padding: 3px 6px;
+    font-size: 11px;
+  }
