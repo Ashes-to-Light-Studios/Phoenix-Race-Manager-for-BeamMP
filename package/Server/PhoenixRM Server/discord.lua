@@ -20,9 +20,18 @@
 -- leaves a .done file, polled once a second (update.lua downloads the same
 -- way). A post is BUILT when the session ends, so it is a snapshot, and SENT
 -- from the tick, one at a time.
+--
+-- A RACE'S POST IS EDITED when its results become final or race control rules on
+-- them afterwards (review.lua): `data.post`, one table per race, keeps which
+-- message it became. A webhook may edit its own messages and no others.
 
 local M = {}
 local host
+local disk = require('disk')
+-- Not require(): a hosted install has no hosttools.lua, and a copy of this file
+-- left there by a full one must still run on its own without an error.
+local haveTools, tools = pcall(require, 'hosttools')
+if not haveTools then tools = {} end
 
 local IS_WINDOWS = package.config:sub(1, 1) == '\\'
 
@@ -70,26 +79,7 @@ M.build  = {}
 -- ---------------------------------------------------------------------------
 -- Files
 -- ---------------------------------------------------------------------------
-local function at(p)
-  if M.paths.root == '' or p:match('^%a:') or p:sub(1, 1) == '/' then return p end
-  return M.paths.root .. '/' .. p
-end
-
-local function readFile(path)
-  local f = io.open(path, 'rb')
-  if not f then return nil end
-  local s = f:read('a')
-  f:close()
-  return s
-end
-
-local function writeFile(path, data)
-  local f = io.open(path, 'wb')
-  if not f then return false end
-  local ok = f:write(data)
-  f:close()
-  return ok ~= nil and readFile(path) == data
-end
+local function at(p) return disk.under(M.paths.root, p) end
 
 local function cfgPath() return M.paths.data .. '/' .. M.FILE end
 local function jobDir() return M.paths.data .. '/discord' end
@@ -196,7 +186,7 @@ local warnedText = nil
 function M.config()
   local cfg = { post = {}, attach = true, useWebhookName = false }
   for k, v in pairs(DEFAULT_POST) do cfg.post[k] = v end
-  local text = readFile(at(cfgPath()))
+  local text = disk.read(at(cfgPath()))
   if not text then return cfg, true end
   local ok, data = pcall(host.jsonParse, text)
   if not ok or type(data) ~= 'table' then
@@ -260,7 +250,8 @@ local function embed(kind, title, lines, fields, note)
   return {
     title = clean(title, 250), color = COLOR[kind], description = text,
     fields = fields or {}, footer = footer(note),
-    timestamp = os.date('!%Y-%m-%dT%H:%M:%SZ'),
+    -- closedAt: when the race ended, for one posted again (review.lua).
+    timestamp = os.date('!%Y-%m-%dT%H:%M:%SZ', host.race.closedAt),
   }
 end
 
@@ -335,7 +326,7 @@ function M.build.race(data)
       else
         time = host.fmtLap(flagTime(rec))
       end
-      -- Said as the results file says it (race.penaltyNote): every time
+      -- Said as the results file says it (penalties.note): every time
       -- penalty as one total, checkpoint skips and missed pit stops added up.
       local pen, pit = rec.penaltySeconds or 0, rec.pitStopPenalty or 0
       local note
@@ -375,9 +366,27 @@ function M.build.race(data)
   addField(fields, 'Hard charger', hc and string.format('%s P%d \u{2192} P%d',
     md(host.displayName(hc), 40), awards.hardChargerFrom, awards.hardChargerTo))
 
+  -- Race control's rulings since the flag, a line each. A field holds 1024.
+  local after, room = {}, 950
+  for i, line in ipairs(data.after or {}) do
+    local s = md(line, 90)
+    room = room - utf8.len(s) - 1
+    if room < 0 then after[i] = string.format('and %d more', #data.after - i + 1) break end
+    after[i] = s
+  end
+  if #after > 0 then
+    fields[#fields + 1] = { name = 'After the race', value = table.concat(after, '\n'), inline = false }
+  end
+  if data.ends then
+    -- <t:> shows each reader their own clock.
+    fields[#fields + 1] = { name = 'Provisional', inline = false,
+      value = string.format('Race control may change these results until <t:%d:t>.', data.ends) }
+  end
+
   local title = sessionTitle('Race results')
   return { what = title:lower(), file = data.file,
-    embed = embed('race', title, lines, fields, data.reason) }
+    embed = embed('race', title .. (data.standing and ' (' .. data.standing .. ')' or ''), lines, fields,
+      data.reason) }
 end
 
 -- By best lap, not qualiClassification: until Generate Grid, gridPos is the
@@ -415,7 +424,7 @@ function M.build.derby(data)
   for i, rec in ipairs(list) do
     local result, out
     if rec.status == 'winner' then
-      result, out = 'WINNER', 'survived'
+      result, out = 'WINNER', rec.elimTime and mmss(rec.elimTime) or 'survived'
     elseif rec.status == 'alive' then
       result, out = 'Running', '-'
     else
@@ -479,7 +488,7 @@ local function attachment(data)
   if type(data.results) == 'table' and type(data.results.text) == 'string' then
     name, text = data.results.name, data.results.text
   elseif type(data.file) == 'string' then
-    name, text = data.file, readFile(data.file)
+    name, text = data.file, disk.read(data.file)
   end
   if not text or text == '' then return nil end
   name = type(name) == 'string' and name or 'results.txt'
@@ -493,14 +502,17 @@ local function attachment(data)
   return { name = name, data = text }
 end
 
-local function payload(built, file, cfg)
+-- `edit`: for a message already there, whose name and picture stay as posted.
+-- The attachments it lists are the ones it keeps, so with no file it says none.
+local function payload(built, file, cfg, edit)
   local p = {
     embeds = { built.embed },
     -- A driver called @everyone pings nobody.
     allowed_mentions = { parse = {} },
   }
-  if not cfg.useWebhookName then p.username, p.avatar_url = M.NAME, M.AVATAR end
-  if file then p.attachments = { { id = 0, filename = file.name } } end
+  if not cfg.useWebhookName and not edit then p.username, p.avatar_url = M.NAME, M.AVATAR end
+  if file then p.attachments = { { id = 0, filename = file.name } }
+  elseif edit then p.attachments = {} end
   return host.jsonStringify(p)
 end
 
@@ -518,28 +530,9 @@ local function notice(pid, msg)
   end
 end
 
-local function shQuote(s) return "'" .. tostring(s):gsub("'", "'\\''") .. "'" end
-local function psQuote(s) return "'" .. tostring(s):gsub("'", "''") .. "'" end
-local function native(p) return IS_WINDOWS and (p:gsub('/', '\\')) or p end
+local shQuote = tools.shQuote
 
--- The server's folder, asked once. A test's absolute root stands in for it.
-function M.cwd()
-  if M.cwdCache then return M.cwdCache end
-  local root = M.paths.root
-  if root:match('^%a:') or root:sub(1, 1) == '/' then
-    M.cwdCache = root
-    return root
-  end
-  local ok, pipe = pcall(M.sys.popen, IS_WINDOWS and 'cd' or 'pwd')
-  if ok and pipe then
-    local line = pipe:read('l')
-    pipe:close()
-    if type(line) == 'string' and line:match('%S') then
-      M.cwdCache = (line:gsub('%s+$', ''):gsub([[\]], '/'))
-    end
-  end
-  return M.cwdCache
-end
+function M.cwd() return tools.folder(M) end
 
 local JOB_FILES = { 'post.cfg', 'payload.json', 'post.code', 'post.resp', 'post.err',
                     'post.done', 'post.cmd', 'post.sh' }
@@ -586,43 +579,55 @@ function M.jobScript(job)
   }, '\n')
 end
 
--- On Windows through Start-Process, so curl holds none of the server's
--- sockets. That costs the server a moment while PowerShell starts, which is
--- why it happens on the tick after a session closes and not inside it.
-function M.spawn(path, dir)
-  local ok, res
-  if IS_WINDOWS then
-    ok, res = pcall(M.sys.execute, 'powershell -NoProfile -NonInteractive -Command "'
-      .. 'Start-Process -FilePath ' .. psQuote(native(path))
-      .. ' -WorkingDirectory ' .. psQuote(native(dir)) .. ' -WindowStyle Hidden"')
-  else
-    ok, res = pcall(M.sys.execute, '(command -v bash >/dev/null && nohup bash ' .. shQuote(path)
-      .. ' || nohup sh ' .. shQuote(path) .. ') > /dev/null 2>&1 < /dev/null &')
-  end
-  return ok and res == true
-end
+-- PowerShell takes a moment to start, which is why this happens on the tick
+-- after a session closes and not inside it.
+function M.spawn(path, dir) return tools.spawn(M, path, dir) end
 
 local timerOn, timerOff
 
+-- A newer version of the same race's post that is still waiting to go, or nil.
+local function newer(job)
+  for _, j in ipairs(M.queue) do
+    if job.post and j.post == job.post and j ~= job then return j end
+  end
+end
+
 local function finish(job, ok, why)
   M.last = { ok = ok, what = job.what, at = os.time(), error = why }
+  local did = job.editing and 'updated' or 'posted'
   if ok then
-    print('[PhoenixRM] Discord: posted the ' .. job.what)
+    print('[PhoenixRM] Discord: ' .. did .. ' the ' .. job.what)
     if M.failed == job then M.failed = nil end
-    notice(job.notify, 'Posted the ' .. job.what .. ' to Discord.')
+    notice(job.notify, did:gsub('^%l', string.upper) .. ' the ' .. job.what .. ' to Discord.')
   else
     local were = job.what:find('results', 1, true) and ' were' or ' was'
-    print('[PhoenixRM] Discord: the ' .. job.what .. were .. ' not posted: ' .. why)
+    print('[PhoenixRM] Discord: the ' .. job.what .. were .. ' not ' .. did .. ': ' .. why)
     if job.kind ~= 'test' then
       M.failed = job
       if host.tellAdmins then
-        host.tellAdmins('[PhoenixRM] Discord: the ' .. job.what .. were .. ' not posted ('
+        host.tellAdmins('[PhoenixRM] Discord: the ' .. job.what .. were .. ' not ' .. did .. ' ('
           .. why .. '). Retry is on the Admin tab.')
       end
     end
-    notice(job.notify, 'Not posted: ' .. why .. '.')
+    notice(job.notify, 'Not ' .. did .. ': ' .. why .. '.')
   end
   push()
+end
+
+-- Where a job goes, as curl's config file has it: a new message (`wait` has
+-- Discord answer with it, for its id), or the message this race already has. One
+-- posted through another webhook is not this one's to edit.
+local function whereTo(job, webhook)
+  local url, thread = webhook:match('^([^%?]+)%??(.*)$')
+  local post = job.post
+  job.editing = post ~= nil and post.id ~= nil and post.webhook == webhook
+  if job.editing then
+    url = url .. '/messages/' .. post.id
+  elseif post then
+    thread = 'wait=true' .. (thread ~= '' and '&' .. thread or '')
+  end
+  return 'url = "' .. url .. (thread ~= '' and '?' .. thread or '') .. '"\n'
+    .. (job.editing and 'request = "PATCH"\n' or '')
 end
 
 local function start(job, webhook)
@@ -634,10 +639,11 @@ local function start(job, webhook)
   host.makeDirectory(at(dir))
   clearJob(job)
   local script = dir .. (IS_WINDOWS and '/post.cmd' or '/post.sh')
-  local wrote = writeFile(at(dir .. '/post.cfg'), 'url = "' .. webhook .. '"\n')
-    and writeFile(at(dir .. '/payload.json'), job.body)
-    and (not job.file or writeFile(at(dir .. '/' .. job.file.name), job.file.data))
-    and writeFile(at(script), M.jobScript(job))
+  job.webhook = webhook
+  local wrote = disk.write(at(dir .. '/post.cfg'), whereTo(job, webhook))
+    and disk.write(at(dir .. '/payload.json'), job.editing and job.edit or job.body)
+    and (not job.file or disk.write(at(dir .. '/' .. job.file.name), job.file.data))
+    and disk.write(at(script), M.jobScript(job))
   if not wrote then
     clearJob(job)
     return finish(job, false, 'could not write to ' .. dir)
@@ -692,7 +698,7 @@ end
 local function poll()
   local job = M.job
   local dir = jobDir()
-  local text = readFile(at(dir .. '/post.done'))
+  local text = disk.read(at(dir .. '/post.done'))
   local code = text and tonumber(text:match('%d+'))
   if not code then
     if os.time() - job.started <= M.SECONDS + 30 then return end
@@ -701,13 +707,36 @@ local function poll()
     return finish(job, false, 'no answer from curl after ' .. (M.SECONDS + 30) .. ' seconds')
   end
   M.job = nil
-  local http = readFile(at(dir .. '/post.code'))
-  local body = readFile(at(dir .. '/post.resp'))
+  local http = disk.read(at(dir .. '/post.code'))
+  local body = disk.read(at(dir .. '/post.resp'))
   clearJob(job)
   local why, again, wait = M.postError(code, http and http:match('%d+'), body)
-  if not why then return finish(job, true) end
+  if not why then
+    if job.post and not job.editing then
+      local ok, message = pcall(host.jsonParse, body or '')
+      local id = ok and type(message) == 'table' and message.id or nil
+      job.post.id = type(id) == 'string' and id:match('^%d+$') or nil
+      job.post.webhook = job.webhook
+    end
+    return finish(job, true)
+  end
+  -- Someone deleted the message: these results are posted as a new one.
+  if job.editing and code == 0 and tonumber(http and http:match('%d+')) == 404 then
+    job.post.id = nil
+    if newer(job) then return push() end
+    job.tries, job.notBefore = 0, 0
+    table.insert(M.queue, 1, job)
+    print('[PhoenixRM] Discord: the ' .. job.what .. ' were deleted there: posting them again')
+    return push()
+  end
+  local delay = again and (wait and math.min(math.ceil(wait) + 1, 120) or M.WAIT[job.tries] or 30) or 0
+  local instead = newer(job)
+  if instead then
+    instead.notBefore = math.max(instead.notBefore, os.time() + delay)
+    print('[PhoenixRM] Discord: ' .. why .. '; the corrected ' .. job.what .. ' go next')
+    return push()
+  end
   if again and job.tries < M.TRIES then
-    local delay = wait and math.min(math.ceil(wait) + 1, 120) or M.WAIT[job.tries] or 30
     job.notBefore = os.time() + delay
     table.insert(M.queue, 1, job)
     print('[PhoenixRM] Discord: ' .. why .. '; trying the ' .. job.what .. ' again in '
@@ -752,6 +781,14 @@ timerOff = function ()
 end
 
 function M.enqueue(job)
+  -- Retry must not send an older version over this one.
+  if M.failed and job.post and M.failed.post == job.post then M.failed = nil end
+  local waiting = newer(job)
+  if waiting then
+    -- One edit for several rulings: the version still waiting becomes this one.
+    waiting.what, waiting.file, waiting.body, waiting.edit = job.what, job.file, job.body, job.edit
+    return true
+  end
   if #M.queue >= M.MAX_QUEUE then
     print('[PhoenixRM] Discord: ' .. #M.queue .. ' posts are already waiting, so the '
       .. job.what .. ' are not posted')
@@ -765,7 +802,8 @@ function M.enqueue(job)
 end
 
 -- From main.lua, derby.lua and drag.lua as each session closes: `kind` is
--- race, quali, derby or drag; `data` what that kind's builder reads.
+-- race, quali, derby or drag; `data` what that kind's builder reads. A race also
+-- brings `post` (see the top), and comes again when its results change.
 function M.post(kind, data)
   if not M.online() then return false end
   local cfg = M.config()
@@ -775,7 +813,8 @@ function M.post(kind, data)
   data.attached = file ~= nil
   local built = M.build[kind](data)
   if not built then return false end
-  return M.enqueue({ kind = kind, what = built.what, file = file, body = payload(built, file, cfg) })
+  return M.enqueue({ kind = kind, what = built.what, file = file, body = payload(built, file, cfg),
+    post = data.post, edit = data.post and payload(built, file, cfg, true) or nil })
 end
 
 -- ---------------------------------------------------------------------------
