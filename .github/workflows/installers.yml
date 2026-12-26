@@ -1,0 +1,49 @@
+name: Installers
+
+# Both installers, built and run against scratch servers, when a pull request
+# touches one or the script that builds the package inside it. package.yml does
+# the same on a release, which is too late to find one broken.
+on:
+  pull_request:
+    paths:
+      - 'installer/**'
+      - 'tools/deploy.py'
+      - '.github/workflows/installers.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installers-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Build and test the Linux installer
+        run: |
+          python3 tools/deploy.py --build-only
+          bash installer/linux/build.sh package PRM-Install.sh
+          bash installer/linux/test.sh PRM-Install.sh package
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Build and test PRM-Setup.exe
+        run: |
+          python tools/deploy.py --build-only
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $zip = "dist/PhoenixRM-v$(python tools/release.py --check).zip"
+          ./installer/windows/build.ps1 -Zip $zip -Out dist/PRM-Setup.exe
+          ./installer/windows/test.ps1 -Exe dist/PRM-Setup.exe -Zip $zip
+          if ($LASTEXITCODE -ne 0) { exit 1 }

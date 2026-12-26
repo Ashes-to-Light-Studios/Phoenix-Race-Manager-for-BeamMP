@@ -873,9 +873,7 @@ angular.module('beamng.apps')
         savePref('adminTab', tab);
         afterTabChange();
       };
-      // selectMode survives as a thin alias: a mode is now reached by opening
-      // the tab that puts the panel in it. Kept rather than deleted because the
-      // derby module and the console helpers both reach for it by name.
+      // Unused, kept as an alias: a mode is reached by opening its tab.
       $scope.selectMode = function (mode) {
         $scope.selectAdminTab(mode === 'derby' ? 'derby' : DEFAULT_TAB);
       };
@@ -7053,6 +7051,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
       $scope.toggleCautionSpeedLimiter = function () {
         bngApi.engineLua('raceManager.setCautionSpeedLimiter(' + (!$scope.cautionSpeed.limiter) + ')');
       };
+      // Unused: setCautionHold replaced it. Kept, the engine call still works.
       $scope.toggleCautionSpeedLeader = function () {
         bngApi.engineLua('raceManager.setCautionSpeedLeader(' + (!$scope.cautionSpeed.leader) + ')');
       };
@@ -9383,8 +9382,7 @@ var rectSeen = { width: null, length: null, rot: null, wall: null, wallDepth: nu
         $scope.autoSlim = !$scope.autoSlim;
         savePref('autoSlim', $scope.autoSlim);
       };
-      // Is the setup body hidden right now? The tab row goes with it, because a
-      // row of tabs over nothing is a row of height buying nothing.
+      // Unused, kept: is the setup body, with its tab row, hidden right now?
       $scope.setupHidden = function () {
         return $scope.isAdmin && $scope.autoSlim && $scope.sessionLive();
       };

@@ -348,6 +348,25 @@ for _, pid in ipairs({ 1, 3, 7 }) do
 end
 RM_onDerbyEnd(ADMIN)
 
+-- Ready All places everybody still called.
+RM_onDerbyFormUp(ADMIN)
+RM_onDerbyReady(2, '{"ready":true}')
+sentTo = {}
+RM_onDerbyReadyAll(3)
+check(derbyRow(1).ready == false and lastTo('RM_DerbyGridAssign', 1) == nil, 'a driver cannot press Ready All')
+RM_onDerbyReadyAll(ADMIN)
+do
+  local orders = {}
+  for _, pid in ipairs({ 1, 3, 4, 7 }) do
+    local a = lastTo('RM_DerbyGridAssign', pid)
+    check(derbyRow(pid).ready == true and a and a.hold == true, connected[pid] .. ' is placed and held by Ready All')
+    check(a and a.count == 4 and not orders[a.order], connected[pid] .. ' lands on a turn of their own of four')
+    if a then orders[a.order] = true end
+  end
+  check(lastTo('RM_DerbyGridAssign', 2) == nil, 'Bob, ready already, is not placed again')
+end
+RM_onDerbyEnd(ADMIN)
+
 -- ---------------------------------------------------------------------------
 -- 10. A drag pass is called the same way
 -- ---------------------------------------------------------------------------
@@ -402,6 +421,25 @@ for _, pid in ipairs({ 1, 4 }) do
   check(lane(pid).home == true, connected[pid] .. "'s lane is settled with no time")
 end
 check(saidTo(-1, 'not ready, no-show'), 'chat names the no-shows')
+RM_onDragAbort(ADMIN)
+
+-- Ready All fills every lane still waiting.
+RM_onDragPractice(ADMIN)
+RM_onDragReady(2, '{"ready":true}')
+sentTo = {}
+RM_onDragReadyAll(3)
+check(lane(1).ready == false and lastTo('RM_DragLane', 1) == nil, 'a driver cannot press Ready All for a pass')
+RM_onDragReadyAll(ADMIN)
+do
+  local orders = {}
+  for _, pid in ipairs({ 1, 3, 4 }) do
+    local a = lastTo('RM_DragLane', pid)
+    check(lane(pid).ready == true and a and a.lane == lane(pid).lane, connected[pid] .. ' is placed on their lane by Ready All')
+    check(a and a.count == 3 and not orders[a.order], connected[pid] .. ' lands on a turn of their own of three')
+    if a then orders[a.order] = true end
+  end
+  check(lastTo('RM_DragLane', 2) == nil, 'Bob, ready already, is not placed again')
+end
 RM_onDragAbort(ADMIN)
 
 -- The courtesy stage with nobody ready waves the pass off instead of scoring it.

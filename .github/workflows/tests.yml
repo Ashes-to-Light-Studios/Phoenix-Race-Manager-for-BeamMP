@@ -8,13 +8,17 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+  # package.yml runs this before it builds a release.
+  workflow_call:
 
 permissions:
   contents: read
 
-# A newer push to the same branch replaces the run it made pointless.
+# A newer push to the same branch replaces the run it made pointless. The
+# workflow name keeps a release's own run apart from main's: on one group the two
+# would cancel each other.
 concurrency:
-  group: tests-${{ github.ref }}
+  group: tests-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -46,6 +50,16 @@ jobs:
           print(#arg .. ' files, ' .. bad .. ' do not compile')
           os.exit(bad == 0 and #arg > 0 and 0 or 1)
           LUA
+
+      # The suite reads the UI scripts as text, so it passes with one that does
+      # not parse, and then the app is blank in the game.
+      - name: UI scripts parse
+        run: |
+          bad=0
+          for f in $(git ls-files 'ui/*.js'); do
+            node --check "$f" || { echo "::error file=$f::does not parse"; bad=1; }
+          done
+          exit $bad
 
       - name: Run the tests
         run: python3 tools/tests.py --force

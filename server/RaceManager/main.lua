@@ -2418,6 +2418,23 @@ race.readyUp = function (rec, order, count)
   assignGridSlot(rec.id, rec.gridPos, order or 1, count or 1)
 end
 
+-- The slot at the back of the grid and, with assigned stalls, the stall (its own
+-- if free, else the first free one). Taken here; nil, and told, when full.
+race.takeLateSlot = function (rec)
+  local nextPos = (race.gridSize or 0) + 1
+  -- A field in the pits is limited by its stalls, not the start positions.
+  local slots = race.gridKind == 'pits' and race.pitStalls() or race.startSlots
+  local stall = race.lateStall(rec)
+  if (slots > 0 and nextPos > slots)
+      or (race.gridKind == 'pits' and race.pitOrderNow() == 'assigned' and not stall) then
+    MP.SendChatMessage(rec.id, '[PhoenixRM] The grid is full: every start position '
+      .. 'is taken. You are in the next one.')
+    return nil
+  end
+  race.gridSize = nextPos
+  return nextPos, stall
+end
+
 -- A late arrival (or a rejoin from Spectate) goes to the back of the grid, not
 -- past the last placed start position. Never a driver left off for want of a
 -- car: a car spawned later is Join's to use (race.joinLate), not this.
@@ -2425,18 +2442,8 @@ race.callLate = function (rec)
   if race.phase ~= 'grid' or not race.readyCheck or not isEntrant(rec) then return false end
   if rec.leftOff then return false end
   if rec.status == 'called' or rec.status == 'gridded' then return false end
-  local nextPos = (race.gridSize or 0) + 1
-  -- A field in the pits is limited by its stalls, not the start positions.
-  local slots = race.gridKind == 'pits' and race.pitStalls() or race.startSlots
-  -- With assigned stalls: its own if free, else the first free one.
-  local stall = race.lateStall(rec)
-  if (slots > 0 and nextPos > slots)
-      or (race.gridKind == 'pits' and race.pitOrderNow() == 'assigned' and not stall) then
-    MP.SendChatMessage(rec.id, '[PhoenixRM] The grid is full: every start position '
-      .. 'is taken. You are in the next one.')
-    return false
-  end
-  race.gridSize = nextPos
+  local nextPos, stall = race.takeLateSlot(rec)
+  if not nextPos then return false end
   rec.startStall = stall
   race.callToGrid(rec, nextPos)
   return true
@@ -2450,18 +2457,8 @@ end
 race.joinLate = function (rec, placeNow)
   if race.phase ~= 'grid' or not rec then return false end
   if rec.status == 'called' or rec.status == 'gridded' then return false end
-  local nextPos = (race.gridSize or 0) + 1
-  -- In the pits, as callLate: the stalls are the slots, and with assigned
-  -- stalls the car's own if free.
-  local slots = race.gridKind == 'pits' and race.pitStalls() or race.startSlots
-  local stall = race.lateStall(rec)
-  if (slots > 0 and nextPos > slots)
-      or (race.gridKind == 'pits' and race.pitOrderNow() == 'assigned' and not stall) then
-    MP.SendChatMessage(rec.id, '[PhoenixRM] The grid is full: every start position '
-      .. 'is taken. You are in the next one.')
-    return false
-  end
-  race.gridSize = nextPos
+  local nextPos, stall = race.takeLateSlot(rec)
+  if not nextPos then return false end
   race.freshSession(rec)
   rec.leftOff = nil
   rec.gridPos = nextPos
@@ -5917,20 +5914,8 @@ function RM_onStartCountdown(pid)
   print('[PhoenixRM] Countdown started by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
--- GO: THE ONE PLACE THE FIELD IS RELEASED, for the lights (RM_CountdownTick) and
--- the pace car (RM_onStartRace) alike, so no second path forgets a reset.
--- `pacing` changes only the flag and whether the green has fallen; the pace lap
--- is an out lap (outLapOwed).
-local function releaseField(pacing)
-  race.phase = runningStatus()   -- 'qualifying' or 'racing'
-  -- A pace lap runs under yellow; every other session starts green.
-  race.pacing = pacing == true
-  race.flag   = race.pacing and 'yellow' or 'green'
-  -- The paceArmAt latch starts closed: the field is at the line.
-  race.paceArmed = false
-  race.greenZone = nil
-  if race.pacing then race.drawGreenZone() end
-  -- Nothing carries a caution into a new session.
+-- Nothing carries a caution, or what race control did in it, into a new session.
+function race.clearCaution()
   race.caution      = false
   race.cautionPending = false
   race.restartPending = false
@@ -5949,6 +5934,22 @@ local function releaseField(pacing)
   race.stewardLog       = {}
   race.lapCredits       = {}
   thawOrder()
+end
+
+-- GO: THE ONE PLACE THE FIELD IS RELEASED, for the lights (RM_CountdownTick) and
+-- the pace car (RM_onStartRace) alike, so no second path forgets a reset.
+-- `pacing` changes only the flag and whether the green has fallen; the pace lap
+-- is an out lap (outLapOwed).
+local function releaseField(pacing)
+  race.phase = runningStatus()   -- 'qualifying' or 'racing'
+  -- A pace lap runs under yellow; every other session starts green.
+  race.pacing = pacing == true
+  race.flag   = race.pacing and 'yellow' or 'green'
+  -- The paceArmAt latch starts closed: the field is at the line.
+  race.paceArmed = false
+  race.greenZone = nil
+  if race.pacing then race.drawGreenZone() end
+  race.clearCaution()
   race.time = 0.0
   -- The green is now, or stamped when it falls after a pace lap.
   race.greenAt = 0.0
@@ -7492,24 +7493,7 @@ function RM_onResetLeaderboard(pid)
   race.pacing    = false
   race.paceArmed = false
   race.greenAt   = 0.0
-  race.caution      = false
-  race.cautionPending = false
-  race.restartPending = false
-  race.cautionLucky = nil
-  race.cautionLap   = nil
-  race.cautionLaps  = 0
-  race.cautionSeq   = 0
-  race.cautionCount = 0
-  race.cautionLapsTotal = 0
-  race.extraLaps, race.extraCaution = 0, 0
-  race.extraGwc, race.gwcTried, race.gwcSaidOut = 0, 0, nil
-  race.restartLap, race.cautionCalledOn = nil, nil
-  race.cautionRulesUsed = {}
-  race.cautionPasses    = {}
-  race.cautionPits      = {}
-  race.stewardLog       = {}
-  race.lapCredits       = {}
-  thawOrder()
+  race.clearCaution()
   -- The heat program goes with the evening (the records holding the draw are
   -- gone).
   race.heatCount    = 0

@@ -380,6 +380,7 @@ function OPS.entry(pid, d)
     .. (color ~= '' and (', ' .. color) or ''))
 end
 
+-- The panel never sends this op. Kept for a client that does.
 function OPS.removeEntry(pid, d)
   local name = M.cleanName(d.name)
   local i = name and entryIndex(name)

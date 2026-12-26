@@ -7,12 +7,90 @@ The [README](../README.md) has the short version.
 
 [← Back to the README](../README.md)
 
+## Contents
+
+- [Track layouts (persistent, per-map)](#track-layouts-persistent-per-map)
+- [Tutorial: running a race night](#tutorial-running-a-race-night)
+  - [Step 1 - Open the app](#step-1---open-the-app)
+  - [Two tiers: admin and moderator](#two-tiers-admin-and-moderator)
+  - [Signed in by BeamMP account](#signed-in-by-beammp-account)
+  - [Step 2 - Build a track](#step-2---build-a-track)
+  - [Step 3 - Save it as a layout (so it survives the night)](#step-3---save-it-as-a-layout-so-it-survives-the-night)
+  - [Step 4 - Who is actually in the race](#step-4---who-is-actually-in-the-race)
+  - [Step 5 - Qualifying](#step-5---qualifying)
+  - [Step 6 - Grid and race](#step-6---grid-and-race)
+  - [Step 7 - Results](#step-7---results)
+- [Live position tracking](#live-position-tracking)
+- [Time behind](#time-behind)
+- [Display names](#display-names)
+- [League regulations](#league-regulations)
+  - [Vehicle reset limits](#vehicle-reset-limits)
+  - [Checkpoint skips (track cuts)](#checkpoint-skips-track-cuts)
+  - [Black flags](#black-flags)
+  - [Race control](#race-control)
+  - [After the race](#after-the-race)
+  - [Fastest lap](#fastest-lap)
+  - [The ready check](#the-ready-check)
+  - [Holding the grid](#holding-the-grid)
+  - [Reset ghosting](#reset-ghosting)
+  - [Drafting](#drafting)
+  - [Picking a track or an arena](#picking-a-track-or-an-arena)
+  - [Joining while a session is running](#joining-while-a-session-is-running)
+  - [Cars on and off the track](#cars-on-and-off-the-track)
+  - [Caution and restart](#caution-and-restart)
+  - [Where the server keeps its data](#where-the-server-keeps-its-data)
+  - [Where tracks and arenas are stored](#where-tracks-and-arenas-are-stored)
+  - [Sharing layouts as files](#sharing-layouts-as-files)
+  - [Opening BeamNG's own races (stock tracks)](#opening-beamngs-own-races-stock-tracks)
+  - [Importing BeamMP scenarii races and derbies](#importing-beammp-scenarii-races-and-derbies)
+  - [Multi-class racing](#multi-class-racing)
+  - [The blue flag](#the-blue-flag)
+  - [Heats and transfers](#heats-and-transfers)
+  - [Pace lap](#pace-lap)
+  - [Rallycross joker laps](#rallycross-joker-laps)
+  - [Branch gates (two ways through a checkpoint)](#branch-gates-two-ways-through-a-checkpoint)
+  - [Sectors](#sectors)
+  - [Vehicle & setup locking (the Garage List)](#vehicle--setup-locking-the-garage-list)
+  - [What a capture locks](#what-a-capture-locks)
+  - [Car names](#car-names)
+  - [Garage sets](#garage-sets)
+  - [How it is enforced](#how-it-is-enforced)
+  - [Admins, and the grid audit](#admins-and-the-grid-audit)
+  - [When a car that should be allowed is refused](#when-a-car-that-should-be-allowed-is-refused)
+  - [Upgrading an existing garage.json](#upgrading-an-existing-garagejson)
+  - [Settings apply themselves](#settings-apply-themselves)
+  - [Rulesets](#rulesets)
+  - [What a checkpoint looks like](#what-a-checkpoint-looks-like)
+  - [Driver UI (non-admins)](#driver-ui-non-admins)
+  - [Broadcast board (spectators)](#broadcast-board-spectators)
+- [Broadcast feed](#broadcast-feed)
+- [Teams and car numbers](#teams-and-car-numbers)
+- [Cup points](#cup-points)
+- [The menu bar](#the-menu-bar)
+- [Free practice](#free-practice)
+- [PhoenixRM Lights](#phoenixrm-lights)
+- [PhoenixRM Radar](#phoenixrm-radar)
+- [PhoenixRM Mini-Map](#phoenixrm-mini-map)
+- [PhoenixRM Tire Wear](#phoenixrm-tire-wear)
+- [Switching maps](#switching-maps)
+- [Which zip](#which-zip)
+- [The server console](#the-server-console)
+- [Updating from the Admin tab](#updating-from-the-admin-tab)
+- [Lap records](#lap-records)
+- [Lap history](#lap-history)
+- [Posting results to Discord](#posting-results-to-discord)
+- [Sending results to the League Manager](#sending-results-to-the-league-manager)
+- [Hits and takedowns](#hits-and-takedowns)
+- [Contacts between cars (test build)](#contacts-between-cars-test-build)
+- [Drag racing (parallel game mode)](#drag-racing-parallel-game-mode)
+- [Demo Derby (parallel game mode)](#demo-derby-parallel-game-mode)
+
 ## Track layouts (persistent, per-map)
 
 The **Track Layouts** panel at the bottom of the editor stores named
 checkpoint configurations **on the BeamMP server** in
-`Resources/Server/PhoenixRM Server/layouts.json`, so they survive server restarts
-and can be prepped days before an event:
+`Resources/Server/PhoenixRM Server/Data/Race Layout/`, one file per map, so they
+survive server restarts and can be prepped days before an event:
 
 - **Save As New** bundles the currently placed gates (positions, headings,
   gate dimensions) - including the **joker route**, the **pit lane**, the
@@ -7735,7 +7813,7 @@ derby mode, and derby controls are not shown anywhere else - see
    (**Overwrite** puts an edited arena back under its own name): the boundary
    polygon, both timers, the reset limit *and* the starting grid are stored on
    the server in
-   `Resources/Server/PhoenixRM Server/derbyArenas.json`, tagged with the hosted map,
+   `Resources/Server/PhoenixRM Server/Data/Derby Arena/`, one file per map,
    so a prepped arena survives a restart. **Load Arena** here, or a click on it
    under **Arenas** in the **Layouts ▾** menu, pushes it to every connected client
    at once; **✕** deletes it. Loading is refused while a derby is running - the
