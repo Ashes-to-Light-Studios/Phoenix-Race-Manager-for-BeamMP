@@ -1,37 +1,21 @@
--- Phoenix Race Manager: THE TRACK MAP, client side.
+-- Phoenix Race Manager: THE TRACK MAP, client side: the loaded track's shape and
+-- every car on it, for the Mini-Map app and the broadcast feed.
 --
--- The loaded track's shape and where every car is on it, for the Mini-Map app
--- (RaceManagerTrackMap) and the broadcast feed (feed.lua: /track.json,
--- /cars.json, the stream's `track` and `cars` events).
+-- THE SHAPE is the layout's recorded lap, else its gates joined in order, plus the
+-- extras: pit lane, joker, branches. A route driven whole with Record Map on is
+-- kept, each alone, and driving it again replaces it:
+--   the lap     the start gate, every main gate, the start gate again (a stage:
+--               checkpoint 1 to the finish)
+--   an extra    the main gate before it to the main gate after it, so it starts
+--               and ends on the lap
+-- A reset, a jump or another car throws away whatever is half driven.
 --
--- THE SHAPE is the layout's recorded lap when it has one, else its gates joined
--- in order, plus its extra routes: the pit lane, the joker and each branch,
--- recorded or sketched from their gates. An admin records with Record Map on:
--- every route driven while it is on is kept the moment it is finished, and
--- driving one again replaces it, so one route can be recorded or redone alone.
---   the lap     the start gate, every main gate in order, the start gate again
---               (a stage: checkpoint 1 to the finish)
---   pit lane    the main gate before the pit entry to the main gate after the exit
---   joker       the main gate before joker gate 1, every joker gate, the next main gate
---   branch      the main gate before a branch gate to the main gate after it
--- So every extra starts and ends on the lap. Gates are tested with the same
--- crossing timing uses (host.crossesGate). A reset, a jump or another car throws
--- away whatever is half driven. Each route is thinned to TOL and sent on
--- RM_SaveOutline; the server keeps them with the layout, whole.
+-- AN EXTRA IS DRAWN ONLY WHERE IT LEAVES THE LAP: whole, it is a second line beside
+-- the lap. Its head and tail are cut while within ON_LAP of the lap, never past its
+-- own gates. Cut as the shape is built, not as it is recorded: older maps need it.
 --
--- AN EXTRA IS DRAWN ONLY WHERE IT LEAVES THE LAP. The run from the gate before
--- it is the same road as the lap on another line, so drawn whole it was a
--- second line beside the lap that stopped mid-straight. The drawn shape cuts
--- each extra's head and tail while they stay within ON_LAP of the lap (never
--- past its own gates: a pit lane beside the track is still a pit lane) and
--- starts and ends it on the lap itself. Done when the shape is built, so maps
--- recorded before this are drawn the same way.
---
--- THE CARS come from this game's own world, where BeamMP spawns everybody, so
--- nothing new crosses the network. Scanned CARS_EVERY, and only while somebody
--- wants them: the app on screen (it renews a lease) or a feed reader. A car
--- within SNAP of a line is drawn on it: the line is where one car drove, the
--- road is wider.
+-- THE CARS come from this game's own world, scanned only while the app (a lease it
+-- renews) or a feed reader wants them. A car within SNAP of a line is drawn on it.
 
 local D = {}
 local host

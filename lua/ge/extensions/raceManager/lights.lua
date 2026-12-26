@@ -1,15 +1,9 @@
--- PhoenixRM: THE LIGHTS, client side.
+-- PhoenixRM: THE LIGHTS, client side. One light for the Lights app, decided here
+-- and pushed on RaceManagerLights only when it changes, so the app adds nothing to
+-- the digest. The lift meter and the pit stop countdown are pushed faster, up to
+-- ten times a second, and only when what they show moved.
 --
--- One light for the PhoenixRM Lights app, decided here from the session, the
--- countdown, this driver's own flag edges and the drag tree, and pushed on
--- RaceManagerLights only when it changes: a handful of times a race. The two
--- exceptions are a lift being served and a pit stop, whose meter and countdown
--- are pushed up to ten times a second, and only when what they show moved. The app draws what it is told and
--- binds nothing, so it adds nothing to the digest the main panel already pays
--- for.
---
--- The SOUNDS play from here, on the same transitions, so a driver hears them
--- whether or not the Lights app is on screen.
+-- The SOUNDS play from here, so a driver hears them with the app off the screen.
 
 local D = { soundOn = true }
 -- KEPT, OFF: GET READY used to beep, the countdown's own beep, and drivers

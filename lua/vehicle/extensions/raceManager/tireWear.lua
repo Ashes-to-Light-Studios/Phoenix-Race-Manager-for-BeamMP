@@ -1,27 +1,16 @@
--- PhoenixRM: TIRE WEAR, WARM-UP AND BRAKE COOLING, vehicle side.
+-- PhoenixRM: TIRE WEAR, WARM-UP AND BRAKE COOLING, vehicle side
+-- (docs/TIRE_MODEL.md). Loaded by the GE side into the player's own cars only.
 --
--- Loaded by the GE side into the player's own cars only, never into a remote
--- BeamMP car, so nothing here crosses between clients.
+-- Grip is the friction of a tire's tread nodes, scaled the way the game scales it
+-- for a flat: by WEAR (slip energy, for the inner, center and outer tread) and by
+-- HEAT (tireThermals.lua). THE TRAPS:
+-- * A reset puts the original friction back, so grip is written again after one.
+-- * Worn out with `flat` on is the game's own deflate, which only a reset undoes.
+--   The wear stays at 1, so a reset that keeps wear flattens it again.
+-- * A flat tire is left alone: the game already cut its friction.
+-- * Loose ground takes part of the sliding, so of wear and heat both.
 --
--- Grip is the friction of a tire's tread nodes, scaled down the way the game
--- itself scales it for a flat. Two things scale it, each on when the server
--- says so:
--- * WEAR, from the slip energy a tire puts into the road, kept for the inner,
---   center and outer tread and the tire's the mean of the three. Down to `grip` of
---   the original once worn out, and with `flat` on, worn out is a flat: the
---   game's own deflate, which only a reset undoes. The wear stays at 1, so a
---   reset that keeps wear (a session) flattens it again: only new tires fix it.
--- * HEAT, four temperatures a tire: see tireThermals.lua, which has the math
---   and every constant. A cold tire has `cold` of its grip, a tire at the
---   bottom of its working window all of it, and with `overheat` on a tire too
---   far over the window `hot`. Fresh tires are at the air's temperature. The
---   window goes by the tire's tread.
--- Loose ground takes part of the sliding, so of both.
--- A reset puts the original friction back, so grip is written again after
--- one. A flat tire is left alone: the game already cut it.
---
--- BRAKE COOLING is the driver's own, front and rear, and runs with the tires on
--- or off: the game's airflow figure for each brake, scaled.
+-- BRAKE COOLING scales the game's airflow figure for each brake, tires on or off.
 
 local M = {}
 

@@ -1,19 +1,8 @@
--- PhoenixRM: THE RENDERER, as its own module.
+-- PhoenixRM: THE RENDERER: everything this mod draws in the 3D world, and which of
+-- it a driver sees.
 --
--- Everything this mod draws in the 3D world: the palette, gate geometry and its
--- cache, checkpoint and joker gates, the starting grid, pit stalls, direction
--- markers, and the per-frame pass that decides which of them a driver sees.
---
--- THE CONTRACT: everything arrives once through init(host), as stable tables
--- or plain functions, never getters (`track.route` is rebound, `track` is not):
---
---   track, session, edit   the models, by reference
---   marker, nudge, branch, pit   subsystem tables, by reference
---   TUNE                   tuning constants
---   gateDims, sampledVehicle, sessionRunning, jokerClosed, pitDims, pitInside
---                          plain functions
---
--- Nothing here writes host state.
+-- THE CONTRACT, through init(host): stable tables or plain functions, never getters
+-- (`track.route` is rebound, `track` is not). Nothing here writes host state.
 
 local R = {}
 

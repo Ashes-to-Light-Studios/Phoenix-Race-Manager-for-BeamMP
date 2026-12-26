@@ -1,28 +1,17 @@
--- PhoenixRM: TIRE WEAR, WARM-UP AND BRAKE COOLING, client side.
+-- PhoenixRM: TIRE WEAR, WARM-UP AND BRAKE COOLING, client side
+-- (docs/TIRE_MODEL.md).
 --
--- The server's switches (RM_Update tireWear = { on, rate, grip, flat, warmup,
--- warmRate, coldGrip, resetFresh, brakeHeat, heatWear, overheat, hotGrip,
--- brakeCooling }) put the vehicle extension raceManager_tireWear into
--- this driver's OWN car, and only that: a remote BeamMP car is driven by its
--- owner's game, which wears and warms it there. Nothing about tires is sent
--- between clients or to the server.
+-- The server's switches (RM_Update tireWear) put the vehicle extension
+-- raceManager_tireWear into this driver's OWN car only: a remote car is worn by
+-- its owner's game. Nothing about tires crosses the network.
 --
--- With race control's leave (optOut), a driver may switch all of it off for their
--- own car while free: no session and no started practice. Auto practice is
--- free, so its laps with tires off set no practice times. Any event runs on
--- the server's rules.
+-- A vehicle reload drops the extension and its wear, so this side keeps a copy per
+-- car and puts it back during a session or practice. With resetFresh an allowed
+-- reset fits fresh tires in a session too, but a pit stop's repair, a refused
+-- reset and our own teleports are resets as well, and would each be a free set.
 --
--- The car keeps its own wear and heat and reports them twice a second. This
--- side keeps a copy per car, because a vehicle reload (parts change, Ctrl+R)
--- drops the extension with them: during a session or practice the copy goes
--- back, outside them the reload fits fresh tires, as a reset does there. With
--- resetFresh both fit fresh tires in a session too, but only a reset the
--- driver was allowed: a pit stop's repair, a refused reset and our own
--- teleports are resets as well, and would each be a free set.
---
--- BRAKE COOLING rides along in the same extension: with race control's leave a
--- driver sets the front and rear of their own car between sessions, kept here for
--- each model of car they drive.
+-- With race control's leave (optOut) a driver may switch it all off for their own
+-- car while free. Auto practice is free, so its laps then set no practice times.
 
 local D = {}
 local host

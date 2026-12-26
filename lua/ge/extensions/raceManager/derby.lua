@@ -1,15 +1,11 @@
--- PhoenixRM: DEMO DERBY, as its own module.
+-- PhoenixRM: DEMO DERBY, client side: its own state, server events (RM_Derby*),
+-- guihooks channels and editor.
 --
--- Its own module (the extension's locals ceiling): separate state, its own
--- server events (RM_Derby*), guihooks channels and editor.
---
--- THE CONTRACT: everything arrives once through init(host):
---   * plain functions (ownVehicle, pushNotice, releaseGridHold, ...)
---   * mutable scalars the extension owns (phase, isAdmin, ...) as GETTERS
---   * tables by reference (spectate, the shared derby reset allowance), but
---     ONLY where the extension clears them in place; a REASSIGNED field (such
---     as track.startPositions) needs a getter. tests/wiring_test.lua checks it.
--- The reset allowance is shared: this module writes host.resets.used and the
+-- THE CONTRACT, through init(host): plain functions; GETTERS for scalars the
+-- extension owns (phase, isAdmin); tables by reference ONLY where the extension
+-- clears them in place. A REASSIGNED field (track.startPositions) needs a getter
+-- (tests/wiring_test.lua).
+-- The reset allowance is shared: this writes host.resets.used and the
 -- extension's reset code reads it.
 
 local D = {}

@@ -1,28 +1,14 @@
--- PhoenixRM - client GE extension (BeamMP bridge + checkpoint editor)
+-- Phoenix Race Manager: the client extension (docs/ARCHITECTURE.md, "Modules
+-- inside the client"). The server owns the session; this does what only a game
+-- can: places the gates, sees the LOCAL car cross them, holds it on the grid, and
+-- hands the server's broadcasts to the UI.
 --
--- Multiplayer-only for racing. The BeamMP server (server/RaceManager/main.lua)
--- owns the session state; this extension does what only a client can do:
---   1. Checkpoint editor: place gate-style checkpoints at the local vehicle's
---      position AND heading. Each checkpoint is a FLAT RECTANGLE standing
---      perpendicular to the travel direction - a width (lateral span) by a
---      height (vertical extent, so high banking still gets covered). Both are
---      adjustable globally and per checkpoint from the UI.
---   2. Detect the LOCAL vehicle crossing each gate, in order, by intersecting
---      the frame-to-frame movement segment with that rectangle (the server has
---      no physics access). The last checkpoint placed is the start/finish line;
---      completing the checkpoint sequence and crossing it again scores a lap,
---      which is timed locally and reported upstream on RM_Lap. ONE event for
---      both kinds of session: which laps count is the server's rule, not this
---      file's (qualifying, for one, does not count the first).
---   3. Starting grid: place start positions along the grid, then put the local
---      car on the slot the server assigns and hold it there until GO.
---   4. Receive the server's state broadcasts, reset local lap tracking on
---      session changes, and hand the data to the UI app via guihooks.
+-- A gate is a flat rectangle across the track, hit by the line the car moved
+-- along since the last frame. The last gate placed is the start/finish. A lap is
+-- timed here and sent as RM_Lap for every kind of session: which laps count is
+-- the server's rule.
 --
--- Runs in BeamNG's GE Lua (LuaJIT / Lua 5.1 semantics) and talks to the
--- server through BeamMP's client bridge (TriggerServerEvent / AddEventHandler).
---
--- Author: Phoenix
+-- LuaJIT (Lua 5.1). Author: Phoenix
 
 local M = {}
 
