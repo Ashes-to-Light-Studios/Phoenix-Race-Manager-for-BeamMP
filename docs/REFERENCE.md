@@ -1436,7 +1436,9 @@ from pole.
 
 `Laps` is the racing laps each driver completed, finishers and retirements
 alike, so a DNF shows how far they got. A pace lap is not counted. `Race Time` is
-the finish time from the green; for a retirement it holds the reason instead.
+the finish time from the green, in real seconds; for a retirement it holds the
+reason instead. [Files from older versions show it too
+short](#lap-times-and-the-servers-clock).
 
 The header gives the distance. A timed race has none until it is driven, so it
 reads `10 min + 1 lap, 12 laps run`, the laps being the winner's. A lap race
@@ -1664,6 +1666,19 @@ control.
 - It catches a time that was not driven. It does **not** catch one shaved by a
   second or two, and it does not check practice times.
 - Finishing order never depended on it: that is the server's clock alone.
+
+**The server's clock runs in real time.** Race times, gaps, timed races, timed
+qualifying, ghosts, penalty windows, derbies and drag timeouts all go by it.
+
+- **Race times read longer than they did in older versions, because those were
+  too short.** The clock used to run slow, by about 9% on the server it was
+  measured on: laps adding up to 1:47.8 were filed as a race time of 1:38.2, and
+  a ten minute race ran for eleven. Lap times were always right. Results files
+  already written are not changed.
+- **The lap check above is stricter for the same reason.** The slow clock gave a
+  90 second lap about 8 seconds on top of the 5.
+- If the server freezes, the clock moves on by 2 seconds at most for each freeze.
+  Any more could cost a driver an honest lap time, or use up a countdown at once.
 
 ### What it costs
 

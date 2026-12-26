@@ -239,6 +239,7 @@ local race = {   -- and every race rule beside these (settings.RULES, below)
   lastLapNum     = nil,      -- the lap number that is the final one
 }
 for _, s in ipairs(require('settings').RULES) do race[s[1]] = s.default end
+race.clock = require('clock').new(CFG.tickMs)   -- what RM_Tick moves race.time by
 local players = {}          -- [playerID] = per-player record
 
 -- Authoritative reset ghosts, [playerID] = { startedAt, duration } on
@@ -4540,6 +4541,7 @@ local function releaseField(pacing)
   if race.pacing then race.drawGreenZone() end
   caution.clear()
   race.time = 0.0
+  race.clock.start()
   -- The green is now, or stamped when it falls after a pace lap.
   race.greenAt = 0.0
   -- Whether this start was a free one: what jump reports are ruled against.
@@ -5476,7 +5478,8 @@ end
 -- counts, as a cut one does.
 -- ONLY QUICKER, AND ONLY BY A LOT. The slack is lag at the line and a stutter on
 -- the driver's PC, both of which shorten an honest lap against this clock. The
--- other way round proves nothing: a busy server's clock runs slow.
+-- other way round proves nothing: lag as the lap began, or a stalled server
+-- (clock.lua), measures it short.
 function race.lapTooQuick(rec, lapTime, measured)
   local slack = CFG.lapTimeSlack
   if slack <= 0 or not lapTime or lapTime <= 0 or lapTime >= measured - slack then return false end
@@ -8305,8 +8308,9 @@ race.dragSetCupHooks(cup.onDragComplete, cup.resultsLines)
 -- is re-sorted, re-numbered and pushed. Clients never trigger it.
 function RM_Tick()
   if not sessionRunning() then return end
-  -- One clock: race.time stamps every finish; qualifying adds a wall clock.
-  local dt = CFG.tickMs / 1000.0
+  -- One step for every clock here: race.time stamps every finish, and qualifying
+  -- has one of its own.
+  local dt = race.clock.step()
   race.time = race.time + dt
   -- The hold at the flag, first: once it expires there is no session.
   if race.endsAt and race.time >= race.endsAt then
@@ -8342,7 +8346,7 @@ function RM_Tick()
   -- THE GRACE, for both session kinds: once the flag is out, a driver with no
   -- crossing left to give must not hold the session open forever.
   if race.finalLap then
-    race.finalLapLeft = race.finalLapLeft - CFG.tickMs / 1000.0
+    race.finalLapLeft = race.finalLapLeft - dt
     if race.finalLapLeft <= 0 then
       local stranded = {}
       for _, rec in pairs(players) do
@@ -8365,7 +8369,7 @@ function RM_Tick()
       return
     end
   elseif race.phase == 'qualifying' then
-    race.qualiTime = race.qualiTime + CFG.tickMs / 1000.0
+    race.qualiTime = race.qualiTime + dt
     if race.qualiTimeLimit > 0 and race.qualiTime >= race.qualiTimeLimit then
       beginFinalLap()
       -- No return: the broadcast below carries the final-lap flag.
