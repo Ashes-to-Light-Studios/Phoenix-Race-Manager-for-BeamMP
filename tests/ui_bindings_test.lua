@@ -373,7 +373,7 @@ local function gridModesOffered()
   return modes
 end
 do
-  local client = readFile('lua/ge/extensions/raceManager.lua')
+  local client = dofile('tests/lib/client_source.lua')
   local modes = gridModesOffered()
   expect(next(modes) ~= nil, 'found the grid order dropdown in the template')
   for mode in pairs(modes) do
@@ -525,7 +525,7 @@ do
   -- 'quali', so Reverse -- a mode both ends knew about -- was rewritten on the
   -- way out and the panel lit Quali up instead. Every hop has to name the mode,
   -- not just the two ends.
-  local relay = readFile('lua/ge/extensions/raceManager.lua')
+  local relay = dofile('tests/lib/client_source.lua')
     :match('function M%.setGridMode.-\n(.-)\nend')
   expect(relay ~= nil, 'found M.setGridMode in the client bridge')
   for mode in pairs(modes) do
@@ -1622,7 +1622,7 @@ expect(js:find("$scope.driverFlag === 'blue'", 1, true) ~= nil,
 -- The same shape as the setGridMode check above and for the same reason: this is
 -- a value crossing from Lua into CSS with nothing in between to catch a typo.
 do
-  local client = readFile('lua/ge/extensions/raceManager.lua')
+  local client = dofile('tests/lib/client_source.lua')
   local colours = {}
   for colour in client:gmatch("color = '([%a]+)'") do colours[colour] = true end
   expect(next(colours) ~= nil, 'found notice colours in the client extension')
@@ -1713,7 +1713,7 @@ end
 -- it. It is a statement now, everywhere, and the green flag is the first thing
 -- that flashes.
 do
-  local client = readFile('lua/ge/extensions/raceManager.lua')
+  local client = dofile('tests/lib/client_source.lua')
   local call = client:match("pushNotice%('flag', 'GET READY[^" .. NL .. "]*" .. NL .. "[^" .. NL .. "]*")
   expect(call ~= nil and call:find('still = true', 1, true) ~= nil,
     'GET READY is pushed as a still statement, not the flag flash')
@@ -2210,7 +2210,7 @@ expect(pickers == 1, 'exactly one layout dropdown in the template (found ' .. pi
 -- wrong, and it is unrecoverable: hide the control that leaves it. Everything
 -- below is about that, plus the wiring that a stale file would break silently.
 do
-  local client = readFile('lua/ge/extensions/raceManager.lua')
+  local client = dofile('tests/lib/client_source.lua')
 
   -- IT IS A DIRECT CHILD OF .rm-root. The sweep that folds the app away is
   -- `.rm-broadcast > *`, a CHILD combinator, so a board nested inside anything
@@ -2552,7 +2552,7 @@ expect(animated == 2, 'every infinite animation was found and checked, got '
 -- colspan and the "no drivers yet" message stops spanning the table, which is
 -- invisible until a board renders empty in front of a room.
 do
-  local client = readFile('lua/ge/extensions/raceManager.lua')
+  local client = dofile('tests/lib/client_source.lua')
   local server = readFile('server/RaceManager/main.lua')
   local _ = client
 
@@ -3043,7 +3043,7 @@ end
 -- PRACTICE: GHOSTED OR SOLID, AND A RUN THAT FINISHES
 -- ---------------------------------------------------------------------------
 do
-  local client = readFile('lua/ge/extensions/raceManager.lua')
+  local client = dofile('tests/lib/client_source.lua')
   local _, toggles = html:gsub('ng%-click="togglePracticeGhost%(%)"', '')
   expect(toggles == 2, 'the ghost switch is offered before a start and while practising (got ' .. toggles .. ')')
   expect(js:find("loadPref('practiceGhost', true)", 1, true) ~= nil,

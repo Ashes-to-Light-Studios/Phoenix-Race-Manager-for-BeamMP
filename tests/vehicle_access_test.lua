@@ -4,7 +4,7 @@
 --
 -- Why this file exists, and it is a mistake worth keeping a test for.
 --
--- Every vehicle call in raceManager.lua is wrapped, because a car can be
+-- Every vehicle call in the client extension is wrapped, because a car can be
 -- deleted between the frame that found it and the frame that asks it something:
 -- a driver respawning, a BeamMP player leaving, an admin clearing the field.
 -- The wrapper is written as
@@ -105,9 +105,16 @@ check(not rewriteOk,
 -- ---------------------------------------------------------------------------
 -- The source itself, so the fix cannot be quietly undone
 -- ---------------------------------------------------------------------------
-local f = assert(io.open('lua/ge/extensions/raceManager.lua', 'r'))
-local src = f:read('*a')
-f:close()
+-- raceManager.lua and every file beside it: a car is touched in all of them.
+local parts = {}
+local paths = dofile('tests/lib/modules.lua')('lua/ge/extensions/raceManager')
+paths[#paths + 1] = 'lua/ge/extensions/raceManager.lua'
+for _, path in ipairs(paths) do
+  local f = assert(io.open(path, 'r'))
+  parts[#parts + 1] = f:read('*a')
+  f:close()
+end
+local src = table.concat(parts, '\n')
 
 -- Strip comments before searching: this file's own explanation names the unsafe
 -- form, and a test that reads its own warning as the bug is worse than useless.

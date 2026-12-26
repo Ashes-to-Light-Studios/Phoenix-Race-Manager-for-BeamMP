@@ -43,7 +43,7 @@ local plugin = server
 for _, path in ipairs(dofile('tests/lib/modules.lua')('server/RaceManager')) do
   if path ~= 'server/RaceManager/main.lua' then plugin = plugin .. readFile(path) end
 end
-local client = readFile('lua/ge/extensions/raceManager.lua')
+local client = dofile('tests/lib/client_source.lua')
 local ui     = readFile('ui/modules/apps/RaceManager/app.js')
   .. readFile('ui/modules/apps/RaceManagerLights/app.js')
   .. readFile('ui/modules/apps/RaceManagerMap/app.js')

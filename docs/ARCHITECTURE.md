@@ -11,7 +11,7 @@ The BeamMP server has no physics access, so the mod is split in three:
 |------|------|---------|------|
 | Server plugin | `server/RaceManager/main.lua` | BeamMP server (Lua 5.3, `MP.*` API) | Authoritative race state machine: grid, countdown, one shared clock, finish timestamps, broadcasts the driver table |
 | Mod entry point | `scripts/raceManager/modScript.lua` | In-game (runs at mod mount) | Loads the client bridge - BeamNG **never** auto-loads GE extensions shipped in a mod zip |
-| Client bridge | `lua/ge/extensions/raceManager.lua` | In-game GE Lua (LuaJIT / 5.1) | Waypoint editor, local finish-line detection (the server has no physics), the drag christmas tree and its reaction timing, relays server broadcasts to the UI |
+| Client bridge | `lua/ge/extensions/raceManager.lua` | In-game GE Lua (LuaJIT / 5.1) | Waypoint editor, local finish-line detection (the server has no physics), the drag christmas tree and its reaction timing, relays server broadcasts to the UI. The rest is in [files beside it](#modules-inside-the-client) |
 | UI app | `ui/modules/apps/RaceManager/` | In-game UI (Angular) | Race controls, live driver table, waypoint editor panel |
 | Lights app | `ui/modules/apps/RaceManagerLights/` | In-game UI (Angular, no bindings) | Start lights, flags and the drag tree in a box of their own. Draws the one light `raceManager/lights.lua` pushes on change, which also plays the start sounds. The lift meter is the one thing pushed faster, up to ten times a second while a lift is served |
 | Radar app | `ui/modules/apps/RaceManagerRadar/` | In-game UI (Angular, no bindings) | The cars around this driver's car, in its frame, with outline-to-outline gaps. `raceManager/radar.lua` scans four times a second alone and pushes twenty times a second only while a car is in range |
@@ -391,3 +391,39 @@ Client and server obey **different rules**:
   **global** functions registered by name string via
   `MP.RegisterEvent(event, "fnName")`; broadcast with
   `MP.TriggerClientEvent(-1, event, jsonString)`.
+
+## Modules inside the client
+
+`raceManager.lua` is the driving: gates and laps, the grid, ghosts, resets, and
+the server's broadcasts. Beside it, in `raceManager/`, one topic each:
+
+| Files | What |
+|---|---|
+| `commands.lua` | What the panel sends the server. It checks the shape of a value and sends it on |
+| `editor.lua`, `startgrid.lua`, `placemode.lua` | The track editor: the gates, the grid's slots, and moving either with the mouse |
+| `pitstop.lua`, `pitlane.lua` | The stalls, a stop, its services and no refuel on reset; the lane and the speed limiter |
+| `garage.lua` | The exact car, read and declared for the Garage List |
+| `results.lua` | An admin's copies of the results on their own PC |
+| `render.lua`, `props.lua` | What is drawn on the track, and the props placed on it |
+| `derby.lua`, `drag.lua`, `tires.lua`, `draft.lua`, `contacts.lua`, `contactlab.lua` | A feature each, or its client half |
+| `lights.lua`, `radar.lua`, `trackmap.lua`, `splash.lua` | What the small HUD apps show |
+| `feed.lua`, `feedmodes.lua`, `feedstyle.lua`, `feedprlm.lua` | The broadcast feed |
+| `maps.lua`, `records.lua`, `laps.lua`, `stock.lua`, `share.lua`, `upload.lua` | The panel's lists and files |
+
+**State that several files read stays in `raceManager.lua`** (`track`, `session`,
+`pit`, `branch`, `nudge`, `edit`) and is handed over once, by reference, through
+the module's `init()`. A module never keeps a field of one of those that is
+reassigned (`track.route`): it reads it through the table. A plain local that is
+reassigned (`localTime`, `isBystander`) goes over as a function.
+
+**What the panel calls has to be on the extension.** `commands.lua`, `garage.lua`,
+`results.lua`, `pitstop.lua`, `pitlane.lua` and the three editor files put those
+functions on a table of their own, `panel`, and `adopt()` copies all of it. The
+older modules are copied by a list of names. The editor's actions are then
+wrapped, all at once, to refuse while a session is running (`editor.lua`'s
+`closeInSession`), so a module calls another's action through the extension and
+never past that check.
+
+`tests/client_modules_test.lua` fails if a module is not handed something its
+`init()` reads, defines a global, or has a function over LuaJIT's 60 captured
+locals.

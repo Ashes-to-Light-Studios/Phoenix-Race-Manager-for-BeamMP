@@ -502,7 +502,7 @@ local function slurp(p)
   f:close()
   return s
 end
-local ext_src = slurp('lua/ge/extensions/raceManager.lua')
+local ext_src = dofile('tests/lib/client_source.lua')
 for _, pair in ipairs(LIST) do
   check(ext_src:find('function M%.' .. pair[2] .. '%(') ~= nil, 'the extension has M.' .. pair[2])
 end

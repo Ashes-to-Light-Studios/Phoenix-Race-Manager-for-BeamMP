@@ -1,5 +1,5 @@
 -- Headless test for THE PIT LANE AND THE SPEED LIMITER in
--- lua/ge/extensions/raceManager.lua.
+-- lua/ge/extensions/raceManager/pitlane.lua.
 --
 -- Each client switches BeamNG's own speed limiter on in its own car (the
 -- vehicle controller's temporary top speed limit, BeamNG v0.40):
