@@ -6095,7 +6095,10 @@ drag tree, flag and status lights use the same colors.
 | Green | LIFT SERVED | The lift is served |
 | Black, white rims | BLACK FLAG · PIT BY LAP 7 | Your own [black flag](#black-flags) |
 | Green | SERVED · GO | The black flag is served |
-| Black | DISQUALIFIED | Race control ruled you out |
+| Black | DISQUALIFIED | Race control ruled you out, or you ran out of time outside a derby arena |
+| The seconds left in red, in place of the lamps | OUT OF BOUNDS | You left the derby arena: get back in |
+| The seconds left in orange, in place of the lamps | VEHICLE STOPPED | You are stopped in a derby: get moving |
+| Black | DEMOLISHED | The stopped timer ran out and you are out of the derby |
 
 GO, the green and your own flags show for a few seconds and go out; the rest stay
 up for as long as they are true. A red flag or a caution always wins over a flag
@@ -6128,6 +6131,12 @@ how many (`PIT STOP · +5s PENALTY`). It shows over a caution, but not over a re
 flag, and in practice too. Make the box bigger in the HUD editor for a bigger
 number.
 
+**The derby countdowns** work the same way: the same two the PhoenixRM App shows
+as a band, on the same clocks. Out of bounds is the one shown when both are
+running. They are silent. A stopped car that still has
+[lives](#demo-derby-parallel-game-mode) goes back to its slot, so DEMOLISHED shows only on the
+last one.
+
 **Drag racing.** During a pass the box becomes the tree: PRE and STAGE bulbs,
 three ambers, green and red. Unlit lenses keep a tint and a rim of their own
 color, so you can see which one is next, the staging bulbs included. After your
@@ -6146,9 +6155,9 @@ remembered.
 
 **Cost.** The app binds nothing: the client pushes one small event when the
 light changes, a handful of times a race, and the app sets classes on its lamps.
-The lift meter and the pit stop countdown are the exceptions, pushed up to ten
-times a second while a lift or a stop is being served and only when what they
-show moved. It adds nothing to the work
+The lift meter and the countdowns (a pit stop's and the derby's) are the
+exceptions, pushed up to ten times a second while one is running and only when
+what they show moved. It adds nothing to the work
 the main panel does on each timing update.
 
 <a id="radar-prm"></a>
@@ -7903,6 +7912,7 @@ derby mode, and derby controls are not shown anywhere else - see
 5. Once the lights go out each client polices **itself**, checking its own
    vehicle against the arena polygon (ray-casting point-in-polygon) and its own
    speed:
+   - Both countdowns also show on [PhoenixRM Lights](#race-lights-prm).
    - Leaving the arena brings up **OUT OF BOUNDS! RETURN IN X.Xs** - return in
      time or you're **Disqualified**.
    - Sitting still brings up **VEHICLE STOPPED! DEMOLISHED IN X.Xs** - get

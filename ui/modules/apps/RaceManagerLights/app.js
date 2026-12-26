@@ -53,7 +53,11 @@ angular.module('beamng.apps')
         // Out of a pit stop: drawn by drawPitGo, this is only the fallback.
         pitGo:       { lamps: 'ggggg', cap: 'PIT STOP DONE' },
         blackServed: { lamps: 'ggggg', cap: 'SERVED · GO' },
-        dsq:         { lamps: 'kkkkk', cap: 'DISQUALIFIED' }
+        dsq:         { lamps: 'kkkkk', cap: 'DISQUALIFIED' },
+        // The derby. The countdowns are drawn by drawWarn; only the words are read.
+        derbyOut:    { lamps: '-----', cap: 'OUT OF BOUNDS' },
+        derbyStop:   { lamps: '-----', cap: 'VEHICLE STOPPED' },
+        demolished:  { lamps: 'kkkkk', cap: 'DEMOLISHED' }
       };
       // THE LIFT METER IS GREEN ONLY. Red is the red flag and amber the drag
       // tree; a driver glancing at five red lamps mid-race would stop.
@@ -80,6 +84,7 @@ angular.module('beamng.apps')
       var black = null;
       var slowLimit = null;
       var pitStop = null;
+      var warn = null;
       var letBy = null;
       var moment = null;
       var momentUntil = 0;
@@ -190,32 +195,43 @@ angular.module('beamng.apps')
         return Math.max(Number(v) || 0, 0).toFixed(1) + 's';
       }
 
-      // THE PIT STOP: the seconds left where the lamps were, as big as the box
+      // A COUNTDOWN: the seconds left where the lamps were, as big as the box
       // allows. Tenths when wide; whole seconds when tall, where they fit big.
-      function setBig(wide, tall, go) {
+      // `tone`: the .rml-big-<tone> color, '' for white.
+      function setBig(wide, tall, tone) {
         el().forEach(function (L) {
           var text = L.key === 't' ? tall : wide;
           if (L.big && written[L.key + 'big'] !== text) {
             written[L.key + 'big'] = text;
             L.big.textContent = text;
           }
-          setClass(L.big, L.key + 'bigc', 'rml-big' + (go ? ' rml-big-go' : '')
+          setClass(L.big, L.key + 'bigc', 'rml-big' + (tone ? ' rml-big-' + tone : '')
             + (text.length > (L.key === 't' ? 2 : 4) ? ' rml-big-long' : ''));
         });
       }
 
+      // Up to the tenth, as the client counts it: never 0.0 while it runs.
+      function setClock(v, tone) {
+        var left = Math.ceil(Math.max(Number(v) || 0, 0) * 10 - 1e-6) / 10;
+        setBig(left.toFixed(1), String(Math.ceil(left)), tone);
+      }
+
       function drawPit() {
         var t = pitStop || {};
-        // Up to the tenth, as the client counts it: never 0.0 while held.
-        var left = Math.ceil(Math.max(Number(t.left) || 0, 0) * 10 - 1e-6) / 10;
-        setBig(left.toFixed(1), String(Math.ceil(left)), false);
+        setClock(t.left, '');
         var extra = Number(t.extra) || 0;
         setCaption('PIT STOP' + (extra > 0 ? ' · +' + (Math.round(extra * 10) / 10) + 's PENALTY' : ''));
       }
 
       function drawPitGo() {
-        setBig('GO!', 'GO', true);
+        setBig('GO!', 'GO', 'go');
         setCaption('PIT STOP DONE');
+      }
+
+      // Counted out of the derby when it runs down, in the panel's band colors.
+      function drawWarn(show) {
+        setClock(warn && warn.left, show === 'derbyOut' ? 'out' : 'stop');
+        setCaption(RACE[show].cap);
       }
 
       // Served lamps green, the one filling blinks, the rest an empty meter.
@@ -288,13 +304,16 @@ angular.module('beamng.apps')
         }
         var dragMode = show === 'tree' || (show === 'off' && !!slip);
         root.classList.toggle('rml-dragmode', dragMode);
-        root.classList.toggle('rml-bigmode', !dragMode && (show === 'pit' || show === 'pitGo'));
+        var warned = show === 'derbyOut' || show === 'derbyStop';
+        root.classList.toggle('rml-bigmode', !dragMode && (show === 'pit' || show === 'pitGo' || warned));
         if (dragMode) {
           drawTree();
         } else if (show === 'pit') {
           drawPit();
         } else if (show === 'pitGo') {
           drawPitGo();
+        } else if (warned) {
+          drawWarn(show);
         } else if (show === 'lift') {
           drawLift();
         } else {
@@ -310,6 +329,7 @@ angular.module('beamng.apps')
         lift = data.lift || null;
         black = data.black || null;
         pitStop = data.pit || null;
+        warn = data.warn || null;
         letBy = typeof data.letby === 'string' ? data.letby : null;
         slowLimit = typeof data.slow === 'string' ? data.slow : null;
         if (data.moment) {

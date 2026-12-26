@@ -6029,6 +6029,7 @@ derby.init({
   palette = render.palette, drawStartPosition = render.drawStartPosition,
   -- The countdown for the Lights app. Through M: lights.lua installs further down.
   lightsCountdown = function (n) if M.lightsCountdown then M.lightsCountdown(n, true) end end,
+  lightsMoment = function (kind) if M.lightsMoment then M.lightsMoment(kind) end end,
   -- The broadcast feed (feed.lua): each state and countdown. Through M, the same way.
   feedDerby = function (d) if M.feedDerby then M.feedDerby(d) end end,
   feedDerbyCountdown = function (n) if M.feedDerbyCountdown then M.feedDerbyCountdown(n) end end,
@@ -6218,6 +6219,7 @@ do
   lights.init({
     session = session,
     pit = pit,
+    derby = derby.derbyState,
     -- Behind the pace car GO is not a green. paceLap is the rule; the server
     -- arms it for a race only, and never on a point-to-point stage.
     pacedStart = function ()

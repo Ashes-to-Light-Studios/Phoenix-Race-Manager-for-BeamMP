@@ -826,6 +826,7 @@ D.onDerbyUpdate = function (rawData)
   if not host.fromCurrentServer(data) then return end
 
   local newPhase = data.derbyPhase or 'idle'
+  local wasRunning = D.derbyState.phase == 'running'
   -- Decided, running out the cool-down (see the stand-down below).
   D.derbyState.over = data.derbyOver == true
   if newPhase == 'running' and D.derbyState.phase ~= 'running' then
@@ -932,7 +933,12 @@ D.onDerbyUpdate = function (rawData)
     end
     if mine then
       if mine.status ~= 'alive' then
-        -- The ruling came back as an elimination.
+        -- The ruling came back as an elimination. Said once, and not for a derby
+        -- first heard of after it.
+        if wasRunning and not D.derbyState.out and mine.status == 'eliminated'
+           and host.lightsMoment then
+          host.lightsMoment(mine.reason == 'Demolished' and 'demolished' or 'dsq')
+        end
         D.derbyState.out     = true
         D.derbyState.pending = false
       elseif D.derbyState.pending or D.derbyState.out then

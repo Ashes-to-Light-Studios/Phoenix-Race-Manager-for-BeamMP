@@ -525,6 +525,83 @@ do
 end
 
 -- ---------------------------------------------------------------------------
+-- A derby: both countdowns, and the ruling
+-- ---------------------------------------------------------------------------
+do
+  serverState({ phase = 'waiting' })
+  local function derbyState(phase, status, reason)
+    handlers['RM_DerbyUpdate']({ rmProtocol = 2, derbyPhase = phase, oobLimit = 5, demoLimit = 10,
+      boundary = { {x=-50,y=-50,z=0}, {x=50,y=-50,z=0}, {x=50,y=50,z=0}, {x=-50,y=50,z=0} },
+      startPositions = {}, players = { { id = 1, name = 'A', status = status, reason = reason } } })
+  end
+  local function moments(kind)
+    local n = 0
+    for _, p in ipairs(lightPushes()) do if p.moment == kind then n = n + 1 end end
+    return n
+  end
+  local function fresh()
+    derbyState('idle', 'alive')
+    veh.x, veh.y, veh.speed = 0, 0, 10
+    derbyState('running', 'alive')
+    frames(6)
+    reset()
+  end
+
+  fresh()
+  frames(3)
+  check(#lightPushes() == 0, 'driving inside the arena, nothing is pushed')
+  veh.x = 80
+  frames(0.3)
+  check(lastLight() and lastLight().light == 'derbyOut', 'outside the arena, the light is the countdown back')
+  local left = lastLight() and lastLight().warn and lastLight().warn.left or 0
+  check(left > 4 and left <= 5, 'with the seconds left (got ' .. tostring(left) .. ')')
+  reset()
+  frames(1)
+  local n = #lightPushes()
+  check(n >= 5 and n <= 11, 'pushed at most ten times a second (got ' .. n .. ')')
+  check(n > 0 and lastLight().warn.left < left, 'counting down')
+  check(#sounds == 0, 'and it is silent')
+  veh.x = 0
+  frames(0.1)
+  check(lastLight().light == 'off' and lastLight().warn == nil, 'back inside, it goes out')
+
+  fresh()
+  veh.speed = 0
+  frames(9)
+  check(#lightPushes() == 0, 'stopped inside the grace, nothing yet')
+  frames(2)
+  check(lastLight() and lastLight().light == 'derbyStop', 'stopped past it, the light is that countdown')
+  check(lastLight() and lastLight().warn and lastLight().warn.left > 8, 'with its own seconds')
+  veh.x = 80
+  frames(0.2)
+  check(lastLight().light == 'derbyOut', 'outside as well, outside is the one shown')
+
+  fresh()
+  veh.speed = 0
+  frames(21)
+  check(lastLight() and lastLight().light == 'off', 'run out, the countdown is gone')
+  reset()
+  derbyState('running', 'eliminated', 'Demolished')
+  check(moments('demolished') == 1 and lastLight().hold == 6, 'ruled demolished: said for six seconds')
+  derbyState('running', 'eliminated', 'Demolished')
+  derbyState('finished', 'eliminated', 'Demolished')
+  check(moments('demolished') == 1, 'once')
+
+  fresh()
+  veh.x = 80
+  frames(6)
+  derbyState('running', 'eliminated', 'Disqualified')
+  check(moments('dsq') == 1 and moments('demolished') == 0, 'counted out of the arena is DISQUALIFIED')
+
+  derbyState('idle', 'alive')
+  reset()
+  derbyState('running', 'eliminated', 'Demolished')
+  check(moments('demolished') == 0, 'a derby already lost when it is first heard of says nothing')
+  derbyState('idle', 'alive')
+  veh.x, veh.y, veh.speed = 0, 20, 0
+end
+
+-- ---------------------------------------------------------------------------
 -- Sound off, and a resend
 -- ---------------------------------------------------------------------------
 RM.lightsSetSound(false)
