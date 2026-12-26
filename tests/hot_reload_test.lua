@@ -3,10 +3,10 @@
 -- BeamMP polls the plugin folder and, when a .lua file in it changes, runs that
 -- file again IN THE SAME Lua state and then fires onInit again. Its timers are
 -- not de-duplicated: CreateEventTimer pushes another timer whatever is running.
--- RM_Tick adds CFG.tickMs to the race clock on every call, so a second RM_Tick
--- ran every clock in the race at double speed: timed races and qualifying ended
--- early and finish stamps were wrong. A hosting panel's file manager upload is
--- enough to do it mid-session.
+-- RM_Tick added CFG.tickMs to the race clock on every call (with no timer to go
+-- by it still does: clock.lua), so a second RM_Tick ran every clock in the race
+-- at double speed: timed races and qualifying ended early and finish stamps were
+-- wrong. A hosting panel's file manager upload is enough to do it mid-session.
 --
 --   * However often onInit runs, and however often main.lua is run again,
 --     exactly one RM_Tick is live.

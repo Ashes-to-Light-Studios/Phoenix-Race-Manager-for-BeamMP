@@ -81,7 +81,7 @@ Each is a FILE of its own beside `main.lua`, for Lua's 200-local ceiling:
 `derby.lua`, `drag.lua`, `maps.lua`, `records.lua`, `laps.lua`, `update.lua`,
 `discord.lua`, `teams.lua`, `rules.lua`, `looks.lua`, `practice.lua`, `console.lua`,
 `prlm.lua`, `contacts.lua`, `hits.lua`, `incidents.lua`, `review.lua`, `roster.lua`,
-`cup.lua`, `garage.lua` and `config.lua`.
+`cup.lua`, `garage.lua`, `config.lua` and `clock.lua`.
 
 Parts of the race itself are files as well, one topic each: `caution.lua`,
 `penalties.lua` and `results.lua` (the classification, the results file and where
@@ -183,10 +183,17 @@ it; `config.lua` reads and writes `config.json` with it; `rules.lua` keeps the
 `RULES` half over a restart and in rulesets. It holds no state, so a hot reload of
 `main.lua` reads it again.
 
-**`main.lua` does not start without** `settings.lua`, `config.lua`, `caution.lua`,
-`penalties.lua`, `garage.lua`, `results.lua`, `roster.lua`, `cup.lua`, `derby.lua`
-and `drag.lua`. The rest go through a `pcall`: without the file, the console
-says what is off and the race still runs.
+**`main.lua` does not start without** `settings.lua`, `config.lua`, `clock.lua`,
+`caution.lua`, `penalties.lua`, `garage.lua`, `results.lua`, `roster.lua`, `cup.lua`,
+`derby.lua` and `drag.lua`. The rest go through a `pcall`: without the file, the
+console says what is off and the race still runs.
+
+**A tick is not a length of time.** BeamMP starts an event timer again from when it
+noticed it was due, so a 100 ms one fires about every 110. `RM_Tick`, `RM_DerbyTick`
+and `RM_DragTick` each ask a `clock.lua` clock how long it really was, on
+`MP.CreateTimer`, and move everything they time by that one step. `start()` belongs
+wherever that time goes to 0. A test whose fake `MP` has no `CreateTimer`, or one
+that stands still, gets the fixed step on every call.
 
 **Race rules are found changed, not reported.** They live in `race`, set by a
 dozen handlers, and every one of those ends in `broadcastState`, which calls

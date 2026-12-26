@@ -174,6 +174,8 @@ local ladder = {
 -- The pass in front of you. Rebuilt whole each time: a stale field is the bug
 -- the derby's endsAt note describes.
 local pass = { lanes = {}, times = {}, time = 0, greenAt = nil }
+-- What moves pass.time, started wherever that goes to 0 with the tick running.
+local passClock = require('clock').new(DRAG_TICK_MS)
 
 -- A PRACTICE PASS: one run that scores nothing (try the strip without a field,
 -- find a dial-in). The REAL machinery, on a round NOT in ladder.rounds; only the
@@ -1283,6 +1285,7 @@ local function stagePass(index)
            -- rollup only: how long the field has been creeping, and when the
            -- tree is due once everybody is in the beams.
            armAt = nil }
+  passClock.start()
   drag.phase = 'staging'
   releaseSpectators('drag')   -- a fresh pass: nobody carries a stale lock
   -- The strip is closed while a pass is on it: everyone else stands down until
@@ -1398,6 +1401,7 @@ local function runPass()
   pass.tree = preroll + treeLightsFor(drag.tree)
   drag.phase = 'tree'
   pass.time = 0
+  passClock.start()
   for i, e in ipairs(p.lanes) do
     if e.id and not (pass.ready and pass.ready[i] == false) then
       MP.TriggerClientEvent(e.id, 'RM_DragTree', Util.JsonEncode({
@@ -1412,6 +1416,8 @@ local function runPass()
   MP.TriggerClientEvent(-1, 'RM_DragTreeWatch', Util.JsonEncode({
     pattern = drag.tree, preroll = preroll,
   }))
+  -- Roll-up has one running since staging, and a second would tick beside it.
+  MP.CancelEventTimer('RM_DragTick')
   MP.CreateEventTimer('RM_DragTick', DRAG_TICK_MS)
   broadcastDragState()
   print(string.format('[PhoenixRM] Drag tree dropped: %s pass %d (%s, preroll %.2fs)',
@@ -1454,6 +1460,7 @@ settlePass = function (reason)
   drag.phase = 'result'
   pass.resultUntil = drag.holdResult
   pass.time = 0
+  passClock.start()
   local top = nil
   for _, t in ipairs(results) do if t.pos == 1 then top = t end end
   -- All three numbers in chat, labelled (two of them are seconds).
@@ -1503,7 +1510,7 @@ function RM_DragTick()
     MP.CancelEventTimer('RM_DragTick')
     return
   end
-  pass.time = pass.time + DRAG_TICK_MS / 1000
+  pass.time = pass.time + passClock.step()
   -- STAGING, under roll-up. Two things can end it: the field gets into the
   -- beams, or it runs out of patience.
   if drag.phase == 'staging' then

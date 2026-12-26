@@ -116,6 +116,7 @@ local derby = {
   respawnGhost = 4.0,
   maxResets = DERBY_UNLIMITED_RESETS,  -- vehicle resets per driver per derby
   time      = 0,        -- seconds since Start Derby (advanced by RM_DerbyTick)
+  clock     = require('clock').new(DERBY_TICK_MS),
   -- A cool-down between the win and the end, so the wrecks are seen (and a solo
   -- derby, decided at once, can be tested while running).
   endsAt    = nil,      -- derby.time the cool-down finishes at, nil = not won yet
@@ -1261,6 +1262,7 @@ function RM_DerbyCountdownTick()
   broadcastDerbyCountdown(0)
   derby.phase = 'running'
   derby.time  = 0
+  derby.clock.start()
   derby.survivor, derby.lethal = nil, nil
   derby.byPoints = race.hitsStart ~= nil and race.hitsStart('derby') and race.hitDerbyWinner == true
   MP.CreateEventTimer('RM_DerbyTick', DERBY_TICK_MS)
@@ -1508,7 +1510,7 @@ function RM_DerbyTick()
     MP.CancelEventTimer('RM_DerbyTick')
     return
   end
-  derby.time = derby.time + DERBY_TICK_MS / 1000.0
+  derby.time = derby.time + derby.clock.step()
   -- The cool-down runs out (the only running stretch of a solo derby).
   if derby.endsAt and derby.time >= derby.endsAt then
     -- finishDerby clears these; read the reason out before it does.
