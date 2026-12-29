@@ -328,6 +328,10 @@ M.RULES = {
   -- BeamNG's drafting (core_interAero), which every client runs for its own
   -- car. Locked while a session is under way, as tire wear is.
   { 'drafting', 'bool', default = true, panel = true },
+  -- How alike a wreck looks on every PC, on a PhoenixMP server only: 'smooth'
+  -- (the same parts break), 'matching' (the body bends the same too, for more
+  -- data) or 'auto' (matching in a derby, smooth otherwise).
+  { 'crashDamage', { auto = true, smooth = true, matching = true }, default = 'auto', panel = true },
 
   -- START FROM THE PIT STALLS, per session kind: stall n is Pn. Only when the
   -- loaded layout has a stall for every driver and the pit start's first

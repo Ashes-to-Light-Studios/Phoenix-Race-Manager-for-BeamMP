@@ -345,6 +345,11 @@ function M.setGhostQuali(enabled, invisible)
   end
 end
 
+-- How alike a wreck looks on every PC: 'auto', 'smooth' or 'matching' (server only).
+function M.setCrashDamage(mode)
+  if inMultiplayer() then TriggerServerEvent('RM_SetCrashDamage', jsonEncode({ mode = tostring(mode) })) end
+end
+
 -- BeamNG's drafting (core_interAero), on or off for every driver.
 function M.setDrafting(enabled)
   enabled = enabled == true

@@ -291,6 +291,7 @@
           $scope.ghostQualiInvisible = !!data.ghostQualiInvisible;
           // Only false is off: a server without the switch leaves it on.
           $scope.drafting = data.drafting !== false;
+          $scope.crashDamage = data.crashDamage || null;
           $scope.hitsOn = data.hitsOn === true;
           if (data.hitRules && typeof data.hitRules === 'object') { seedHitRules(data.hitRules); }
           takeReview(data.review, data.myPid);

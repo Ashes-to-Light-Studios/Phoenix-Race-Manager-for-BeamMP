@@ -169,5 +169,22 @@
       <span class="rm-setting-val" ng-if="drafting">The game's slipstream, as in single player</span>
       <span class="rm-setting-val" ng-if="!drafting">Off: no car gets a tow</span>
     </span>
+    <!-- CRASH DAMAGE: only where the server can (PhoenixMP). -->
+    <span class="rm-setting" ng-if="crashDamage"
+          title="How alike a wreck looks on every driver's screen. Smooth racing: the same parts break. Matching wrecks: bodies bend the same too. Automatic: matching in a derby, smooth otherwise.">
+      <label>Crash damage</label>
+      <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('crashDamage')}">
+        <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('crashDamage')" ng-disabled="!canSetRules()">
+          <span class="rm-layout-trigger-label">{{ choiceWord('crashDamage', crashDamage) }}</span>
+          <span class="rm-layout-caret">&#9662;</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="choiceOpen('crashDamage')">
+          <div class="rm-layout-option" ng-repeat="o in choices.crashDamage" title="{{ o.tip }}"
+               ng-class="{'rm-layout-option-active': o.v === crashDamage}"
+               ng-click="closeChoice(); setCrashDamage(o.v)">{{ o.t }}</div>
+        </div>
+      </div>
+      <span class="rm-setting-val">How alike a wreck looks on every screen</span>
+    </span>
       </div>
     </div>

@@ -33,6 +33,9 @@
         bngApi.engineLua('raceManager.setGhostQuali(' + $scope.ghostQuali + ', '
           + (!$scope.ghostQualiInvisible) + ')');
       };
+      $scope.setCrashDamage = function (mode) {
+        bngApi.engineLua('raceManager.setCrashDamage("' + mode + '")');
+      };
       $scope.toggleDrafting = function () {
         bngApi.engineLua('raceManager.setDrafting(' + (!$scope.drafting) + ')');
       };

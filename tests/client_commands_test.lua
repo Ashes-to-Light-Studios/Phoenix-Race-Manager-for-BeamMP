@@ -130,6 +130,7 @@ do
 end
 sends('RM_SetJokerExtra', { mode = 'time', seconds = 10 }, 'setJokerExtra', 'time', '10')
 sends('RM_SetJokerExtra', { seconds = 5 }, 'setJokerExtra', 'odd', 5)
+sends('RM_SetCrashDamage', { mode = 'matching' }, 'setCrashDamage', 'matching')
 sends('RM_SetJumpStart', { mode = 'joker' }, 'setJumpStart', 'joker')
 sends('RM_SetJumpStart', { seconds = 5 }, 'setJumpStart', 'dsq', 5)
 sends('RM_SetResetPenalty', { enabled = true, seconds = 5, serve = 'required', laps = 2, tail = false, before = 10 },

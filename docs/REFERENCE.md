@@ -34,6 +34,7 @@ The [README](../README.md) has the short version.
   - [Holding the grid](#holding-the-grid)
   - [Reset ghosting](#reset-ghosting)
   - [Drafting](#drafting)
+  - [Crash damage](#crash-damage)
   - [Picking a track or an arena](#picking-a-track-or-an-arena)
   - [Joining while a session is running](#joining-while-a-session-is-running)
   - [Cars on and off the track](#cars-on-and-off-the-track)
@@ -2877,6 +2878,20 @@ and no car on the server gets a tow, in a session or not, free roam included.
 Locked while a session runs, so a race is driven on the air it started with,
 and kept in [rulesets](#rulesets). A race run with it off says
 `Drafting: off` in the results file.
+
+### Crash damage
+
+On a PhoenixMP server only; the row is not there on BeamMP. Under **Race → Tires and
+drafting**, **Crash damage** says how alike a wreck looks on every driver's screen:
+
+| Setting | What it does |
+|---|---|
+| **Automatic** (as shipped) | Matching wrecks in a derby, smooth racing everywhere else |
+| **Smooth racing** | The same parts break, tires go flat and wheels come off on every PC. How a panel bends may differ a little |
+| **Matching wrecks** | Bodies bend the same on every PC too. For bangers and derbies: a little more data after each hit |
+
+Locked while a session runs, and kept in [rulesets](#rulesets), so each event in the
+event loop can have its own.
 
 ### Picking a track or an arena
 

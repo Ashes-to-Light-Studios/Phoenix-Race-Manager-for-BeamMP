@@ -1095,6 +1095,13 @@ race.derbyUnderWay = function () return false end
 race.isBot         = function () return false end
 -- Is this driver still in a derby? Inert like the one above.
 race.derbyHolds    = function () return false end
+-- Tells the server how wrecks are to look, whenever that changes. A no-op on BeamMP.
+function race.crashSync()
+  if type(MP.SetCarDamage) ~= 'function' then return end
+  local want = race.crashDamage
+  if want == 'auto' then want = race.derbyUnderWay() and 'matching' or 'smooth' end
+  if want ~= race.crashTold and MP.SetCarDamage(want) then race.crashTold = want end
+end
 -- The drag ladder's hooks on `race`, all inert by default, so a drag.lua that
 -- fails to load costs the drag tab only:
 --   dragUnderWay     a pass is on the strip (no racing grid onto it)
@@ -1622,6 +1629,7 @@ local function broadcastState(targetPid)
   -- Every rule setter ends here, so a changed rule is written to
   -- Data/rules.json here (rules.lua).
   if race.rulesSync then race.rulesSync() end
+  race.crashSync()
   -- The safety car's pack, on the reports this push carries. Here, not on the
   -- tick: the leader's lock pushes at once and must hold it at once.
   caution.packWatch()
@@ -1790,6 +1798,8 @@ local function broadcastState(targetPid)
     ghostQuali     = race.ghostQuali,
     ghostQualiInvisible = race.ghostQualiInvisible,
     drafting       = race.drafting,
+    -- nil on a server that has no such setting: the panel leaves the row out.
+    crashDamage    = type(MP.SetCarDamage) == 'function' and race.crashDamage or nil,
     -- Start from the pit stalls: the two switches, and the grid in force.
     qualiFromPits  = race.qualiFromPits,
     raceFromPits   = race.raceFromPits,
@@ -3223,6 +3233,23 @@ function RM_onSetDrafting(pid, rawData)
   broadcastState()
   print('[PhoenixRM] Drafting ' .. (race.drafting and 'on' or 'OFF')
     .. ' by ' .. (MP.GetPlayerName(pid) or pid))
+end
+
+-- Crash damage: { mode }. Locked while a session is under way, like drafting.
+function RM_onSetCrashDamage(pid, rawData)
+  if not requireAuth(pid) then return end
+  if sessionUnderWay() then
+    MP.SendChatMessage(pid, '[PhoenixRM] Crash damage is locked while a session is running. '
+      .. 'Change it before the next one.')
+    broadcastState(pid)
+    return
+  end
+  local data = adminPayload(pid, rawData, true)
+  if not data then return end
+  if data.mode ~= 'auto' and data.mode ~= 'smooth' and data.mode ~= 'matching' then return end
+  race.crashDamage = data.mode
+  broadcastState()
+  print('[PhoenixRM] Crash damage ' .. data.mode .. ' by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
 -- Qualifying length: a lap allowance, a time limit, or neither (0). Locked
@@ -8914,6 +8941,7 @@ function onInit()
   MP.RegisterEvent('RM_SetPitStopRule',   'RM_onSetPitStopRule')
   MP.RegisterEvent('RM_SetTireWear',      'RM_onSetTireWear')
   MP.RegisterEvent('RM_SetDrafting',      'RM_onSetDrafting')
+  MP.RegisterEvent('RM_SetCrashDamage',   'RM_onSetCrashDamage')
   MP.RegisterEvent('RM_SetQualiLimits',   'RM_onSetQualiLimits')
   -- Module 1: vehicle reset ruleset + forced spectator reports
   MP.RegisterEvent('RM_SetMaxResets',     'RM_onSetMaxResets')

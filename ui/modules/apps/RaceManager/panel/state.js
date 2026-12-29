@@ -326,6 +326,8 @@
       $scope.ghostQualiInvisible = false;
       // BeamNG's drafting, the server's switch: on until it says otherwise.
       $scope.drafting = true;
+      // How alike wrecks look on every PC. null: this server has no such setting.
+      $scope.crashDamage = null;
       // Hit scoring (server hits.lua): the rules in force, null until an admin's
       // push carries them, what is typed, and whether the race board has a score.
       $scope.hitRules = null;

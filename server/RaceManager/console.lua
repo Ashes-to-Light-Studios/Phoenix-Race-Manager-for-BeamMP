@@ -64,6 +64,7 @@ M.SETTINGS = {
     { 'finish-timer',     'finishTimer',     'how long the rest then have, 0 waits for all', 'time' },
     { 'blue-flags',       'blueFlags',       'show blue flags' },
     { 'drafting',         'drafting',        'slipstream between cars' },
+    { 'crash-damage',     'crashDamage',     'how alike a wreck looks on every PC, on a PhoenixMP server' },
     { 'black-flag-stop',  'blackFlagSeconds', 'how long a black flag holds a car', 'time' },
     { 'black-flag-laps',  'blackFlagLaps',   'laps to serve a black flag in' },
     { 'review-minutes',   'reviewMinutes',   'minutes results stay provisional, 0 for final at the flag' },
