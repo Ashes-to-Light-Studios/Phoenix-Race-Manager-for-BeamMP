@@ -23,6 +23,7 @@
 local M = {}
 local host
 local disk = require('disk')
+local web = require('websend')
 
 M.FILE        = 'prlm.json'
 M.SCHEMA      = 'prm-results/1'
@@ -37,7 +38,8 @@ M.KEEP_DAYS   = 7             -- an unsent file older than this is dropped at bo
 -- Relative to the server's working directory. Tests point these at scratch.
 M.paths = { root = '', data = 'Resources/Server/PhoenixRM Server/Data' }
 
--- For hosttools.lua to replace: without it nothing is sent from here.
+-- For hosttools.lua to replace, or a server that sends by itself (the end of this
+-- file): without either nothing is sent from here.
 M.canSend = false
 M.CURL, M.AGAIN = {}, {}   -- its exit codes: why, and whether to try again
 function M.start() return false, 'this server cannot send by itself' end
@@ -55,6 +57,11 @@ M.build   = {}
 -- A game host cut a server off the internet after it fetched on its own
 -- (update.lua, discord.lua). A send is the same.
 function M.online()
+  if web.on() then
+    -- Only if the owner lets it reach the league's site. Else an admin's PC sends.
+    local link = M.link()
+    return link ~= nil and web.allowed(link.site) == true
+  end
   return M.canSend and host ~= nil and host.CFG ~= nil and host.CFG.onlineFeatures == true
 end
 
@@ -485,6 +492,7 @@ local HTTP = {
 -- nil for a send that landed, else why, whether trying again can help, and
 -- whether the file can never go (refused for good).
 function M.sendError(code, http, body)
+  if type(code) == 'string' then return code, true, false end   -- websend.lua's own words
   if code ~= 0 then
     return M.CURL[code] or ('the send failed (code ' .. tostring(code) .. ')'), M.AGAIN[code] == true, false
   end
@@ -627,8 +635,8 @@ end
 local function poll()
   local job = M.job
   local dir = jobDir()
-  local text = disk.read(at(dir .. '/send.done'))
-  local code = text and tonumber(text:match('%d+'))
+  local text = not web.on() and disk.read(at(dir .. '/send.done'))
+  local code = text and tonumber(text:match('%d+')) or (job.answer and job.answer[1])
   if not code then
     if os.time() - job.started <= M.SECONDS + 30 then return end
     M.job = nil
@@ -639,8 +647,8 @@ local function poll()
     return sent(job, why, true, false)
   end
   M.job = nil
-  local http = disk.read(at(dir .. '/send.code'))
-  local body = disk.read(at(dir .. '/send.resp'))
+  local http = job.answer and job.answer[2] or disk.read(at(dir .. '/send.code'))
+  local body = job.answer and job.answer[3] or disk.read(at(dir .. '/send.resp'))
   M.clearJob()
   local why, again, never = M.sendError(code, http and http:match('%d+'), body)
   if job.kind == 'ping' then return pinged(job, why, body) end
@@ -935,9 +943,23 @@ function M.init(h)
   function RM_PrlmTick() M.tick() end
 end
 
+M.PATHS = {
+  send = '/api/v1/prm/submissions', ping = '/api/v1/prm/ping', tonight = '/api/v1/prm/tonight',
+}
+
 -- The half that sends, when this install has it.
 local haveTools, tools = pcall(require, 'hosttools')
-if haveTools and type(tools) == 'table' and tools.prlm then
+if web.on() then
+  M.canSend = true
+  function M.start(job, link)
+    local ok, why = web.send('Prlm', link.site .. M.PATHS[job.kind], {
+      method = job.kind == 'send' and 'POST' or 'GET', key = link.key, body = job.body,
+    }, function (code, http, body) job.answer = { code, http, body } end)
+    if not ok then return false, why end
+    job.started, M.job = os.time(), job
+    return true
+  end
+elseif haveTools and type(tools) == 'table' and tools.prlm then
   tools.prlm(M, { at = at, jobDir = jobDir, baseDir = baseDir })
 end
 

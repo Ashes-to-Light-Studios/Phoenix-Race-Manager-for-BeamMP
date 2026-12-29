@@ -8075,7 +8075,7 @@ end)()
 -- admin sets a webhook; without the file every race.discord* is nil.
 -- ===========================================================================
 ;(function ()
-  if race.hosted then return end
+  if race.hosted and not MP.WebSend then return end
   local mod = race.optional('discord', 'nothing is posted to Discord')
   if not mod then return end
   mod.paths.data = DATA_DIR
@@ -9177,9 +9177,9 @@ function onInit()
   -- Only the lines that apply: nothing here is an error.
   if race.hosted then
     print('[PhoenixRM] Hosted version: this server runs no other programs, so it does not '
-      .. 'restart or update itself, or post to Discord.')
+      .. 'restart or update itself' .. (race.discordPost and '.' or ', or post to Discord.'))
     for _, name in ipairs({ 'update', 'discord' }) do
-      local f = io.open(SERVER_DIR .. '/' .. name .. '.lua', 'r')
+      local f = not (name == 'discord' and race.discordPost) and io.open(SERVER_DIR .. '/' .. name .. '.lua', 'r')
       if f then
         f:close()
         print('[PhoenixRM] ' .. name .. '.lua is left from a full install and is not used: delete it.')

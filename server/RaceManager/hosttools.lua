@@ -650,9 +650,6 @@ function H.prlm(M, k)
   }
   M.AGAIN = { [6] = true, [7] = true, [28] = true, [35] = true, [52] = true, [55] = true,
                   [56] = true }
-  local PATHS = {
-    send = '/api/v1/prm/submissions', ping = '/api/v1/prm/ping', tonight = '/api/v1/prm/tonight',
-  }
 
   function M.start(job, link)
     if not M.online() then return false, 'this server does not go online by itself' end
@@ -662,7 +659,7 @@ function H.prlm(M, k)
     M.host.makeDirectory(at(baseDir()))
     M.host.makeDirectory(at(dir))
     M.clearJob()
-    local path = PATHS[job.kind]
+    local path = M.PATHS[job.kind]
     local cfg = 'url = "' .. link.site .. path .. '"\n'
       .. 'header = "Authorization: Bearer ' .. link.key .. '"\n'
       .. (job.kind == 'send' and 'header = "Content-Type: application/json"\n' or '')

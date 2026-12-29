@@ -7135,6 +7135,10 @@ Until both, the server never contacts Discord. Leave it off on a rented game
 server: a post goes online the same way the update check that got a server cut
 off did (see [Game hosts](#game-hosts)).
 
+On a PhoenixMP server there is no such switch. Its owner puts
+`web = ["discord.com/api/webhooks"]` in `server.toml` and restarts it; the League
+Manager needs its own site in the same list.
+
 **Setting it up.** In Discord, open the channel's settings: **Integrations**,
 **Webhooks**, **New Webhook**, then **Copy Webhook URL**. Posts show
 **Phoenix Race Manager** and its logo, whatever the webhook is called; to show

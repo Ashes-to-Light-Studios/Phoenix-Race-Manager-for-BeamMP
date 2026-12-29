@@ -81,7 +81,7 @@ functions.
 Each is a FILE of its own beside `main.lua`, for Lua's 200-local ceiling:
 `derby.lua`, `drag.lua`, `maps.lua`, `records.lua`, `laps.lua`, `update.lua`,
 `discord.lua`, `teams.lua`, `rules.lua`, `looks.lua`, `practice.lua`, `console.lua`,
-`prlm.lua`, `contacts.lua`, `hits.lua`, `incidents.lua`, `review.lua`, `roster.lua`,
+`prlm.lua`, `websend.lua`, `contacts.lua`, `hits.lua`, `incidents.lua`, `review.lua`, `roster.lua`,
 `cup.lua`, `garage.lua`, `loop.lua`, `bots.lua`, `config.lua` and `clock.lua`.
 
 Parts of the race itself are files as well, one topic each: `caution.lua`,
