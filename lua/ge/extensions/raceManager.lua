@@ -6319,6 +6319,28 @@ do
   end
 end
 
+-- The lobby page, opened once per join, with the splash after it. See lobby.lua.
+do
+  local lobby = require('raceManager/lobby')
+  lobby.init({
+    welcome = function () M.splashOffer() end,
+    inSession = function ()
+      local s = session.myStatus
+      return s == 'racing' or s == 'qualifying' or s == 'gridded' or s == 'called'
+    end,
+    derbyOn = function ()
+      local p = derby.derbyState.phase
+      return p == 'forming' or p == 'countdown' or p == 'running'
+    end,
+  })
+  for _, name in ipairs({
+    'lobbyOffer', 'lobbyUpdate', 'lobbyState', 'lobbyReset',
+    'lobbyReady', 'lobbyGone', 'lobbyClose', 'lobbyShow', 'lobbyStatus',
+  }) do
+    M[name] = lobby[name]
+  end
+end
+
 -- The broadcast feed: race data for a stream's overlay, served on this PC from
 -- the RM_Update every client already gets, so nothing changes on the server
 -- (and it works on a rented host). See feed.lua.
@@ -6514,6 +6536,7 @@ function M.onUpdate(dt)
   -- either wants one, else two comparisons.
   M.trackMapUpdate(dt)
   M.splashUpdate(dt)        -- the welcome splash, only while it is up
+  M.lobbyUpdate(dt)         -- the lobby page: one comparison once it has opened
   M.feedUpdate(dt)          -- the broadcast feed: one comparison while it is off
   M.contactsUpdate(dt)      -- contacts between cars: two comparisons while it is off
   M.uploadUpdate(dt)        -- Install from this PC: one comparison unless sending
@@ -7281,7 +7304,7 @@ local function onServerUpdate(rawData)
       { sub = 'Racing resumes', color = 'green' })
   end
   -- youAreAdmin is only on a targeted reply, so this is a join or a panel open.
-  if type(data.youAreAdmin) == 'boolean' then M.splashOffer() end
+  if type(data.youAreAdmin) == 'boolean' then M.lobbyOffer() end
   -- Admin status, only on a targeted reply (RM_RequestState). The server is the
   -- authority: a mismatch corrects the local flag.
   if type(data.youAreAdmin) == 'boolean' and data.youAreAdmin ~= session.isAdmin then
@@ -7620,6 +7643,7 @@ local function onServerUpdate(rawData)
     data.pitLaneMode = pitlane.mode()
   end
   guihooks.trigger('RaceManagerUpdate', data)
+  M.lobbyState(data)
   if M.lightsSync then M.lightsSync() end
   -- The broadcast feed reads it, never writes it (and is guarded inside).
   if M.feedState then M.feedState(data) end
@@ -8592,6 +8616,7 @@ local function onSessionLeave()
   log('I', 'raceManager', 'BeamMP session ended: clearing local race state')
   nametag.clearAll()
   M.splashReset()
+  M.lobbyReset()
   -- Readers see "not connected" rather than a frozen race.
   M.feedOffline()
   if M.uploadCancel then M.uploadCancel(true) end

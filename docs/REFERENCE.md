@@ -174,6 +174,12 @@ because it starts from a standing grid (see [Step 5](#step-5---qualifying)).
 
 ### Step 1 - Open the app
 
+**The lobby opens first.** A few seconds after you join, a full-screen page lists
+everyone on the server and whether they are in a car, with the track and the
+session. Press **Go to track** or Escape to close it. It needs nothing added, but
+does need BeamNG v0.39 or newer. It stays away if you come back to a race you are
+still in.
+
 Join the BeamMP server, open the HUD Apps list (**Pause menu → System → HUD
 Apps**; *UI Apps* before BeamNG v0.39), and add **PhoenixRM App** (it's required, and
 listed under the *Racing* and *Info* categories). The header shows the

@@ -45,6 +45,7 @@ CLIENT_TREES = [
     'ui/modules/apps/RaceManagerRadar',
     'ui/modules/apps/RaceManagerMap',
     'ui/modules/apps/RaceManagerTires',
+    'ui/ui-vue/mods/PhoenixRM',
     'locales/translations',
 ]
 
@@ -70,7 +71,7 @@ def client_files():
             if root.replace(os.sep, '/') == PANEL + 'panel':
                 continue
             for n in sorted(names):
-                if n.endswith(('.lua', '.html', '.js', '.json', '.png')):
+                if n.endswith(('.lua', '.html', '.js', '.json', '.png', '.vue')):
                     out.append(os.path.join(root, n).replace(os.sep, '/'))
     return sorted(out)
 SERVER_PLUGIN = 'server/RaceManager/main.lua'
