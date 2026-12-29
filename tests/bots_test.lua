@@ -104,7 +104,7 @@ local function newCar(x, y, hx, hy)
     objectId = c.id,
     mapmgr = { getObjects = function ()
       local t = {}
-      for id, o in pairs(world) do t[id] = { active = true, vel = { x = math.cos(o.h) * o.v, y = math.sin(o.h) * o.v, z = 0 } } end
+      for id, o in pairs(world) do t[id] = { active = false, vel = { x = math.cos(o.h) * o.v, y = math.sin(o.h) * o.v, z = 0 } } end
       return t
     end },
     obj = {

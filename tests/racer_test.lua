@@ -240,5 +240,26 @@ do
   check(hits * 8 <= driven, string.format('eight cars: hardly a touch (%d in %d laps)', hits, driven))
 end
 
+-- ===========================================================================
+-- 5. Knocked by another car
+-- ===========================================================================
+do
+  local d = R.newDriver({ skill = 0.8 })
+  local L = R.newLine(ov, true)
+  local e = placed(L, 0, 0, { d = d, grip = 0.9 })
+  race(ov, { e }, 45)
+  local before = d.grip
+  local worst = -9
+  for step = 1, 60 * 20 do
+    local u, gas, brake, back = R.drive(d, view(e.car), 1 / 60)
+    move(e.car, u, gas, brake, back, 1 / 60)
+    -- Spun by a push from behind, three times.
+    if step % 360 < 12 then e.car.yaw, e.car.v = 2.5, math.max(e.car.v - 0.4, 3) end
+    worst = math.max(worst, d.grip)
+  end
+  check(worst < before * 1.1, string.format('a knock is not taken for grip (%.2f before, %.2f at most after)', before, worst))
+  check(d.grip > before * 0.85, string.format('nor for a lack of it (%.2f)', d.grip))
+end
+
 print(string.format('racer_test: %d checks, %d failures', checks, fails))
 os.exit(fails == 0 and 0 or 1)

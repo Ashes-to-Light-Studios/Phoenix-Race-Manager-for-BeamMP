@@ -352,7 +352,16 @@ function M.drive(d, c, dt)
   if d.slid == 0 then d.before = d.grip end
   d.slid = over and d.slid + dt or max(d.slid - dt * 2, 0)
   -- What the tires have held lately is what they can: never think less of them.
-  d.lat = (d.lat or 0) + (abs(c.yaw * v) / G - (d.lat or 0)) * min(dt / 0.25, 1)
+  -- A knock turns a car harder than any tire: nothing is learned from one.
+  local jolt = d.vx and max(abs(c.vx - d.vx), abs(c.vy - d.vy)) > 25 * dt + 0.3
+  d.vx, d.vy = c.vx, c.vy
+  if c.bump or jolt then d.bumped = 1.5 end
+  if d.bumped then
+    d.bumped = d.bumped > dt and d.bumped - dt or nil
+    d.lat, d.slid, d.sure = 0, 0, min(d.sure, 0.5)
+    over, used = false, 0
+  end
+  d.lat = (d.lat or 0) + (min(abs(c.yaw * v) / G, d.grip * 1.1) - (d.lat or 0)) * min(dt / 0.25, 1)
   d.pulled = max((d.pulled or 0) - dt * 0.012, d.lat)
   if over and d.slid > 0.25 then
     if d.slid > 0.8 then d.before = d.before * (1 - 0.3 * dt) end
@@ -455,10 +464,11 @@ local function stop()
 end
 
 local function others(L)
+  -- `active` in here means a player sits in it. Cars that are switched off are not in it.
   local list, mine = {}, objectId
   local at = obj:getCenterPosition()
   for id, o in pairs(mapmgr.getObjects()) do
-    if id ~= mine and o.active ~= false then
+    if id ~= mine then
       local p = obj:getObjectCenterPosition(id)
       if p and abs(p.x - at.x) < 150 and abs(p.y - at.y) < 150 and abs(p.z - at.z) < 6 then
         local i, t, off, far = M.locate(L, p.x, p.y)
@@ -485,6 +495,7 @@ local function updateGFX(dt)
   local _, _, yaw = obj:getRollPitchYawAngularVelocity()
   c.yaw = -yaw
   c.wheel = electrics.values.wheelspeed or 0
+  c.bump = next(mapmgr.objectCollisionIds or {}) ~= nil
   tick = tick + 1
   if tick % 4 == 0 and me.s then
     M.traffic(me, others(me.line), me.s, c.vx * c.fx + c.vy * c.fy)
