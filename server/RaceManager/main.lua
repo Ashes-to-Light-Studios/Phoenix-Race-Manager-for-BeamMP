@@ -1042,7 +1042,7 @@ function race.setOptIn(on)
   race.optIn = on and true or nil
   for _, list in ipairs({ identities, players }) do
     for _, r in pairs(list) do
-      if on and not r.spectating then
+      if on and not r.spectating and not r.bot then
         r.spectating, r.satOut = true, true
       elseif not on and r.satOut then
         r.spectating, r.satOut = false, nil
@@ -1073,6 +1073,9 @@ local function ensurePlayer(pid)
       rec.account     = ident.account
       rec.adminEntry  = ident.adminEntry
     end
+    -- An AI driver (bots.lua) is in whatever is run, an event loop too.
+    rec.bot = race.isBot(pid) or nil
+    if rec.bot then rec.spectating, rec.satOut = false, nil end
     if race.optIn then rec.bystander = rec.spectating or nil end
     race.giveBack(rec)
     -- Whether they have a car, from BeamMP: a fresh joiner has none.
@@ -1088,6 +1091,8 @@ local derbyEntryListChanged
 -- "Is a derby running?", for the racing side, without reaching into derby
 -- state. On `race`, like the hooks below (the locals ceiling).
 race.derbyUnderWay = function () return false end
+-- "Is this one an AI driver?" (bots.lua).
+race.isBot         = function () return false end
 -- Is this driver still in a derby? Inert like the one above.
 race.derbyHolds    = function () return false end
 -- The drag ladder's hooks on `race`, all inert by default, so a drag.lua that
@@ -1132,6 +1137,7 @@ end
 -- In the field now, for the derby and drag: a connection with no record yet
 -- (their join handlers run before ours) is in if it has a car.
 race.inField = function (id)
+  if race.isBot(id) then return false end   -- they race, and that is all they do
   local rec = players[id]
   if rec then return isEntrant(rec) end
   return not race.optIn and race.hasCar(id)
@@ -1380,6 +1386,8 @@ local DRIVER_WIRE_FIELDS = {
   -- Put in mid-session and still driving to the line (race.putIn); and a
   -- record whose driver has disconnected. nil otherwise.
   'joinOut', 'away',
+  -- An AI driver (bots.lua), nil for a person.
+  'bot',
   -- Laps down at the caution, and the cars this one passed under it and has
   -- not given back (names, or nil). inPack: held behind the safety car, or as
   -- Leader only's leader, the pace lap's too (caution.packWatch); nil otherwise.
@@ -1649,6 +1657,8 @@ local function broadcastState(targetPid)
     totalLaps    = race.totalLaps,
     -- Regulations: clients enforce locally, the server is authoritative.
     maxResets    = race.maxResets,
+    -- AI drivers: how many, and the road they may use. nil: a server without them.
+    bots         = race.botsWire and race.botsWire() or nil,
     resetMode    = race.resetMode,
     resetRefuel  = race.resetRefuel,
     jokerEnabled = race.jokerEnabled,
@@ -1963,6 +1973,8 @@ end
 -- Anyone still called at the lights sits out. On `race` for the ceiling.
 race.callToGrid = function (rec, gridPos)
   rec.gridPos   = gridPos
+  -- An AI driver is always ready.
+  if rec.bot then return race.readyUp(rec, gridPos, gridPos) end
   rec.status    = 'called'
   rec.bystander = true
   assignGridSlot(rec.id, nil)
@@ -8389,6 +8401,28 @@ end)()
 end)()
 
 -- ===========================================================================
+-- AI DRIVERS, on a PhoenixMP server (bots.lua). onInit reads Data/bots.json.
+-- ===========================================================================
+;(function ()
+  local mod = race.optional('bots', 'there are no AI drivers')
+  if not mod then return end
+  mod.init({
+    race = race, DATA_DIR = DATA_DIR,
+    jsonParse = jsonParse, jsonStringify = jsonStringify, writeFile = writeLayoutFile,
+    ensureDir = ensureLayoutsDir, adminPayload = adminPayload, onlinePlayers = onlinePlayers,
+    isAuthed = function (pid) return authenticatedPlayers[pid] ~= nil end,
+    broadcast = function () broadcastState() end,
+    garage = function () return garage.list end,
+    -- Never into or out of a session: a car that leaves one is a DNF.
+    idle = function ()
+      return (race.phase == 'waiting' or race.phase == 'finished') and not race.derbyUnderWay() and not race.dragUnderWay()
+    end,
+  })
+  race.isBot, race.botsWarm, race.botsWire = mod.is, mod.warm, mod.wire
+  race.botJoined, race.botLeft, race.botsApply, race.botsNow = mod.joined, mod.left, mod.apply, mod.snapshot
+end)()
+
+-- ===========================================================================
 -- THE SERVER CONSOLE: `prm help` and the rest, typed where the server runs
 -- (console.lua). Its commands are the Admin panel's own handlers.
 -- ===========================================================================
@@ -8721,6 +8755,7 @@ function RM_onPlayerJoin(pid)
   if race.phase ~= 'waiting' and race.carOut(rec) and not rec.spectating then
     rec.leftOff = true
   end
+  if rec.bot and race.botJoined then race.botJoined(rec) end
   -- Guarded: a roster fault must not cost the player their join.
   local okRoster, rosterErr = pcall(roster.onJoin, rec)
   if not okRoster then print('[PhoenixRM] Roster on join failed: ' .. tostring(rosterErr)) end
@@ -8767,6 +8802,7 @@ end
 function RM_onPlayerDisconnect(pid)
   pid = pidKey(pid)
   if not pid then return end
+  if race.botLeft then race.botLeft(pid) end
   -- Session ids are reused: the next holder must not inherit admin rights.
   local wasAdmin = authenticatedPlayers[pid] ~= nil
   authenticatedPlayers[pid] = nil
@@ -8848,6 +8884,7 @@ function onInit()
   -- Before anything broadcasts, or the defaults would be written over them.
   if race.rulesWarm then race.rulesWarm() end
   if race.looksWarm then race.looksWarm() end
+  if race.botsWarm then race.botsWarm() end
   MP.RegisterEvent('RM_Login',            'RM_onLogin')
   MP.RegisterEvent('RM_Logout',           'RM_onLogout')
   MP.RegisterEvent('RM_ChangePassword',   'RM_onChangePassword')
@@ -9074,6 +9111,11 @@ function onInit()
   -- Event loops (loop.lua). RM_LoopTick is its timer.
   MP.RegisterEvent('RM_Loop',             'RM_onLoop')
   MP.RegisterEvent('RM_LoopTick',         'RM_LoopTick')
+  -- AI drivers (bots.lua). RM_BotsTick is its timer.
+  MP.RegisterEvent('RM_BotsSet',          'RM_onBotsSet')
+  MP.RegisterEvent('RM_BotsRequest',      'RM_onBotsRequest')
+  MP.RegisterEvent('RM_BotFailed',        'RM_onBotFailed')
+  MP.RegisterEvent('RM_BotsTick',         'RM_BotsTick')
   -- Saved overlay looks (looks.lua).
   MP.RegisterEvent('RM_Looks',            'RM_onLooks')
   -- Cup / series points (see the CUP section).

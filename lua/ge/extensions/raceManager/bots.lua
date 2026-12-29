@@ -1,0 +1,685 @@
+-- Phoenix Race Manager: AI DRIVERS, client side. Each is a player of its own to the
+-- server (server/RaceManager/bots.lua), and this PC runs their cars: puts them on
+-- their slots, times them through the gates, and tells each car's own driver
+-- (lua/vehicle/extensions/raceManager/racer.lua) where to go and how fast.
+--
+-- ONLY ON PHOENIXMP, which lets a PC speak for a second player: the PhoenixMPBots
+-- table, there while we are on such a server. Anywhere else this file does nothing.
+--
+-- An AI driver keeps every rule a person's client keeps, by the same gate test and
+-- the same reports, so the server cannot tell the two apart and need not.
+
+local Line = require('raceManager/racingline')
+
+local D = {}
+local host
+local link              -- PhoenixMPBots, once bound
+local bots = {}         -- [pid] = one AI driver
+local state = {}        -- the last RM_Update, whole
+local rows = {}         -- its driver rows by id
+local lines = { at = -math.huge }  -- worked out for the track on screen
+local clock, phase = 0, 'waiting'
+
+local LAP_AGAIN  = 2.0   -- seconds: a line crossed twice within this is one crossing
+local REPORT     = 0.3   -- seconds between progress reports
+local THINK      = 0.1   -- seconds between orders
+local SPAWN_GAP  = 0.7   -- seconds between cars being made
+local STUCK      = 14    -- seconds going nowhere before being put back
+local FLIPPED    = 4     -- seconds on its roof before that
+local GHOST_FOR  = 4     -- seconds a car put back is a ghost, at least
+local STAND      = 6     -- seconds a stop takes, whatever else it is for
+local COOL_SPEED = 12    -- m/s after the flag
+
+function D.init(h) host = h end
+
+local function warn(text) host.log('W', 'raceManager', 'AI drivers: ' .. text) end
+local function veh(b) return b.vid and host.getVehicle(b.vid) or nil end
+local function send(b, name, t) link.send(b.pid, name, t and host.encode(t) or '') end
+local function lua(b, code)
+  local v = veh(b)
+  if v then v:queueLuaCommand(code) end
+end
+local function order(b, call)
+  lua(b, "extensions.load('raceManager_racer') raceManager_racer." .. call)
+end
+
+-- Their own dice, so a field does not move as one, and a replay of a test does.
+local function dice(b)
+  b.seedNow = (b.seedNow * 16807 + 11) % 2147483647
+  return b.seedNow / 2147483647
+end
+
+-- ---------------------------------------------------------------------------
+-- The lines
+-- ---------------------------------------------------------------------------
+local function gates(list)
+  local out = {}
+  for i, g in ipairs(list or {}) do
+    out[i] = { x = g.x, y = g.y, z = g.z, hx = g.hx, hy = g.hy, width = (host.gateDims(g)) }
+  end
+  return out
+end
+
+local function closed() return not host.track().pointToPoint end
+
+local function mainLine()
+  if lines.main == nil then
+    local track = host.track()
+    lines.main = #track.route > 0 and Line.course({
+      gates = gates(track.route), outline = host.outline(), closed = closed(),
+      road = tonumber(state.bots and state.bots.road) or nil, start = track.startPositions[1], ground = host.ground,
+    }) or false
+    if not lines.main then warn('no line could be worked out for this track') end
+  end
+  return lines.main
+end
+
+local function recorded(kind)
+  for _, p in ipairs(host.paths() or {}) do
+    if p.kind == kind then return p.points end
+  end
+end
+
+-- Does a way round take in every checkpoint? A pit lane that leaves one out costs a
+-- person the lap as well.
+local function leavesOut(flat)
+  local route = host.track().route
+  local n = math.floor(#flat / 5)
+  local seen = {}
+  local a = { x = flat[(n - 1) * 5 + 1], y = flat[(n - 1) * 5 + 2], z = flat[(n - 1) * 5 + 3] }
+  for i = 0, n - 1 do
+    local b = { x = flat[i * 5 + 1], y = flat[i * 5 + 2], z = flat[i * 5 + 3] }
+    for k = 1, #route do
+      if not seen[k] and host.crossedAt(k, a, b) then seen[k] = true end
+    end
+    a = b
+  end
+  for k = 1, #route do if not seen[k] then return k end end
+end
+
+-- The lap by way of a stall, or of the joker section: { flat, from, to, leaves, joins }.
+local function other(name, t)
+  if lines[name] == nil then
+    local main = mainLine()
+    t.closed, t.ground = closed(), host.ground
+    local flat, part
+    if main then flat, part = Line.detour(main, t) end
+    local out = flat and leavesOut(flat)
+    lines[name] = flat and not out and { flat = flat, part = part } or false
+    if not flat then warn('no way could be worked out for ' .. name)
+    elseif out then warn('not used: ' .. name .. ' goes around checkpoint ' .. out .. '. Make that gate wide enough for both.') end
+  end
+  return lines[name]
+end
+local function pitLine(stall)
+  local track = host.track()
+  local s = track.pitRoute[stall]
+  if not s or not closed() then return false end
+  local lane = {}
+  if track.pitEntry[1] and track.pitExit[1] then lane = gates({ track.pitEntry[1], track.pitExit[1] }) end
+  return other('pit ' .. stall, { path = recorded('pit'), gates = lane, stop = s })
+end
+local function jokerLine()
+  local track = host.track()
+  if #track.jokerRoute == 0 or not closed() then return false end
+  return other('joker', { path = recorded('joker'), gates = gates(track.jokerRoute) })
+end
+
+local function use(b, name, l)
+  if b.line == name then return end
+  local flat = l and l.flat or mainLine()
+  if not flat then return end
+  b.line, b.part, b.flat, b.at = name, l and l.part or nil, flat, nil
+  b.told = nil
+  local text = '{' .. table.concat(flat, ',') .. '}'
+  local loop = closed() and 'true' or 'false'
+  if b.driving then
+    order(b, 'reline(' .. text .. ',' .. loop .. ')')
+  else
+    b.driving = true
+    order(b, string.format('follow(%s,{closed=%s,go=false,skill=%.3f,nerve=%.3f,seed=%d})', text, loop, b.skill, b.nerve, b.pid))
+  end
+end
+
+-- ---------------------------------------------------------------------------
+-- Their cars
+-- ---------------------------------------------------------------------------
+local function clearAt(x, y, but)
+  for _, v in ipairs(host.vehicles()) do
+    if v:getID() ~= but then
+      local p = v:getPosition()
+      if (p.x - x) ^ 2 + (p.y - y) ^ 2 < 25 then return false end
+    end
+  end
+  return true
+end
+
+-- Where a car waits until there is a grid: the back of the grid, else a stall, else
+-- behind whoever is at this PC.
+local function parking()
+  local track = host.track()
+  for i = #track.startPositions, 1, -1 do
+    local s = track.startPositions[i]
+    if clearAt(s.x, s.y) then return s end
+  end
+  for _, s in ipairs(track.pitRoute) do
+    if clearAt(s.x, s.y) then return s end
+  end
+  local me = host.ownVehicle()
+  if not me then return nil end
+  local p, d = me:getPosition(), me:getDirectionVector()
+  for i = 1, 40 do
+    local x, y = p.x - d.x * 9 * i, p.y - d.y * 9 * i
+    if clearAt(x, y) then return { x = x, y = y, z = (host.ground(x, y, p.z + 1) or p.z) + 0.5, hx = d.x, hy = d.y } end
+  end
+end
+
+local function make(b)
+  local s = parking()
+  if not s then return end
+  local vid, why = link.spawn(b.pid, b.car, s.x, s.y, s.z, s.hx or 0, s.hy or 1)
+  if vid then
+    b.vid, b.driving, b.line, b.lost = vid, nil, nil, 0
+    host.log('I', 'raceManager', 'AI driver ' .. b.name .. ': car ' .. tostring(vid))
+    -- The grid may have formed while it was being made.
+    if b.slot then b.place = clock + 0.5 end
+  else
+    b.fails = (b.fails or 0) + 1
+    warn(b.name .. ' has no car: ' .. tostring(why))
+    if b.fails == 3 then send(b, 'RM_BotFailed', { why = tostring(why) }) end
+  end
+end
+
+local function ghost(b, on)
+  if b.ghosted == on then return end
+  b.ghosted = on
+  host.ghost(b.vid, 'bot', on)
+end
+
+-- Onto a spot, standing. `reset`: put back during a session, which costs what a
+-- person's reset costs.
+local function put(b, s, reset)
+  local v = veh(b)
+  if not v then return end
+  ghost(b, true)
+  b.solidAt = clock + (reset and GHOST_FOR or 2)
+  local rot = host.headingRot(s.hx or 0, s.hy or 1)
+  v:setPositionRotation(s.x, s.y, host.carZ(s, v), rot.x, rot.y, rot.z, rot.w)
+  b.prev, b.anchor, b.flat3, b.at = nil, nil, nil, nil
+  b.told = nil
+  if reset then
+    send(b, 'RM_VehicleReset')
+    send(b, 'RM_GhostStart', { duration = GHOST_FOR })
+    b.ghostSent = true
+  end
+end
+
+local function slotOf(b)
+  local track = host.track()
+  local list = b.fromPits and track.pitRoute or track.startPositions
+  return b.slot and list[b.slot]
+end
+
+-- ---------------------------------------------------------------------------
+-- Laps
+-- ---------------------------------------------------------------------------
+local function running() return phase == 'racing' or phase == 'qualifying' end
+local function outLap(b) return state.qualiOutLap == true and b.lap <= 1 end
+
+local function lapsToRun()
+  if host.track().pointToPoint then return 1 end
+  return host.lapTarget()
+end
+
+-- What this driver means to do in this race.
+local function plan(b)
+  b.pitLaps, b.jokerLap = {}, nil
+  local n = lapsToRun() or 0
+  local r = state.pitStopRule
+  local need = type(r) == 'table' and r.active and math.floor(tonumber(r.required) or 0) or 0
+  for i = 1, need do
+    local at = n > 0 and n * (i - 0.5 + (dice(b) - 0.5) * 0.7) / need or i * 4
+    b.pitLaps[i] = math.max(2, math.floor(at + 0.5))
+    if n > 2 then b.pitLaps[i] = math.min(b.pitLaps[i], n - 1) end
+  end
+  if state.jokerEnabled and phase == 'racing' then
+    local first = state.jokerLap1 and 1 or 2
+    local last = math.max(n > 0 and n - 1 or 6, first)
+    b.jokerLap = first + math.floor(dice(b) * (last - first + 0.999))
+  end
+end
+
+local function start(b)
+  b.lap, b.armed, b.jokerAt, b.jokerRuns = 1, 1, 1, 0
+  b.lapStart, b.timing, b.prev, b.report = clock, false, nil, 0
+  b.stop, b.inLane, b.anchor = nil, b.fromPits == true, nil
+  -- Nobody reacts at once, a good driver sooner.
+  b.goAt = clock + 0.12 + (1 - b.skill) * 0.3 + dice(b) * 0.2
+  plan(b)
+end
+
+local function progress(b, pos)
+  local route = host.track().route
+  local out = outLap(b)
+  local wp = out and route[#route] or host.nearestAt(b.armed, pos)
+  if not wp then return end
+  local dx, dy, dz = pos.x - wp.x, pos.y - wp.y, pos.z - wp.z
+  local t = { lap = b.lap, cp = b.armed - 1, dist = math.sqrt(dx * dx + dy * dy + dz * dz) }
+  if out or b.armed >= #route then
+    t.toLine = host.metersTo(wp, pos)
+    -- The run to a green is watched closely.
+    if b.armed >= #route and (state.pacing or state.restartPending) and t.toLine <= 50 then b.report = 0.05 end
+  end
+  local track = host.track()
+  if #track.pitEntry > 0 and #track.pitExit > 0 then t.pit = b.inLane == true end
+  send(b, 'RM_Progress', t)
+end
+
+local function lapDone(b)
+  local t = clock - b.lapStart
+  if b.timing and t < LAP_AGAIN then return end
+  send(b, 'RM_Lap', { lapTime = t })
+  b.lap, b.lapStart, b.timing = b.lap + 1, clock, true
+end
+
+-- Put back onto the line where it is now, or short of the gate it missed.
+local function recover(b, why, gate)
+  local main = mainLine()
+  local v = veh(b)
+  if not main or not v then return end
+  local most = tonumber(state.maxResets) or -1
+  local row = rows[b.pid]
+  if most >= 0 and row and (row.resets or 0) >= most then
+    host.log('I', 'raceManager', b.name .. ' retires: ' .. why .. ', and no resets left')
+    b.gone = true
+    return send(b, 'RM_Retire')
+  end
+  use(b, 'main')
+  local p = gate or v:getPosition()
+  local n = math.floor(#main / 5)
+  local at = Line.near(main, p.x, p.y)
+  if gate then at = at - 7 end
+  local function point(i)
+    i = closed() and (i - 1) % n + 1 or math.max(1, math.min(i, n))
+    local o = (i - 1) * 5
+    return main[o + 1], main[o + 2], main[o + 3]
+  end
+  local x, y, z = point(at)
+  local x2, y2 = point(at + 2)
+  local len = math.max(math.sqrt((x2 - x) ^ 2 + (y2 - y) ^ 2), 1e-6)
+  put(b, { x = x, y = y, z = z + 0.3, hx = (x2 - x) / len, hy = (y2 - y) / len }, true)
+  b.goAt, b.stop = clock + 1.5, nil
+  host.log('I', 'raceManager', b.name .. ' put back on track: ' .. why)
+end
+
+local function throughGates(b, pos)
+  local track = host.track()
+  local route = track.route
+  local from = b.prev
+  b.prev = { x = pos.x, y = pos.y, z = pos.z }
+  if not from or #route == 0 then return end
+  if (from.x - pos.x) ^ 2 + (from.y - pos.y) ^ 2 > 40 ^ 2 then return end   -- moved, not driven
+  for _, g in ipairs(track.pitEntry) do if host.crosses(g, from, pos) then b.inLane = true end end
+  for _, g in ipairs(track.pitExit) do if host.crosses(g, from, pos) then b.inLane = false end end
+  if state.jokerEnabled and phase == 'racing' and track.jokerRoute[b.jokerAt] and host.crosses(track.jokerRoute[b.jokerAt], from, pos) then
+    b.jokerAt = b.jokerAt + 1
+    if b.jokerAt > #track.jokerRoute then
+      b.jokerAt, b.jokerRuns = 1, b.jokerRuns + 1
+      send(b, 'RM_JokerLap', { lap = math.max(b.lap - (state.paceLap and 1 or 0), 1) })
+    end
+  end
+  if host.crossedAt(b.armed, from, pos) then
+    if b.armed >= #route then
+      lapDone(b)
+      b.armed = 1
+    else
+      b.armed = b.armed + 1
+    end
+    b.report = 0
+  elseif b.armed < #route and host.crossedForwardAt(b.armed + 1, from, pos) then
+    recover(b, 'missed a checkpoint', route[b.armed])
+  end
+end
+
+-- ---------------------------------------------------------------------------
+-- What to do next
+-- ---------------------------------------------------------------------------
+local function pitReason(b, row)
+  local track = host.track()
+  if #track.pitRoute == 0 or not closed() then return nil end
+  if row.blackFlag then return 'black' end
+  local due = b.pitLaps and b.pitLaps[(row.pitCounted or 0) + 1]
+  if due and b.lap >= due and phase == 'racing' and not state.pacing then return 'stop' end
+end
+
+local function stallFor(b, row)
+  local n = #host.track().pitRoute
+  local s = tonumber(row.pitStall)
+  if s and s >= 1 and s <= n then return math.floor(s) end
+  -- Somebody in it: the next one along.
+  local want = b.pid % n
+  for i = 0, n - 1 do
+    local k = (want + i) % n + 1
+    local g = host.track().pitRoute[k]
+    if clearAt(g.x, g.y, b.vid) then return k end
+  end
+  return want + 1
+end
+
+-- Not on the stretch the other way round leaves out, nor just before it.
+local function clearOf(b, l)
+  if b.line ~= 'main' or not b.at then return false end
+  local n = l.part.n
+  local ahead = (l.part.leaves - b.at) % n
+  local whole = (l.part.joins - l.part.leaves) % n
+  return ahead > 6 and ahead < n - whole - 2
+end
+
+local function pitStop(b, row, v, pos, o)
+  local s = b.stop
+  if not s then
+    local why = pitReason(b, row)
+    if not why or b.line ~= 'main' then return end
+    local k = stallFor(b, row)
+    local l = pitLine(k)
+    if not l then b.pitLaps = {} return end
+    if clearOf(b, l) then
+      b.stop = { stall = k, why = why, at = 'in' }
+      use(b, 'pit ' .. k, l)
+    end
+    return
+  end
+  local g = host.track().pitRoute[s.stall]
+  if not g then b.stop = nil return end
+  -- Slow by the time the lane begins, and all along it.
+  local ps = state.pitSpeed
+  if type(ps) == 'table' and tonumber(ps.v) then
+    local lane = host.pitMps() * 0.96
+    local entry = host.track().pitEntry[1]
+    local most = o.limit or math.huge
+    if b.inLane then
+      o.limit = math.min(most, lane)
+    elseif entry and s.at == 'in' then
+      local d = math.sqrt((entry.x - pos.x) ^ 2 + (entry.y - pos.y) ^ 2)
+      if d < 250 then o.limit = math.min(most, math.sqrt(lane * lane + 2 * 4.5 * math.max(d - 6, 0))) end
+    end
+  end
+  if s.at == 'in' then
+    o.halt = g
+    local vel = v:getVelocity()
+    if host.inStall(g, pos) and vel.x * vel.x + vel.y * vel.y < 0.25 then
+      s.at = 'stopped'
+      local black = tonumber(row.blackFlag)
+      s.till = clock + math.max(STAND + dice(b) * 2, black or 0) + 0.3
+      s.black = black
+      send(b, 'RM_PitStop', { stall = s.stall, serving = 0, black = black, fuel = true })
+    end
+  elseif s.at == 'stopped' then
+    o.halt = g
+    if clock >= s.till then
+      s.at = 'out'
+      if s.black then send(b, 'RM_PenaltyServed', { seconds = 0, black = true }) end
+    end
+  elseif b.at and b.part and (b.at < b.part.from - 1 or b.at > b.part.to + 1) then
+    -- Back on the lap: that was the stop.
+    b.stop = nil
+    use(b, 'main')
+  end
+end
+
+local function joker(b, row)
+  if b.line == 'joker' then
+    if b.at and b.jokerRuns >= (row.jokerDue or 1) and (b.at < b.part.from - 1 or b.at > b.part.to + 1) then use(b, 'main') end
+    return
+  end
+  if not b.jokerLap or b.stop or b.lap < b.jokerLap + (state.paceLap and 1 or 0) then return end
+  if b.jokerRuns >= (row.jokerDue or 1) or not state.jokerEnabled or state.pacing or state.caution then return end
+  local l = jokerLine()
+  if not l then b.jokerLap = nil return end
+  if clearOf(b, l) then use(b, 'joker', l) end
+end
+
+local function think(b, v, pos)
+  local row = rows[b.pid] or {}
+  local o = { go = true, limit = false, aside = false, calm = false, halt = false }
+  if b.flat then b.at = Line.near(b.flat, pos.x, pos.y, b.at) end
+  -- The server knows which lap this is: a lap given or taken arrives on the row.
+  local lap = tonumber(row.currentLap)
+  if lap and lap ~= b.lap then
+    b.lapOff = (b.lapOff or 0) + THINK
+    if b.lapOff > 2 then b.lap, b.lapOff = lap, 0 end
+  else
+    b.lapOff = 0
+  end
+  if clock < (b.goAt or 0) or state.flag == 'red' then o.go = false end
+  local held = state.cautionSpeed or {}
+  local mps = host.limitMps()
+  local locked = state.caution and row.cautionDown ~= nil
+  if state.pacing then
+    o.calm = true
+    o.limit = (held.only and not row.inPack) and mps * 1.15 or mps * 0.97
+  elseif locked or state.restartPending then
+    o.calm = true
+    o.limit = (held.leader and not row.inPack) and mps * 1.4 or mps * 0.97
+    if type(row.ucPassed) == 'table' and next(row.ucPassed) ~= nil then
+      o.limit, o.aside = mps * 0.6, 3
+    end
+  elseif row.blue then
+    o.aside = 2.5
+  end
+  pitStop(b, row, v, pos, o)
+  joker(b, row)
+  return o
+end
+
+local function tell(b, o)
+  local text = string.format('tell({go=%s,limit=%s,aside=%s,calm=%s,halt=%s})', tostring(o.go),
+    o.limit and string.format('%.1f', o.limit) or 'false', o.aside and string.format('%.1f', o.aside) or 'false',
+    tostring(o.calm), o.halt and string.format('{%.2f,%.2f}', o.halt.x, o.halt.y) or 'false')
+  if text == b.told then return end
+  b.told = text
+  order(b, text)
+end
+local STAY = { go = false, limit = false, aside = false, calm = false, halt = false }
+
+-- Going nowhere, or on its roof.
+local function trouble(b, v, pos, o, dt)
+  if not o.go or o.halt then b.anchor, b.flat3 = nil, nil return end
+  local a = b.anchor
+  if not a or (a.x - pos.x) ^ 2 + (a.y - pos.y) ^ 2 > 16 then
+    b.anchor = { x = pos.x, y = pos.y, at = clock }
+  elseif clock - a.at > STUCK then
+    return recover(b, 'stuck')
+  end
+  local up = v:getDirectionVectorUp()
+  if up and up.z < 0.25 then
+    b.flat3 = (b.flat3 or 0) + dt
+    if b.flat3 > FLIPPED then return recover(b, 'on its roof') end
+  else
+    b.flat3 = nil
+  end
+end
+
+local function drive(b, v, dt)
+  local pos = v:getPosition()
+  if b.place and clock >= b.place then
+    b.place = nil
+    local s = slotOf(b)
+    if s then
+      put(b, s)
+      use(b, 'main')
+      tell(b, STAY)
+    end
+  end
+  if b.solidAt and clock >= b.solidAt and (clearAt(pos.x, pos.y, b.vid) or clock > b.solidAt + 8) then
+    b.solidAt = nil
+    ghost(b, false)
+    if b.ghostSent then b.ghostSent = nil send(b, 'RM_GhostEnd') end
+  end
+  if not running() or not b.slot then
+    if b.driving then tell(b, STAY) end
+    return
+  end
+  if b.out or b.gone then
+    -- Home, or out of it: a slow lap back, then stand. A ghost to everybody.
+    b.outAt = b.outAt or clock
+    local roll = b.out and clock - b.outAt < 25
+    return tell(b, { go = roll, limit = COOL_SPEED, aside = 3, calm = true, halt = false })
+  end
+  throughGates(b, pos)
+  b.report = b.report - dt
+  if b.report <= 0 then
+    b.report = REPORT
+    progress(b, pos)
+  end
+  b.wait = (b.wait or 0) - dt
+  if b.wait <= 0 then
+    b.wait = THINK
+    local o = think(b, v, pos)
+    tell(b, o)
+    b.orders = o
+  end
+  if b.orders then trouble(b, v, pos, b.orders, dt) end
+end
+
+-- ---------------------------------------------------------------------------
+-- From the server
+-- ---------------------------------------------------------------------------
+local on = {}
+
+-- Who they are and what they drive. Again: a changed skill.
+function on.RM_BotSet(b, t)
+  b.name = tostring(t.name or 'AI')
+  b.skill = math.max(0, math.min(tonumber(t.skill) or 0.7, 1))
+  b.nerve = math.max(0, math.min(tonumber(t.nerve) or 0.5, 1))
+  b.car = type(t.car) == 'table' and t.car or b.car or { model = 'covet' }
+  if b.driving then order(b, string.format('tell({skill=%.3f,nerve=%.3f})', b.skill, b.nerve)) end
+end
+
+function on.RM_GridAssign(b, t)
+  local slot = tonumber(t.slot)
+  b.slot, b.fromPits = slot and math.floor(slot) or nil, t.grid == 'pits'
+  b.out, b.gone, b.outAt, b.stop = nil, nil, nil, nil
+  if not b.slot then return end
+  -- A grid forming works the lines out afresh: the track may have been edited.
+  if clock - lines.at > 5 then lines = { at = clock } end
+  b.line = nil
+  b.place = clock + 0.12 * math.min(tonumber(t.order) or 1, 20)
+end
+
+function on.RM_HoldCorrect(b, t)
+  if tonumber(t.x) and tonumber(t.y) and tonumber(t.z) then put(b, t) end
+end
+function on.RM_ForceSpectate(b) b.out, b.outAt = true, clock end
+function on.RM_ReleaseSpectate(b) b.out, b.outAt = nil, nil end
+function on.RM_LapCredit(b, t)
+  local lap = tonumber(t.lap)
+  if lap and lap > 0 then b.lap = math.floor(lap) end
+end
+
+local function event(pid, name, data)
+  local f = on[name]
+  if not f then return end
+  local ok, t = pcall(host.decode, data)
+  t = ok and type(t) == 'table' and t or {}
+  local b = bots[pid]
+  if not b then
+    if name ~= 'RM_BotSet' then return end
+    b = { pid = pid, seedNow = 7919 * (pid + 3), spawnAt = clock, skill = 0.7, nerve = 0.5, lap = 1, armed = 1, report = 0 }
+    bots[pid] = b
+  end
+  f(b, t)
+end
+
+-- Every RM_Update, before anything here reads it.
+function D.botsState(data)
+  state = data
+  rows = {}
+  if type(data.drivers) == 'table' then
+    for _, d in pairs(data.drivers) do
+      if type(d) == 'table' and d.id ~= nil then rows[tonumber(d.id) or d.id] = d end
+    end
+  end
+  local now = data.phase or 'waiting'
+  if now == phase then return end
+  phase = now
+  for _, b in pairs(bots) do
+    if running() and b.slot then
+      start(b)
+    elseif not running() then
+      b.stop, b.out, b.gone, b.outAt = nil, nil, nil, nil
+      if now == 'waiting' or now == 'finished' then b.slot = nil end
+    end
+  end
+end
+
+-- What this PC is running, for the panel and the tests.
+function D.botsList()
+  local list = {}
+  for pid, b in pairs(bots) do
+    list[#list + 1] = { pid = pid, name = b.name, vid = b.vid, slot = b.slot, lap = b.lap, cp = b.armed,
+      line = b.line, stop = b.stop and b.stop.at, out = b.out or b.gone or false }
+  end
+  table.sort(list, function (x, y) return x.pid < y.pid end)
+  return list
+end
+
+-- ---------------------------------------------------------------------------
+-- The panel
+-- ---------------------------------------------------------------------------
+function D.onBots(raw)
+  local ok, t = pcall(host.decode, raw)
+  if ok and type(t) == 'table' then host.ui('RaceManagerBots', t) end
+end
+
+function D.botsRequest() host.server('RM_BotsRequest', '') end
+
+-- What the panel's Apply sends. `withMine`: the car at this PC goes along.
+function D.botsApply(t, withMine)
+  if type(t) ~= 'table' then return end
+  if withMine then
+    local v = host.ownVehicle()
+    t.spec = v and link and link.describe(v:getID()) or nil
+    t.label = t.spec and t.spec.model or nil
+    if not t.spec then host.say('Get in the car the AI drivers should have first') return end
+  end
+  host.server('RM_BotsSet', host.encode(t))
+end
+
+local nextSpawn = 0
+function D.botsUpdate(dt)
+  clock = clock + dt
+  local now = rawget(_G, 'PhoenixMPBots')
+  if now ~= link then
+    link, bots, phase = now, {}, 'waiting'
+    if link then link.on(event) end
+  end
+  if not link or next(bots) == nil then return end
+  for pid, b in pairs(bots) do
+    local v = veh(b)
+    if v then
+      b.lost = 0
+      local ok, err = pcall(drive, b, v, dt)
+      if not ok and b.err ~= err then
+        b.err = err
+        host.log('E', 'raceManager', 'AI driver ' .. b.name .. ': ' .. tostring(err))
+      end
+    elseif b.vid then
+      -- Its car went. With the driver, or on its own?
+      b.lost = (b.lost or 0) + dt
+      if b.lost > 2 then
+        if rows[pid] and not rows[pid].away and (b.fails or 0) < 3 then
+          b.vid, b.spawnAt = nil, clock
+        else
+          bots[pid] = nil
+        end
+      end
+    elseif b.car and clock >= nextSpawn and clock >= b.spawnAt and (b.fails or 0) < 3 then
+      nextSpawn = clock + SPAWN_GAP
+      make(b)
+      if not b.vid then b.spawnAt = clock + 3 end
+    end
+  end
+end
+
+return D

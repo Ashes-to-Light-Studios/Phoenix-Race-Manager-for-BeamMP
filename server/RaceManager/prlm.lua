@@ -255,7 +255,11 @@ end
 
 function M.build.race(data)
   local r = host.race
-  local final = host.raceClassification()
+  local final = {}
+  -- The league scores people: placed among themselves, without the AI drivers.
+  for _, rec in ipairs(host.raceClassification()) do
+    if not rec.bot then final[#final + 1] = rec end
+  end
   if #final == 0 then return nil end
   local pace = r.racePaceLapRun and 1 or 0
   local function lapsRun(rec)

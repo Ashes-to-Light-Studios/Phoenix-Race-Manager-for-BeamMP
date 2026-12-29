@@ -2,12 +2,14 @@
 -- without one, from the gates. No game in here: tests/racer_test.lua runs all of it.
 --
 --   build(points, closed)   points: { x, y, z, left, right }, meters of room each side
+--   course(t)               the same from a track: its recorded lap, else its gates
+--   detour(flat, t)         that line with a pit lane or a joker section in it
 --
 -- The answer is flat: x, y, z, room left, room right for each point, every STEP
 -- meters, as raceManager/racer.lua (vehicle side) wants it.
 
 local D = {}
-local min, max, sqrt, floor = math.min, math.max, math.sqrt, math.floor
+local min, max, sqrt, floor, abs = math.min, math.max, math.sqrt, math.floor, math.abs
 local STEP = 3
 
 local function clamp(v, lo, hi) return v < lo and lo or v > hi and hi or v end
@@ -133,13 +135,7 @@ local function straighten(p, closed, margin)
   return out
 end
 
--- `sparse`: gates, joined by a curve. Otherwise points close together, from a drive.
-function D.build(points, closed, sparse)
-  if #points < 2 then return nil end
-  local p = sparse and spline(points, closed) or points
-  p = resample(p, closed, STEP)
-  p = straighten(p, closed, 2)
-  p = resample(p, closed, STEP)
+local function flatten(p)
   local flat = {}
   for _, q in ipairs(p) do
     for _, k in ipairs({ 'x', 'y', 'z', 'left', 'right' }) do
@@ -147,6 +143,216 @@ function D.build(points, closed, sparse)
     end
   end
   return flat
+end
+
+-- `sparse`: gates, joined by a curve. Otherwise points close together, from a drive.
+function D.build(points, closed, sparse)
+  if #points < 2 then return nil end
+  local p = sparse and spline(points, closed) or points
+  p = resample(p, closed, STEP)
+  p = straighten(p, closed, 2)
+  return flatten((resample(p, closed, STEP)))
+end
+
+-- ---------------------------------------------------------------------------
+-- A track
+-- ---------------------------------------------------------------------------
+local function each(flat)
+  local p = {}
+  for i = 1, floor(#flat / 5) do
+    local o = (i - 1) * 5
+    p[i] = { x = flat[o + 1], y = flat[o + 2], z = flat[o + 3], left = flat[o + 4], right = flat[o + 5] }
+  end
+  return p
+end
+
+local function nearest(p, x, y, from, to)
+  local best, at = math.huge, 1
+  for i = from or 1, to or #p do
+    local dx, dy = p[i].x - x, p[i].y - y
+    local d = dx * dx + dy * dy
+    if d < best then best, at = d, i end
+  end
+  return at, sqrt(best)
+end
+
+-- The point of a flat line nearest to a place, and how far that is. `from`: where it
+-- was last time, for a car that is on its way along it.
+function D.near(flat, x, y, from)
+  local n = floor(#flat / 5)
+  local best, at = math.huge, 1
+  local function look(i)
+    local o = (i - 1) * 5
+    local dx, dy = flat[o + 1] - x, flat[o + 2] - y
+    local d = dx * dx + dy * dy
+    if d < best then best, at = d, i end
+  end
+  if from then
+    for q = from - 8, from + 40 do look((q - 1) % n + 1) end
+    if best < 900 then return at, sqrt(best) end
+  end
+  for i = 1, n do look(i) end
+  return at, sqrt(best)
+end
+
+-- t: gates (the line last; x, y, z, hx, hy, width), outline (a recorded lap, flat x, y),
+-- closed, road (meters wide, at most), start (a grid slot, for a sprint),
+-- ground(x, y, z) -> z.
+function D.course(t)
+  local gates, half = t.gates, (t.road or 11) * 0.5
+  local function room(g) return min((tonumber(g.width) or t.road or 11) * 0.5, half) end
+  local p, sparse = {}, true
+  if t.outline and #t.outline >= 8 then
+    sparse = false
+    for i = 1, floor(#t.outline / 2) do
+      p[i] = { x = t.outline[i * 2 - 1], y = t.outline[i * 2], z = 0, left = half, right = half }
+    end
+    local a, b = p[1], p[#p]
+    if t.closed and #p > 3 and (a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 < 25 then p[#p] = nil end
+  else
+    for i, g in ipairs(gates) do
+      p[i] = { x = g.x, y = g.y, z = g.z or 0, hx = g.hx, hy = g.hy, left = room(g), right = room(g) }
+    end
+  end
+  if not t.closed then
+    -- Room to stop after the finish, and the way from the grid to the first gate.
+    local g, s = gates[#gates], t.start
+    local h = max(sqrt((g.hx or 0) ^ 2 + (g.hy or 0) ^ 2), 1e-6)
+    p[#p + 1] = { x = g.x + (g.hx or 0) / h * 90, y = g.y + (g.hy or 0) / h * 90, z = g.z or 0, left = 2, right = 2 }
+    if s then table.insert(p, 1, { x = s.x, y = s.y, z = s.z or 0, hx = s.hx, hy = s.hy, left = half, right = half }) end
+  end
+  if #p < 2 then return nil end
+  if sparse then p = spline(p, t.closed) end
+  p = resample(p, t.closed, STEP)
+  -- HEIGHT AND ROOM, from the gates: a recorded lap has neither.
+  if not sparse then
+    local at = {}
+    for _, g in ipairs(gates) do
+      local i, far = nearest(p, g.x, g.y)
+      if far < 60 then
+        at[#at + 1] = { i = i, z = g.z or 0 }
+        local h = max(sqrt((g.hx or 0) ^ 2 + (g.hy or 0) ^ 2), 1e-6)
+        local off = ((p[i].x - g.x) * (g.hy or 0) - (p[i].y - g.y) * (g.hx or 0)) / h
+        local wide = (tonumber(g.width) or t.road or 11) * 0.5
+        for q = i - 2, i + 2 do
+          local r = p[t.closed and (q - 1) % #p + 1 or clamp(q, 1, #p)]
+          r.left, r.right = clamp(wide + off, 0.5, r.left), clamp(wide - off, 0.5, r.right)
+        end
+      end
+    end
+    table.sort(at, function (a, b) return a.i < b.i end)
+    if #at > 0 then
+      local n = #p
+      for q = 1, #at do
+        local a, b = at[q], at[q + 1] or { i = at[1].i + n, z = t.closed and at[1].z or at[q].z }
+        for i = a.i, b.i - 1 do
+          p[(i - 1) % n + 1].z = a.z + (b.z - a.z) * (i - a.i) / max(b.i - a.i, 1)
+        end
+      end
+    end
+  end
+  if t.ground then
+    for _, q in ipairs(p) do q.z = t.ground(q.x, q.y, q.z) or q.z end
+  end
+  return D.build(p, t.closed)
+end
+
+-- A line with a way off it and back in: t.path (flat x, y: driven once) or t.gates
+-- (in order), and t.stop, a stall to call at on the way { x, y, hx, hy }.
+-- Answers the new line and its own part of it: from which point to the last, and
+-- the stretch of the old one it leaves out.
+local LEAD = 20
+function D.detour(flat, t)
+  local main = each(flat)
+  local n = #main
+  local own = {}
+  if t.path and #t.path >= 4 then
+    for i = 1, floor(#t.path / 2) do own[i] = { x = t.path[i * 2 - 1], y = t.path[i * 2], z = 0, left = 2.6, right = 2.6 } end
+    own = resample(own, false, STEP)
+    -- Only where it is somewhere else: the rest of the drive was the lap.
+    local a, b
+    for i, q in ipairs(own) do
+      local _, far = nearest(main, q.x, q.y)
+      if far > 4 then a, b = a or i, i end
+    end
+    if not a then return nil end
+    local cut = {}
+    for i = a, b do cut[#cut + 1] = own[i] end
+    own = cut
+  else
+    for i, g in ipairs(t.gates or {}) do own[i] = { x = g.x, y = g.y, z = g.z or 0, hx = g.hx, hy = g.hy, left = 2.6, right = 2.6 } end
+    if #own >= 2 then own = resample(spline(own, false), false, STEP) end
+  end
+  local s = t.stop
+  if #own < 2 then
+    if not s then return nil end
+    -- A stall and no lane to it: off the lap beside it, and back on after.
+    own = {}
+    local at = nearest(main, s.x, s.y)
+    for q = at - 14, at + 14 do
+      local r = main[(q - 1) % n + 1]
+      own[#own + 1] = { x = r.x, y = r.y, z = r.z, left = 2.6, right = 2.6 }
+    end
+  end
+  if s then
+    -- Into the stall and out of it again, straight while in it.
+    local h = max(sqrt((s.hx or 0) ^ 2 + (s.hy or 0) ^ 2), 1e-6)
+    local fx, fy = (s.hx or 0) / h, (s.hy or 0) / h
+    local at = nearest(own, s.x, s.y)
+    local off = (s.x - own[at].x) * fy - (s.y - own[at].y) * fx
+    local reach = clamp(8 + 2.5 * abs(off), 10, 24)
+    local first = own[1]
+    if (s.x - first.x) * fx + (s.y - first.y) * fy < reach then
+      -- The lane starts (or ends) at the stall: give it a run in.
+      table.insert(own, 1, { x = s.x - fx * reach * 1.5 - fy * off, y = s.y - fy * reach * 1.5 + fx * off, z = first.z, left = 2.6, right = 2.6 })
+    end
+    local last = own[#own]
+    if (last.x - s.x) * fx + (last.y - s.y) * fy < reach then
+      own[#own + 1] = { x = s.x + fx * reach * 1.5 - fy * off, y = s.y + fy * reach * 1.5 + fx * off, z = last.z, left = 2.6, right = 2.6 }
+    end
+    own = resample(own, false, 2)
+    for _, q in ipairs(own) do
+      local along = (q.x - s.x) * fx + (q.y - s.y) * fy
+      local side = (q.x - s.x) * fy - (q.y - s.y) * fx
+      if abs(along) < reach and abs(side) < 25 then
+        local f = clamp((reach - abs(along)) / (reach - 3), 0, 1)
+        f = f * f * (3 - 2 * f)
+        q.x, q.y = q.x - fy * side * f, q.y + fx * side * f
+        q.left, q.right = 2 + 0.6 * (1 - f), 2 + 0.6 * (1 - f)
+      end
+    end
+  end
+  local i, j = nearest(main, own[1].x, own[1].y), nearest(main, own[#own].x, own[#own].y)
+  local function get(q)
+    if t.closed then return main[(q - 1) % n + 1] end
+    return main[clamp(q, 1, n)]
+  end
+  local seg = {}
+  for q = i - LEAD, i - 3 do seg[#seg + 1] = get(q) end
+  for _, q in ipairs(own) do
+    q.z = q.z ~= 0 and q.z or get(i).z
+    seg[#seg + 1] = q
+  end
+  for q = j + 3, j + LEAD do seg[#seg + 1] = get(q) end
+  seg = resample(seg, false, 2.5)
+  seg = straighten(seg, false, 2)
+  if t.ground then
+    for _, q in ipairs(seg) do q.z = t.ground(q.x, q.y, q.z) or q.z end
+  end
+  local out = {}
+  if t.closed then
+    local len = (i - LEAD - (j + LEAD)) % n
+    for q = j + LEAD + 1, j + LEAD + len - 1 do out[#out + 1] = get(q) end
+  else
+    for q = 1, i - LEAD - 1 do out[#out + 1] = main[q] end
+  end
+  local from = #out + 1
+  for _, q in ipairs(seg) do out[#out + 1] = q end
+  local to = #out
+  if not t.closed then
+    for q = j + LEAD + 1, n do out[#out + 1] = main[q] end
+  end
+  return flatten(out), { from = from, to = to, leaves = i - LEAD, joins = j + LEAD, n = n }
 end
 
 -- The gates as points. A gate's width is how far apart its poles are; a road is seldom

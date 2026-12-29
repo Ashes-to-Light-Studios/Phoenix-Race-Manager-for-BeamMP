@@ -331,6 +331,8 @@ M.HELP = {
   { 'end',                'end the session' },
   { 'loops',              'the event loops saved for this map' },
   { 'loop NAME',          'start one (or: stop, skip, resume)' },
+  { 'ai 6',               'six AI drivers (a PhoenixMP server only; or: ai off)' },
+  { 'ai 6 60 90',         'the same, with skill from 60 to 90 percent' },
   { 'update',             'how to update PRM' },
 }
 
@@ -362,6 +364,21 @@ function CMD.status()
       loop.name, loop.n, loop.of, loop.track, loop.joined))
   end
   row(column('Players', 12) .. n .. ' connected, ' .. host.signedIn() .. ' signed in to run races')
+end
+
+function CMD.ai(rest)
+  local race = host.race
+  local s = race.botsNow and race.botsNow()
+  if not s or not s.can then return say('AI drivers need a PhoenixMP server.') end
+  local n, low, high = rest:match('^(%d+)%s*(%d*)%s*(%d*)$')
+  if rest:lower() == 'off' then n = '0' end
+  if n then
+    race.botsApply(nil, { count = tonumber(n), low = tonumber(low), high = tonumber(high) or tonumber(low) })
+    s = race.botsNow()
+  end
+  say(string.format('%d AI driver(s) wanted, %d here, skill %d to %d percent.', s.count, #s.drivers, s.low, s.high))
+  if s.problem then row(s.problem) end
+  for _, d in ipairs(s.drivers) do row(column(d.name, 24) .. d.skill .. '%, run by ' .. tostring(d.by)) end
 end
 
 function CMD.settings(rest)

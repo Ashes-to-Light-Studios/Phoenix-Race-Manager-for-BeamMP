@@ -6267,6 +6267,38 @@ do
   M.draftSync, M.draftUpdate, M.draftRestore = draft.sync, draft.update, draft.restore
 end
 
+-- AI drivers this PC runs, on a server that has them (bots.lua). Getters, as below.
+do
+  local bots = require('raceManager/bots')
+  bots.init({
+    track = function () return track end,
+    gateDims = gateDims, metersTo = track.metersTo, nearestAt = branch.nearestAt,
+    crossedAt = branch.crossedAt, crossedForwardAt = branch.crossedForwardAt,
+    crosses = function (wp, p0, p1) return (segmentCrossesGate(wp, p0, p1)) end,
+    inStall = pitstop.inside, headingRot = headingRot, carZ = hold.carZ, ground = groundAt,
+    limitMps = session.slow.limitMps, pitMps = session.slow.pitMps, lapTarget = effectiveLapTarget,
+    outline = function () return M.trackMapHeld(track.name) end,
+    paths = function () return M.trackMapHeldPaths(track.name) end,
+    ghost = function (vid, reason, on) ghost.reason(vid, reason, on) end,
+    ownVehicle = ownVehicle,
+    getVehicle = function (vid)
+      local ok, veh = pcall(getObjectByID, vid)
+      return ok and veh or nil
+    end,
+    vehicles = function ()
+      local ok, list = pcall(getAllVehicles)
+      return ok and type(list) == 'table' and list or {}
+    end,
+    encode = jsonEncode, decode = jsonDecode, log = log,
+    ui = function (name, t) guihooks.trigger(name, t) end,
+    server = function (name, data) if inMultiplayer() then TriggerServerEvent(name, data) end end,
+    say = function (text) guihooks.trigger('RaceManagerEditorMsg', { msg = text }) end,
+  })
+  for name, fn in pairs(bots) do
+    if name ~= 'init' then M[name] = fn end
+  end
+end
+
 -- The Mini-Map app's shape and cars, and the feed's, the same way. See
 -- trackmap.lua.
 do
@@ -6513,6 +6545,7 @@ function M.onUpdate(dt)
   -- The Mini-Map app and the feed's map: a scan five times a second while
   -- either wants one, else two comparisons.
   M.trackMapUpdate(dt)
+  M.botsUpdate(dt)          -- AI drivers this PC runs: one lookup while it runs none
   M.splashUpdate(dt)        -- the welcome splash, only while it is up
   M.feedUpdate(dt)          -- the broadcast feed: one comparison while it is off
   M.contactsUpdate(dt)      -- contacts between cars: two comparisons while it is off
@@ -7094,6 +7127,7 @@ local function onServerUpdate(rawData)
   if type(data.drivers) == 'table' then session.drivers = data.drivers end
   -- For the track map: team colors, and a map recorded for this track.
   M.trackMapState(data)
+  M.botsState(data)
   -- GET READY: the leader is on the run to the line and the green is coming.
   session.greenReady = data.greenReady == true
   -- The caution has its own notices too (see below).
@@ -8367,6 +8401,8 @@ local DISPATCH = {
   RM_Notice          = onNotice,
   -- A lap handed to this driver without a crossing (the caution's free pass).
   RM_LapCredit       = onLapCredit,
+  -- AI drivers: what was asked for and who is here (bots.lua), for the panel.
+  RM_Bots            = M.onBots,
   -- Cup / series points
   RM_CupUpdate       = onCupUpdate,
   -- A copy of a results file, for an admin who cannot reach the server's.

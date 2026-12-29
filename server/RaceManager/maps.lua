@@ -488,8 +488,11 @@ function M.tally()
   local v = M.vote
   local total, yes, no = 0, 0, 0
   for pid in pairs(MP.GetPlayers() or {}) do
-    total = total + 1
-    if v.yes[pid] then yes = yes + 1 elseif v.no[pid] then no = no + 1 end
+    -- An AI driver has no vote, so none to withhold either.
+    if not (MP.GetBotDriver and MP.GetBotDriver(pid)) then
+      total = total + 1
+      if v.yes[pid] then yes = yes + 1 elseif v.no[pid] then no = no + 1 end
+    end
   end
   local pct = tonumber(cfg('mapVotePercent', 60)) or 60
   local needed = math.max(1, math.ceil(total * pct / 100 - 1e-9))

@@ -143,11 +143,11 @@ end
 function M.setLine(d, L)
   d.line, d.i = L, nil
   M.profile(L, M.pace(d))
-  d.paced = d.grip
+  d.paced, d.fresh = d.grip, true
 end
 
 -- The grip a driver of this skill dares to use.
-function M.pace(d) return d.grip * (0.74 + 0.24 * d.skill) end
+function M.pace(d) return d.grip * (0.66 + 0.27 * d.skill) end
 
 -- Who is around, and what to do about it. `list`: { s, off, v, length, width } on
 -- the line. Sets d.want (where to be) and d.cap (how fast at most).
@@ -176,7 +176,7 @@ function M.traffic(d, list, s, v)
   if near then
     local o, gap = near.o, near.gap
     -- What we could do without them against what they do.
-    local faster = max(v, L.v[i] or v) - o.v
+    local faster = d.calm and -9 or max(v, L.v[i] or v) - o.v
     local room = near.apart + 0.9 - 0.5 * d.nerve
     local toLeft, toRight = o.off - room, o.off + room
     local side
@@ -232,7 +232,18 @@ function M.drive(d, c, dt)
   local i, t, off, far = M.locate(L, c.x, c.y, d.i)
   if far > 12 then i, t, off, far = M.locate(L, c.x, c.y) end
   d.i, d.t, d.at, d.s = i, t, off, L.s[i] + t
-  if not d.go then
+  -- A new line, or the start: from where the car is, not where the line would have it.
+  if d.fresh then
+    d.off, d.fresh = clamp(off, -6, 6), nil
+    if speed < 1 then d.u, d.held, d.trim = 0, 0, 0 end
+  end
+  -- A PLACE TO STOP AT, held until told otherwise. Passed by a little is there too.
+  local left
+  if d.halt then
+    left = M.gap(L, d.s, d.halt)
+    if left < -4 then left = nil end
+  end
+  if not d.go or (left and (left < 0.25 or (left < 1 and abs(v) < 0.4))) then
     d.still, d.tc = 0, 1
     return 0, 0, 1
   end
@@ -262,6 +273,9 @@ function M.drive(d, c, dt)
   local most = 1.1 * d.grip * G / max(speed * speed, 9)
   -- Sliding wide and too fast: give the tires back to the brakes.
   if d.slid > 0.1 and d.i and v > L.v[i] + 1.5 then most = most * 0.75 end
+  -- Into a corner too fast: some of the grip has to slow the car before it can turn.
+  local fast = abs(bent) > 0.004 and clamp((v / max(d.goal or L.v[i], 3) - 1.04) / 0.1, 0, 1) or 0
+  most = most * (1 - 0.35 * fast)
   k = clamp(k, -most, most)
 
   -- STEERING, by what this car's steering has turned out to do.
@@ -294,25 +308,33 @@ function M.drive(d, c, dt)
   -- Off the line the corner is another one, and dirtier.
   if abs(off) > 2 then top = top * 0.95 end
   do
-    local here = mix(L, L.k, si, st) * off
-    if here < 0 then top = top * sqrt(max(1 + here, 0.5)) end
+    local bow = mix(L, L.k, si, st)
+    if bow * off < 0 then top = top * sqrt(max(1 + bow * off, 0.5)) end
+    -- Pushed wide with the tires at their end: only less speed brings it back.
+    local out = bow > 0.003 and err or bow < -0.003 and -err or 0
+    if out > 0.8 then top = top * (1 - min((out - 0.8) * 0.05, 0.3)) end
   end
   -- Side by side through a corner takes something in hand to hold a lane.
   if d.beside then top = top * (0.9 + 0.04 * d.nerve) end
+  local line = top
+  d.goal = line
   if d.limit then top = min(top, d.limit) end
   if d.cap then top = min(top, d.cap) end
+  if left then top = min(top, sqrt(5 * max(left - 0.2, 0)) + 0.3) end
   if d.scare then
     top, d.scare = top * 0.93, d.scare > dt and d.scare - dt or nil
   end
   if facing < 0.3 then top = min(top, 7) end
   local fi, ft = ahead(L, si, st, 4)
   local ramp = (mix(L, L.v, fi, ft) ^ 2 - top * top) / 8
-  local a = (top - v) * 2.2 + (top < (d.limit or 1e9) and not d.cap and clamp(ramp, -12, 0) * 0.8 or 0)
+  local a = (top - v) * 2.2 + (top >= line and clamp(ramp, -12, 0) * 0.8 or 0)
+  -- The last meters into a stall, on top of what closing on it asks for.
+  if left and top < v + 1 and left < 60 then a = a - 2.5 end
   local used = min(abs(c.yaw * v) / (d.grip * G), 1)
   local left = sqrt(1 - used * used * 0.97)
   local gas, brake = 0, 0
   if a > 0 then gas = min(a / 3.5, 1) * min(left + 0.12, 1)
-  else brake = min(-a / (0.8 * d.grip * G), 1) * clamp(left + 0.15, 0.4, 1) end
+  else brake = min(-a / (0.8 * d.grip * G), clamp(left + 0.15, 0.4 + 0.3 * fast, 1)) end
   -- WHEELSPIN AND LOCKING: ease off at once, come back over half a second.
   local slip = (c.wheel - v) / max(v, 4)
   if gas > 0 and slip > 0.14 then d.tc = max(d.tc - dt * 6, 0.12) else d.tc = min(d.tc + dt * 1.6, 1) end
@@ -391,11 +413,35 @@ local function follow(flat, o)
   M.tell(o)
 end
 
--- go, limit (m/s), aside (meters right of the line), skill, nerve. Left out: as it was.
--- `limit` and `aside` go back to none with false.
+-- Another line for the same driver, who keeps what they learned about the car.
+local function reline(flat, closed)
+  if not me then return end
+  local L = M.newLine(flat, closed ~= false)
+  if L.n < 8 then return end
+  me.halt, me.side = nil, nil
+  M.setLine(me, L)
+  -- A reset may have put the gearbox back.
+  local main = controller.mainController
+  if main and main.setGearboxMode then main.setGearboxMode('arcade') end
+end
+
+-- go, limit (m/s), aside (meters right of the line), skill, nerve, calm (pass nobody),
+-- halt ({ x, y } on the line to stop at). Left out: as it was. `limit`, `aside` and
+-- `halt` go back to none with false.
 function M.tell(o)
   if not me then return end
-  if o.go ~= nil then me.go = o.go end
+  if o.go ~= nil then
+    if o.go and not me.go then me.fresh = true end
+    me.go = o.go
+  end
+  if o.calm ~= nil then me.calm = o.calm end
+  if o.halt ~= nil then
+    me.halt = nil
+    if o.halt and me.line then
+      local i, t = M.locate(me.line, o.halt[1], o.halt[2])
+      me.halt = me.line.s[i] + t
+    end
+  end
   if o.limit ~= nil then me.limit = o.limit or nil end
   if o.aside ~= nil then me.aside = o.aside or nil end
   if o.skill then me.skill = clamp(o.skill, 0, 1) me.paced = 0 end
@@ -457,7 +503,7 @@ local function updateGFX(dt)
   press('parkingbrake', hold)
 end
 
-M.follow, M.stop, M.updateGFX = follow, stop, updateGFX
+M.follow, M.reline, M.stop, M.updateGFX = follow, reline, stop, updateGFX
 M.onExtensionUnloaded = stop
 M.driver = function() return me end
 return M
