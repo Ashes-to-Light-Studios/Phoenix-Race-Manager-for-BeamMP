@@ -421,6 +421,35 @@ function luaStrings(code) {
 }
 
 // ---------------------------------------------------------------------------
+// AI drivers
+// ---------------------------------------------------------------------------
+{
+  const p = admin();
+  const up = (more) => p.emit('RaceManagerUpdate', Object.assign({ phase: 'waiting', drivers: {} }, more));
+  const AI = { can: true, count: 4, fill: false, low: 60, high: 90, nerve: 50, cars: 'mine', car: 'Covet', road: 11,
+    share: false, max: 15, coming: 0, drivers: { 1: { pid: 11, name: 'AI Alder', skill: 70, by: 'Ann' } } };
+  const applied = (call) => JSON.parse(vm.runInNewContext(call.slice(call.indexOf('jsonDecode(') + 11, call.lastIndexOf('), '))));
+  up({});
+  same(p.scope.bots, null, 'a server without them: no tab');
+  up({ bots: { n: 1, road: 11 } });
+  same(p.scope.bots.n, 1, 'one with them says how many');
+  same(sentBy(p, () => p.call('menuTab', 'bots')).includes('raceManager.botsRequest()'), true, 'the tab asks for the rest as it opens');
+  p.emit('RaceManagerBots', AI);
+  same(p.scope.aiUi.edit.count, 4, 'and fills its boxes');
+  check(!p.scope.aiChanged(), 'nothing to apply yet');
+  p.scope.aiUi.edit.count = 6;
+  p.emit('RaceManagerBots', Object.assign({}, AI, { coming: 1 }));
+  same([p.scope.aiUi.edit.count, p.scope.ai.coming], [6, 1], 'what is being typed stays while they come and go');
+  p.scope.aiUi.edit.names = ' Rusty \n\nJoe ';
+  const sent = sentBy(p, () => p.call('aiApply', false));
+  same(applied(sent[0]).names, ['Rusty', 'Joe'], 'names, one per line');
+  same([applied(sent[0]).count, applied(sent[0]).cars, sent[0].endsWith(', false)')], [6, undefined, true], 'Apply keeps the car');
+  p.emit('RaceManagerBots', Object.assign({}, AI, { count: 6 }));
+  same(p.scope.aiUi.edit.count, 6, "and the server's answer is what shows");
+  check(sentBy(p, () => p.call('aiApply', true))[0].endsWith(', true)'), 'Use my car takes the car along');
+}
+
+// ---------------------------------------------------------------------------
 // The event loop
 // ---------------------------------------------------------------------------
 {

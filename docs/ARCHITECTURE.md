@@ -82,7 +82,7 @@ Each is a FILE of its own beside `main.lua`, for Lua's 200-local ceiling:
 `derby.lua`, `drag.lua`, `maps.lua`, `records.lua`, `laps.lua`, `update.lua`,
 `discord.lua`, `teams.lua`, `rules.lua`, `looks.lua`, `practice.lua`, `console.lua`,
 `prlm.lua`, `contacts.lua`, `hits.lua`, `incidents.lua`, `review.lua`, `roster.lua`,
-`cup.lua`, `garage.lua`, `loop.lua`, `config.lua` and `clock.lua`.
+`cup.lua`, `garage.lua`, `loop.lua`, `bots.lua`, `config.lua` and `clock.lua`.
 
 Parts of the race itself are files as well, one topic each: `caution.lua`,
 `penalties.lua` and `results.lua` (the classification, the results file and where
@@ -136,6 +136,13 @@ by hand. It presses the panel's own buttons: `auth.runAs` calls an `RM_on*` hand
 as a full admin under an id no player has, as the console does. While it runs,
 `race.optIn` makes everyone a spectator until they join; `satOut` on a record marks
 who the loop put out, so that stopping puts back those and nobody else.
+
+**An AI driver is a player.** On a PhoenixMP server `bots.lua` asks for them
+(`MP.AddBot`), and from then on each has an id, a record and a car like anybody.
+`race.isBot(pid)` is asked only where a person is meant: map votes, lap records,
+League Manager files, the derby and drag fields. The PC that runs one
+(`MP.GetBotDriver`) sends the reports a person's game sends, under the AI driver's
+id. On BeamMP neither function exists, `M.can` is false and nothing runs.
 
 **`laps.lua` writes down every lap and rules on none.** `RM_onLap` decides first
 and hands over what it decided; each call into the module is a `pcall`, so a fault
@@ -424,6 +431,12 @@ the server's broadcasts. Beside it, in `raceManager/`, one topic each:
 | `lights.lua`, `radar.lua`, `trackmap.lua`, `splash.lua` | What the small HUD apps show |
 | `feed.lua`, `feedmodes.lua`, `feedstyle.lua`, `feedprlm.lua` | The broadcast feed |
 | `maps.lua`, `records.lua`, `laps.lua`, `stock.lua`, `share.lua`, `upload.lua` | The panel's lists and files |
+| `bots.lua`, `racingline.lua` | AI drivers this PC runs: their grid slots, laps, stops and orders, and the line they drive |
+
+The driving itself is in the car: `lua/vehicle/extensions/raceManager/racer.lua` steers
+by the line it is given, learns the car's grip as it goes, and looks at the cars around
+it. `bots.lua` tells it the line, the speed limit and when to go, several times a second
+at most.
 
 **State that several files read stays in `raceManager.lua`** (`track`, `session`,
 `pit`, `branch`, `nudge`, `edit`) and is handed over once, by reference, through

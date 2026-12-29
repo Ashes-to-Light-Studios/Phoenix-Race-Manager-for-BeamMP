@@ -58,6 +58,7 @@
           // The event loop: absent when none runs. The saved ones: admins' own sends.
           takeLoop(data.loop);
           if (data.loops) { takeLoops(data.loops); }
+          takeBots(data.bots);
           // Re-seed the distance box when the server's value moves (clamped, or
           // set by another admin).
           if (typeof data.totalLaps === 'number') {

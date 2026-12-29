@@ -1,0 +1,22 @@
+  /* AI drivers. */
+  .rm-ai-names {
+    flex: 1 1 180px;
+    min-width: 0;
+    padding: 4px 6px;
+    font: inherit;
+    font-size: 11px;
+    color: #e8eaed;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 3px;
+    resize: vertical;
+  }
+  .rm-ai-tag {
+    margin-left: 5px;
+    padding: 0 3px;
+    font-size: 9px;
+    font-weight: 700;
+    color: #9fd3ff;
+    border: 1px solid rgba(159, 211, 255, 0.45);
+    border-radius: 2px;
+  }

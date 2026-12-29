@@ -43,6 +43,7 @@ The [README](../README.md) has the short version.
   - [Sharing layouts as files](#sharing-layouts-as-files)
   - [Opening BeamNG's own races (stock tracks)](#opening-beamngs-own-races-stock-tracks)
   - [Importing BeamMP scenarii races and derbies](#importing-beammp-scenarii-races-and-derbies)
+  - [AI drivers](#ai-drivers)
   - [Multi-class racing](#multi-class-racing)
   - [The blue flag](#the-blue-flag)
   - [Heats and transfers](#heats-and-transfers)
@@ -3462,6 +3463,7 @@ Resources/Server/PhoenixRM Server/
         teams.json               teams and car numbers
         rules.json               the race rules in force, and saved rulesets
         loops.json               saved event loops, and the one running
+        bots.json                the AI drivers asked for, and their car
         looks.json               overlay looks saved on the server
         practice.json            the auto practice switch, and each map's last track
         dragLadder.json          the drag tournament in progress
@@ -3682,6 +3684,36 @@ silently square off a round arena.
 Imported tracks are **not** approved for practice. Practice lets a non-admin load
 a track on their own, and an import nobody has driven yet is not something to
 hand the whole server unreviewed.
+
+### AI drivers
+
+*Admin → AI*, on a PhoenixMP server only: BeamMP has no way for a server to add
+drivers. Each AI driver joins as a player, so qualifying, the grid, cautions, pit
+stops, the joker, black flags, results and cup points treat it like anybody. The
+board marks it **AI**.
+
+| Setting | What it does |
+|---|---|
+| **AI drivers** | How many, up to 15. *Fill the field up to this* counts people too: at 10, seven people race three AI drivers |
+| **Skill** | From and to, in percent. The drivers are spread between the two |
+| **Aggression** | How close they follow, and how small a gap they go for |
+| **Road width** | The most road they use, in meters. Lower it where they run wide or touch a wall |
+| **Cars** | *Use my car* copies the car you sit in, parts and tuning, for all of them. *Garage List* gives them its cars in turn |
+| **Run by** | *My PC* or *Everyone's PCs*. The PC that runs an AI driver computes it for everybody. If its player leaves, the AI driver leaves too |
+| **Names** | One per line. Empty: AI Alder, AI Bexley and so on |
+
+They need a layout with checkpoints and grid slots, and nothing more: the line comes
+from the checkpoints, or from the recorded track map if the layout has one, which is
+better. Record it with *Record Map* on a twisty track. Every checkpoint has to be wide
+enough to take in the pit lane or the joker where those go past it.
+
+They are added and sent home between sessions only. Each one costs its PC as much as
+another car on the track, so eight on one PC is a good first try.
+
+What they leave alone: lap records, League Manager files, map votes, the derby and
+drag racing. Their tires do not wear, and a stop changes nothing on the car.
+
+On the console: `prm ai 6` for six, `prm ai 6 60 90` with a skill range, `prm ai off`.
 
 ### Multi-class racing
 

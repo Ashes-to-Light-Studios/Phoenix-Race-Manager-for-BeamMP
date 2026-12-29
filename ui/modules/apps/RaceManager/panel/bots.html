@@ -1,0 +1,58 @@
+  <!-- ================= AI drivers (admins, PhoenixMP servers) ============ -->
+  <div class="rm-cup rm-loop" ng-if="isAdminTab('bots')">
+    <div class="rm-cup-hint" ng-if="!bots">AI drivers need a PhoenixMP server.</div>
+    <div class="rm-cup-hint" ng-if="bots && !ai">Asking the server…</div>
+    <div ng-if="bots && ai && aiUi.edit">
+      <div class="rm-setting-warn" ng-if="ai.problem">{{ ai.problem }}</div>
+      <div class="rm-cup-row">
+        <span class="rm-loop-field"><label title="They take part in qualifying, races, results and the cup like anybody.">AI drivers</label>
+          <input type="number" class="rm-cup-num" min="0" max="{{ ai.max }}" step="1" ng-model="aiUi.edit.count"></span>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-flag-on': !aiUi.edit.fill}" ng-click="aiUi.edit.fill = false"
+                title="That many, however many people are here">Always</button>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-flag-on': aiUi.edit.fill}" ng-click="aiUi.edit.fill = true"
+                title="The number is the whole field: AI drivers fill the places people leave free">Fill the field up to this</button>
+      </div>
+      <div class="rm-cup-row">
+        <span class="rm-loop-field"><label title="Percent. The drivers are spread between the two.">Skill</label>
+          <input type="number" class="rm-cup-num" min="0" max="100" step="5" ng-model="aiUi.edit.low"> to
+          <input type="number" class="rm-cup-num" min="0" max="100" step="5" ng-model="aiUi.edit.high"> %</span>
+        <span class="rm-loop-field"><label title="Percent. How close they follow, and how small a gap they go for.">Aggression</label>
+          <input type="number" class="rm-cup-num" min="0" max="100" step="5" ng-model="aiUi.edit.nerve"> %</span>
+        <span class="rm-loop-field"><label title="They never use more road than this. Lower it on a narrow track where they run wide or touch a wall.">Road width</label>
+          <input type="number" class="rm-cup-num" min="5" max="40" step="1" ng-model="aiUi.edit.road"> m</span>
+      </div>
+      <div class="rm-cup-row">
+        <label>Cars</label>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-flag-on': aiUi.edit.cars === 'mine'}" ng-click="aiUi.edit.cars = 'mine'"
+                title="All of them drive this car">{{ ai.car ? 'All in: ' + ai.car : 'One car for all' }}</button>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-flag-on': aiUi.edit.cars === 'garage'}" ng-click="aiUi.edit.cars = 'garage'"
+                ng-disabled="!garageSpawnable.length"
+                title="{{ garageSpawnable.length ? 'The cars on the Garage List, in turn' : 'The Garage List has no car with its parts saved' }}">Garage List</button>
+        <button class="rm-btn rm-btn-mini" ng-click="aiApply(true)"
+                title="Copy the car you are in now, with its parts and tuning, and give it to all of them">Use my car</button>
+      </div>
+      <div class="rm-cup-row">
+        <label title="The PC that runs an AI driver computes its driving and sends it to everyone. If that player leaves, those AI drivers leave too.">Run by</label>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-flag-on': !aiUi.edit.share}" ng-click="aiUi.edit.share = false"
+                title="Yours, as you are the one who pressed Apply">My PC</button>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-flag-on': aiUi.edit.share}" ng-click="aiUi.edit.share = true"
+                title="Shared out evenly over every player's PC">Everyone's PCs</button>
+      </div>
+      <div class="rm-cup-row">
+        <label title="One on each line. Left empty they have names of their own: AI Alder, AI Bexley…">Names</label>
+        <textarea class="rm-ai-names" rows="3" placeholder="One name per line, or empty" ng-model="aiUi.edit.names"></textarea>
+      </div>
+      <div class="rm-cup-controls">
+        <button class="rm-btn rm-btn-start" ng-click="aiApply(false)" ng-disabled="!aiChanged() && !ai.problem">Apply</button>
+        <button class="rm-btn" ng-if="aiChanged()" ng-click="aiUndo()">Undo</button>
+        <button class="rm-btn rm-btn-end" ng-if="ai.count > 0" ng-click="aiNone()">Send them home</button>
+        <span class="rm-cup-hint" ng-if="aiWaiting()">They come and go once this session is over.</span>
+      </div>
+      <div class="rm-loop-row" ng-repeat="b in ai.drivers track by b.pid">
+        <span class="rm-loop-rowname">{{ b.name }}</span>
+        <span class="rm-loop-facts">skill {{ b.skill }}%, run by {{ b.by }}</span>
+      </div>
+      <div class="rm-cup-hint" ng-if="ai.coming">{{ ai.coming }} on the way…</div>
+      <div class="rm-cup-hint" ng-if="!ai.drivers.length && !ai.coming">None here. They need a track with checkpoints and grid slots.</div>
+    </div>
+  </div>
