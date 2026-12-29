@@ -8602,6 +8602,7 @@ end
 
 M.onBeamMPServerLeave = onSessionLeave   -- BeamMP v4.22.0+
 M.onServerLeave       = onSessionLeave   -- BeamMP v4.21.1 and earlier
+M.onPhoenixMPLeft     = onSessionLeave   -- PhoenixMP
 
 -- Joining: the extension may have loaded before BeamMP's network was ready and
 -- bound nothing, so bind again (guarded) and ask for state a beat later, once
@@ -8614,6 +8615,7 @@ end
 
 M.onBeamMPPostJoin = onSessionJoin       -- BeamMP v4.22.0+
 M.runPostJoin      = onSessionJoin       -- BeamMP v4.21.1 and earlier
+M.onPhoenixMPJoined = onSessionJoin      -- PhoenixMP
 end
 
 return M
