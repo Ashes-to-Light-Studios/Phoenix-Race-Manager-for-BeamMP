@@ -594,6 +594,19 @@ check(mine and mine.me == true and mine.id == 1 and mine.p == 2, 'our car: ours,
 check(theirs and theirs.id == 2 and theirs.p == 1 and theirs.c == '#3b82f6' and theirs.n == 12,
   'theirs: player 2, P1, its team color and number')
 check(theirs and theirs.x == 50 and theirs.y == 0, 'at its world position')
+
+-- A slow PC switches far cars off. On PhoenixMP they still have a place.
+local function spot(id)
+  frames(10, 0.05)
+  local list = events('RaceManagerTrackMap')
+  for _, c in ipairs(list[#list].cars) do if c.v == id then return c end end
+end
+other.getActive = function () return false end
+check(spot(8) == nil, 'a car that is switched off has no place')
+phoenixMP = { place = function (id) return id == 8 and vec3(75, 25, 1) or nil end }
+local far = spot(8)
+check(far and far.x == 75 and far.y == 25, 'unless PhoenixMP knows it')
+phoenixMP, other.getActive = nil, function () return true end
 -- A driver's own color (Teams tab) wins over their team's.
 serverState({ phase = 'racing', drivers = {
   { id = 1, name = 'Me', position = 2, number = '7', team = 1 },

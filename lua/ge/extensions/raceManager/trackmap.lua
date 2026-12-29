@@ -944,10 +944,12 @@ function D.scan()
   local byPid = rowsByPid()
   host.forEachVehicle(nil, function (veh, id)
     if call(function () return veh:isHidden() end) then return end
-    if call(function () return veh:getActive() end) == false then return end
+    -- PhoenixMP switches far cars off on a slow PC, and knows where they are.
+    local far = phoenixMP and phoenixMP.place and call(function () return phoenixMP.place(id) end)
+    if not far and call(function () return veh:getActive() end) == false then return end
     if call(function () return tostring(veh:getJBeamFilename()) end) == 'unicycle' then return end
     if host.isTowed(veh) then return end
-    local p = call(function () return veh:getPosition() end)
+    local p = far or call(function () return veh:getPosition() end)
     if not p then return end
     local pid = ownerOf(id)
     local x, y = D.snap(p.x, p.y)
