@@ -368,6 +368,9 @@ end
 -- grant the higher tier); an empty moderator password never matches.
 function auth.roleOf(pass)
   if type(pass) ~= 'string' or pass == '' then return nil end
+  -- PhoenixMP signs its own admins in, so there the shipped password, which anyone
+  -- can look up, opens nothing.
+  if pass == auth.DEFAULT and type(MP.IsPlayerAdmin) == 'function' then return nil end
   if pass == auth.adminPw then return auth.ADMIN end
   if auth.modPw ~= '' and pass == auth.modPw then return auth.MOD end
   return nil
@@ -385,7 +388,8 @@ auth.misses = {}       -- [key] = { n, locks, till, at }, times in os.time()
 
 function auth.missKey(pid)
   local account = auth.accountOf(pid)
-  if account then return 'account:' .. account end
+  -- A PhoenixMP guest has one too, but could make another for every five guesses.
+  if account and not auth.isGuest(pid) then return 'account:' .. account end
   if type(MP.GetPlayerIdentifiers) == 'function' then
     local ok, ids = pcall(MP.GetPlayerIdentifiers, pid)
     local ip = ok and type(ids) == 'table' and ids.ip or nil
@@ -424,18 +428,34 @@ end
 -- Connections that pressed Log out: not signed in again until they reconnect.
 auth.declined = {}
 
--- The BeamMP account id of a connection, or nil for a guest. Both calls are
--- guarded: a server build without them behaves as if everyone were a guest.
+-- Did the server say this connection is a guest? False when it cannot say.
+function auth.isGuest(pid)
+  if type(MP.IsPlayerGuest) ~= 'function' then return false end
+  local ok, guest = pcall(MP.IsPlayerGuest, pid)
+  return ok and guest == true
+end
+
+-- The account id of a connection, or nil for a guest. On BeamMP its account's; on
+-- PhoenixMP the player's own key, proven at every join, so a guest there has one
+-- too. Every call is guarded: a server build without them behaves as if everyone
+-- were a guest.
 function auth.accountOf(pid)
-  if type(MP.IsPlayerGuest) == 'function' then
-    local ok, guest = pcall(MP.IsPlayerGuest, pid)
-    if ok and guest == true then return nil end
+  if type(MP.GetPlayerAccount) == 'function' then
+    local ok, id = pcall(MP.GetPlayerAccount, pid)
+    return ok and type(id) == 'string' and id ~= '' and id or nil
   end
+  if auth.isGuest(pid) then return nil end
   if type(MP.GetPlayerIdentifiers) ~= 'function' then return nil end
   local ok, ids = pcall(MP.GetPlayerIdentifiers, pid)
   if not ok or type(ids) ~= 'table' or ids.beammp == nil then return nil end
   local id = tostring(ids.beammp)
   return id ~= '' and id or nil
+end
+
+-- PhoenixMP only: an admin, or somebody who knew the password, has said who this is.
+-- The name is that player's from now on, and may be matched like an account's.
+function auth.vouch(pid)
+  if type(MP.ConfirmPlayerName) == 'function' then pcall(MP.ConfirmPlayerName, pid) end
 end
 
 function auth.listed(list, account, lname)
@@ -449,7 +469,13 @@ end
 function auth.accountRole(pid)
   local account = auth.accountOf(pid)
   if not account then return nil end
-  local lname = tostring(MP.GetPlayerName(pid) or ''):lower()
+  -- PhoenixMP only: an admin of the server is one here, with no password.
+  if type(MP.IsPlayerAdmin) == 'function' then
+    local ok, yes = pcall(MP.IsPlayerAdmin, pid)
+    if ok and yes == true then return auth.ADMIN end
+  end
+  -- A guest's name is one they typed: only their id may match.
+  local lname = not auth.isGuest(pid) and tostring(MP.GetPlayerName(pid) or ''):lower() or ''
   if lname == '' then lname = nil end
   if auth.listed(CFG.admins, account, lname) then return auth.ADMIN end
   if auth.listed(CFG.moderators, account, lname) then return auth.MOD end
@@ -464,7 +490,7 @@ function auth.grantAccount(pid)
   local role = auth.accountRole(pid)
   if not role or role == have then return nil end
   authenticatedPlayers[pid] = role
-  print('[PhoenixRM] ' .. role .. ' signed in by BeamMP account: '
+  print('[PhoenixRM] ' .. role .. ' signed in by account: '
     .. tostring(MP.GetPlayerName(pid) or pid) .. ' (' .. tostring(auth.accountOf(pid)) .. ')')
   return role
 end
@@ -2127,6 +2153,7 @@ end
 function auth.rememberAccount(pid, role)
   local account = auth.accountOf(pid)
   if not account then return end
+  auth.vouch(pid)
   local name = tostring(MP.GetPlayerName(pid) or ''):match('^%s*(.-)%s*$')
   local lname = name ~= '' and name:lower() or nil
   -- From disk first, or a hand edit since the last join is written over.
@@ -2138,7 +2165,7 @@ function auth.rememberAccount(pid, role)
   if config.save(true) then
     print('[PhoenixRM] ' .. name .. ' (' .. account .. ') added to '
       .. key .. ' in config.json')
-    MP.SendChatMessage(pid, '[PhoenixRM] Your BeamMP account is now on the ' .. key
+    MP.SendChatMessage(pid, '[PhoenixRM] Your account is now on the ' .. key
       .. ' list: you are signed in on join from now on.')
   end
 end
@@ -2313,6 +2340,7 @@ function RM_onSetAccount(pid, rawData)
   local function rank(r) return r == auth.ADMIN and 2 or (r == auth.MOD and 1 or 0) end
   for p in pairs(MP.GetPlayers() or {}) do
     local account = p ~= pid and auth.accountOf(p) or nil
+    if account and not remove and tostring(MP.GetPlayerName(p) or ''):lower() == lname then auth.vouch(p) end
     if account and (account == name or tostring(MP.GetPlayerName(p) or ''):lower() == lname) then
       local have, want = authenticatedPlayers[p], auth.accountRole(p)
       local up = rank(want) > rank(have) and not auth.declined[p]
@@ -9116,7 +9144,10 @@ function onInit()
       end
     end
   end
-  if auth.adminPw == auth.DEFAULT then
+  if auth.adminPw == auth.DEFAULT and type(MP.IsPlayerAdmin) == 'function' then
+    print('[PhoenixRM] The admin password is off until you set one (prm password NEW). '
+      .. 'Admins of this server are signed in without it.')
+  elseif auth.adminPw == auth.DEFAULT then
     print('[PhoenixRM] WARNING: this server still has the default admin password, which anyone '
       .. 'can look up. Change it: prm password NEW on this console, or the Admin tab in game.')
   end
