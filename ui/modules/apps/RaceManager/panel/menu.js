@@ -6,7 +6,7 @@
       // so a new tab is TWO edits, the button and this. Qualifying and Grid are
       // groups in Race now; a remembered 'quali' or 'grid' opens Race.
       var TABS = { race: true, track: true, garage: true,
-                   cup: true, teams: true, derby: true, drag: true, admin: true };
+                   cup: true, loop: true, teams: true, derby: true, drag: true, admin: true };
       var DEFAULT_TAB = 'race';
 
       // The mode a tab puts the panel in. Derby and drag swap the board (`drivers`
@@ -31,7 +31,7 @@
       // remembered: the board is what to come back to.
       $scope.menu = { open: null, group: null };
       var TAB_TITLES = { race: 'Race rules',
-                         track: 'Track', garage: 'Garage List', cup: 'Cup', teams: 'Teams and numbers',
+                         track: 'Track', garage: 'Garage List', cup: 'Cup', loop: 'Event loop', teams: 'Teams and numbers',
                          derby: 'Demo Derby', drag: 'Drag racing', admin: 'Admin' };
       var PANEL_TITLES = { practice: 'Practice', records: 'Lap records', laps: 'Laps',
                            feed: 'Broadcast feed',
@@ -254,8 +254,9 @@
         }
         // The cup is pushed on change only, so pull it on open. 'admin' too:
         // Display Names picks from the roster, which rides the cup broadcast;
-        // and 'teams', whose driver list includes the roster's names.
-        if ($scope.adminTab === 'cup' || $scope.adminTab === 'admin' || $scope.adminTab === 'teams') {
+        // 'teams', whose driver list includes the roster's names; and 'loop',
+        // which asks before it resets the points.
+        if ($scope.adminTab === 'cup' || $scope.adminTab === 'loop' || $scope.adminTab === 'admin' || $scope.adminTab === 'teams') {
           bngApi.engineLua('raceManager.cupRequestState()');
         }
         if ($scope.adminTab === 'admin') {

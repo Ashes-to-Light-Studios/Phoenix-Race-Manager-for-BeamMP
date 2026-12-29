@@ -164,6 +164,7 @@
   .rm-root > .rm-menubar { order: 1; }
   .rm-root > .rm-login,
   .rm-root > .rm-readybar,
+  .rm-root > .rm-loopbar,
   .rm-root > .rm-mapvote-live,
   .rm-root > .rm-update-ask,
   .rm-root > .rm-spectator-bar,

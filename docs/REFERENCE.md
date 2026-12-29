@@ -66,6 +66,7 @@ The [README](../README.md) has the short version.
 - [Broadcast feed](#broadcast-feed)
 - [Teams and car numbers](#teams-and-car-numbers)
 - [Cup points](#cup-points)
+- [Event loop](#event-loop)
 - [The menu bar](#the-menu-bar)
 - [Free practice](#free-practice)
 - [PhoenixRM Lights](#phoenixrm-lights)
@@ -2915,7 +2916,8 @@ Connecting mid-race does not put you in it. A driver who arrives has no grid
 slot, no laps and no out lap behind them, so they are held as a **spectator until
 the next grid forms** - which is where entry is decided for everybody. They
 arrive with no car, so they are on no board for this session either (see
-[No car, no grid](#no-car-no-grid)).
+[No car, no grid](#no-car-no-grid)). With an [event loop](#event-loop) running, **JOIN**
+puts a driver into a race that has not reached half way.
 
 **Their car is a ghost to everyone still racing.** They arrive with a vehicle, a
 spawn point and no idea a session is running, and without this they can put a
@@ -3459,6 +3461,7 @@ Resources/Server/PhoenixRM Server/
         cups/                    championships that were ended, one file each
         teams.json               teams and car numbers
         rules.json               the race rules in force, and saved rulesets
+        loops.json               saved event loops, and the one running
         looks.json               overlay looks saved on the server
         practice.json            the auto practice switch, and each map's last track
         dragLadder.json          the drag tournament in progress
@@ -5929,6 +5932,105 @@ they survive a reconnect and a server restart like everything else.
 > what actually happened. The cup's round count is deliberately left alone;
 > renumbering later rounds to close the gap would hide the correction.
 
+## Event loop
+
+**A race night with no admin.** A loop is a list of races and derbies on one map.
+The server runs them in order by itself: practice, qualifying, the grid and the
+race, each on a timer, all scored as one cup. At the end it resets the points and
+starts over, goes on to another loop you saved, or stops.
+
+### Making one
+
+Open **Loop** in the menu bar and press **New loop**. It uses the tracks and
+arenas already saved on this map, so save those first. A drag strip cannot be in
+a loop.
+
+| For the loop | What it does | As it starts |
+|---|---|---|
+| **Name** | The loop's, and its cup's. Letters, digits, spaces and `- _ .` | |
+| **Drivers needed** | A session is not called with fewer. The loop waits for them | 2 |
+| **Grid wait** | How long the grid waits for everyone to press Ready | 90 s |
+| **Results** | How long an event's results stand before the next one is loaded | 60 s |
+| **At the end** | **Start over**, **Another loop**, or **Stop** | Start over |
+
+| For a race | What it does | As it starts |
+|---|---|---|
+| **Practice** | Time on the track before the first grid, to drive it and to join. 30 seconds at least | 5 min |
+| **Qualifying** | Its length. 0 is none, and the grid is drawn at random | 5 min |
+| **Race** | A number of laps, a time, or whatever the rules say | From the rules |
+| **Rules** | One of your saved [rulesets](#rulesets), or the server's own | Server rules |
+
+| For a derby | What it does | As it starts |
+|---|---|---|
+| **Wait** | Time before it is called, to join. 30 seconds at least | 2 min |
+| **Lives** | 1 is last one standing. More is a deathmatch | 1 |
+| **Time limit** | A derby nobody has won by then is ended | 10 min |
+
+A server keeps 30 loops of up to 30 events each, in `Data/loops.json`.
+
+### Joining and leaving
+
+**Nobody is in a loop until they press JOIN**, on the bar at the top of the
+panel. The same bar shows the event, what is happening now and how long is left.
+Everyone else keeps their car, as a ghost while a session runs, and can drive
+about and watch.
+
+**Join at any time:**
+
+| When you press JOIN | You are in |
+|---|---|
+| Practice, or between events | The next session |
+| A grid being called, or a derby forming up | That one, at the back |
+| Qualifying | At once |
+| A race on a circuit, before half way | At once, from lap 1. Drive to the start/finish line |
+| A race past half way, a point-to-point race, or a derby | The next session |
+
+**Leave** at any time too. In a race it is a retirement, so it asks first. You
+stay in the loop through every event until you leave, and through the next one
+when it starts over.
+
+- **Press Ready when the grid is called.** Whoever has not when the time runs out
+  is out of the loop until they press JOIN again, so one driver away from the
+  keyboard does not hold up the night.
+- **Lost your connection?** Come back during the race and you are put back in it
+  with your laps.
+- **Retiring stands.** Joining again puts you in the next session.
+
+### Running one
+
+**Start** begins at event 1 with a new cup, which resets the points. With points
+on the board it asks first and needs the admin password; the old standings are
+kept in `Data/cups/`. Without points a moderator can start one.
+
+- **Skip ahead** goes to the next step: calls the grid, places everyone and
+  starts, ends the session, or loads the next event.
+- **Stop** lets a session on track finish without the loop, keeps the cup's
+  points and puts everyone back in the field as usual. **Resume** goes on from the
+  start of that event.
+- **You can still run things by hand.** Every button works as before, and the
+  loop goes on from whatever you did.
+- **Your rules come back.** An event's ruleset and length last for that event.
+  Change a rule while an event runs on the server's own rules, and the change
+  stays.
+- **Edits to a running loop** apply from its next event.
+- **Reset Session**, **Clear Everything** and a map change stop it. Drivers
+  cannot call a [map vote](#switching-maps) while it runs. Admins can.
+- **A restart goes on** from the start of the event it was on, with the cup as it
+  was, if the server comes back on the same map.
+
+### What it does when nobody is there
+
+- Too few drivers: it waits, and gives 30 seconds more once there are enough.
+- Nobody ready on the grid: the grid is stood down, those drivers are out, and it
+  waits for some to join.
+- Nobody passes a checkpoint for 3 minutes in a race: the race is closed. Not
+  under a red flag.
+- The rules have no finish countdown: a loop's race uses 2 minutes.
+- [Heats](#heats-and-transfers) are drawn and started by hand, so a loop's race
+  has none.
+- A track or an arena that is not saved any more: that event is skipped, and the
+  server's console says so.
+
 ## The menu bar
 
 One row under the title bar holds everything that is not the race in front of
@@ -5944,6 +6046,7 @@ these were collapsed sections.
 | **Track** | admins | Saved layouts, the checkpoint editor, the starting-grid builder and practice approval |
 | **Garage** | everyone | Admins: the Garage List. Drivers: the cars they may run, with Take and + New |
 | **Cup** | everyone | Admins: scoring, bonuses and standings. Drivers: the standings, while a cup runs |
+| **Loop** | admins | Races and derbies the server runs in order by itself (see [Event loop](#event-loop)) |
 | **Teams** | admins | League teams (name, code, color, logo), car numbers and pit stalls (see [Teams and car numbers](#teams-and-car-numbers)) |
 | **Derby** | admins | Demo Derby rules, entry and the arena editor |
 | **Drag** | admins | The drag tournament: format, lanes, the tree, dial-ins and the bracket |
@@ -6572,6 +6675,7 @@ with nobody connected. Only the console can use it. Players cannot, and chat is 
 | `prm password NEW` | Changes the admin password. Hosting panels keep a console log, so an account is safer |
 | `prm tracks`, `prm track NAME` | The tracks saved for this map, and loading one for everyone |
 | `prm maps`, `prm map NAME` | The maps, and switching to one. `prm map stop` calls it off |
+| `prm loops`, `prm loop NAME` | The [event loops](#event-loop) saved for this map, and starting one. `prm loop stop`, `skip` and `resume` do what the buttons do |
 | `prm quali`, `prm grid`, `prm start`, `prm end` | Forms the qualifying or race grid, starts the countdown, ends the session |
 | `prm update` | How to update. In the full version with **Online features** on, `prm update check` and `prm update install` |
 

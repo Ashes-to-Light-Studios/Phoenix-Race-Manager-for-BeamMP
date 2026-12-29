@@ -55,6 +55,9 @@
           // Saved rulesets: admins' own sends and the broadcast after a change,
           // absent otherwise (keep what we have).
           if (data.rulesets) { takeRulesets(data.rulesets); }
+          // The event loop: absent when none runs. The saved ones: admins' own sends.
+          takeLoop(data.loop);
+          if (data.loops) { takeLoops(data.loops); }
           // Re-seed the distance box when the server's value moves (clamped, or
           // set by another admin).
           if (typeof data.totalLaps === 'number') {

@@ -393,6 +393,13 @@ function M.rulesetAction(op, name)
   end
 end
 
+-- Event loops (server/RaceManager/loop.lua): { op, ... } as JSON from the panel.
+-- The server checks every field.
+function M.loopOp(json)
+  if type(json) ~= 'string' or json == '' or #json > 20000 or not inMultiplayer() then return end
+  TriggerServerEvent('RM_Loop', json)
+end
+
 -- --- Starting grid ---------------------------------------------------------
 -- How the server fills the grid.
 function M.setGridMode(mode)

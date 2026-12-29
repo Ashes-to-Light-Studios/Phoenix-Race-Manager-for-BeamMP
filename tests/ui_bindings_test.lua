@@ -3011,8 +3011,8 @@ do
     for _ in html:gmatch("menuTab%('" .. tab .. "'%)") do count = count + 1 end
     expect(count == 1, 'the ' .. tab .. ' tab has exactly one menu entry (found ' .. count .. ')')
   end
-  -- 8: Qualifying and Grid are groups in the Race tab, not tabs.
-  expect(n == 8, 'checked every admin tab (found ' .. n .. ')')
+  -- 9: Qualifying and Grid are groups in the Race tab, not tabs.
+  expect(n == 9, 'checked every admin tab (found ' .. n .. ')')
   expect(js:find("var TABS = {[^}]*quali") == nil and js:find("var TABS = {[^}]*grid") == nil,
     'Qualifying and Grid are not tabs: a remembered one opens Race')
   for _, key in ipairs({ 'quali', 'grid' }) do

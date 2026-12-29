@@ -1301,12 +1301,7 @@ function RM_onDerbyEnd(pid)
   if derby.phase ~= 'running' then
     -- Allow clearing a finished derby back to idle from the UI.
     if derby.phase == 'finished' then
-      derby.phase = 'idle'
-      derby.winner = nil
-      derby.byPoints, derby.survivor, derby.lethal = false, nil, nil
-      derby.time = 0
-      derbyPlayers = {}
-      broadcastDerbyState()
+      D.stand()
       print('[PhoenixRM] Derby reset to idle by ' .. (MP.GetPlayerName(pid) or pid))
     end
     return
@@ -1526,6 +1521,26 @@ D.lateEntry        = lateEntry
 function D.holds(pid)
   local rec = derbyPlayers[pid]
   return derbyUnderWay() and rec ~= nil and rec.status == 'alive'
+end
+-- For the event loop (loop.lua).
+function D.phase() return derby.phase end
+function D.hasArena() return #derby.boundary >= 3 end
+-- A finished derby off the board.
+function D.stand()
+  if derby.phase ~= 'finished' then return end
+  derby.phase, derby.winner, derby.time = 'idle', nil, 0
+  derby.byPoints, derby.survivor, derby.lethal = false, nil, nil
+  derbyPlayers = {}
+  broadcastDerbyState()
+end
+-- How many are ready, of how many called, and who is not.
+function D.readyCounts()
+  local ready, total, away = 0, 0, {}
+  for id, rec in pairs(derbyPlayers) do
+    total = total + 1
+    if rec.ready == false then away[#away + 1] = id else ready = ready + 1 end
+  end
+  return ready, total, away
 end
 -- For hits.lua: who is in it, and whether a hit counts right now (nil once it
 -- is over, false while a decided one cools down).

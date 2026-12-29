@@ -744,7 +744,7 @@ function M.voteStart(pid, raw)
     local wait = M.voteCooldownUntil - os.time()
     if wait > 0 then return tell(pid, 'Another map vote can be called in ' .. wait .. ' seconds.') end
   end
-  local busy = host.busy()
+  local busy = host.busy() or (not admin and host.noVotes and host.noVotes())
   if busy then return tell(pid, 'Not while ' .. busy .. '.') end
   local ok, data = pcall(Util.JsonDecode, raw or '')
   local target, err = pick(ok and type(data) == 'table' and data.map)

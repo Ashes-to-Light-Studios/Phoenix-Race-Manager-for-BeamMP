@@ -301,6 +301,27 @@ do
 end
 
 -- ---------------------------------------------------------------------------
+-- Event loops
+-- ---------------------------------------------------------------------------
+do
+  check(has(typed('prm loops'), 'No event loops are saved'), 'prm loops with none')
+  check(has(typed('prm loop stop'), 'No event loop is running'), 'prm loop stop with none running')
+  console.run('RM_onSaveLayout', { name = 'Loop Track', width = 20, checkpoints = {
+    { x = 0, y = 100, z = 0, hx = 0, hy = 1 }, { x = 0, y = 200, z = 0, hx = 0, hy = 1 } } })
+  console.run('RM_onLoop', { op = 'save', loop = { name = 'Friday Night',
+    events = { { kind = 'race', track = 'Loop Track', quali = 0 }, { kind = 'race', track = 'Loop Track' } } } })
+  check(has(typed('prm loops'), 'Friday Night') and has(typed('prm loops'), '2 events'), 'prm loops lists them')
+  check(has(typed('prm loop saturday'), 'No event loop called'), 'an unknown one says so')
+  check(has(typed('prm loop friday'), 'is running'), 'prm loop NAME starts it, by part of its name')
+  check(has(typed('prm status'), 'Friday Night, event 1 of 2: Loop Track'), 'and prm status says where it is')
+  check(has(typed('prm loop skip'), 'Skipped ahead'), 'prm loop skip')
+  check(has(typed('prm loop stop'), 'is stopped') and state(0).loop == nil, 'prm loop stop')
+  check(has(typed('prm loop resume'), 'goes on') and state(0).loop ~= nil, 'prm loop resume')
+  check(has(typed('prm loop resume'), 'running already'), 'not twice')
+  typed('prm loop stop')
+end
+
+-- ---------------------------------------------------------------------------
 -- A handler that breaks
 -- ---------------------------------------------------------------------------
 do

@@ -5795,6 +5795,9 @@ local function ghostUpdate(dt)
         why = 'Heat ' .. session.heatCurrent .. ' is running and you are in heat '
           .. session.myHeat .. '. Drive where you like: your car is a ghost, so '
           .. 'you cannot touch the race or be touched by it.'
+      elseif selfSpectating and session.loopOn then
+        why = 'You are not in the event loop: your car is a ghost, so nobody can hit it. '
+          .. 'Press Join in the PhoenixRM App to take part.'
       elseif selfSpectating then
         why = 'You are spectating: your car is a ghost, so nobody can hit it.'
       else
@@ -7065,6 +7068,7 @@ local function onServerUpdate(rawData)
   -- An older server sends none: BeamNG's reset, which refuels.
   session.resetRefuel = data.resetRefuel ~= false
   if type(data.youSpectating) == 'boolean' then selfSpectating = data.youSpectating end
+  session.loopOn = type(data.loop) == 'table'
   session.jokerEnabled = data.jokerEnabled == true
   if data.jokerExtra == 'time' or data.jokerExtra == 'dsq' then session.jokerExtra = data.jokerExtra end
   if type(data.jokerExtraSeconds) == 'number' then session.jokerExtraSeconds = data.jokerExtraSeconds end

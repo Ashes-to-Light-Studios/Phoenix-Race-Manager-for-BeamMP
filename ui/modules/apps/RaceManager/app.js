@@ -20,6 +20,7 @@ angular.module('beamng.apps')
       // @include panel/menu.js
 
       // @include panel/cup.js
+      // @include panel/loop.js
 
       // @include panel/derbydrag.js
 

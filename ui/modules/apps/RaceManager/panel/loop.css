@@ -1,0 +1,45 @@
+  /* The event loop: the bar everyone sees, then the admin tab. */
+  .rm-loopbar {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    padding: 5px 10px;
+    font-size: 11px;
+    color: #e8eaed;
+    background-color: rgba(255, 102, 0, 0.12);
+    border-bottom: 1px solid rgba(255, 102, 0, 0.35);
+  }
+  .rm-loop-name { font-weight: 700; color: #ff8a3d; }
+  .rm-loop-now { font-variant-numeric: tabular-nums; }
+  .rm-loop-count { color: var(--rm-soft, #bdc1c6); }
+  .rm-loop-act { margin-left: auto; }
+  .rm-loop-row {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    padding: 4px 0;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 11px;
+  }
+  .rm-loop-rowname { font-weight: 700; color: #e8eaed; }
+  .rm-loop-facts { color: var(--rm-muted, #9aa0a6); }
+  .rm-loop-btns { display: inline-flex; gap: 4px; margin-left: auto; }
+  .rm-loop-event {
+    margin: 4px 0;
+    padding: 5px 6px 1px;
+    border-left: 2px solid rgba(255, 102, 0, 0.6);
+    background: rgba(255, 255, 255, 0.03);
+  }
+  .rm-loop-num { width: 16px; font-weight: 700; color: #ff8a3d; text-align: right; }
+  .rm-loop-kind { font-weight: 700; color: #e8eaed; min-width: 34px; }
+  /* A label, its box and its unit wrap as one. */
+  .rm-loop-field { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 11px; }
+  .rm-loop-field > label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    color: var(--rm-muted, #9aa0a6);
+  }
+  .rm-loop .rm-cup-num { width: 48px; }

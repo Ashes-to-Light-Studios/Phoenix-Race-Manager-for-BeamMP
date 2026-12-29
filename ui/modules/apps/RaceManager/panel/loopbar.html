@@ -1,0 +1,20 @@
+  <!-- ================= The event loop (everyone) ========================= -->
+  <!-- Nobody is in it until they press JOIN, so this shows in every panel mode.
+       A driver racing has their own bar: gone there, with Leave on that. -->
+  <div class="rm-loopbar" ng-if="loop && !broadcastMode() && (!minimalMode() || spectating)">
+    <button class="rm-btn rm-btn-start rm-btn-ready" ng-if="spectating" ng-click="loopJoin()"
+            title="Take part in this loop's races and derbies, from the next session or the one running if there is still time. Leave whenever you like.">JOIN</button>
+    <span class="rm-loop-name" title="An event loop: races and derbies the server runs by itself, scored as one cup">{{ loop.name }}</span>
+    <span class="rm-loop-at">Event {{ loop.n }} of {{ loop.of }}: <b>{{ loop.track }}</b></span>
+    <span class="rm-loop-now">{{ loopNow() }}</span>
+    <span class="rm-loop-count" title="Drivers in the loop. It needs {{ loop.need }} to start a session.">{{ loop.joined }} in</span>
+    <span class="rm-loop-act" ng-if="!spectating && !loopUi.leave">
+      <button class="rm-btn rm-btn-mini" ng-click="loopLeave()"
+              title="Out of the loop's sessions. Join again whenever you like.">Leave</button>
+    </span>
+    <span class="rm-loop-act" ng-if="!spectating && loopUi.leave">
+      This retires you from the session.
+      <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="loopLeave()">Yes, leave</button>
+      <button class="rm-btn rm-btn-mini" ng-click="loopUi.leave = false">Cancel</button>
+    </span>
+  </div>

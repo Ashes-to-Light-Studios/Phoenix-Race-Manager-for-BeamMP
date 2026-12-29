@@ -49,6 +49,9 @@
     <button class="rm-btn rm-btn-mini" ng-if="isAdmin" ng-class="{'rm-admin-tab-active': menuIsTab('cup')}"
             ng-click="menuTab('cup')"
             title="Championship points across several races and derbies: scoring, bonuses and standings">Cup <span class="rm-tab-count" ng-if="cup.enabled">R{{ cup.round }}</span></button>
+    <button class="rm-btn rm-btn-mini" ng-if="isAdmin" ng-class="{'rm-admin-tab-active': menuIsTab('loop')}"
+            ng-click="menuTab('loop')"
+            title="Races and derbies the server runs in order by itself, scored as one cup">Loop <span class="rm-tab-count" ng-if="loop">{{ loop.n }}/{{ loop.of }}</span></button>
     <button class="rm-btn rm-btn-mini" ng-if="isAdmin" ng-class="{'rm-admin-tab-active': menuIsTab('teams')}"
             ng-click="menuTab('teams')"
             title="League teams (name, code, color, logo) and car numbers, for the broadcast overlay">Teams <span class="rm-tab-count" ng-if="teamsList.length">{{ teamsList.length }}</span></button>

@@ -1,0 +1,158 @@
+  <!-- ================= Event loops (admins) ============================== -->
+  <div class="rm-cup rm-loop" ng-if="isAdminTab('loop')">
+    <div class="rm-cup-head">
+      <span class="rm-cup-title">Races and derbies run in order, by themselves</span>
+      <span class="rm-cup-state rm-cup-off" ng-if="!loop">None running</span>
+    </div>
+    <div class="rm-cup-hint" ng-if="!loops">This server has no event loops.</div>
+    <div class="rm-setting-warn" ng-if="loops.broken">{{ loops.broken }}</div>
+
+    <div class="rm-cup-controls" ng-if="loop">
+      <button class="rm-btn rm-btn-grid" ng-click="loopSkip()" title="{{ loopSkipTitle() }}">Skip ahead</button>
+      <button class="rm-btn rm-btn-end" ng-if="!loopUi.stop" ng-click="loopStop()"
+              title="Stop it. A session on track runs to its end, the cup keeps its points and the server gets its own rules back. Resume goes on from this event.">Stop</button>
+      <span class="rm-confirm" ng-if="loopUi.stop">
+        Stop "{{ loop.name }}"? Its points are kept.
+        <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="loopStop()">Yes, stop it</button>
+        <button class="rm-btn rm-btn-mini" ng-click="loopUi.stop = false">Cancel</button>
+      </span>
+    </div>
+    <div class="rm-cup-controls" ng-if="!loop && loops.last">
+      <button class="rm-btn rm-btn-start" ng-click="loopResume()" ng-disabled="sessionRunning() || derbyActive()"
+              title="Go on from the start of that event, on the same cup.">Resume "{{ loops.last.name }}" at event {{ loops.last.index }}</button>
+    </div>
+
+    <!-- The saved ones, for the map the server is on. -->
+    <div ng-if="loops && !loopUi.edit">
+      <div class="rm-cup-hint" ng-if="!loops.list.length && !loops.broken">
+        A loop runs saved races and derbies in order with no admin: practice, qualifying, the grid and the race on a
+        timer, scored as one cup. Drivers are out until they press JOIN. None is saved on this map yet.
+      </div>
+      <div class="rm-loop-row" ng-repeat="l in loops.list track by l.name">
+        <span class="rm-loop-rowname">{{ l.name }}</span>
+        <span class="rm-loop-facts">{{ loopFacts(l) }}</span>
+        <span class="rm-loop-btns" ng-if="loopUi.start !== l.name && loopUi.remove !== l.name">
+          <button class="rm-btn rm-btn-mini rm-btn-start" ng-click="loopStart(l)" ng-disabled="!!loopBlock()"
+                  title="{{ loopBlock() || 'Start it from event 1, as a new cup. Everyone is out until they press JOIN.' }}">{{ loop.name === l.name ? 'Start over' : 'Start' }}</button>
+          <button class="rm-btn rm-btn-mini" ng-click="loopEdit(l)" title="Change it. One that is running takes the change from its next event.">Edit</button>
+          <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="loopDelete(l)" ng-disabled="!isFullAdmin() || loop.name === l.name"
+                  title="{{ loop.name === l.name ? 'It is running: stop it first.' : isFullAdmin() ? 'Delete it from the server.' : 'Deleting one needs the admin password.' }}">Delete</button>
+        </span>
+        <span class="rm-confirm" ng-if="loopUi.start === l.name">
+          This resets the cup: {{ cup.standings.length }} standing{{ cup.standings.length === 1 ? '' : 's' }}, kept in a file on the server.
+          <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="loopStart(l)">Yes, start it</button>
+          <button class="rm-btn rm-btn-mini" ng-click="loopCancel()">Cancel</button>
+        </span>
+        <span class="rm-confirm" ng-if="loopUi.remove === l.name">
+          Delete "{{ l.name }}"? This cannot be undone.
+          <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="loopDelete(l)">Yes, delete it</button>
+          <button class="rm-btn rm-btn-mini" ng-click="loopCancel()">Cancel</button>
+        </span>
+      </div>
+      <button class="rm-btn rm-btn-grid" ng-if="!loops.broken" ng-click="loopEdit(null)">New loop</button>
+    </div>
+
+    <!-- ---- The editor --------------------------------------------------- -->
+    <div class="rm-cup-scoring" ng-if="loops && loopUi.edit">
+      <div class="rm-cup-row">
+        <label>Name</label>
+        <input type="text" class="rm-cup-name" maxlength="40" placeholder="Friday Night" ng-model="loopUi.edit.name"
+               title="Its cup has this name too.">
+      </div>
+      <div class="rm-cup-row">
+        <span class="rm-loop-field"><label title="A session is not started with fewer. Until then the loop waits.">Drivers needed</label> <input type="number" class="rm-cup-num" min="1" max="50" step="1" ng-model="loopUi.edit.minDrivers"></span>
+        <span class="rm-loop-field"><label title="How long the grid waits for everyone to press Ready. Whoever has not is out until they join again.">Grid wait</label> <input type="number" class="rm-cup-num" min="15" max="600" step="5" ng-model="loopUi.edit.gridTime"> s</span>
+        <span class="rm-loop-field"><label title="How long an event's results stand before the next one is loaded.">Results</label> <input type="number" class="rm-cup-num" min="5" max="3600" step="5" ng-model="loopUi.edit.breakTime"> s</span>
+      </div>
+
+      <div class="rm-loop-event" ng-repeat="e in loopUi.edit.events track by $index">
+        <div class="rm-cup-row">
+          <span class="rm-loop-num">{{ $index + 1 }}</span>
+          <span class="rm-loop-kind">{{ e.kind === 'derby' ? 'Derby' : 'Race' }}</span>
+          <div class="rm-layout-dropdown rm-cup-picker" ng-class="{'rm-layout-dropdown-open': loopUi.menu === 'track' + $index}">
+            <button type="button" class="rm-layout-trigger" ng-class="{'rm-layout-trigger-empty': !e.track}"
+                    ng-click="loopMenu('track' + $index)">
+              <span class="rm-layout-trigger-label">{{ e.track || (e.kind === 'derby' ? 'Pick an arena…' : 'Pick a track…') }}</span>
+              <span class="rm-layout-caret">&#9662;</span>
+            </button>
+            <div class="rm-layout-menu" ng-if="loopUi.menu === 'track' + $index">
+              <div class="rm-layout-option" ng-repeat="n in loopPlaces(e.kind) track by n"
+                   ng-class="{'rm-layout-option-active': n === e.track}" ng-click="loopPick(e, 'track', n)">{{ n }}</div>
+              <div class="rm-layout-option rm-cup-off" ng-if="!loopPlaces(e.kind).length">None saved on this map</div>
+            </div>
+          </div>
+          <span class="rm-setting-warn" ng-if="loopGone(e)" title="The loop skips an event whose track is not saved.">not saved here</span>
+          <span class="rm-loop-btns">
+            <button class="rm-btn rm-btn-mini" ng-click="loopMove($index, -1)" ng-disabled="$first" title="Earlier">&#9650;</button>
+            <button class="rm-btn rm-btn-mini" ng-click="loopMove($index, 1)" ng-disabled="$last" title="Later">&#9660;</button>
+            <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="loopRemove($index)" title="Take this event out">&#x2715;</button>
+          </span>
+        </div>
+        <div class="rm-cup-row" ng-if="e.kind !== 'derby'">
+          <span class="rm-loop-field"><label title="On the track before the first grid is called, to drive it and to join. At least 30 seconds.">Practice</label> <input type="number" class="rm-cup-num" min="0" max="60" step="0.5" ng-model="loopUi.edit.events[$index].before"> min</span>
+          <span class="rm-loop-field"><label title="0: no qualifying, and the grid is drawn.">Qualifying</label> <input type="number" class="rm-cup-num" min="0" max="120" step="0.5" ng-model="loopUi.edit.events[$index].quali"> min</span>
+        </div>
+        <div class="rm-cup-row" ng-if="e.kind !== 'derby'">
+          <label>Race</label>
+          <button class="rm-btn rm-btn-mini" ng-class="{'rm-flag-on': e.length === 'laps'}" ng-click="e.length = 'laps'">Laps</button>
+          <button class="rm-btn rm-btn-mini" ng-class="{'rm-flag-on': e.length === 'time'}" ng-click="e.length = 'time'">Time</button>
+          <button class="rm-btn rm-btn-mini" ng-class="{'rm-flag-on': e.length === 'rules'}" ng-click="e.length = 'rules'"
+                  title="The distance the rules below have">From the rules</button>
+          <span ng-if="e.length === 'laps'"><input type="number" class="rm-cup-num" min="1" max="500" step="1" ng-model="loopUi.edit.events[$index].laps"> laps</span>
+          <span ng-if="e.length === 'time'"><input type="number" class="rm-cup-num" min="1" max="360" step="0.5" ng-model="loopUi.edit.events[$index].time"> min</span>
+        </div>
+        <div class="rm-cup-row" ng-if="e.kind === 'derby'">
+          <span class="rm-loop-field"><label title="Before the derby is called, to join. At least 30 seconds.">Wait</label> <input type="number" class="rm-cup-num" min="0" max="60" step="0.5" ng-model="loopUi.edit.events[$index].before"> min</span>
+          <span class="rm-loop-field"><label title="1 is last one standing. More: a car that is out comes back until its lives are used up.">Lives</label> <input type="number" class="rm-cup-num" min="1" max="9" step="1" ng-model="loopUi.edit.events[$index].lives"></span>
+          <span class="rm-loop-field"><label title="A derby nobody has won by then is ended.">Time limit</label> <input type="number" class="rm-cup-num" min="1" max="60" step="0.5" ng-model="loopUi.edit.events[$index].limit"> min</span>
+        </div>
+        <!-- A saved ruleset (the Race tab): a race's rules alone. -->
+        <div class="rm-cup-row" ng-if="e.kind !== 'derby'">
+          <label title="The rules this race runs under. The server's own come back after it.">Rules</label>
+          <div class="rm-layout-dropdown rm-cup-picker" ng-class="{'rm-layout-dropdown-open': loopUi.menu === 'rules' + $index}">
+            <button type="button" class="rm-layout-trigger" ng-click="loopMenu('rules' + $index)">
+              <span class="rm-layout-trigger-label">{{ e.rules || 'Server rules' }}</span>
+              <span class="rm-layout-caret">&#9662;</span>
+            </button>
+            <div class="rm-layout-menu" ng-if="loopUi.menu === 'rules' + $index">
+              <div class="rm-layout-option" ng-class="{'rm-layout-option-active': !e.rules}"
+                   ng-click="loopPick(e, 'rules', '')">Server rules</div>
+              <div class="rm-layout-option" ng-repeat="s in rulesets.sets track by s"
+                   ng-class="{'rm-layout-option-active': s === e.rules}" ng-click="loopPick(e, 'rules', s)">{{ s }}</div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="rm-cup-row">
+        <button class="rm-btn rm-btn-mini" ng-click="loopAdd('race')" ng-disabled="loopUi.edit.events.length >= 30">+ Race</button>
+        <button class="rm-btn rm-btn-mini" ng-click="loopAdd('derby')" ng-disabled="loopUi.edit.events.length >= 30">+ Derby</button>
+      </div>
+      <div class="rm-cup-row">
+        <label title="After the last event. Starting over or going on resets the cup points; the old standings are kept in a file on the server.">At the end</label>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-flag-on': loopUi.edit.after === 'again'}" ng-click="loopUi.edit.after = 'again'"
+                title="Reset the cup points and run it again">Start over</button>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-flag-on': loopUi.edit.after === 'loop'}" ng-click="loopUi.edit.after = 'loop'"
+                ng-disabled="!loopOthers().length" title="Reset the cup points and run another saved loop">Another loop</button>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-flag-on': loopUi.edit.after === 'stop'}" ng-click="loopUi.edit.after = 'stop'"
+                title="Stop, and leave the final standings up">Stop</button>
+        <div class="rm-layout-dropdown rm-cup-picker" ng-if="loopUi.edit.after === 'loop'"
+             ng-class="{'rm-layout-dropdown-open': loopUi.menu === 'next'}">
+          <button type="button" class="rm-layout-trigger" ng-class="{'rm-layout-trigger-empty': !loopUi.edit.next}"
+                  ng-click="loopMenu('next')">
+            <span class="rm-layout-trigger-label">{{ loopUi.edit.next || 'Pick a loop…' }}</span>
+            <span class="rm-layout-caret">&#9662;</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="loopUi.menu === 'next'">
+            <div class="rm-layout-option" ng-repeat="n in loopOthers() track by n"
+                 ng-class="{'rm-layout-option-active': n === loopUi.edit.next}" ng-click="loopPick(loopUi.edit, 'next', n)">{{ n }}</div>
+          </div>
+        </div>
+      </div>
+      <div class="rm-cup-row">
+        <button class="rm-btn rm-btn-start" ng-click="loopSave()" ng-disabled="!!loopProblem()">Save</button>
+        <button class="rm-btn" ng-click="loopClose()">Cancel</button>
+        <span class="rm-setting-warn" ng-if="loopProblem()">{{ loopProblem() }}</span>
+      </div>
+    </div>
+  </div>
