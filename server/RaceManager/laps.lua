@@ -22,7 +22,7 @@ M.SPREAD_FROM = 3 -- clean laps before a spread says anything
 -- it has in the results file.
 M.MARKS = {
   { key = 'start', bit = 1,  letter = 's', says = 'first lap' },
-  { key = 'cut',   bit = 2,  letter = 'x', says = 'checkpoint skipped' },
+  { key = 'cut',   bit = 2,  letter = 'x', says = 'track cut' },
   { key = 'quick', bit = 4,  letter = '?', says = 'time not accepted' },
   { key = 'slow',  bit = 8,  letter = 'c', says = 'caution or flag' },
   { key = 'pit',   bit = 16, letter = 'p', says = 'pit lane' },

@@ -306,6 +306,7 @@ check(desc:find('**Club** on', 1, true) and desc:find('2 laps', 1, true)
 check(desc:find('\nP1   Guest_A', 1, true) and desc:find('\nP2   Guest_B', 1, true),
   'the finishing order in a table')
 check(desc:find('+1 lap', 1, true), 'a car a lap down says so')
+check(not desc:find('Cut', 1, true), 'no lap was cut, so there is no Cut column')
 check(desc:find('DNF  Guest_D', 1, true), 'a retirement is a DNF')
 local block = desc:match('```\n(.-)\n```') or ''
 check(not block:find('`', 1, true) and block:find("Bob *the* 'Hammer\u{2026}", 1, true),
@@ -410,7 +411,36 @@ local p2 = desc:find('P2   Guest_A', 1, true)
 check(p1 and p2 and p1 < p2, 'ordered by best lap, not by starting slot')
 check((e.fields or {})[1] and e.fields[1].name == 'Pole' and e.fields[1].value == 'Guest\\_B 1:24.250',
   'the pole')
+check(desc:find('Guest_B            1:24.250  1\n', 1, true) and not desc:find('cut', 1, true),
+  'with nothing cut, Laps is the count alone')
 answer(0, '204', '')
+
+-- Laps that set no time for a cut are laps completed, and said to be.
+RM_onSetTrackLimits(0, '{"enabled":true}')
+local function cut(pid, t) RM_onLap(pid, '{"lapTime":' .. t .. ',"cut":true}') end
+startQuali()
+lap(0, 70); lap(1, 70); lap(2, 70)
+lap(0, 85.5); cut(1, 60); cut(1, 61)
+RM_onEndRace(0)
+RM_DiscordTick()
+body = host.jsonParse(read(JOB .. '/payload.json') or '{}')
+desc = body.embeds and body.embeds[1].description or ''
+check(desc:find('P2   Guest_B            -         2 (2 cut)', 1, true) ~= nil,
+  'two laps cut: both counted, no time (' .. desc .. ')')
+check(desc:find('Guest_A            1:25.500  1\n', 1, true) ~= nil, 'a clean driver has the count alone')
+answer(0, '204', '')
+startRace()
+lap(0, 60); lap(1, 61); lap(2, 62); lap(3, 63)
+cut(0, 84.25); lap(1, 85.5)
+RM_onEndRace(0)
+RM_DiscordTick()
+body = host.jsonParse(read(JOB .. '/payload.json') or '{}')
+desc = body.embeds and body.embeds[1].description or ''
+check(desc:find('Best      Cut Time', 1, true) and desc:find('P1   Guest_A            -         1   ', 1, true)
+  and desc:find('P2   Guest_B            1:25.500  -   ', 1, true), 'a race with a lap cut has the column (' .. desc .. ')')
+check(desc:find('Cut: laps completed that set no time', 1, true) ~= nil, 'and says what it is')
+answer(0, '204', '')
+RM_onSetTrackLimits(0, '{"enabled":false}')
 
 -- A race stopped to be run again is not a round, and posts nothing.
 RM_onDiscordSet(0, '{"post":{"quali":false}}')

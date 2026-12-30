@@ -29,7 +29,7 @@ local SOUND = {
 -- app keeps the time, so nothing here runs on a clock.
 local HOLD = {
   go = 3, green = 4, white = 4, checkered = 6, blue = 4, pitGo = 2,
-  liftServed = 2, blackServed = 3, dsq = 6, demolished = 6,
+  liftServed = 2, blackServed = 3, dsq = 6, demolished = 6, limits = 5,
 }
 
 -- THE LIFT METER. The serve window arrives three times a second (cpRow.window)
@@ -53,8 +53,13 @@ local HELD = {
   pace = true, ready = true, readyRestart = true, restart = true, caution = true,
   cautionBack = true, yellow = true, red = true, slow = true, letby = true,
 }
--- SLOW DOWN as last pushed, so the frame check is one comparison.
+-- SLOW DOWN as last pushed, so the frame check is one comparison. And the lap
+-- cut, the same.
 local slowWas = false
+local cutWas = false
+-- TRACK LIMITS: our own row's tallies as last seen. nil until the first, so a
+-- reload mid-race does not flash an old one.
+local limitSeen = { hits = nil, warn = 0, warned = false }
 
 function D.init(h)
   host = h
@@ -82,7 +87,9 @@ local function standing(under)
   if running() and s.raceFlag == 'red' then return 'red' end
   if countdownNum then return 'count' .. countdownNum end
   if not running() then
-    return (s.phase == 'grid' or s.phase == 'countdown') and 'grid' or 'off'
+    if s.phase == 'grid' or s.phase == 'countdown' then return 'grid' end
+    if host.cutLap() then return 'cutLap' end   -- practice
+    return 'off'
   end
   -- Over the caution speed, before any instruction about position.
   if s.slow.over and not under then return 'slow' end
@@ -100,12 +107,14 @@ local function standing(under)
   if s.raceFlag == 'yellow' then return 'yellow' end
   if s.lift.active then return 'lift' end
   if s.black and not s.spectatorLock then return 'black' end
+  -- Until the line: this lap sets no time.
+  if host.cutLap() then return 'cutLap' end
   return 'off'
 end
 
 -- What a driver races under once a held light goes: nothing, or a penalty of
 -- their own. Leaving a held light for any of them is the green flag.
-local RACING = { off = true, lift = true, black = true }
+local RACING = { off = true, lift = true, black = true, cutLap = true }
 
 -- SLOW DOWN FOR THE PIT LANE HOLDS THIS CAR, NOT THE FIELD: slowing to that
 -- speed is no green, and a green can fall while it is up. The caution's own
@@ -138,6 +147,16 @@ local function blackData()
   return { sec = b.sec, by = b.by }
 end
 
+-- What a time off the track cost: a warning, the penalty, or the lap's time.
+local function limitData()
+  local s = host.session
+  if s.phase == 'qualifying' then return { lap = s.join.boardLap() } end
+  if s.phase ~= 'racing' then return {} end
+  if limitSeen.warned then return { warn = limitSeen.warn, of = s.limits.rule.warnings } end
+  local kind = s.cpSkip.type
+  return { sec = kind ~= 'lift' and s.cpSkip.penaltySec or nil, lift = kind ~= 'time' or nil }
+end
+
 -- A COUNTDOWN GOES OVER THE STANDING LIGHT, not among them: a pit stop, or the
 -- derby's two (out of the arena first, as on the panel). The clock is what its
 -- driver needs, a caution included. lightShown goes on underneath, so the green
@@ -160,9 +179,12 @@ local function push(moment)
   if not clockShown() then on = nil end
   if on then stop.k = math.ceil(left * 10) end
   letByShown = lightShown == 'letby' and host.session.letBy() or nil
+  local limits = moment == 'limits' and limitData() or nil
   guihooks.trigger('RaceManagerLights', {
     light = on or lightShown, tree = treeLit, moment = moment,
-    hold = moment and HOLD[moment] or nil,
+    -- A lift owed has a meter to show: the flag is not up for long over it.
+    hold = moment and (limits and limits.lift and 2 or HOLD[moment]) or nil,
+    limits = limits,
     lift = lightShown == 'lift' and liftData() or nil,
     black = lightShown == 'black' and blackData() or nil,
     -- The limit in the driver's units, for the SLOW DOWN caption.
@@ -201,6 +223,16 @@ end
 function D.lightsSync()
   local s = host.session
   meter.win, meter.age = s.cpRow.window, 0
+  -- Track limits in a race, once the server has ruled. Qualifying and practice
+  -- have no ruling: the client says those (session.limits).
+  local seen, row = limitSeen, s.cpRow
+  local ruled = seen.hits ~= nil and row.limitHits > seen.hits and s.phase == 'racing'
+  seen.warned = row.limitWarn > seen.warn
+  seen.hits, seen.warn = row.limitHits, row.limitWarn
+  if ruled and not s.spectatorLock then
+    settle('limits')
+    return
+  end
   local b = s.black
   if lightShown == 'black' and b and standing() == 'black'
      and (b.sec ~= blackShown.sec or b.by ~= blackShown.by) then
@@ -224,6 +256,10 @@ function D.lightsUpdate(dt)
   end
   if s.slow.over ~= slowWas then
     slowWas = s.slow.over
+    settle()
+  end
+  if s.lapCut ~= cutWas then
+    cutWas = s.lapCut
     settle()
   end
   local on, left = clock()
@@ -283,7 +319,7 @@ end
 
 -- This driver's own flags: 'white', 'checkered', 'blue', and the penalty
 -- moments: 'liftServed', 'blackServed', 'dsq', and a derby's 'demolished'. And
--- 'pitGo', released from a stop.
+-- 'pitGo', released from a stop, and 'limits', off the track.
 function D.lightsMoment(kind)
   if HOLD[kind] then settle(kind) end
 end

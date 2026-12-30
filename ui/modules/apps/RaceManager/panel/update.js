@@ -1,6 +1,12 @@
       // ------------------------------------------------------------------
       // Bridge: LUA -> UI
       // ------------------------------------------------------------------
+      // In or out of the field. On this driver's own send and the client's route
+      // push; everybody's broadcast has none, and changes nothing.
+      function takeSpectating(data) {
+        if (typeof data.youSpectating === 'boolean') { $scope.spectating = data.youSpectating; }
+      }
+
       $scope.$on('RaceManagerUpdate', function (event, data) {
         if (!data) { return; }
         $scope.$evalAsync(function () {
@@ -55,6 +61,10 @@
           // Saved rulesets: admins' own sends and the broadcast after a change,
           // absent otherwise (keep what we have).
           if (data.rulesets) { takeRulesets(data.rulesets); }
+          // The event loop: absent when none runs. The saved ones: admins' own sends.
+          takeLoop(data.loop);
+          takeSpectating(data);
+          if (data.loops) { takeLoops(data.loops); }
           // Re-seed the distance box when the server's value moves (clamped, or
           // set by another admin).
           if (typeof data.totalLaps === 'number') {
@@ -115,6 +125,17 @@
               $scope.cpSkipLiftUnserved = cs.liftUnserved;
             }
             $scope.cpSkipLiftBlack = cs.liftBlack === true;
+          }
+          // Track limits, each box re-seeded only when the server's value moved.
+          var tl = data.trackLimits || null;
+          $scope.trackLimit.enabled = !!(tl && tl.enabled);
+          if (tl && typeof tl.warnings === 'number') {
+            if ($scope.trackLimit.warnings !== tl.warnings) { $scope.settingsUi.limitWarnings = tl.warnings; }
+            $scope.trackLimit.warnings = tl.warnings;
+          }
+          if (tl && typeof tl.keep === 'number') {
+            if ($scope.trackLimit.keep !== tl.keep) { $scope.settingsUi.limitKeep = tl.keep; }
+            $scope.trackLimit.keep = tl.keep;
           }
           $scope.myCpSkip = data.myCpSkip || null;
           // Black flags, each box re-seeded only when the server's value moved.
@@ -610,9 +631,7 @@
           $scope.jokerLap = data.jokerLap || null;
           $scope.editorTarget = editorTargetOf(data.editorTarget);
           if (data.driverFlag) { $scope.driverFlag = data.driverFlag; }
-          if (typeof data.youSpectating === 'boolean') {
-            $scope.spectating = data.youSpectating;
-          }
+          takeSpectating(data);
           // A confirmation left hanging after the session ended would offer to
           // retire from nothing.
           if (!$scope.sessionUnderWay()) { $scope.retireUi.confirm = false; }

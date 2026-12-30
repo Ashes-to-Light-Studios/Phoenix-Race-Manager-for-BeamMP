@@ -301,6 +301,8 @@ local function cupHasPoints()
   return M.get().round > 0 or #cup.entries > 0
 end
 
+M.hasPoints = cupHasPoints
+
 -- Before its points go, the cup is written to a dated file of its own in
 -- cups/, never over another. The path, or nil and why.
 local function keepCup()
@@ -441,6 +443,7 @@ local function cupStandings(upTo, only)
   rank('total', 'wins', 'pos')
   return list
 end
+function M.standings() return cupStandings() end
 
 -- ---------------------------------------------------------------------------
 -- Broadcast

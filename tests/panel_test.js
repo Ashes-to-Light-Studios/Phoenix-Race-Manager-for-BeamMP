@@ -2,6 +2,7 @@
 // do to it, and what its buttons send to the game. The template is only checked
 // for the functions it calls. From the repo root: node tests/panel_test.js
 
+const vm = require('vm');
 const mount = require('./lib/panel.js');
 const { check, same, done } = require('./lib/check.js')('panel_test');
 
@@ -279,6 +280,28 @@ function luaStrings(code) {
   const on = sentBy(p, () => p.call('toggleCpSkip'));
   check(on.length === 1 && on[0].startsWith('raceManager.setCheckpointSkip(true, 1, '),
     'but its switch works, with the value the server has: ' + on[0]);
+
+  // Track limits: its own switch and boxes, the skips' penalty.
+  check(!p.scope.cutRules(), 'with both rules off the penalty boxes are closed');
+  same(sentBy(p, () => p.call('toggleTrackLimits')), ['raceManager.setTrackLimits(true)'], 'track limits: the switch');
+  const limits = { enabled: true, warnings: 2, keep: 90 };
+  update({ trackLimits: limits, myCpSkip: { warn: 0, pen: 0, lift: 0, limitWarn: 1 } });
+  check(p.scope.cutRules() && !p.scope.cpSkipEnabled, 'on, they are open with checkpoint skips off');
+  same([p.scope.settingsUi.limitWarnings, p.scope.settingsUi.limitKeep], [2, 90], 'the boxes show the server\'s values');
+  same(p.scope.trackLimitLabel(), '2 warnings, then +5.0s', 'and the rule in a line');
+  same(p.scope.myCpLabel(), 'TL 1/2', 'the driver sees the warnings used');
+  check(p.scope.cpWarnShown({ limitWarn: 1 }) && p.scope.cpWarnLabel({ limitWarn: 1 }) === 'TL 1/2'
+    && !p.scope.cpWarnShown({}), 'so does the board, on the rows that have any');
+  same([p.scope.cutLapsLabel(undefined), p.scope.cutLapsLabel(1), p.scope.cutLapsLabel(2)],
+    ['', '1 lap cut', '2 laps cut'], 'laps that set no time are counted beside the name');
+  p.scope.settingsUi.limitWarnings = 5;
+  update({ trackLimits: limits });
+  same(p.scope.settingsUi.limitWarnings, 5, 'a broadcast leaves what is being typed');
+  same(sentBy(p, () => p.call('applyTrackLimits')), ['raceManager.setTrackLimits(nil, 5, 90)'], 'the boxes are sent together');
+  p.scope.settingsUi.limitKeep = '';
+  same(sentBy(p, () => p.call('applyTrackLimits')), [], 'and not with one empty');
+  update({ trackLimits: undefined });
+  check(!p.scope.trackLimit.enabled, 'a server without the rule has it off');
 }
 
 // ---------------------------------------------------------------------------
@@ -417,6 +440,79 @@ function luaStrings(code) {
   same(p.scope.garageSpawnable.map((g) => g.index), [1], 'only a car with its parts can be taken, counted as Lua does');
   list(2, 1, {});
   same(p.scope.garage.length, 0, 'a restarted server counts from the start again');
+}
+
+// ---------------------------------------------------------------------------
+// The event loop
+// ---------------------------------------------------------------------------
+{
+  const LOOP = { name: 'Friday', n: 1, of: 2, stage: 'practice', what: 'quali', track: 'GP', left: 90, joined: 3, need: 2 };
+  const d = mount();
+  const up = (p, more) => p.emit('RaceManagerUpdate', Object.assign({ phase: 'waiting', drivers: {} }, more));
+  up(d, {});
+  same(d.scope.loop, null, 'no loop, nothing to join');
+  up(d, { loop: LOOP });
+  same(d.scope.loopNow(), 'Practice: qualifying is called in 1:30', 'a driver sees what is next, and when');
+  d.tick(20000);
+  same(d.scope.loopNow(), 'Practice: qualifying is called in 1:10', 'and the clock runs with nothing sent');
+  up(d, { loop: Object.assign({}, LOOP, { left: 71 }) });
+  same(d.scope.loopNow(), 'Practice: qualifying is called in 1:10', 'a send rounded the other way does not move it');
+  up(d, { loop: Object.assign({}, LOOP, { short: true, joined: 1, left: 30 }) });
+  same(d.scope.loopNow(), 'Waiting for 1 more driver to join', 'too few: it waits');
+  same(sentBy(d, () => d.call('loopJoin')), ['raceManager.setSpectating(false)'], 'JOIN');
+  same(sentBy(d, () => d.call('loopLeave')), ['raceManager.setSpectating(true)'], 'Leave, at once between sessions');
+  up(d, { phase: 'racing', loop: Object.assign({}, LOOP, { stage: 'run', what: 'race', left: undefined }) });
+  same(sentBy(d, () => d.call('loopLeave')), [], 'in a race it asks: it is a retirement');
+  same(sentBy(d, () => d.call('loopLeave')), ['raceManager.setSpectating(true)'], 'then goes');
+  up(d, {});
+  same(d.scope.loop, null, 'stopped, it is gone');
+
+  // In or out is on the driver's own send alone: JOIN hangs on it.
+  up(d, { loop: LOOP, youSpectating: true });
+  check(d.scope.spectating === true, 'out of the loop, the panel knows it and offers JOIN');
+  up(d, { loop: LOOP });
+  check(d.scope.spectating === true, 'everybody\'s send does not say, and changes nothing');
+  up(d, { loop: LOOP, youSpectating: false });
+  check(d.scope.spectating === false, 'in, it offers Leave');
+  d.emit('RaceManagerRoute', { waypoints: {}, youSpectating: true });
+  check(d.scope.spectating === true, 'a panel rebuilt by the pause menu hears it from the client');
+
+  const p = admin();
+  const json = (s) => JSON.parse(vm.runInNewContext(s.replace('raceManager.loopOp(', '(')));
+  p.emit('RaceManagerLayouts', { layouts: [{ name: 'GP', checkpoints: {} }, { name: 'Strip', drag: true, checkpoints: {} }] });
+  up(p, { loops: { list: {} }, layoutName: 'GP' });
+  same(p.scope.loops.list, [], 'an admin with none saved');
+  p.call('loopEdit', null);
+  same(p.scope.loopPlaces('race'), ['GP'], 'a drag strip is not offered');
+  check(p.scope.loopProblem() !== '', 'a loop with no name cannot be saved');
+  const e = p.scope.loopUi.edit;
+  e.name = 'Friday';
+  e.events[0].before = 2.5; e.events[0].quali = 0; e.events[0].length = 'laps'; e.events[0].laps = 12;
+  p.call('loopAdd', 'derby');
+  check(p.scope.loopProblem().includes('needs an arena'), 'nor a derby with no arena');
+  p.call('loopRemove', 1);
+  same(p.scope.loopProblem(), '', 'now it can');
+  const saved = json(sentBy(p, () => p.call('loopSave'))[0]);
+  same([saved.op, saved.loop.name, saved.loop.after], ['save', 'Friday', 'again'], 'Save sends the whole loop');
+  same([saved.loop.events[0].before, saved.loop.events[0].quali, saved.loop.events[0].laps], [150, 0, 12],
+    'its minutes in seconds');
+  same(p.scope.loopUi.edit, null, 'and closes the editor');
+
+  const list = [{ name: 'Friday', after: 'loop', next: 'Late', events: [{ kind: 'race', track: 'GP' }, { kind: 'derby', track: 'Bowl' }] }];
+  up(p, { loops: { list } });
+  same(p.scope.loopFacts(p.scope.loops.list[0]), '1 race, 1 derby, then Late', 'a saved loop in a line');
+  same(json(sentBy(p, () => p.call('loopStart', list[0]))[0]), { name: 'Friday', op: 'start' }, 'Start, with no points to lose');
+  p.scope.cup.standings = [{ name: 'A', total: 3 }];
+  same(sentBy(p, () => p.call('loopStart', list[0])), [], 'over a cup with points it asks');
+  same(sentBy(p, () => p.call('loopStart', list[0])).length, 1, 'then starts');
+  same(sentBy(p, () => p.call('loopDelete', list[0])), [], 'Delete asks');
+  same(json(sentBy(p, () => p.call('loopDelete', list[0]))[0]).op, 'delete', 'then deletes');
+  up(p, { loop: LOOP });
+  same(sentBy(p, () => p.call('loopStop')), [], 'Stop asks');
+  same(json(sentBy(p, () => p.call('loopStop'))[0]).op, 'stop', 'then stops');
+  const m = admin('moderator');
+  m.scope.cup.standings = [{ name: 'A', total: 3 }];
+  check(m.scope.loopBlock().includes('admin password'), 'a moderator cannot reset a cup with points');
 }
 
 // ---------------------------------------------------------------------------

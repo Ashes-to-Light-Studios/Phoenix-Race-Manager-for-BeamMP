@@ -424,6 +424,18 @@ function M.warm()
   refreshMatch()
 end
 
+-- For the event loop (loop.lua): a saved set's rules, a copy of them or nil; and a
+-- table of rules put in force, which says what the track refused. It does its own
+-- checking for a session under way.
+function M.named(name)
+  local _, s = findSet(name)
+  if not s then return nil end
+  local t = {}
+  for k, v in pairs(s.rules) do t[k] = v end
+  return t
+end
+function M.use(want) return apply(complete(want, defaults())) end
+
 -- Saved rulesets, for the boot summary.
 function M.count() return #sets end
 

@@ -57,6 +57,7 @@ one so the headless tests exercise the real file format).
 | `rules.json` | The race rules in force (the Race tab), the `config.json` defaults they were written against, and the saved rulesets | Deleting a ruleset; Server defaults puts the rules back |
 | `Lap Records/<map>.json` | Each driver's best lap per saved layout on that map | Clear Board, or deleting the file |
 | `Lap Records/Practice/<map>.json` | Each driver's best practice lap per saved circuit on that map | Clear Board on the Practice tab, or deleting the file |
+| `loops.json` | Saved event loops for every map, the one running and its event, the one Resume goes on with, and the server's own rules while an event's are in force | Deleting a loop |
 | `practice.json` | The Auto practice switch, and the layout last loaded on each map, loaded again at boot while the switch is on | Clearing the track, or deleting its layout |
 
 `roster.json` and `cup.json` are deliberately **not** under `results/`: Clear
@@ -65,13 +66,13 @@ routine housekeeping can destroy is not persistent in any sense that matters.
 
 ## Modules inside the server plugin
 
-Twenty-one parts of the plugin are self-contained: **Demo Derby**, **drag racing**,
+Twenty-two parts of the plugin are self-contained: **Demo Derby**, **drag racing**,
 **map switching**, **lap records**, **lap history**, **updates**, **Discord**, **teams and car
 numbers**, **race rules and rulesets**, **saved overlay looks**, **auto
 practice**, the **server console**, the **League Manager link**, **contacts
 between cars**, **hits and takedowns**, **race control's contacts list**, **after
 the race**, the **driver roster**, the **cup**, the
-**Garage List** and the **settings file**.
+**Garage List**, the **event loop** and the **settings file**.
 Each has its own state tables, its own `RM_*` event namespace and its own
 broadcast channel (teams and rules excepted: see below), and none of them is
 reachable from the racing state machine except through a handful of named
@@ -81,7 +82,7 @@ Each is a FILE of its own beside `main.lua`, for Lua's 200-local ceiling:
 `derby.lua`, `drag.lua`, `maps.lua`, `records.lua`, `laps.lua`, `update.lua`,
 `discord.lua`, `teams.lua`, `rules.lua`, `looks.lua`, `practice.lua`, `console.lua`,
 `prlm.lua`, `contacts.lua`, `hits.lua`, `incidents.lua`, `review.lua`, `roster.lua`,
-`cup.lua`, `garage.lua`, `config.lua` and `clock.lua`.
+`cup.lua`, `garage.lua`, `loop.lua`, `config.lua` and `clock.lua`.
 
 Parts of the race itself are files as well, one topic each: `caution.lua`,
 `penalties.lua` and `results.lua` (the classification, the results file and where
@@ -128,6 +129,13 @@ place is the server's own: `assignPositions` hands `incidents.place` every car, 
 a changed place is noted with its time. The list goes to signed-in admins alone, on
 `RM_Incidents`, at most twice a second and only when it changed. It must never
 write to a driver's record: it lists, and a person decides.
+
+**`loop.lua` runs the event loop by watching, not by being told.** Once a second it
+asks what is on (`host.where`) and goes on from there, so an admin may do anything
+by hand. It presses the panel's own buttons: `auth.runAs` calls an `RM_on*` handler
+as a full admin under an id no player has, as the console does. While it runs,
+`race.optIn` makes everyone a spectator until they join; `satOut` on a record marks
+who the loop put out, so that stopping puts back those and nobody else.
 
 **`laps.lua` writes down every lap and rules on none.** `RM_onLap` decides first
 and hands over what it decided; each call into the module is a `pcall`, so a fault
@@ -413,6 +421,7 @@ the server's broadcasts. Beside it, in `raceManager/`, one topic each:
 | `results.lua` | An admin's copies of the results on their own PC |
 | `render.lua`, `props.lua` | What is drawn on the track, and the props placed on it |
 | `derby.lua`, `drag.lua`, `tires.lua`, `draft.lua`, `contacts.lua`, `contactlab.lua` | A feature each, or its client half |
+| `limits.lua` | Track limits. `lua/vehicle/extensions/raceManager/trackLimits.lua`, loaded into this driver's own car while the rule is on, says when every tire is off the pavement and when one is back; this times it, judges it and sends `RM_TrackLimit`, which `penalties.lua` rules on |
 | `lights.lua`, `radar.lua`, `trackmap.lua`, `splash.lua` | What the small HUD apps show |
 | `feed.lua`, `feedmodes.lua`, `feedstyle.lua`, `feedprlm.lua` | The broadcast feed |
 | `maps.lua`, `records.lua`, `laps.lua`, `stock.lua`, `share.lua`, `upload.lua` | The panel's lists and files |
@@ -458,6 +467,7 @@ A topic has the same name in each language where it has a file of its own
 | `session.js`, `racecontrol.html` | Logging in, the session buttons, the ready check; race control's strips |
 | `penalties.js`, `caution.js`, `racestart.js`, `pits.js`, `hits.js`, `length.js` | The Race tab's rules, in `race_*.html`. `length.js` also has its folding groups |
 | `review.js` | Rulings after the race and drivers' reports |
+| `loop.*`, `loopbar.html` | The event loop's admin tab, and the bar with JOIN that every driver sees |
 | `derbydrag.js`, `derby.js`, `arena.js`, `drag.js` | What the panel holds for a derby and a drag event, the derby's broadcasts, its arena editor, the drag ladder |
 | `gates.js`, `editor.js`, `track*.html` | The track editor: the gate list, and its buttons |
 | `preview.js` | The layout drawing, and Record Map |

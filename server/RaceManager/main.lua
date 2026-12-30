@@ -317,13 +317,42 @@ local auth = {
 }
 local authenticatedPlayers = {}   -- [playerID] = 'admin' | 'moderator'
 
--- THE SERVER CONSOLE (console.lua) runs these same handlers as a full admin,
--- under an id no player has and only while one of its commands runs. A lookup
--- answers for it; pairs() and next() never see it.
-auth.CONSOLE = -2
+-- THE SERVER CONSOLE (console.lua) AND THE EVENT LOOP (loop.lua) run these same
+-- handlers as a full admin, under ids no player has and only while one of their
+-- commands runs. A lookup answers for them; pairs() and next() never see them.
+auth.CONSOLE, auth.LOOP = -2, -3
 setmetatable(authenticatedPlayers, { __index = function (_, pid)
-  if pid == auth.CONSOLE and auth.consoleNow then return auth.ADMIN end
+  if pid ~= nil and pid == auth.actor then return auth.ADMIN end
 end })
+
+-- Runs the handler `name` as `me` (one of those two, `who` in its messages). What
+-- it would have told the admin who pressed the button goes to say(text): BeamMP
+-- must never be handed that id. The MP functions are put back whatever happens.
+-- The error, if it failed.
+function auth.runAs(me, who, name, data, say)
+  local event, chat, nameOf, before = MP.TriggerClientEvent, MP.SendChatMessage, MP.GetPlayerName, auth.actor
+  MP.TriggerClientEvent = function (pid, what, raw)
+    if pid ~= me then return event(pid, what, raw) end
+    local ok, t = pcall(Util.JsonDecode, raw or '')
+    t = ok and type(t) == 'table' and t or {}
+    local text = t.sub or t.message or t.reason
+    if what == 'RM_Maps' then text = nil end
+    if type(text) == 'string' and text ~= '' then say(text) end
+  end
+  MP.SendChatMessage = function (pid, text, ...)
+    if pid ~= me then return chat(pid, text, ...) end
+    say((tostring(text):gsub('^%[PhoenixRM%] ', '')))
+  end
+  MP.GetPlayerName = function (pid, ...)
+    if pid == me then return who end
+    return nameOf(pid, ...)
+  end
+  auth.actor = me
+  local ok, err = pcall(rawget(_G, name), me, data and Util.JsonEncode(data) or '{}')
+  auth.actor = before
+  MP.TriggerClientEvent, MP.SendChatMessage, MP.GetPlayerName = event, chat, nameOf
+  return not ok and tostring(err) or nil
+end
 
 -- Either tier: what the admin handlers ask. (A role string is truthy, not true.)
 local function isAuthenticated(pid)
@@ -477,7 +506,9 @@ local function newRecord(pid)
     status     = 'waiting',
     -- Self-declared spectator: the only way out of the field. Mirrored into the
     -- identity registry, so it survives the online purge.
-    spectating = false,
+    spectating = race.optIn == true,
+    -- Out because an event loop runs and they have not joined it (race.setOptIn).
+    satOut     = race.optIn,
     gridPos    = nil,        -- locked-in starting position (Generate Grid)
     customGrid = nil,        -- slot the admin pinned this driver to (custom mode)
     qualiBest  = nil,        -- best qualifying lap (seconds)
@@ -559,6 +590,12 @@ local function newRecord(pid)
     qualiCutLaps = 0,        -- the same in qualifying, kept with qualiBest
     cutOnLap   = nil,        -- lap a skip was reported on (RM_onLap's cross-check)
     skipSeen   = nil,        -- { ['lap:to'] = true }: one report per crossing
+    -- TRACK LIMITS this session (RM_onTrackLimit). Zero goes out as nil.
+    limitWarn  = 0,          -- warnings spent of trackLimitWarnings
+    limitHits  = 0,          -- times off the track, warned or penalised
+    limitPen   = 0,          -- seconds the rule put on the time (results)
+    limitLap   = nil,        -- the last lap one was reported on; not sent
+    limitAt    = nil,        -- race.time of that report; not sent
     -- Where this driver locked under the caution, stamped at their own crossing:
     --   cautionDown  laps down on the leader (0 = lead lap), compared FIRST
     --   cautionPos   order back to the line within that
@@ -895,6 +932,7 @@ local function rememberIdentity(rec)
     name   = rec.name,
     alias  = rec.alias,
     spectating = rec.spectating == true,
+    satOut = rec.satOut,
     -- Heat and class ride here too: Generate Grid purges offline records, and a
     -- driver reconnecting between sessions must keep their heat, transfer and
     -- class.
@@ -970,11 +1008,31 @@ race.QUALI_KEPT = 6 * 3600
 -- record and the registry. Display names stay.
 local function clearEntries()
   for _, ident in pairs(identities) do
-    ident.spectating = false
+    ident.spectating, ident.satOut = false, nil
   end
   for _, rec in pairs(players) do
-    rec.spectating = false
+    rec.spectating, rec.satOut = false, nil
   end
+end
+
+-- AN EVENT LOOP IS OPT-IN (loop.lua). On, everyone is out until they press Join,
+-- and so is whoever connects. Off, those it put out are back in; a driver who was
+-- spectating before it started still is.
+function race.setOptIn(on)
+  race.optIn = on and true or nil
+  for _, list in ipairs({ identities, players }) do
+    for _, r in pairs(list) do
+      if on and not r.spectating then
+        r.spectating, r.satOut = true, true
+      elseif not on and r.satOut then
+        r.spectating, r.satOut = false, nil
+      end
+    end
+  end
+  -- Never under a session, a derby included: a car let go of there is solid among
+  -- the ones in it.
+  if race.phase ~= 'waiting' and race.phase ~= 'finished' or race.derbyUnderWay() then return end
+  for _, rec in pairs(players) do rec.bystander = rec.spectating or nil end
 end
 
 local function ensurePlayer(pid)
@@ -987,6 +1045,7 @@ local function ensurePlayer(pid)
     if ident then
       rec.alias  = ident.alias
       rec.spectating = ident.spectating == true
+      rec.satOut      = ident.satOut
       rec.heat        = ident.heat
       rec.heatPos     = ident.heatPos
       rec.class       = ident.class
@@ -995,6 +1054,7 @@ local function ensurePlayer(pid)
       rec.account     = ident.account
       rec.adminEntry  = ident.adminEntry
     end
+    if race.optIn then rec.bystander = rec.spectating or nil end
     race.giveBack(rec)
     -- Whether they have a car, from BeamMP: a fresh joiner has none.
     rec.noCar = (not race.hasCar(pid)) or nil
@@ -1055,7 +1115,7 @@ end
 race.inField = function (id)
   local rec = players[id]
   if rec then return isEntrant(rec) end
-  return race.hasCar(id)
+  return not race.optIn and race.hasCar(id)
 end
 
 local function decodeNumber(rawData, field)
@@ -1325,6 +1385,11 @@ local DRIVER_WIRE_FIELDS = {
   -- Of those seconds, the ones the skip rule added (newRecord): what the
   -- client's skip notice counts.
   'cutPen',
+  -- Track limits: warnings spent and times off, so the client can tell its lifts
+  -- from a skip's.
+  'limitWarn', 'limitHits',
+  -- Laps completed that set no time, cut by either rule.
+  'cutLaps', 'qualiCutLaps',
   -- Serving penalty seconds in the pits: served so far, the last lap a stop
   -- counts on, and a window missed. All nil until there is something to say.
   'penaltyServed', 'pitServeBy', 'pitMissed',
@@ -1374,6 +1439,10 @@ local function driverForWire(rec)
   if wire.penaltySeconds == 0 then wire.penaltySeconds = nil end
   if wire.liftOwed == 0 then wire.liftOwed = nil end
   if wire.cutPen == 0 then wire.cutPen = nil end
+  if wire.limitWarn == 0 then wire.limitWarn = nil end
+  if wire.limitHits == 0 then wire.limitHits = nil end
+  if wire.cutLaps == 0 then wire.cutLaps = nil end
+  if wire.qualiCutLaps == 0 then wire.qualiCutLaps = nil end
   if wire.penaltyServed == 0 then wire.penaltyServed = nil end
   if wire.resetPen == 0 then wire.resetPen = nil end
   if wire.resetOwed == 0 then wire.resetOwed = nil end
@@ -1667,6 +1736,12 @@ local function broadcastState(targetPid)
       liftUnserved = race.checkpointSkipLiftUnserved,
       liftBlack  = penalties.liftBlackInForce(),
     },
+    -- Track limits: each client watches its own car with these.
+    trackLimits  = {
+      enabled    = race.trackLimits,
+      warnings   = race.trackLimitWarnings,
+      keep       = race.trackLimitKeep,
+    },
     -- Black flags: the stop's seconds, the laps to serve it in, and whether
     -- the loaded layout has a stall to serve it in.
     bf           = {
@@ -1824,6 +1899,9 @@ local function broadcastState(targetPid)
     -- Saved rulesets and the one in force: admins' targeted sends and the
     -- broadcast after a change (rules.lua).
     rulesets     = race.rulesWire and race.rulesWire(targetPid, selfAdmin) or nil,
+    -- The event loop running, for everyone; the saved ones on admin sends (loop.lua).
+    loop         = race.loop and race.loop.wire() or nil,
+    loops        = selfAdmin and race.loop and race.loop.adminWire() or nil,
     -- A map recorded for the loaded track: the one broadcast after.
     trackOutline = race.outlineWire and race.outlineWire(targetPid) or nil,
     drivers      = buildDrivers(),
@@ -1831,6 +1909,22 @@ local function broadcastState(targetPid)
   MP.TriggerClientEvent(targetPid or -1, 'RM_Update', payload)
   -- Inert: autoPracticeNow above replaced the targeted messages (practice.lua).
   if race.practiceSync then race.practiceSync() end
+end
+
+-- To each driver by themselves: only their own send says they are in or out
+-- (youSpectating).
+function race.tellEach()
+  for pid in pairs(onlinePlayers()) do broadcastState(pid) end
+end
+
+-- The derby has taken these drivers in: solid, for a ghost cannot be damaged.
+function race.derbyTakes(ids)
+  local changed = false
+  for _, id in ipairs(ids) do
+    local rec = players[id]
+    if rec and rec.bystander then rec.bystander, changed = nil, true end
+  end
+  if changed then broadcastState() end
 end
 
 -- Out of the session (finished, DNF, derby eliminated). `source` scopes the lock
@@ -1964,11 +2058,15 @@ race.tellAdmins = function (msg)
   end
 end
 
+race.whoStarts = function ()
+  return race.optIn and 'The event loop starts it.' or 'Start when you like.'
+end
+
 -- Told once, when the last driver readies.
 race.announceIfAllReady = function ()
   local ready, total = race.readyCounts()
   if total == 0 or ready < total then return end
-  race.tellAdmins(string.format('Everyone is ready (%d/%d). Start when you like.', ready, total))
+  race.tellAdmins(string.format('Everyone is ready (%d/%d). %s', ready, total, race.whoStarts()))
 end
 
 -- At the start: anyone still 'called' sits out, ghosted. Returns false (and
@@ -2007,6 +2105,11 @@ local function notifyField(kind, msg, sub, color)
     kind = tostring(kind or 'session'), msg = tostring(msg or ''), sub = sub,
     color = color,
   }))
+end
+
+-- The same to one driver.
+function race.noticeTo(rec, msg, sub)
+  MP.TriggerClientEvent(rec.id, 'RM_Notice', Util.JsonEncode({ kind = 'session', msg = msg, sub = sub }))
 end
 
 -- `free`: a free start, so each gridded client lets go of its car and watches
@@ -2876,9 +2979,11 @@ function RM_onSetSpectating(pid, rawData)
     broadcastState(pid)
     return
   end
+  -- With an event loop on, these are its Join and Leave, at any time.
+  local loop = race.optIn == true
   -- Neither direction mid-session: the field is decided at the grid, and leaving
   -- a running race is Retire.
-  if sessionUnderWay() then
+  if sessionUnderWay() and not loop then
     MP.SendChatMessage(pid, want
       and '[PhoenixRM] A session is running. Use Retire to pull out of it; you '
         .. 'can sit the next one out once this ends.'
@@ -2887,29 +2992,49 @@ function RM_onSetSpectating(pid, rawData)
   end
   -- Nor out of a derby they are still in: a ghost cannot be damaged, and wins.
   if want and race.derbyHolds(pid) then
+    if loop then race.noticeTo(rec, 'You can leave once you are out of the derby') end
     MP.SendChatMessage(pid, '[PhoenixRM] You are in the derby. You can sit the '
       .. 'next one out once you are out of it or it ends.')
     return
   end
+  if want and loop and race.phase == 'countdown' and rec.status == 'gridded' then
+    race.noticeTo(rec, 'The lights are on', 'Leave once it has started.')
+    return
+  end
+  -- Leaving a race under way is retiring from it. Whoever it was the last one for
+  -- has ended it, so what is on is asked again below.
+  if want and loop and onTrack(rec) then RM_onRetire(pid) end
+  -- What a driver has done in this session stays theirs when they leave.
+  local placed = loop and (rec.status == 'finished' or rec.status == 'dnf' or rec.status == 'dsq')
   rec.spectating = want
+  rec.satOut = want and loop or nil
   -- Into the registry, or the next online purge silently undoes it.
   rememberIdentity(rec)
   if want then
     -- The car stays where it is, as a ghost (a BeamMP delete is for everyone).
     rec.bystander = true
     -- Hand the slot back, or their client stays parked on the grid all race.
-    rec.gridPos = nil
-    rec.status  = 'waiting'
-    assignGridSlot(rec.id, nil)
-    MP.SendChatMessage(-1, '[PhoenixRM] ' .. rec.name .. ' is spectating.')
+    if not placed then
+      rec.gridPos = nil
+      rec.status  = 'waiting'
+      assignGridSlot(rec.id, nil)
+    end
+    MP.SendChatMessage(-1, '[PhoenixRM] ' .. rec.name .. (loop and ' has left the event loop.' or ' is spectating.'))
     -- The last unready driver may have been this one.
     if race.phase == 'grid' then race.announceIfAllReady() end
   else
-    rec.bystander = nil
-    MP.SendChatMessage(-1, '[PhoenixRM] ' .. rec.name .. ' rejoined the field'
+    -- Still a ghost while a session or a derby runs that they are not in.
+    if not sessionUnderWay() and not race.derbyUnderWay() then rec.bystander = nil end
+    MP.SendChatMessage(-1, '[PhoenixRM] ' .. rec.name .. (loop and ' joined the event loop' or ' rejoined the field')
       .. (race.carOut(rec) and ' (no car spawned yet: spawn one to take a slot).' or '.'))
     -- While the grid is being called, rejoining means the back of it.
     race.callLate(rec)
+    if loop then
+      -- The same with the ready check off, and in a derby being called.
+      if not race.readyCheck and race.phase == 'grid' and isEntrant(rec) then race.joinLate(rec, true) end
+      race.derbyLateEntry(rec.id)
+      if race.loop then race.loop.joinedNow(rec) end
+    end
   end
   print(string.format('[PhoenixRM] %s set spectating=%s', rec.name, tostring(want)))
   -- The derby and drag panels derive their fields from this list.
@@ -5098,7 +5223,24 @@ function RM_onResetLeaderboard(pid)
     RM_onEndRace(pid)
     race.noReview = nil
   end
-  if race.reviewClose then race.reviewClose('the session was reset') end
+  if race.loop then race.loop.stop('the session was reset') end
+  race.wipeSession('the session was reset')
+  -- Display names survive in the identity registry.
+  clearEntries()
+  for id in pairs(onlinePlayers()) do
+    ensurePlayer(id)
+  end
+  respawnAll('race')
+  broadcastState()
+  race.tellEach()   -- clearEntries put the spectators back in
+  print('[PhoenixRM] Session reset by ' .. (MP.GetPlayerName(pid) or pid))
+end
+
+-- The last session off the board and everything of it forgotten: Reset Session,
+-- and the event loop before its next event. Nobody has a record after it, so the
+-- caller gives everyone connected a new one (ensurePlayer).
+function race.wipeSession(why)
+  if race.reviewClose then race.reviewClose(why) end
   race.appendTo = nil
   MP.CancelEventTimer('RM_CountdownTick')
   broadcastCountdown(-1)
@@ -5138,14 +5280,6 @@ function RM_onResetLeaderboard(pid)
   race.raceExpiredAt = nil
   race.lastLapNum   = nil
   race.closeAt, race.flagOut = nil, false
-  -- Display names survive in the identity registry.
-  clearEntries()
-  for id in pairs(onlinePlayers()) do
-    ensurePlayer(id)
-  end
-  respawnAll('race')
-  broadcastState()
-  print('[PhoenixRM] Session reset by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
 -- ---------------------------------------------------------------------------
@@ -5288,14 +5422,14 @@ function RM_onLap(pid, rawData)
   -- The launch is not a lap time; the crossing still counts.
   if untimedFirstLap then lapTime = nil end
   if race.lapTooQuick(rec, lapTime, measured) then lapTime, note.quick = nil, true end
-  -- A CUT LAP (a checkpoint skipped on it) counts toward the distance, and its
+  -- A CUT LAP (a checkpoint skipped, or off the track) counts toward the distance, and its
   -- time sets nothing: no best, no fastest lap, no qualifying time, so no lap
   -- record. The client says so; a skip reported for this lap says so too.
   if penalties.lapWasCut(rec, rawData) then
     lapTime, note.cut = nil, true
     if quali then
       rec.qualiCutLaps = (rec.qualiCutLaps or 0) + 1
-      MP.SendChatMessage(rec.id, '[PhoenixRM] Lap not timed: you skipped a checkpoint on it.')
+      MP.SendChatMessage(rec.id, '[PhoenixRM] Lap not timed: ' .. penalties.cutReason(rec) .. '.')
     else
       rec.cutLaps = (rec.cutLaps or 0) + 1
     end
@@ -5899,8 +6033,9 @@ end
 -- else starts on lap 1. Either way the race resumes at the start/finish line:
 -- until they cross it (rec.joinOut) the car is a ghost and reports no
 -- progress, and that crossing starts their lap instead of completing one, so
--- the part lap driven to it counts for nothing. A circuit only.
-function race.putIn(rec, by)
+-- the part lap driven to it counts for nothing. A circuit only. `own`: the driver
+-- did it themselves, by joining an event loop.
+function race.putIn(rec, by, own)
   -- Back before their old connection was reported gone: the join could not give
   -- them the record they left. First, for it may have been the last one running.
   local left = rec.status == 'waiting' and race.isHere(rec) and race.leftBy(rec)
@@ -5934,7 +6069,7 @@ function race.putIn(rec, by)
   -- Nor the pits it dropped out in under this caution: with no place there is
   -- none to rejoin.
   rec.pitRejoin, rec.pitFrom, rec.pitNote = nil, nil, nil
-  rec.cutOnLap, rec.skipSeen = nil, nil
+  rec.cutOnLap, rec.skipSeen, rec.limitLap = nil, nil, nil
   rec.outLap = false
   rec.joinOut = true
   -- The lap they left part way is run again from the line.
@@ -5950,8 +6085,16 @@ function race.putIn(rec, by)
   local lap = race.boardLap(rec)
   MP.SendChatMessage(-1, string.format('[PhoenixRM] %s is %s the %s on lap %d.', name,
     fresh and 'joining' or 'back in', kind, lap))
-  MP.SendChatMessage(rec.id, string.format('[PhoenixRM] Race control put you in the %s. Drive to the '
-    .. 'start/finish line: lap %d starts as you cross it. Your car is a ghost until then.', kind, lap))
+  local drive = string.format('Drive to the start/finish line: lap %d starts as you cross it. '
+    .. 'Your car is a ghost until then.', lap)
+  if own then
+    race.noticeTo(rec, 'You are in the ' .. kind, drive)
+    race.stewardNote(rec, fresh and 'joined the race from lap 1' or ('back in the race on lap ' .. lap))
+    print(string.format('[PhoenixRM] %s joined the %s on lap %d (%s)', rec.name, kind, lap,
+      fresh and 'new entry' or 'laps kept'))
+    return true
+  end
+  MP.SendChatMessage(rec.id, '[PhoenixRM] Race control put you in the ' .. kind .. '. ' .. drive)
   race.tellRaceControl(string.format('[PhoenixRM] Race control: %s put in the %s on lap %d%s.',
     name, kind, lap, by and (' by ' .. by) or ''))
   race.stewardNote(rec, fresh and 'put in the race from lap 1' or ('put back in the race on lap ' .. lap))
@@ -6965,6 +7108,7 @@ function RM_onClearEverything(pid)
     return
   end
   local who = MP.GetPlayerName(pid) or pid
+  if race.loop then race.loop.stop('everything was cleared') end
   clearTrackState('cleared by ' .. who)
   if race.practiceRemember then race.practiceRemember(nil) end
   sendLayoutList(-1)
@@ -7776,12 +7920,16 @@ end
         if race.updateBusy and race.updateBusy() then return 'an update is under way' end
         return nil
       end,
+      -- Why a driver may not call a vote, or nil: an event loop has no admin to
+      -- turn it down, and switching ends it.
+      noVotes = function () return race.optIn and 'an event loop is running' or nil end,
       -- Everyone is about to be sent off the server: the results are final now.
       leaving = function (why) if race.reviewClose then race.reviewClose(why) end end,
       -- A switch with no restart: what belonged to the old map goes, as a
       -- restart would have dropped it. The track (gates, grid, joker, pit), the
       -- start slots, the derby arena and the qualifying times.
       mapChanged = function (why)
+        if race.loop then race.loop.stop('the map changed') end
         clearTrackState(why)
         race.startSlots, race.startPositions = 0, {}
         race.pointToPoint, race.dragStrip = false, false
@@ -8302,6 +8450,138 @@ race.cupRescore, race.cupSave = cup.rescore, cup.save
 derbyMod.setCupHooks(cup.onDerbyComplete, cup.resultsLines)
 race.dragSetCupHooks(cup.onDragComplete, cup.resultsLines)
 
+-- ===========================================================================
+-- THE EVENT LOOP: races and derbies run in order with no admin, as one cup
+-- (loop.lua). Without it there is no Event Loop tab, and everyone is in the
+-- field as ever. onInit reads Data/loops.json.
+-- ===========================================================================
+;(function ()
+  local mod = race.optional('loop', 'there are no event loops')
+  if not mod then return end
+  local function online(rec) return rec and not rec.away and race.isHere(rec) and rec or nil end
+  mod.init({
+    race = race, DATA_DIR = DATA_DIR,
+    jsonParse = jsonParse, jsonStringify = jsonStringify, writeFile = writeLayoutFile,
+    ensureDir = ensureLayoutsDir,
+    adminPayload = adminPayload, requireFull = auth.requireFull,
+    broadcast = function () broadcastState() end,
+    pushAdmins = function ()
+      for pid in pairs(authenticatedPlayers) do broadcastState(pid) end
+    end,
+    tellEach = race.tellEach,
+    notifyField = notifyField, currentMap = getCurrentMap,
+    -- A panel button, pressed by nobody.
+    act = function (name, data)
+      local function say(text) print('[PhoenixRM] Event loop, ' .. name .. ': ' .. text) end
+      local err = auth.runAs(auth.LOOP, 'the event loop', name, data, say)
+      if err then say('failed: ' .. err) end
+    end,
+    -- What is on: 'idle', 'over' (results on the board), 'grid', 'run' or 'drag',
+    -- and which of quali, race and derby.
+    where = function ()
+      if race.dragUnderWay() then return 'drag' end
+      local d = derbyMod.phase()
+      if d == 'forming' then return 'grid', 'derby' end
+      if d == 'countdown' or d == 'running' then return 'run', 'derby' end
+      local what = isQualiSession() and 'quali' or 'race'
+      if race.phase == 'grid' then return 'grid', what end
+      if sessionUnderWay() then return 'run', what end
+      if race.phase == 'finished' then return 'over', 'race' end
+      if d == 'finished' then return 'over', 'derby' end
+      return 'idle'
+    end,
+    underWay = function () return sessionUnderWay() or race.derbyUnderWay() or race.dragUnderWay() end,
+    findLayout = function (name)
+      for _, l in ipairs(layoutsForCurrentMap()) do
+        if l.name:lower() == name:lower() then return l end
+      end
+    end,
+    hasArena = function (name)
+      local map = getCurrentMap()
+      for _, l in ipairs(derbyMod.getDerbyLayouts()) do
+        if l.map == map and l.name:lower() == name:lower() then return true end
+      end
+      return false
+    end,
+    loadPublic = function (l) race.loadPublic(l) end,
+    isUp = function (kind)
+      if kind == 'derby' then return derbyMod.hasArena() end
+      return type(race.layout) == 'table'
+    end,
+    -- The last race's results are final.
+    close = function () if race.reviewClose then race.reviewClose('the next event is up') end end,
+    -- The last event off the board, and for the next one (`kind`) what the other
+    -- kind had loaded: no gates in an arena, no walls on a track.
+    clear = function (kind)
+      derbyMod.stand()
+      race.wipeSession('the next event is up')
+      for id in pairs(onlinePlayers()) do ensurePlayer(id) end
+      respawnAll('race')
+      if kind == 'race' then derbyMod.clearArena('a race is next') end
+      if kind == 'derby' then clearTrackState('a derby is next') end
+    end,
+    joined = function ()
+      local n = 0
+      for _, rec in pairs(players) do
+        if isEntrant(rec) and online(rec) then n = n + 1 end
+      end
+      return n
+    end,
+    -- On the grid being called: how many are ready, of how many, and who is not.
+    ready = function (what)
+      if what == 'derby' then return derbyMod.readyCounts() end
+      local ready, total = race.readyCounts()
+      local away = {}
+      for _, rec in pairs(players) do
+        if rec.status == 'called' then away[#away + 1] = rec.id end
+      end
+      return ready, total, away
+    end,
+    sitOut = function (pid, why)
+      local rec = players[pid]
+      if not rec then return end
+      rec.spectating, rec.satOut, rec.bystander = true, true, true
+      if rec.status == 'called' then
+        rec.gridPos, rec.status = nil, 'waiting'
+        assignGridSlot(rec.id, nil)
+      end
+      rememberIdentity(rec)
+      race.noticeTo(rec, 'You are out of the event loop', why)
+      print('[PhoenixRM] Event loop: ' .. rec.name .. ' was not ready and is out until they join again')
+      -- Twice: only their own send carries youSpectating.
+      broadcastState(pid)
+    end,
+    driver = function (pid) return online(players[pid]) end,
+    -- May somebody still get into the race or qualifying under way? nil in the
+    -- countdown: not yet. Half way is the end of it: later is a last place and
+    -- no race. Not for a driver back after a lost connection, who has laps in it.
+    openToJoin = function (rec)
+      if race.phase == 'countdown' then return nil end
+      if not sessionRunning() or race.pointToPoint or race.endsAt then return false end
+      if race.finalLap or race.flagOut or race.raceExpired then return false end
+      if isQualiSession() or rec.status == 'dnf' then return true end
+      if race.raceTimeLimit > 0 and raceElapsed() > race.raceTimeLimit / 2 then return false end
+      local target, far = sessionLapTarget(), 0
+      for _, rec in pairs(players) do
+        if onTrack(rec) then far = math.max(far, progress.lapsDone(rec)) end
+      end
+      return target == nil or far < target / 2
+    end,
+    putIn = function (rec) return race.putIn(rec, nil, true) end,
+    -- Moves whenever anybody on track passes a checkpoint or the line.
+    progress = function ()
+      local sum = 0
+      for _, rec in pairs(players) do
+        if onTrack(rec) then sum = sum + 1 + (rec.currentLap or 0) * 1000 + (rec.cpCleared or 0) end
+      end
+      return sum
+    end,
+    paceLap = paceLapArmed,
+    cupHasPoints = cup.hasPoints, standings = cup.standings,
+  })
+  race.loop = mod
+end)()
+
 -- ---------------------------------------------------------------------------
 -- Clock + lifecycle
 -- ---------------------------------------------------------------------------
@@ -8474,7 +8754,9 @@ function RM_onPlayerJoin(pid)
     local left = returning and race.tellBack(rec)
     MP.SendChatMessage(pid, '[PhoenixRM] A session is already running: you are '
       .. 'a spectator until it ends, and your car is a ghost so you cannot '
-      .. 'interfere with it.' .. (left and ' Race control can put you back in it.' or ''))
+      .. 'interfere with it.' .. (left and not race.optIn and ' Race control can put you back in it.' or ''))
+    -- Nobody is there to, with an event loop on.
+    if left and race.optIn and race.loop then race.loop.joinedNow(rec) end
     print(string.format('[PhoenixRM] %s joined mid-session: bystander + ghosted%s',
       rec.name, left and ' (left it earlier: can be put back in)' or ''))
   elseif race.phase == 'qualifying' and isEntrant(rec) then
@@ -8482,6 +8764,10 @@ function RM_onPlayerJoin(pid)
   else
     -- Arriving while the grid is called: a slot at the back and a Ready button.
     race.callLate(rec)
+  end
+  if race.optIn and rec.spectating then
+    MP.SendChatMessage(pid, '[PhoenixRM] An event loop is running. Press Join in the PhoenixRM App '
+      .. 'at any time to take part.')
   end
   -- Guarded: a bad config line must not cost the player their join.
   local okAuth, authErr = pcall(auth.signInAccount, pid)
@@ -8611,6 +8897,8 @@ function onInit()
   MP.RegisterEvent('RM_SetCheckpointSkip', 'RM_onSetCheckpointSkip')
   MP.RegisterEvent('RM_CheckpointSkip',    'RM_onCheckpointSkip')
   MP.RegisterEvent('RM_LiftServed',        'RM_onLiftServed')
+  MP.RegisterEvent('RM_SetTrackLimits',    'RM_onSetTrackLimits')
+  MP.RegisterEvent('RM_TrackLimit',        'RM_onTrackLimit')
   MP.RegisterEvent('RM_SetBlackFlag',      'RM_onSetBlackFlag')
   MP.RegisterEvent('RM_Steward',           'RM_onSteward')     -- black flag, clear, DQ
   MP.RegisterEvent('RM_VehicleReset',     'RM_onVehicleReset')
@@ -8797,6 +9085,9 @@ function onInit()
   MP.RegisterEvent('RM_TeamsSet',         'RM_onTeamsSet')
   -- Saved rulesets (rules.lua).
   MP.RegisterEvent('RM_Rules',            'RM_onRules')
+  -- Event loops (loop.lua). RM_LoopTick is its timer.
+  MP.RegisterEvent('RM_Loop',             'RM_onLoop')
+  MP.RegisterEvent('RM_LoopTick',         'RM_LoopTick')
   -- Saved overlay looks (looks.lua).
   MP.RegisterEvent('RM_Looks',            'RM_onLooks')
   -- Cup / series points (see the CUP section).
@@ -8838,6 +9129,7 @@ function onInit()
   if race.prlmWarm then race.prlmWarm() end
   if race.discordWarm then race.discordWarm() end  -- and whether results go to Discord
   if race.teamsWarm then race.teamsWarm() end      -- and the league's teams and numbers
+  if race.loop then race.loop.warm() end           -- and the event loop it was running
   -- A hot reload forgets every login: listed accounts still connected keep theirs.
   for pid in pairs(onlinePlayers()) do auth.grantAccount(pid) end
   -- One line for what was read; the loaders print only what needs reading.
@@ -8847,6 +9139,7 @@ function onInit()
   some(#getLayouts(), 'layout')
   some(#derbyMod.getDerbyLayouts(), 'derby arena')
   if race.rulesCount then some(race.rulesCount(), 'saved ruleset') end
+  if race.loop then some(race.loop.count(), 'event loop') end
   local g = garage.get()
   some(#g.list, 'approved vehicle')
   if g.enforce then got[#got] = got[#got] .. ' (enforced: ' .. tostring(g.mode) .. ')' end

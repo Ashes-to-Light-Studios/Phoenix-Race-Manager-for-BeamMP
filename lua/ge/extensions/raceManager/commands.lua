@@ -266,6 +266,18 @@ function M.setResetPenalty(enabled, seconds, serve, laps, tail, before)
   }))
 end
 
+-- Track limits, any of: on, warnings, the percent of the speed kept that makes
+-- it count. The penalty is the checkpoint skips' own.
+function M.setTrackLimits(enabled, warnings, keep)
+  if not inMultiplayer() then return end
+  local on
+  if enabled == true or enabled == 'true' then on = true
+  elseif enabled == false or enabled == 'false' then on = false end
+  TriggerServerEvent('RM_SetTrackLimits', jsonEncode({
+    enabled = on, warnings = tonumber(warnings), keep = tonumber(keep),
+  }))
+end
+
 -- --- Settings relayed to the server ------------------------------------------
 function M.setNametags(enabled)
   if inMultiplayer() then
@@ -391,6 +403,13 @@ function M.rulesetAction(op, name)
   if inMultiplayer() then
     TriggerServerEvent('RM_Rules', jsonEncode({ op = tostring(op or ''), name = tostring(name or '') }))
   end
+end
+
+-- Event loops (server/RaceManager/loop.lua): { op, ... } as JSON from the panel.
+-- The server checks every field.
+function M.loopOp(json)
+  if type(json) ~= 'string' or json == '' or #json > 20000 or not inMultiplayer() then return end
+  TriggerServerEvent('RM_Loop', json)
 end
 
 -- --- Starting grid ---------------------------------------------------------

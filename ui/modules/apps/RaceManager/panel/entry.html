@@ -75,7 +75,10 @@
     <span class="rm-entry-state rm-entry-out" ng-if="!spectating && myNoCar">
       🚗 No car spawned: you are left off grids until you spawn one.
     </span>
-    <span class="rm-entry-state rm-entry-out" ng-if="spectating">
+    <span class="rm-entry-state rm-entry-out" ng-if="spectating && loop">
+      👁 You are not in the event loop: press JOIN to take part.
+    </span>
+    <span class="rm-entry-state rm-entry-out" ng-if="spectating && !loop">
       👁 You are SPECTATING: sessions run without you. Tab between cars to watch.
     </span>
 
@@ -93,7 +96,8 @@
     <!-- Hidden while a session runs: the server refuses both, and a pair of
          dead buttons is a row of width over a race. Retire is on this row too
          and stays -- it is the one entry control that means anything mid-race. -->
-    <span class="rm-entryset" ng-if="entryOpen()">
+    <!-- With an event loop on, Join and Leave are on its own bar. -->
+    <span class="rm-entryset" ng-if="entryOpen() && !loop">
       <button class="rm-btn rm-btn-mini" ng-class="{'rm-flag-on': !spectating}"
               ng-click="setSpectating(false)" ng-disabled="sessionUnderWay()"
               title="{{ sessionUnderWay()

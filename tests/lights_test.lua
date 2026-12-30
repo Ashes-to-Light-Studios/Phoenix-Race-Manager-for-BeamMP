@@ -368,6 +368,54 @@ check(lastLight() and lastLight().light == 'lift', 'a lift being served shows ov
 liftRow()
 frames(0.2)
 check(lastLight() and lastLight().light == 'off', 'served or withdrawn, the light goes out')
+
+-- ---------------------------------------------------------------------------
+-- TRACK LIMITS: a flag of our own, once the server has ruled
+-- ---------------------------------------------------------------------------
+do
+  local function limitRow(t, cost)
+    local skips = {}
+    for k, v in pairs(LIFT) do skips[k] = v end
+    skips.type = cost or 'time'
+    reset()
+    liftRow(t, { cpSkip = skips, trackLimits = { enabled = true, warnings = 2, keep = 65 } })
+    return lastLight()
+  end
+  limitRow()
+  local p = limitRow({ limitWarn = 1, limitHits = 1 })
+  check(p and p.moment == 'limits' and p.hold == 5 and p.limits.warn == 1 and p.limits.of == 2,
+    'a warning flies the flag, with the count')
+  check(#sounds == 0, 'and makes no sound')
+  check(limitRow({ limitWarn = 1, limitHits = 1 }) == nil, 'once')
+  p = limitRow({ limitWarn = 2, limitHits = 2 })
+  check(p and p.limits.warn == 2, 'the next one again')
+  p = limitRow({ limitWarn = 2, limitHits = 3 })
+  check(p and p.moment == 'limits' and p.limits.warn == nil and p.limits.sec == LIFT.penaltySec
+    and p.limits.lift == nil, 'past the warnings it says the seconds')
+  p = limitRow({ limitWarn = 2, limitHits = 4 }, 'lift')
+  check(p and p.limits.lift == true and p.limits.sec == nil and p.hold == 2,
+    'or the lift, and makes way for its meter sooner')
+  p = limitRow({ limitWarn = 2, limitHits = 5 }, 'liftAndTime')
+  check(p and p.limits.lift == true and p.limits.sec == LIFT.penaltySec, 'or both')
+  p = limitRow()
+  check(p == nil or p.moment == nil, 'the tallies going back to none is not one')
+
+  -- A reload mid-race: the first row is where it starts counting from.
+  package.loaded['raceManager/lights'] = nil
+  local fresh = require('raceManager/lights')
+  local no = function () return false end
+  local s = { phase = 'racing', raceFlag = 'green', slow = { racingBack = no }, letBy = function () end,
+    lift = {}, cpRow = { limitHits = 3, limitWarn = 2 }, cpSkip = { type = 'time', penaltySec = 5 },
+    limits = { rule = { warnings = 2 } } }
+  fresh.init({ session = s, derby = {}, pit = {}, cutLap = no, pacedStart = no })
+  reset()
+  fresh.lightsSync()
+  check(#lightPushes() == 0, 'after a reload an old one is not flown again')
+  s.cpRow = { limitHits = 4, limitWarn = 2 }
+  fresh.lightsSync()
+  check(lastLight() and lastLight().moment == 'limits', 'a new one is')
+end
+liftRow()
 reset()
 RM.lightsMoment('dsq')
 check(lastLight() and lastLight().moment == 'dsq' and lastLight().hold == 6,

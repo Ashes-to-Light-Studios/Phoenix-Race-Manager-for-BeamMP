@@ -162,10 +162,10 @@
     <span class="rm-driverbar-label" ng-if="jokerEnabled">
       JOKER <b ng-class="{'rm-joker-done': jokerTaken}">{{ jokerTaken ? 'DONE (lap ' + jokerLap + ')' : 'PENDING' }}</b>
     </span>
-    <!-- Checkpoint skips: this driver's warnings, time penalty and a lift-off
-         to serve, only once there is one. -->
-    <span class="rm-driverbar-label" ng-if="cpSkipEnabled &amp;&amp; myCpSkip"
-          title="Your checkpoint skips: warnings used, the time penalty on your race time, and a lift-off to serve">
+    <!-- Checkpoint skips and track limits: this driver's warnings, time penalty
+         and a lift-off to serve, only once there is one. -->
+    <span class="rm-driverbar-label" ng-if="myCpSkip &amp;&amp; cutRules()"
+          title="Your track cuts: warnings used (W checkpoint skips, TL track limits), the time penalty on your race time, and a lift-off to serve">
       CUTS <b class="rm-cp-mine">{{ myCpLabel() }}</b>
     </span>
     <span class="rm-driverbar-label" ng-if="myBlack"
@@ -193,7 +193,7 @@
           title="You are waiting on the drivers still out on track">
       WAITING ON <b>{{ stillRacing() }}</b>
     </span>
-    <span class="rm-driverbar-label rm-entry-out" ng-if="spectating">👁 SPECTATING</span>
+    <span class="rm-driverbar-label rm-entry-out" ng-if="spectating && !loop">👁 SPECTATING</span>
     <!-- THEIR OWN PARTICIPATION, on the only thing they can see: the Race Entry row is
          hidden for a non-admin while a session is live, which is the one moment
          retiring is for. -->
@@ -242,7 +242,17 @@
       <button class="rm-driverbar-btn" ng-class="{'rm-flag-on': reportUi.open}" ng-click="reportToggle()"
               title="Tell race control about another driver. Only they see it.">Report</button>
     </span>
-    <span class="rm-driverbar-act" ng-if="entryOpen()">
+    <!-- The event loop: Join is on its own bar, above this one. -->
+    <span class="rm-driverbar-act" ng-if="loop && !spectating && !loopUi.leave">
+      <button class="rm-driverbar-btn" ng-click="loopLeave()"
+              title="Leave the event loop {{ loop.name }}. Join again whenever you like.">Leave loop</button>
+    </span>
+    <span class="rm-driverbar-act" ng-if="loop && !spectating && loopUi.leave">
+      Retire and leave the loop?
+      <button class="rm-driverbar-btn rm-driverbar-retire" ng-click="loopLeave()">Yes</button>
+      <button class="rm-driverbar-btn" ng-click="loopUi.leave = false">No</button>
+    </span>
+    <span class="rm-driverbar-act" ng-if="entryOpen() && !loop">
       <!-- The same absolute pair as the full panel: see the Race Entry row. -->
       <button class="rm-driverbar-btn" ng-class="{'rm-flag-on': !spectating}"
               ng-click="setSpectating(false)"

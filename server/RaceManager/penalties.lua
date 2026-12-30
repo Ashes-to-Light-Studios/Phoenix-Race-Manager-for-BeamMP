@@ -1,5 +1,5 @@
--- PhoenixRM: PENALTIES: checkpoint skips, resets, missed pit stops, black flags,
--- and the time race control adds.
+-- PhoenixRM: PENALTIES: checkpoint skips, track limits, resets, missed pit stops,
+-- black flags, and the time race control adds.
 --
 -- Seconds from every rule join rec.penaltySeconds (missed pit stops their own
 -- rec.pitStopPenalty), so the board, the classification, the results file and
@@ -37,6 +37,8 @@ function M.clear(rec, quali)
   rec.resetPen, rec.resetOwed, rec.resetServeBy, rec.resetRecent = 0, 0, nil, nil
   rec.cutLaps = 0
   rec.cutOnLap, rec.skipSeen = nil, nil
+  rec.limitWarn, rec.limitHits, rec.limitPen = 0, 0, 0
+  rec.limitLap, rec.limitAt = nil, nil
   M.dropBlack(rec)
   if quali then rec.qualiCutLaps = 0 end
 end
@@ -57,6 +59,12 @@ end
 -- client reads for its HUD, as the blue flag and ucPassed do (no event of its
 -- own: a client binds its server events once per game session).
 
+-- Checkpoint skips and track limits share the penalty, its serving and the cut
+-- lap, so those run with either rule on.
+function M.cutRulesOn()
+  return race.enableCheckpointSkipPenalty or race.trackLimits
+end
+
 -- What `n` penalised skips cost, in words: '+5.0s', 'lift 3.0s', or both.
 function M.skipCostText(n)
   n = n or 1
@@ -68,15 +76,71 @@ function M.skipCostText(n)
   return timePart
 end
 
+-- Put `n` penalties on a car: the seconds, the lift, or both, and the window to
+-- serve each in. `tally` is the rule's own count of its seconds on the record.
+function M.charge(rec, n, tally)
+  if n <= 0 then return end
+  local kind = race.checkpointSkipPenaltyType
+  if kind ~= 'lift' then
+    local add = n * race.checkpointSkipPenaltySeconds
+    rec.penaltySeconds = (rec.penaltySeconds or 0) + add
+    rec[tally] = (rec[tally] or 0) + add
+  end
+  if kind ~= 'time' then
+    -- The lift being served is timed from the first one owed.
+    if (rec.liftOwed or 0) <= 0 then rec.liftFrom = race.time end
+    rec.liftOwed     = (rec.liftOwed or 0) + n
+    rec.liftDeadline = race.time + race.checkpointSkipLiftWindow   -- restarts on each penalty
+    rec.liftWindowLeft = race.checkpointSkipLiftWindow
+  end
+  if kind ~= 'lift' then M.owePitTime(rec) end
+end
+
+-- What that charge tells the driver, after `head`: what they did.
+function M.chargeText(head, n, allowed)
+  local kind = race.checkpointSkipPenaltyType
+  local tail = allowed > 0 and ' (warnings used up)' or ''
+  local lift = n == 1 and string.format('%.1fs', race.checkpointSkipLiftSeconds)
+    or string.format('%d x %.1fs', n, race.checkpointSkipLiftSeconds)
+  local seconds = n * race.checkpointSkipPenaltySeconds
+  if kind == 'lift' then
+    return string.format('%s: LIFT OFF THE THROTTLE for %s within %ds%s', head, lift,
+      race.checkpointSkipLiftWindow, tail)
+  elseif kind == 'liftAndTime' then
+    return string.format('%s: +%.1fs and LIFT OFF for %s%s', head, seconds, lift, tail)
+  end
+  return string.format('%s: +%.1fs penalty%s', head, seconds, tail)
+end
+
+-- And race control, added to the list `out`.
+function M.chargeRuling(out, n)
+  if n <= 0 then return end
+  local kind = race.checkpointSkipPenaltyType
+  if kind ~= 'lift' then
+    out[#out + 1] = string.format('+%.1fs', n * race.checkpointSkipPenaltySeconds)
+  end
+  if kind ~= 'time' then
+    out[#out + 1] = n == 1 and string.format('lift %.1fs owed', race.checkpointSkipLiftSeconds)
+      or string.format('lift %d x %.1fs owed', n, race.checkpointSkipLiftSeconds)
+  end
+end
+
 -- Was the lap this crossing completes cut? The client's flag on RM_Lap, or a
--- skip reported on the lap. Never with the rule off, so a lap is scored
--- exactly as it always was.
+-- skip or a track limits report on the lap. Never with both rules off, so a lap
+-- is scored exactly as it always was.
 function M.lapWasCut(rec, rawData)
-  if not race.enableCheckpointSkipPenalty then return false end
+  if not M.cutRulesOn() then return false end
   if rec.cutOnLap ~= nil and rec.cutOnLap == rec.currentLap then return true end
   if type(rawData) ~= 'string' or rawData == '' then return false end
   local ok, data = pcall(Util.JsonDecode, rawData)
   return ok and type(data) == 'table' and (data.cut == true or data.cut == 1)
+end
+
+-- And why, for the driver.
+function M.cutReason(rec)
+  local limits = rec.limitLap ~= nil and rec.limitLap == rec.currentLap
+  return (limits or not race.enableCheckpointSkipPenalty) and 'you left the track on it'
+    or 'you skipped a checkpoint on it'
 end
 
 -- An owed lift that can no longer be served becomes time: the serve window ran
@@ -114,7 +178,7 @@ end
 -- The rule in force. 'required' needs stalls on a loaded layout: without them
 -- it would disqualify cars that had nowhere to stop, so it runs as 'optional'.
 function M.pitServeMode()
-  if not race.enableCheckpointSkipPenalty then return 'off' end
+  if not M.cutRulesOn() then return 'off' end
   local m = race.checkpointSkipPitServe
   if m == 'required' and race.pitStalls() == 0 then return 'optional' end
   return m == 'optional' and 'optional' or (m == 'required' and 'required' or 'off')
@@ -639,7 +703,7 @@ end
 -- deadline moving with the clock (as greenAt does under red). Expired, the lift
 -- becomes time. `liftWindowLeft` is the board's countdown.
 function M.skipTick(dt, paused)
-  if not race.enableCheckpointSkipPenalty or isQualiSession() then return end
+  if not M.cutRulesOn() or isQualiSession() then return end
   local changed = false
   for _, rec in pairs(players) do
     if rec.liftDeadline and onTrack(rec) then
@@ -948,24 +1012,7 @@ local function installHandlers()
     local penalised = skipped - warn
     rec.checkpointWarningsUsed = (rec.checkpointWarningsUsed or 0) + warn
     rec.checkpointSkips        = (rec.checkpointSkips or 0) + skipped
-    local kind = race.checkpointSkipPenaltyType
-    local hasTime = kind == 'time' or kind == 'liftAndTime'
-    local hasLift = kind == 'lift' or kind == 'liftAndTime'
-    if penalised > 0 then
-      if hasTime then
-        local add = penalised * race.checkpointSkipPenaltySeconds
-        rec.penaltySeconds = (rec.penaltySeconds or 0) + add
-        rec.cutPen = (rec.cutPen or 0) + add
-      end
-      if hasLift then
-        -- The lift being served is timed from the first one owed.
-        if (rec.liftOwed or 0) <= 0 then rec.liftFrom = race.time end
-        rec.liftOwed     = (rec.liftOwed or 0) + penalised
-        rec.liftDeadline = race.time + race.checkpointSkipLiftWindow   -- restarts on each penalty
-        rec.liftWindowLeft = race.checkpointSkipLiftWindow
-      end
-      if hasTime then M.owePitTime(rec) end
-    end
+    M.charge(rec, penalised, 'cutPen')
 
     -- The driver's line (the HUD says the same, off the row), race control's,
     -- and the console's.
@@ -978,41 +1025,69 @@ local function installHandlers()
       msg = string.format('Track Cut: last warning used, %s for %d more checkpoint%s',
         M.skipCostText(penalised), penalised, penalised == 1 and '' or 's')
     else
-      local head = penalised == 1 and 'Checkpoint skipped'
-        or (penalised .. ' checkpoints skipped')
-      local tail = allowed > 0 and ' (warnings used up)' or ''
-      if kind == 'lift' then
-        msg = string.format('%s: LIFT OFF THE THROTTLE for %s within %ds%s', head,
-          penalised == 1 and string.format('%.1fs', race.checkpointSkipLiftSeconds)
-            or string.format('%d x %.1fs', penalised, race.checkpointSkipLiftSeconds),
-          race.checkpointSkipLiftWindow, tail)
-      elseif kind == 'liftAndTime' then
-        msg = string.format('%s: +%.1fs and LIFT OFF for %s%s', head,
-          penalised * race.checkpointSkipPenaltySeconds,
-          penalised == 1 and string.format('%.1fs', race.checkpointSkipLiftSeconds)
-            or string.format('%d x %.1fs', penalised, race.checkpointSkipLiftSeconds), tail)
-      else
-        msg = string.format('%s: +%.1fs penalty%s', head,
-          penalised * race.checkpointSkipPenaltySeconds, tail)
-      end
+      msg = M.chargeText(penalised == 1 and 'Checkpoint skipped'
+        or (penalised .. ' checkpoints skipped'), penalised, allowed)
     end
-    if penalised > 0 and hasTime then msg = msg .. M.pitServeHint() end
+    if penalised > 0 and race.checkpointSkipPenaltyType ~= 'lift' then msg = msg .. M.pitServeHint() end
     MP.SendChatMessage(rec.id, '[PhoenixRM] ' .. msg)
 
     local ruling = {}
     if warn > 0 then
       ruling[#ruling + 1] = string.format('warning %d/%d', rec.checkpointWarningsUsed, allowed)
     end
-    if penalised > 0 and hasTime then
-      ruling[#ruling + 1] = string.format('+%.1fs', penalised * race.checkpointSkipPenaltySeconds)
-    end
-    if penalised > 0 and hasLift then
-      ruling[#ruling + 1] = penalised == 1
-        and string.format('lift %.1fs owed', race.checkpointSkipLiftSeconds)
-        or string.format('lift %d x %.1fs owed', penalised, race.checkpointSkipLiftSeconds)
-    end
+    M.chargeRuling(ruling, penalised)
     race.tellRaceControl(string.format('[PhoenixRM] Race control: %s skipped %s on lap %d: %s',
       name, cps, racingLap, table.concat(ruling, ', ')))
+    broadcastState()
+  end
+
+  -- TRACK LIMITS: a client's car had every tire off the track and kept its speed.
+  -- Only its own game can read the ground, so the report is taken at its word,
+  -- once a second at most.
+  function RM_onTrackLimit(pid, rawData)
+    if not race.trackLimits or not sessionRunning() then return end
+    local rec = players[pidKey(pid) or -1]
+    if not onTrack(rec) or rec.joinOut or rec.outLap or race.pacing then return end
+    if race.caution or race.cautionPending or race.flag ~= 'green' then return end
+    if type(rawData) ~= 'string' or rawData == '' then return end
+    local ok, data = pcall(Util.JsonDecode, rawData)
+    if not ok or type(data) ~= 'table' then return end
+    local lap, seconds, kept = tonumber(data.lap), tonumber(data.seconds), tonumber(data.kept)
+    if not (lap and seconds and kept) then return end
+    -- Another lap than the server's is a stale report (as RM_onProgress).
+    if lap ~= rec.currentLap then return end
+    if not (seconds > 0 and seconds <= 60) then return end
+    if not (kept >= race.trackLimitKeep and kept <= 1000) then return end
+    local since = rec.limitAt and race.time - rec.limitAt
+    if since and since >= 0 and since < 1 then return end
+    rec.limitAt = race.time
+    local again = rec.limitLap == lap
+    rec.cutOnLap, rec.limitLap = lap, lap
+
+    if isQualiSession() then
+      if not again then race.tellDriver(rec, 'TRACK LIMITS: this lap will not be timed') end
+      return
+    end
+
+    local allowed = race.trackLimitWarnings
+    rec.limitHits = (rec.limitHits or 0) + 1
+    local ruling, msg = {}, nil
+    if (rec.limitWarn or 0) < allowed then
+      rec.limitWarn = (rec.limitWarn or 0) + 1
+      ruling[1] = string.format('warning %d/%d', rec.limitWarn, allowed)
+      msg = rec.limitWarn < allowed and string.format('TRACK LIMITS: warning %d/%d', rec.limitWarn, allowed)
+        or string.format('TRACK LIMITS: last warning (%d/%d), next time: %s', rec.limitWarn, allowed,
+          M.skipCostText(1))
+    else
+      M.charge(rec, 1, 'limitPen')
+      M.chargeRuling(ruling, 1)
+      msg = M.chargeText('TRACK LIMITS', 1, allowed)
+        .. (race.checkpointSkipPenaltyType ~= 'lift' and M.pitServeHint() or '')
+    end
+    race.tellDriver(rec, msg)
+    race.tellRaceControl(string.format('[PhoenixRM] Race control: %s off the track on lap %d '
+      .. '(%.1fs, kept %d%% of their speed): %s', displayName(rec), race.boardLap(nil, lap), seconds,
+      math.floor(kept + 0.5), table.concat(ruling, ', ')))
     broadcastState()
   end
 
@@ -1020,7 +1095,7 @@ local function installHandlers()
   -- green). The client cannot be watched doing it, but it cannot have finished
   -- one sooner than that after it was owed: the client's countdown only pauses.
   function RM_onLiftServed(pid, rawData)
-    if not race.enableCheckpointSkipPenalty or not sessionRunning() or isQualiSession() then return end
+    if not M.cutRulesOn() or not sessionRunning() or isQualiSession() then return end
     local rec = players[pidKey(pid) or -1]
     if not onTrack(rec) or (rec.liftOwed or 0) <= 0 then return end
     if rec.liftFrom and race.time - rec.liftFrom < race.checkpointSkipLiftSeconds - 0.5 then
@@ -1063,6 +1138,22 @@ local function installHandlers()
     broadcastState()
     print('[PhoenixRM] Reset penalty set by ' .. tostring(MP.GetPlayerName(pid) or pid) .. ': '
       .. (race.resetPenalty and M.resetPenaltyText() or 'off'))
+  end
+
+  -- Track limits: { enabled, warnings, keep }, any of them. The penalty is the
+  -- checkpoint skips' own.
+  function RM_onSetTrackLimits(pid, rawData)
+    local data = adminPayload(pid, rawData, true)
+    if not data then return end
+    if type(data.enabled) == 'boolean' then race.trackLimits = data.enabled end
+    local n = tonumber(data.warnings)
+    if n and n == n then race.trackLimitWarnings = math.floor(math.min(math.max(n, 0), 99)) end
+    n = tonumber(data.keep)
+    if n and n == n then race.trackLimitKeep = math.floor(math.min(math.max(n, 0), 100)) end
+    broadcastState()
+    print(string.format('[PhoenixRM] Track limits %s by %s: %d warning(s), then %s (%d%% of the speed kept)',
+      race.trackLimits and 'ENABLED' or 'disabled', tostring(MP.GetPlayerName(pid) or pid),
+      race.trackLimitWarnings, M.skipCostText(1), race.trackLimitKeep))
   end
 
   -- The admin's rules for the next session, every field in one event. Locked

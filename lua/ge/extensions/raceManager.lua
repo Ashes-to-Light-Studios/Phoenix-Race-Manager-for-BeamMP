@@ -413,7 +413,8 @@ local session = {
     -- Serving penalty seconds in a stall: the rule in force, and its window.
     pitMode = 'off', pitLaps = 3,
   },
-  -- This lap had a skip on it: RM_Lap says so and the server times nothing.
+  -- This lap had a skip on it, or a time off the track (session.limits): RM_Lap
+  -- says so and the server times nothing.
   lapCut      = false,
   -- Has this car cleared a gate since GO? Until it has, the S/F line is never a
   -- skip target: a grid behind the line drives over it first.
@@ -429,8 +430,9 @@ local session = {
   -- notice counts.
   -- resetOwed/resetBy: the reset penalty's seconds still to serve, and the
   -- last lap to serve them on.
+  -- limitWarn/limitHits: track limits, warnings spent and times off.
   cpRow = { warn = 0, pen = 0, lift = 0, cut = 0, window = nil, serveBy = nil, missed = false,
-    resetOwed = 0, resetBy = nil },
+    resetOwed = 0, resetBy = nil, limitWarn = 0, limitHits = 0 },
   -- THE LIFT-OFF being served (lift.update): the throttle and speed off the
   -- last poll, the countdown, and lifts sent served the row does not show yet.
   lift = {
@@ -1594,6 +1596,8 @@ local function pushRouteState()
     isAdmin      = session.isAdmin,
     -- ...and at which tier (the app is rebuilt on every pause menu).
     role         = session.role,
+    -- ...and whether they are out of the field.
+    youSpectating = selfSpectating,
     -- Pit lane and joker route
     pitRoute     = track.pitRoute,
     pitEntry     = track.pitEntry,
@@ -2088,20 +2092,24 @@ local function onLapCompleted()
   if practice.on then
     session.lapStart = localTime
     timing.sectors = {}
+    -- A time off the track (skips are not read in practice).
+    local cut = session.lapCut
     -- Auto practice's first line crossing starts the clock and is no lap.
     if practice.outLap then
       practice.outLap = false
+      session.lapCut = false
       guihooks.trigger('RaceManagerLapDone', { outLap = true, lap = 1 })
       return
     end
     practice.lapsDone = practice.lapsDone + 1
     announceLap(practice.lapsDone)
+    session.lapCut = false
     log('I', 'raceManager', string.format('Practice lap %d: %.3fs',
       practice.lapsDone, lapTime))
     -- To the layout's practice board: only the server's copy, unedited (an
     -- editor or library track has stamp -1 or drifts), and only on race
     -- control's tire rules.
-    if not track.pointToPoint and type(track.name) == 'string' and practice.layout == track.name
+    if not cut and not track.pointToPoint and type(track.name) == 'string' and practice.layout == track.name
         and edit.stamp and edit.stamp ~= -1 and edit.fingerprint() == edit.stamp
         and not (pit.wear and pit.wear.offRules()) then
       M.recordsPracticeLap(track.name, lapTime)
@@ -2499,6 +2507,7 @@ local function checkGates()
       end
       if skipped > 0 then branch.reportSkip(skipFrom, session.armedWp, skipped) end
       if session.armedWp >= #track.route then
+        session.limits.atLine()
         onLapCompleted()
         session.armedWp = 1
       else
@@ -2835,7 +2844,9 @@ end
 -- `cut` is the seconds the skip rule added, never the whole penalty: race
 -- control, a jump start, a joker, a black flag and a reset add seconds too,
 -- each told in the server's own words, and none of them is a skip.
-function session.cpRow.apply(w, p, l, win, cut)
+-- `limits`: penalties track limits has given, told the same way. Theirs is the
+-- one other rule whose lifts are on the row.
+function session.cpRow.apply(w, p, l, win, cut, limits)
   local cr, cs, L = session.cpRow, session.cpSkip, session.lift
   cut = cut or 0
   local dw, dp, dl = w - cr.warn, cut - cr.cut, l - cr.lift
@@ -2843,6 +2854,8 @@ function session.cpRow.apply(w, p, l, win, cut)
   if dl < 0 and L.sent > 0 then
     L.sent, L.sentAge = math.max(0, L.sent + dl), 0
   end
+  if cs.type ~= 'time' then dl = dl - math.max((limits or 0) - (cr.limits or 0), 0) end
+  cr.limits = limits or 0
   cr.warn, cr.pen, cr.lift, cr.cut, cr.window = w, p, l, cut, win
   if session.phase ~= 'racing' or dw < 0 or dp < 0 then return end
   local msg
@@ -3699,6 +3712,58 @@ M.onTireLog      = pit.wear.onLog
 -- The PhoenixRM Tire Wear HUD app, as it mounts.
 M.tiresResend = pit.wear.refresh
 
+-- TRACK LIMITS: see limits.lua.
+session.limits = require('raceManager/limits')
+session.limits.init({
+  ownVehicle = ownVehicle, vehicleId = vehicleId,
+  byId = function (id)
+    local ok, veh = pcall(getObjectByID, id)
+    return ok and veh or nil
+  end,
+  now = function () return localTime end,
+  gates = function () return pit.lane.gates end,
+  -- Racing under green, qualifying or practice: not on an out lap, in the pits,
+  -- on the joker route, or just after a reset (as branch.skipWatch). Second, why
+  -- not, for the log; nothing with no session on.
+  watching = function ()
+    if practice.on then
+      if practice.drag then return false end
+    else
+      if not sessionRunning() then return false end
+      -- A plain yellow too: the way round what it is out for may be the grass.
+      if session.raceFlag ~= 'green' or session.pacing or session.caution
+        or session.cautionPending or session.restartPending then return false, 'not under green' end
+    end
+    if session.spectatorLock or (isBystander and sessionRunning()) then return false end
+    if onOutLap() then return false, 'an out lap' end
+    if session.skipQuietFrames > 0 or localTime < session.skipQuietUntil then return false, 'a reset' end
+    if pit.lane.inside or pit.active then return false, 'the pit lane' end
+    if session.jokerArmed > 1 then return false, 'the joker route' end
+    return true
+  end,
+  -- Only in this driver's own log: it is how the rule is tuned.
+  letOff = function (seconds, left, kept, why)
+    log('I', 'raceManager', string.format(
+      'Let off on lap %d (%s): %.2fs off the track, left at %.0f km/h, %d%% of the speed kept',
+      session.join.boardLap(), why, seconds, left * 3.6, kept))
+  end,
+  -- `kept`: percent of the speed it left the track with.
+  report = function (seconds, kept)
+    session.lapCut = true
+    log('I', 'raceManager', string.format('Off the track on lap %d: %.1fs, %d%% of the speed kept',
+      session.join.boardLap(), seconds, kept))
+    if practice.on then
+      pushNotice('penalty', 'TRACK LIMITS', { sub = 'This lap sets no practice time' })
+      M.lightsMoment('limits')
+    elseif inMultiplayer() then
+      TriggerServerEvent('RM_TrackLimit', jsonEncode({ lap = session.localLap, seconds = seconds, kept = kept }))
+      -- In a race the lights wait for the ruling (lightsSync).
+      if session.phase == 'qualifying' then M.lightsMoment('limits') end
+    end
+  end,
+})
+M.onTrackLimits = session.limits.onGround   -- from the vehicle VM
+
 -- Age out both reset-side timers.
 local function resetGuardUpdate(dt)
   local st = block.selfTeleport
@@ -4066,6 +4131,7 @@ function M.onVehicleResetted(vehId)
   pitlane.limiter.onReset(vehId)
   pitstop.onReset()
   pit.wear.onReset(vehId)
+  session.limits.onReset(vehId)
   -- And the tanks: a reset refills them (no refuel on reset puts it back).
   pitstop.refuel.onReset(vehId)
   -- Our own teleport's echo: never counted, blocked or reported.
@@ -4245,6 +4311,7 @@ function M.onVehicleSpawned(vehId)
   garage.armReport()
   -- Our car appearing somewhere is no checkpoint skip.
   if isOwnVehicle(vehId) then branch.skipQuiet() end
+  session.limits.onReset(vehId)
   if not holdWanted then pit.wear.onSpawned(vehId) end
   if vehId ~= nil then ghost.born[vehId] = localTime end
   -- Whose it is BeamMP files only after this hook: the sweep asks next frame.
@@ -4288,6 +4355,7 @@ end
 function M.onVehicleSwitched()
   ownCar.noneUntil = -1
   branch.skipQuiet()
+  session.limits.onReset()
   -- Into a rival we switched off (BeamMP's player list can): back on.
   local id = vehicleId(playerVehicle())
   if id and ghost.off[id] then ghost.reassert(id) end
@@ -4298,6 +4366,7 @@ function M.onVehicleDestroyed(vehId)
   if ownCar.id == vehId then ownCar.id = nil end
   pitlane.limiter.forget(vehId)
   pit.wear.forget(vehId)
+  session.limits.forget(vehId)
   ghost.veh[vehId]     = nil
   ghost.applied[vehId] = nil
   ghost.left[vehId]    = nil
@@ -5795,6 +5864,9 @@ local function ghostUpdate(dt)
         why = 'Heat ' .. session.heatCurrent .. ' is running and you are in heat '
           .. session.myHeat .. '. Drive where you like: your car is a ghost, so '
           .. 'you cannot touch the race or be touched by it.'
+      elseif selfSpectating and session.loopOn then
+        why = 'You are not in the event loop: your car is a ghost, so nobody can hit it. '
+          .. 'Press Join in the PhoenixRM App to take part.'
       elseif selfSpectating then
         why = 'You are spectating: your car is a ghost, so nobody can hit it.'
       else
@@ -6225,6 +6297,11 @@ do
     pacedStart = function ()
       return session.paceLap and session.sessionKind == 'race' and not track.pointToPoint
     end,
+    -- This lap sets no time. Not a race on a stage: its one run still has its time.
+    cutLap = function ()
+      if not session.lapCut or session.spectatorLock then return false end
+      return practice.on or (sessionRunning() and not (session.phase == 'racing' and track.pointToPoint))
+    end,
   })
   for _, name in ipairs({
     'lightsSync', 'lightsCountdown', 'lightsMoment', 'lightsTree',
@@ -6482,6 +6559,7 @@ function M.onUpdate(dt)
   pitstop.update(dt)        -- pit stalls: hold, repair in place, release
   pitstop.refuel.update(dt) -- no refuel on reset: the car's fuel, read and put back
   pit.wear.update(dt)       -- tire wear: our car carries it while it is on
+  session.limits.update(dt) -- track limits: a time off the track, timed and judged
   pitlane.limiter.update(dt) -- the speed limiter on our car: on, off, or put back
   snapshotUpdate(dt)        -- Module 1: rolling "last good position"
   snapshot.faceUpdate(dt)   -- Module 1: turn a reset car once the reset settles
@@ -6972,6 +7050,7 @@ local function onPractice(rawData)
     and #track.startPositions > 0 and #track.route > 0
   session.localLap  = 1
   session.lapStart  = localTime
+  session.lapCut    = false   -- the last run's
   session.armedWp   = 1
   timingReset()
   ghost.practiceSync()
@@ -7065,6 +7144,7 @@ local function onServerUpdate(rawData)
   -- An older server sends none: BeamNG's reset, which refuels.
   session.resetRefuel = data.resetRefuel ~= false
   if type(data.youSpectating) == 'boolean' then selfSpectating = data.youSpectating end
+  session.loopOn = type(data.loop) == 'table'
   session.jokerEnabled = data.jokerEnabled == true
   if data.jokerExtra == 'time' or data.jokerExtra == 'dsq' then session.jokerExtra = data.jokerExtra end
   if type(data.jokerExtraSeconds) == 'number' then session.jokerExtraSeconds = data.jokerExtraSeconds end
@@ -7137,7 +7217,7 @@ local function onServerUpdate(rawData)
       cs.pitLaps = math.max(1, math.floor(tonumber(r.pitLaps) or cs.pitLaps))
       cs.liftUnserved = r.liftUnserved == 'black' and 'black' or 'time'
     else
-      cs.enabled = false
+      cs.enabled, cs.pitMode = false, 'off'
     end
   end
   -- Black flags: the rule, for the panel and the notices.
@@ -7370,6 +7450,7 @@ local function onServerUpdate(rawData)
   -- Checkpoint-skip tallies off our row; nil is 0 (the server leaves zeros out).
   local rowWarn, rowPen, rowLift, rowWindow, rowCut = 0, 0, 0, nil, 0
   local cpr = session.cpRow
+  cpr.limitWarn, cpr.limitHits = 0, 0
   local wasMissed = cpr.missed
   cpr.serveBy, cpr.missed = nil, false
   cpr.resetOwed, cpr.resetBy = 0, nil
@@ -7391,6 +7472,8 @@ local function onServerUpdate(rawData)
         rowLift   = tonumber(d.liftOwed) or 0
         rowWindow = tonumber(d.liftWindowLeft)
         rowCut    = tonumber(d.cutPen) or 0
+        cpr.limitWarn = tonumber(d.limitWarn) or 0
+        cpr.limitHits = tonumber(d.limitHits) or 0
         cpr.serveBy = session.join.dueLap(d.pitServeBy)
         cpr.missed  = d.pitMissed == true
         -- The reset penalty, off the same row.
@@ -7424,7 +7507,8 @@ local function onServerUpdate(rawData)
   if session.jokerRuns > 0 then session.jokerTaken = session.jokerRuns >= session.jokerDue end
   session.join.sync(rowJoin, rowLap, rowResets, rowJoker)
   -- A warning, a penalty or a lift turned into time: told as the row changes.
-  session.cpRow.apply(rowWarn, rowPen, rowLift, rowWindow, rowCut)
+  session.cpRow.apply(rowWarn, rowPen, rowLift, rowWindow, rowCut, cpr.limitHits - cpr.limitWarn)
+  session.limits.sync(data.trackLimits)
   -- Assigned pit stalls: ours, who has each, and the wrong-stall seconds.
   pitstop.syncStalls(data, myId)
   -- Tire wear: on or off, how fast, how much grip a worn tire keeps.
@@ -7581,8 +7665,9 @@ local function onServerUpdate(rawData)
   -- Our own checkpoint-skip state for the header readout, nil when clean.
   do
     local cr, L = session.cpRow, session.lift
-    data.myCpSkip = (cr.warn > 0 or cr.pen > 0 or cr.lift > 0 or cr.missed) and {
+    data.myCpSkip = (cr.warn > 0 or cr.pen > 0 or cr.lift > 0 or cr.missed or cr.limitWarn > 0) and {
       warn = cr.warn, pen = cr.pen, lift = cr.lift, window = cr.window,
+      limitWarn = cr.limitWarn > 0 and cr.limitWarn or nil,
       liftLeft = L.active and math.max(L.left, 0) or nil,
       pitMode = session.cpSkip.pitMode, serveBy = cr.serveBy, missed = cr.missed or nil,
       -- A reset's seconds to serve, and the last lap for them.
@@ -8464,6 +8549,7 @@ local function resetToIdle(reason)
   clearTrackState(reason)
   -- No server, no tire wear: the grip goes back.
   pit.wear.off()
+  session.limits.off()
   releaseSpectator(nil)
   -- No ticks are coming: settle whatever the placement queue still owes.
   flushFieldPlacement()
@@ -8509,6 +8595,7 @@ local function resetToIdle(reason)
   session.lapCut          = false
   session.cpRow.warn, session.cpRow.pen, session.cpRow.lift, session.cpRow.window = 0, 0, 0, nil
   session.cpRow.cut, session.cpRow.resetOwed, session.cpRow.resetBy = 0, 0, nil
+  session.cpRow.limits, session.cpRow.limitWarn, session.cpRow.limitHits = 0, 0, 0
   session.resetTail       = false
   session.resetRule.enabled, session.resetRule.mode = false, 'off'
   session.stalls.mine, session.stalls.owned, session.stalls.label, session.stalls.sig = nil, {}, {}, ''

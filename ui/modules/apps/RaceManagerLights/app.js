@@ -49,6 +49,10 @@ angular.module('beamng.apps')
         // drawn by drawLift; its pattern here is only the fallback.
         lift:        { lamps: '-----', cap: 'LIFT OFF' },
         black:       { lamps: 'kkkkk', cap: 'BLACK FLAG · PIT' },
+        // TRACK LIMITS: 'd' is the black and white flag, racing's warning. Not
+        // 'k': black is a stop in the pits. drawLimits has the words.
+        limits:      { lamps: 'ddddd', cap: 'TRACK LIMITS', blink: true },
+        cutLap:      { lamps: '--d--', cap: 'NO TIME THIS LAP', tall: 'NO TIME' },
         liftServed:  { lamps: 'ggggg', cap: 'LIFT SERVED' },
         // Out of a pit stop: drawn by drawPitGo, this is only the fallback.
         pitGo:       { lamps: 'ggggg', cap: 'PIT STOP DONE' },
@@ -68,7 +72,7 @@ angular.module('beamng.apps')
       // a lift meter, which comes back when the moment is over.
       // GO out of a pit stop shows over a caution too: the car is free to leave.
       var NOT_LEAVING = { red: true, tree: true, pit: true, grid: true, count1: true, count2: true, count3: true };
-      var LOW = { off: true, grid: true, lift: true, black: true };
+      var LOW = { off: true, grid: true, lift: true, black: true, cutLap: true };
       var HINT = ['a', 'a', 'a', 'g', 'r'];
       var PREVIEW_MS = 6000;
       // Widest a caption may run, per layout, before it is squeezed to fit.
@@ -86,6 +90,7 @@ angular.module('beamng.apps')
       var pitStop = null;
       var warn = null;
       var letBy = null;
+      var limits = null;
       var moment = null;
       var momentUntil = 0;
       var momentTimer = null;
@@ -139,11 +144,13 @@ angular.module('beamng.apps')
         } catch (e) { /* not laid out yet: the caption is still readable */ }
       }
 
-      function setCaption(text) {
+      // `tall`: shorter words for the tall box, which is a third as wide.
+      function setCaption(text, tall) {
         el().forEach(function (L) {
-          if (!L.cap || written[L.key + 'cap'] === text) { return; }
-          written[L.key + 'cap'] = text;
-          L.cap.textContent = text;
+          var say = L.key === 't' && tall ? tall : text;
+          if (!L.cap || written[L.key + 'cap'] === say) { return; }
+          written[L.key + 'cap'] = say;
+          L.cap.textContent = say;
           fit(L);
         });
       }
@@ -188,7 +195,23 @@ angular.module('beamng.apps')
         if (name === 'black' && black && black.by) { cap = 'BLACK FLAG · PIT BY LAP ' + black.by; }
         if (name === 'letby' && letBy) { cap = 'LET ' + letBy + ' PASS'; }
         if (name === 'slow' && slowLimit) { cap = 'SLOW DOWN · ' + slowLimit; }
-        setCaption(cap);
+        setCaption(cap, p.tall);
+      }
+
+      // Off the track, and what it cost.
+      function drawLimits() {
+        var t = limits || {};
+        var cost = 'NO LAP TIME';
+        if (t.warn) {
+          cost = t.warn >= t.of ? 'LAST WARNING' : 'WARNING ' + t.warn + '/' + t.of;
+        } else if (t.sec || t.lift) {
+          cost = (t.sec ? '+' + (Math.round(t.sec * 10) / 10) + 's' : '')
+            + (t.sec && t.lift ? ' · ' : '') + (t.lift ? 'LIFT OFF' : ' PENALTY');
+        } else if (t.lap) {
+          cost = 'NO TIME LAP ' + t.lap;
+        }
+        drawLamps(RACE.limits.lamps, true, false);
+        setCaption('TRACK LIMITS · ' + cost, cost);
       }
 
       function secs(v) {
@@ -316,6 +339,8 @@ angular.module('beamng.apps')
           drawWarn(show);
         } else if (show === 'lift') {
           drawLift();
+        } else if (show === 'limits') {
+          drawLimits();
         } else {
           drawRace(show === 'off' ? 'idle' : show);
         }
@@ -334,6 +359,7 @@ angular.module('beamng.apps')
         slowLimit = typeof data.slow === 'string' ? data.slow : null;
         if (data.moment) {
           moment = data.moment;
+          limits = data.limits || null;
           momentUntil = Date.now() + (Number(data.hold) || 3) * 1000;
           if (momentTimer) { clearTimeout(momentTimer); }
           momentTimer = setTimeout(function () { momentTimer = null; render(); },

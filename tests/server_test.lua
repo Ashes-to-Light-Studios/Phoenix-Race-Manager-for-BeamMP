@@ -1711,6 +1711,13 @@ RM_onEndRace(1, '')
 RM_onSetSpectating(11, '{"spectating":false}')
 RM_onRequestState(11)
 check(lastState.youSpectating ~= true, 'and rejoin once it is over')
+
+-- Reset Session puts everyone back in, so whoever it moved hears it too.
+RM_onSetSpectating(11, '{"spectating":true}')
+targetedStates[11] = nil
+RM_onResetLeaderboard(1)
+check(targetedStates[11] ~= nil and targetedStates[11].youSpectating == false,
+  'and Reset Session tells a spectator it has put them back in')
 connected[11], connected[12] = nil, nil
 
 -- ---------------------------------------------------------------------------

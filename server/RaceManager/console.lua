@@ -27,7 +27,7 @@ M.GROUPS = {
   { 'quali',    'qualifying' },
   { 'heats',    'heats and transfers' },
   { 'resets',   'vehicle resets and their penalty' },
-  { 'cuts',     'checkpoint skips' },
+  { 'cuts',     'checkpoint skips and track limits' },
   { 'caution',  'cautions and restarts' },
   { 'pits',     'pit lane, stops and services' },
   { 'tires',    'tire wear, tire heat and brake cooling' },
@@ -114,6 +114,9 @@ M.SETTINGS = {
     { 'cut-lift-missed',  'checkpointSkipLiftUnserved', 'a lift not done costs time, or a black flag' },
     { 'cut-serve',        'checkpointSkipPitServe', 'serve the time in a pit stall' },
     { 'cut-serve-laps',   'checkpointSkipPitLaps', 'laps to serve it in' },
+    { 'limits',           'trackLimits',     'penalties for leaving the paved track' },
+    { 'limits-warnings',  'trackLimitWarnings', 'warnings before the same penalty as a cut' },
+    { 'limits-speed',     'trackLimitKeep',  'percent of the speed kept that makes it count' },
   },
   caution = {
     { 'caution-order',    'cautionMode',     'freeze the order at the line, or at the call' },
@@ -230,39 +233,20 @@ end
 
 -- Runs a panel handler as the console. What it would have told the admin who
 -- pressed the button (a notice, a refusal, a chat line) is printed instead;
--- true when there was anything. The MP functions are put back whatever happens.
+-- true when there was anything.
 local function run(name, data)
-  local fn = rawget(_G, name)
-  if type(fn) ~= 'function' then
+  if type(rawget(_G, name)) ~= 'function' then
     say('That is not part of this install.')
     return true
   end
-  local me, told = host.auth.CONSOLE, false
-  local event, chat, nameOf = MP.TriggerClientEvent, MP.SendChatMessage, MP.GetPlayerName
-  MP.TriggerClientEvent = function (pid, what, raw)
-    if pid ~= me then return event(pid, what, raw) end
-    local ok, t = pcall(Util.JsonDecode, raw or '')
-    t = ok and type(t) == 'table' and t or {}
-    local text = t.sub or t.message or t.reason
-    if what == 'RM_Maps' then text = nil end
-    if type(text) == 'string' and text ~= '' then told = true; say(text) end
-  end
-  MP.SendChatMessage = function (pid, text, ...)
-    if pid ~= me then return chat(pid, text, ...) end
+  local told = false
+  local err = host.auth.runAs(host.auth.CONSOLE, 'the server console', name, data, function (text)
     told = true
-    say((tostring(text):gsub('^%[PhoenixRM%] ', '')))
-  end
-  MP.GetPlayerName = function (pid, ...)
-    if pid == me then return 'the server console' end
-    return nameOf(pid, ...)
-  end
-  host.auth.consoleNow = true
-  local ok, err = pcall(fn, me, data and Util.JsonEncode(data) or '{}')
-  host.auth.consoleNow = false
-  MP.TriggerClientEvent, MP.SendChatMessage, MP.GetPlayerName = event, chat, nameOf
-  if not ok then
+    say(text)
+  end)
+  if err then
     told = true
-    say('That failed: ' .. tostring(err))
+    say('That failed: ' .. err)
   end
   return told
 end
@@ -348,6 +332,8 @@ M.HELP = {
   { 'grid',               'form the race grid' },
   { 'start',              'start the countdown' },
   { 'end',                'end the session' },
+  { 'loops',              'the event loops saved for this map' },
+  { 'loop NAME',          'start one (or: stop, skip, resume)' },
   { 'update',             'how to update PRM' },
 }
 
@@ -373,6 +359,11 @@ function CMD.status()
   row(column('Track', 12) .. (type(l) == 'table' and l.name or 'none loaded (prm tracks)'))
   row(column('Session', 12) .. session)
   row(column('Race', 12) .. host.raceLength())
+  local loop = race.loop and race.loop.wire()
+  if loop then
+    row(column('Event loop', 12) .. string.format('%s, event %d of %d: %s, %d driver(s) in it',
+      loop.name, loop.n, loop.of, loop.track, loop.joined))
+  end
   row(column('Players', 12) .. n .. ' connected, ' .. host.signedIn() .. ' signed in to run races')
 end
 
@@ -567,6 +558,44 @@ CMD['end'] = function ()
   say('The session is ended.')
 end
 CMD.stop = CMD['end']
+
+-- Event loops (loop.lua). They are made on the panel's Loop tab.
+function CMD.loops()
+  local mod = host.race.loop
+  if not mod then return say('Event loops are not part of this install.') end
+  if mod.broken then return say(mod.broken) end
+  local list, now = mod.list(), mod.wire()
+  if #list == 0 then return say('No event loops are saved for this map. Make one on the Loop tab in game.') end
+  say('Event loops. Start one with prm loop NAME.')
+  for _, l in ipairs(list) do
+    row(column(l.name, 30) .. #l.events .. ' event' .. (#l.events == 1 and '' or 's')
+      .. (now and now.name == l.name and '  (running)' or ''))
+  end
+end
+
+function CMD.loop(rest)
+  local mod = host.race.loop
+  if not mod or mod.broken or rest == '' then return CMD.loops() end
+  local op = rest:lower()
+  if op == 'stop' or op == 'skip' then
+    if not mod.running() then return say('No event loop is running.') end
+    run('RM_onLoop', { op = op })
+    if op == 'skip' then return say('Skipped ahead. Type prm status.') end
+    return say('The event loop is stopped. ' .. (mod.adminWire().last and 'prm loop resume goes on with it.'
+      or 'Its last event was over, so there is nothing to resume.'))
+  end
+  if op == 'resume' then
+    if mod.running() then return say('An event loop is running already.') end
+    if not run('RM_onLoop', { op = op }) and mod.running() then say('The event loop goes on.') end
+    return
+  end
+  local l, near = choose(mod.list(), rest, function (e) return { e.name } end)
+  if not l then
+    return say(#near > 1 and ('More than one event loop has "' .. rest .. '" in its name. Type more of it.')
+      or ('No event loop called "' .. rest .. '" on this map. Type prm loops.'))
+  end
+  run('RM_onLoop', { op = 'start', name = l.name })
+end
 
 function CMD.update(rest)
   local u = host.race.updateSnapshot and host.race.updateSnapshot(host.auth.CONSOLE) or {}

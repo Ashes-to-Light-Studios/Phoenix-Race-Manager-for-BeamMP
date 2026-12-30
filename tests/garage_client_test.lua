@@ -36,6 +36,7 @@ for _, c in ipairs({
   { 'loadGarageSet', { 'GT3', 1 }, 'RM_LoadGarageSet', { name = 'GT3', append = false } },
   { 'deleteGarageSet', { 'GT3' }, 'RM_DeleteGarageSet', { name = 'GT3' } },
   { 'rulesetAction', { 'load', 'Cup' }, 'RM_Rules', { op = 'load', name = 'Cup' } },
+  { 'loopOp', { '{"op":"skip"}' }, 'RM_Loop', '{"op":"skip"}' },
 }) do
   call(c[1], c[2][1], c[2][2], c[2][3])
   local got, same = sent(c[3]), #car.sent == 1
