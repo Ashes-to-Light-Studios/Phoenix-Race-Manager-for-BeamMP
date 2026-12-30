@@ -6105,6 +6105,7 @@ derby.init({
   lightsMoment = function (kind) if M.lightsMoment then M.lightsMoment(kind) end end,
   -- The broadcast feed (feed.lua): each state and countdown. Through M, the same way.
   feedDerby = function (d) if M.feedDerby then M.feedDerby(d) end end,
+  onDerby = function (d) M.lobbyDerby(d) end,
   feedDerbyCountdown = function (n) if M.feedDerbyCountdown then M.feedDerbyCountdown(n) end end,
   -- ownVehicle() for anything that moves, freezes, measures or places;
   -- playerVehicle() only for questions about the camera.
@@ -6417,11 +6418,14 @@ do
       local p = derby.derbyState.phase
       return p == 'forming' or p == 'countdown' or p == 'running'
     end,
+    isAdmin = function () return session.isAdmin == true end,
+    -- The panel's own commands, by name (lobby.lua's list, never the page's).
+    command = function (name) M[name]() end,
   })
   for _, name in ipairs({
     'lobbyOffer', 'lobbyUpdate', 'lobbyState', 'lobbyReset',
     'lobbyReady', 'lobbyGone', 'lobbyClose', 'lobbyShow', 'lobbyStatus',
-    'lobbyGarage', 'lobbyJoin', 'lobbyTake',
+    'lobbyGarage', 'lobbyDerby', 'lobbyJoin', 'lobbyTake', 'lobbyStart',
   }) do
     M[name] = lobby[name]
   end

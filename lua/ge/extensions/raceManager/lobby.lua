@@ -1,7 +1,9 @@
--- PhoenixRM: THE LOBBY, client side. A full-screen page over the map with everyone
--- on the server, the garage's cars and Join, opened once per join. The page is ui/ui-vue/mods/PhoenixRM: its
--- index.js registers it with the game's UI router (BeamNG 0.39), and this opens it
--- and builds all it shows.
+-- PhoenixRM: THE LOBBY, client side. A full-screen page over the map with everyone on
+-- the server, the rules, the last results, the garage's cars, Join, and an admin's
+-- start buttons. It opens once per join, and again when an event is over. The page is
+-- ui/ui-vue/mods/PhoenixRM: its index.js registers it with the game's UI router
+-- (BeamNG 0.39), and this opens it and builds all it shows (the wording of the rules
+-- and results is lobbyinfo.lua).
 --
 -- A PAGE THAT DOES NOT COME COSTS NOTHING. It arrives in a mod mounted during the
 -- join, so it may be late, refused or not known to an older game. Each of those
@@ -9,6 +11,8 @@
 --
 -- IT GETS OUT OF THE WAY. The page covers the HUD apps, Ready and the lights with
 -- them, so it closes itself the moment this driver is called to a grid.
+
+local info = require('raceManager/lobbyinfo')
 
 local D = {}
 
@@ -24,6 +28,7 @@ local STEADY = 4     -- looks in a row on the track before it opens
 -- still streaming in, took 13 on one PC.
 local WAIT   = 40
 local MOUNT  = 5     -- seconds the page has to report in once opened
+local AFTER  = 5     -- seconds from the end of an event to the lobby, to see the finish
 
 local host
 local st = {}
@@ -32,12 +37,20 @@ local function fresh()
   st = {
     offered = false,   -- this join has had its chance
     stage   = nil,     -- 'wait', 'opening', 'open', or nil
+    hold    = 0,       -- seconds before 'wait' starts looking
+    back    = false,   -- this 'wait' is for the return after an event
     left    = 0,       -- of the stage
     poll    = 0,
     steady  = 0,
     welcome = false,   -- the splash is still owed for this join
     data    = nil,     -- the last RM_Update
     garage  = nil,     -- the last RM_Garage
+    arena   = nil,     -- the last RM_DerbyUpdate
+    live    = false,   -- an event was on at the last look
+    result  = nil,     -- the last event's results, kept when the server clears them
+    of      = nil,     -- and what it was: 'race' or 'derby'
+    news    = false,   -- just in: the page turns to them by itself
+    admin   = false,   -- what the page was last told
     busy    = false,   -- in a session at the last look
     derby   = false,   -- what the page was last told
     why     = nil,     -- why it last did not open, for lobbyStatus
@@ -80,8 +93,9 @@ local function welcome()
 end
 
 local function giveUp(why)
-  st.stage, st.why = nil, why
-  log('W', 'raceManager', 'Lobby not opened: ' .. why)
+  -- After an event it is no fault: the driver may well be in a menu.
+  log(st.back and 'I' or 'W', 'raceManager', 'Lobby not opened: ' .. why)
+  st.stage, st.why, st.back = nil, why, false
   welcome()
 end
 
@@ -90,7 +104,7 @@ local function open()
   st.busy = host.inSession()
   local ok, why = go(D.ROUTE)
   if not ok then return giveUp(why) end
-  st.stage, st.left = 'opening', MOUNT
+  st.stage, st.left, st.back = 'opening', MOUNT, false
 end
 
 -- ---------------------------------------------------------------------------
@@ -153,15 +167,80 @@ local function youOf(data, me, cars)
   return 'You are in the next session.', nil
 end
 
+-- ---------------------------------------------------------------------------
+-- An admin's start buttons
+-- ---------------------------------------------------------------------------
+-- A button's id, which is all the page sends back, and the panel's own command for it.
+-- The server checks every one of them again.
+local COMMANDS = {
+  quali = 'startQualifying', race = 'generateGrid', derby = 'derbyFormUp',
+  go = 'startCountdown', pace = 'startRace', all = 'readyAll', off = 'endRace',
+  derbyGo = 'derbyStart', derbyAll = 'derbyReadyAll', derbyOff = 'derbyEnd',
+}
+-- These let the field go: the lobby closes, to watch.
+local GO = { go = true, pace = true, derbyGo = true }
+
+-- The field is called: who is ready, and the buttons that come next.
+local function called(ready, waiting, go, label, all, off)
+  local total = ready + #waiting
+  local ask = ready > 0 and #waiting > 0 and 'Start without '
+    .. (#waiting == 1 and waiting[1] or #waiting .. ' drivers') .. '?' or nil
+  local buttons = { { id = go, label = label, off = ready == 0 or nil, ask = ask } }
+  if #waiting > 0 then buttons[2] = { id = all, label = 'Ready All', minor = true } end
+  buttons[#buttons + 1] = { id = off, label = 'Call it off', minor = true }
+  return { text = 'Ready ' .. ready .. '/' .. total, buttons = buttons }
+end
+
+-- nil for anyone but an admin or moderator, and while an event runs.
+local function startOf(data)
+  if not host.isAdmin() then return nil end
+  local ready, waiting = 0, {}
+  if host.derbyOn() then
+    local d = type(st.arena) == 'table' and st.arena or {}
+    if d.derbyPhase ~= 'forming' then return nil end
+    for _, p in ipairs(type(d.players) == 'table' and d.players or {}) do
+      if p.ready == false then waiting[#waiting + 1] = info.nameOf(p) else ready = ready + 1 end
+    end
+    return called(ready, waiting, 'derbyGo', 'Start Derby', 'derbyAll', 'derbyOff')
+  end
+  if data.phase == 'grid' then
+    for _, d in ipairs(type(data.drivers) == 'table' and data.drivers or {}) do
+      if d.status == 'called' then waiting[#waiting + 1] = info.nameOf(d)
+      elseif d.status == 'gridded' then ready = ready + 1 end
+    end
+    -- The server refuses whichever of the two this session is not set up for.
+    local pace = data.paceLap and not data.pointToPoint and data.sessionKind ~= 'quali'
+    return called(ready, waiting, pace and 'pace' or 'go', pace and 'Start Race' or 'Start Countdown', 'all', 'off')
+  end
+  if data.phase ~= 'waiting' and data.phase ~= 'finished' then return nil end
+  local arena = info.hasArena(st.arena)
+  return {
+    text = arena and 'Start an event' or 'Start an event (no derby arena is loaded)',
+    buttons = { { id = 'quali', label = 'Qualifying' }, { id = 'race', label = 'Race' },
+      { id = 'derby', label = 'Derby', off = not arena or nil } },
+  }
+end
+
+-- `id` from the page. Looked up again: the page may be a push behind.
+function D.lobbyStart(id)
+  local start = startOf(type(st.data) == 'table' and st.data or {})
+  for _, b in ipairs(start and start.buttons or {}) do
+    if b.id == id and not b.off then
+      host.command(COMMANDS[id])
+      if GO[id] then D.lobbyClose() end
+      return
+    end
+  end
+end
+
 function D.lobbyDoc(data)
   data = type(data) == 'table' and data or {}
   local list, mine = {}, rowOf(data)
   for _, d in ipairs(type(data.drivers) == 'table' and data.drivers or {}) do
     -- `away` has left the server and is only still in the results.
     if type(d) == 'table' and not d.away then
-      local name = type(d.alias) == 'string' and d.alias ~= '' and d.alias or tostring(d.name or '?')
       list[#list + 1] = {
-        id = d.id, name = name, number = d.number, tag = tagOf(d),
+        id = d.id, name = info.nameOf(d), number = d.number, tag = tagOf(d),
         me = d == mine or nil,
       }
     end
@@ -175,16 +254,63 @@ function D.lobbyDoc(data)
     -- Only these are let on the server, or they are only offered.
     cars = cars, locked = type(st.garage) == 'table' and st.garage.garageEnforce == true or nil,
     you = text, join = join ~= nil or nil, canTake = not host.inSession() or nil,
+    rules = info.raceRules(data), derby = info.derbyRules(type(st.arena) == 'table' and st.arena or {}),
+    result = st.result, news = st.news or nil, start = startOf(data),
   }
 end
 
 local function push()
-  st.derby = host.derbyOn()
+  st.derby, st.admin = host.derbyOn(), host.isAdmin()
   guihooks.trigger('RaceManagerLobby', D.lobbyDoc(st.data))
+end
+
+-- ---------------------------------------------------------------------------
+-- After an event
+-- ---------------------------------------------------------------------------
+local LIVE = { grid = true, countdown = true, racing = true, qualifying = true }
+
+-- Both kinds' results stay on the wire until the next one: after a derby, the race
+-- before it is still "finished". So only the kind that ran last is taken.
+local function keep(kind, result)
+  if not result or (st.of ~= nil and st.of ~= kind) then return false end
+  st.result, st.of = result, kind
+  return true
+end
+
+-- An event over, or called off: back to the lobby, for everyone. Not one that is on
+-- again by then (a restart, or the race straight after qualifying).
+local function follow(kind)
+  local was, data = st.live, type(st.data) == 'table' and st.data or {}
+  st.live = LIVE[data.phase] == true or host.derbyOn()
+  if st.live then
+    st.of, st.news = host.derbyOn() and 'derby' or 'race', false
+    if st.back then st.stage, st.back = nil, false end
+  end
+  local kept = false
+  if kind == 'derby' then
+    kept = st.arena.derbyPhase == 'finished' and keep(kind, info.derbyResult(st.arena))
+  elseif data.phase == 'finished' then
+    kept = keep(kind, info.raceResult(data))
+  elseif data.phase == 'waiting' and data.sessionKind == 'quali' then
+    kept = keep(kind, info.qualiResult(data))
+  end
+  if not was or st.live then return end
+  st.news = kept
+  if st.stage == nil and router() then
+    st.stage, st.back, st.hold, st.left, st.poll, st.steady = 'wait', true, AFTER, WAIT, 0, 0
+  end
 end
 
 function D.lobbyState(data)
   st.data = data
+  follow('race')
+  if st.stage == 'open' then push() end
+end
+
+-- From derby.lua, once it has taken the phase in.
+function D.lobbyDerby(data)
+  st.arena = data
+  follow('derby')
   if st.stage == 'open' then push() end
 end
 
@@ -204,7 +330,7 @@ function D.lobbyOffer()
   if st.offered then return end
   st.offered, st.welcome = true, true
   if not router() then return giveUp('no UI router in this game') end
-  st.stage, st.left, st.poll, st.steady = 'wait', WAIT, 0, 0
+  st.stage, st.hold, st.left, st.poll, st.steady = 'wait', 0, WAIT, 0, 0
 end
 
 -- Open: called to a grid closes it, on the edge, so one opened by hand during a
@@ -216,12 +342,16 @@ local function watch(dt)
   local was = st.busy
   st.busy = host.inSession()
   if st.busy and not was then return D.lobbyClose() end
-  if host.derbyOn() ~= st.derby then push() end
+  if host.derbyOn() ~= st.derby or host.isAdmin() ~= st.admin then push() end
 end
 
 function D.lobbyUpdate(dt)
   if st.stage == 'open' then return watch(dt) end
   if st.stage ~= 'wait' and st.stage ~= 'opening' then return end
+  if st.stage == 'wait' and st.hold > 0 then
+    st.hold = st.hold - dt
+    return
+  end
   st.left = st.left - dt
   if st.stage == 'opening' then
     if st.left > 0 then return end
@@ -251,7 +381,7 @@ function D.lobbyReady()
 end
 
 function D.lobbyGone()
-  if st.stage == 'open' then st.stage = nil end
+  if st.stage == 'open' then st.stage, st.news = nil, false end
   welcome()
 end
 

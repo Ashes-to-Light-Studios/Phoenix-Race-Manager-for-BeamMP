@@ -179,6 +179,10 @@ because it starts from a standing grid (see [Step 5](#step-5---qualifying)).
 everyone on the server and whether they are in a car, with the track and the
 session. It needs nothing added, but does need BeamNG v0.39 or newer.
 
+- **Race settings** lists the rules in force: the distance, qualifying, the grid,
+  the start, resets, and whatever else is switched on. With a derby arena loaded
+  its rules are there too. They are for reading: an admin changes them in the
+  PhoenixRM App.
 - **Garage** lists the server's approved cars, where it has any. **Take** puts you
   in one, in place of the car you have.
 - **Join** shows when you are spectating, or when a grid formed without you. With
@@ -186,6 +190,17 @@ session. It needs nothing added, but does need BeamNG v0.39 or newer.
 - **Go to track** or Escape closes it. It closes by itself when you are called to a
   grid, so you can see **Ready** and the lights, and stays away if you come back to
   a race you are still in.
+- **It comes back after every event**, for everyone: about 5 seconds after
+  qualifying, a race or a derby is over or called off, on the results.
+  **Players** beside them shows who is here. If you are in a menu it waits up to 40
+  seconds for you, and it does not come up over a grid called in the meantime.
+- **Admins and moderators** also get **Qualifying**, **Race** and **Derby**, the same
+  as **Start Quali**, **Generate Grid** and **Form Up**. Derby needs an arena loaded.
+  If you are in the field, the lobby then closes for you as for everyone, and you
+  start from the PhoenixRM App. If you are spectating it stays, with how many are
+  ready and the next step: **Start Countdown** (**Start Race** with a pace lap,
+  **Start Derby** for a derby), **Ready All** and **Call it off**. Starting without
+  somebody who is not ready asks first.
 - The HUD apps stay on beside it, so you can read and answer the chat.
 
 Join the BeamMP server, open the HUD Apps list (**Pause menu → System → HUD

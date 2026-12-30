@@ -424,7 +424,7 @@ the server's broadcasts. Beside it, in `raceManager/`, one topic each:
 | `derby.lua`, `drag.lua`, `tires.lua`, `draft.lua`, `contacts.lua`, `contactlab.lua` | A feature each, or its client half |
 | `limits.lua` | Track limits. `lua/vehicle/extensions/raceManager/trackLimits.lua`, loaded into this driver's own car while the rule is on, says when every tire is off the pavement and when one is back; this times it, judges it and sends `RM_TrackLimit`, which `penalties.lua` rules on |
 | `lights.lua`, `radar.lua`, `trackmap.lua`, `splash.lua` | What the small HUD apps show |
-| `lobby.lua` | The lobby page: when it opens, what it shows, and what happens when it cannot |
+| `lobby.lua`, `lobbyinfo.lua` | The lobby page: when it opens and comes back, an admin's start buttons, and what happens when it cannot open; the wording of the rules and the results on it |
 | `feed.lua`, `feedmodes.lua`, `feedstyle.lua`, `feedprlm.lua` | The broadcast feed |
 | `maps.lua`, `records.lua`, `laps.lua`, `stock.lua`, `share.lua`, `upload.lua` | The panel's lists and files |
 

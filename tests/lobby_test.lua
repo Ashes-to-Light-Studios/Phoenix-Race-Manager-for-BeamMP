@@ -1,5 +1,6 @@
 -- Headless test for THE LOBBY: lua/ge/extensions/raceManager/lobby.lua and the
--- page it opens, ui/ui-vue/mods/PhoenixRM.
+-- page it opens, ui/ui-vue/mods/PhoenixRM. Results, an admin's buttons and the return
+-- after an event run against the real server in lobby_event_test.
 --
 -- Pinned: it opens once per join, only from the track, and whatever stops it the
 -- driver gets the welcome splash instead of a blank page. The page and the module
@@ -20,7 +21,7 @@ end
 -- ---------------------------------------------------------------------------
 -- Stubs: the game's router, and the UI
 -- ---------------------------------------------------------------------------
-local at, known, went, hooks, refuse, welcomes, inSession, derbyOn, asked
+local at, known, went, hooks, refuse, welcomes, inSession, derbyOn, asked, admin
 log = function () end
 guihooks = { trigger = function (e, p) hooks[#hooks + 1] = { event = e, payload = p } end }
 local uiRouter = {
@@ -36,11 +37,14 @@ local routeManager = {
   getRoute = function (name) return known and name == 'phoenixLobby' and { name = name } or nil end,
 }
 
+package.path = 'lua/ge/extensions/?.lua;' .. package.path
 local L = dofile('lua/ge/extensions/raceManager/lobby.lua')
 L.init({
   welcome = function () welcomes = welcomes + 1 end,
   inSession = function () return inSession end,
   derbyOn = function () return derbyOn end,
+  isAdmin = function () return admin end,
+  command = function (name) asked[#asked + 1] = name end,
   joinField = function () asked[#asked + 1] = 'field' end,
   joinGrid = function () asked[#asked + 1] = 'grid' end,
   takeCar = function (i) asked[#asked + 1] = 'car ' .. tostring(i) end,
@@ -254,6 +258,62 @@ run(1)
 check(#hooks == 1 and last().phase == 'Demo derby', 'a derby starting is shown, once')
 
 -- ---------------------------------------------------------------------------
+-- The rules, in words
+-- ---------------------------------------------------------------------------
+local info = require('raceManager/lobbyinfo')
+local function rules(msg, more, want)
+  local d = { phase = 'waiting', totalLaps = 5, maxResets = -1, cpSkip = { pitStalls = 8 } }
+  for k, v in pairs(more) do d[k] = v end
+  local got = {}
+  for _, r in ipairs(info.raceRules(d)) do got[r.label] = r.value end
+  for label, value in pairs(want) do
+    check(got[label] == (value or nil), msg .. ': ' .. label .. ' (got ' .. tostring(got[label]) .. ')')
+  end
+end
+check(#info.raceRules({}) == 0, 'nothing from the server yet: no rules are made up')
+rules('one lap', { totalLaps = 1.0 }, { Race = '1 lap' })
+rules('timed', { raceMode = 'timed', raceTimeLimit = 600 }, { Race = '10 min + 1 lap' })
+rules('endurance', { raceMode = 'endurance', raceTimeLimit = 1800, totalLaps = 40 },
+  { Race = '40 laps or 30 min, whichever is first' })
+rules('a stage', { pointToPoint = true, paceLap = true },
+  { Race = 'Point to point, driven once', Start = 'Lights, cars held until GO' })
+rules('heats', { heatCount = 3, heatLaps = 4, heatTransfer = 6, gridMode = 'heats' },
+  { Heats = '3 heats of 4 laps, first 6 go through', Grid = 'By the heat results' })
+rules('qualifying', { qualiLapLimit = 3, qualiTimeLimit = 90 }, { Qualifying = '3 timed laps, within 1:30' })
+rules('a pace lap', { paceLap = true, raceFromPits = true }, { Start = 'A pace lap, then the green, from the pit stalls' })
+rules('pits with no stalls', { raceFromPits = true, cpSkip = { pitStalls = 0 }, pitStopRule = { required = 1 } },
+  { Start = 'Lights, cars held until GO', ['Pit stops'] = false })
+rules('a free start', { freeStart = true, jumpStartSeconds = 5 }, { Start = 'Lights, cars not held. Jump start: +5s' })
+rules('the finish', { finishTimer = 45, finishAfter = 3 }, { Finish = 'Closes 45s after 3 cars are home' })
+rules('no countdown', { finishTimer = 0 }, { Finish = 'Waits for every car' })
+rules('resets', { maxResets = 2, resetMode = 'checkpoint', resetRule = { enabled = true, seconds = 7.5 } },
+  { Resets = '2 each, at the last checkpoint. Each costs 7.5s' })
+rules('no resets', { maxResets = 0, resetRule = { enabled = true, seconds = 5 } }, { Resets = 'None' })
+rules('a joker', { jokerEnabled = true, jokerGates = 2, jokerExtra = 'time', jokerExtraSeconds = 30 },
+  { ['Joker lap'] = 'Take it once. A second run costs 30s' })
+rules('a joker with no route', { jokerEnabled = true, jokerGates = 0 }, { ['Joker lap'] = false })
+rules('pit stops', { pitStopRule = { required = 2, missed = 'time', seconds = 30 } },
+  { ['Pit stops'] = '2 stops to make. Each one missed: +30s' })
+rules('cuts and limits', { trackLimits = { enabled = true, warnings = 3 },
+  cpSkip = { enabled = true, warnings = 1, type = 'liftAndTime', penaltySec = 5, liftSec = 2 } },
+  { ['Skipping a checkpoint'] = '+5s and lift off for 2s after 1 warning',
+    ['Leaving the track'] = '+5s and lift off for 2s after 3 warnings' })
+rules('a lift, no warnings', { cpSkip = { enabled = true, warnings = 0, type = 'lift', liftSec = 2 } },
+  { ['Skipping a checkpoint'] = 'Lift off for 2s' })
+rules('tires', { tireWear = { on = true, warmup = true } }, { Tires = 'They wear, and grip less when cold' })
+
+local out = info.raceResult({ review = { state = 'provisional' }, drivers = {
+  { id = 1, name = 'Ann', status = 'finished', position = 1, finishTime = 59.9996 },
+  { id = 2, name = 'Bo', status = 'finished', position = 2, finishTime = 61, down = 1 },
+  { id = 3, name = 'Cy', status = 'dsq', outReason = 'Disqualified - Pit Stop Not Made' },
+  { id = 4, name = 'Di', status = 'waiting', spectating = true },
+} })
+check(out.provisional == true and #out.rows == 3, 'provisional results say so, without whoever sat out')
+check(out.rows[1].value == '1:00.000' and out.rows[2].value == '+1 lap', 'a time, and laps down')
+check(out.rows[3].value == 'DSQ' and out.rows[3].note == 'Pit Stop Not Made', 'why somebody is out')
+check(info.raceResult({ drivers = {} }) == nil, 'a race nobody was in has no results')
+
+-- ---------------------------------------------------------------------------
 -- The page: the names it shares with the module, and its place in the zip
 -- ---------------------------------------------------------------------------
 local DIR = 'ui/ui-vue/mods/PhoenixRM'
@@ -267,7 +327,7 @@ for name in page:gmatch('call%(["\']([%w_]+)') do
   check(type(L[name]) == 'function', 'the page calls ' .. name .. ', which lobby.lua has')
   check(main:find("'" .. name .. "'", 1, true), name .. ' is on the extension')
 end
-check(called == 5, 'the page reports in and out, joins, takes a car and closes')
+check(called == 6, 'the page reports in and out, joins, takes a car, starts an event and closes')
 
 -- deploy.py packs by folder and by extension: missing either, the page is simply
 -- not there in game.
@@ -324,6 +384,47 @@ do
   state({ status = 'called', gridPos = 1 }, { phase = 'grid' })
   frames(1)
   check(at == 'play', 'client: called to the grid, it closes')
+  RM.lobbyGone()
+
+  -- After the race, and an admin's buttons, each to the server as the panel sends it.
+  state({ status = 'finished', position = 1, finishTime = 65 }, { phase = 'finished' })
+  frames(8)
+  check(at == 'phoenixLobby', 'client: the race over, it is back')
+  RM.lobbyReady()
+  check(shown().news == true and shown().result.rows[1].value == '1:05.000', 'client: on the results')
+  check(#shown().rules > 0 and shown().start == nil, 'client: the rules for everyone, the buttons not')
+  car.handlers.RM_LoginResult({ success = true, role = 'moderator' })
+  frames(1)
+  check(shown().start and #shown().start.buttons == 3, 'client: a moderator logging in gets them at once')
+  local function press(id, event)
+    car.sent = {}
+    RM.lobbyStart(id)
+    check(sent(event) ~= nil, 'client: ' .. id .. ' sends ' .. event)
+  end
+  press('quali', 'RM_StartQualifying')
+  press('race', 'RM_GenerateGrid')
+  local function derby(phase, ready)
+    car.handlers.RM_DerbyUpdate({ rmProtocol = 2, derbyPhase = phase, arena = 'Pit',
+      players = { { id = 7, name = 'Zed', status = 'alive', ready = ready } } })
+  end
+  derby('idle')
+  check(#shown().derby > 0, 'client: the arena reaches the page')
+  press('derby', 'RM_DerbyFormUp')
+  derby('forming', false)
+  press('derbyAll', 'RM_DerbyReadyAll')
+  press('derbyOff', 'RM_DerbyEnd')
+  derby('forming', true)
+  press('derbyGo', 'RM_DerbyStart')
+  derby('idle')
+  state({ status = 'waiting', spectating = true }, { phase = 'grid', youSpectating = true,
+    drivers = { { id = 1, status = 'waiting', spectating = true }, { id = 2, name = 'Bo', status = 'called' },
+      { id = 3, name = 'Cy', status = 'gridded' } } })
+  press('all', 'RM_ReadyAll')
+  press('off', 'RM_EndRace')
+  press('go', 'RM_StartCountdown')
+  state({ status = 'waiting', spectating = true }, { phase = 'grid', paceLap = true,
+    drivers = { { id = 3, name = 'Cy', status = 'gridded' } } })
+  press('pace', 'RM_StartRace')
 end
 
 print(string.format('lobby_test: %d checks, %d failures', checks, fails))

@@ -1,7 +1,7 @@
 <!-- Phoenix Race Manager: THE LOBBY. Draws what lobby.lua sends and decides nothing. -->
 <template>
   <div class="prm-lobby">
-    <section class="prm-lobby-box" :class="{ wide: cars.length }">
+    <section class="prm-lobby-box" :class="{ wide: cars.length && groups.length }">
       <header class="prm-lobby-head">
         <div>
           <div class="prm-lobby-brand">Phoenix Race Manager</div>
@@ -15,8 +15,28 @@
 
       <div class="prm-lobby-cols">
         <div class="prm-lobby-col">
-          <h2>Players ({{ players.length }})</h2>
-          <ul class="prm-lobby-list">
+          <div v-if="doc.result" class="prm-lobby-tabs">
+            <BngButton :accent="results ? 'main' : 'secondary'" @click="results = true">{{ doc.result.title }}</BngButton>
+            <BngButton :accent="results ? 'secondary' : 'main'" @click="results = false">Players ({{ players.length }})</BngButton>
+          </div>
+          <h2 v-else>Players ({{ players.length }})</h2>
+
+          <template v-if="doc.result && results">
+            <p v-if="doc.result.provisional" class="prm-lobby-hint">Provisional: race control may still change it.</p>
+            <ol class="prm-lobby-list">
+              <li v-for="(r, i) in list(doc.result.rows)" :key="i" :class="{ me: r.me }">
+                <span class="prm-lobby-pos">{{ r.pos || "-" }}</span>
+                <span class="prm-lobby-name" :title="r.name">
+                  {{ r.number ? "#" + r.number + " " : "" }}{{ r.name }}
+                  <small v-if="r.note">{{ r.note }}</small>
+                </span>
+                <span class="prm-lobby-time">{{ r.value }}</span>
+              </li>
+            </ol>
+            <p v-if="doc.result.note" class="prm-lobby-hint after">{{ doc.result.note }}</p>
+          </template>
+
+          <ul v-else class="prm-lobby-list">
             <li v-for="p in players" :key="p.id" :class="{ me: p.me }">
               <span class="prm-lobby-num">{{ p.number ? "#" + p.number : "" }}</span>
               <span class="prm-lobby-name">{{ p.name }}</span>
@@ -24,6 +44,20 @@
             </li>
             <li v-if="!players.length" class="prm-lobby-none">Waiting for the server</li>
           </ul>
+        </div>
+
+        <div v-if="groups.length" class="prm-lobby-col">
+          <div class="prm-lobby-list">
+            <template v-for="g in groups" :key="g.title">
+              <h2>{{ g.title }}</h2>
+              <dl class="prm-lobby-rules">
+                <template v-for="r in g.rows" :key="r.label">
+                  <dt>{{ r.label }}</dt>
+                  <dd>{{ r.value }}</dd>
+                </template>
+              </dl>
+            </template>
+          </div>
         </div>
 
         <div v-if="cars.length" class="prm-lobby-col">
@@ -42,17 +76,30 @@
         </div>
       </div>
 
+      <div v-if="doc.start" class="prm-lobby-start">
+        <span class="prm-lobby-you">{{ doc.start.text }}</span>
+        <BngButton
+          v-for="b in list(doc.start.buttons)"
+          :key="b.id"
+          :accent="b.minor ? 'secondary' : 'main'"
+          :disabled="!!b.off || pressed"
+          @click="start(b)"
+        >
+          {{ asking === b.id ? b.ask : b.label }}
+        </BngButton>
+      </div>
+
       <footer>
         <span class="prm-lobby-you" role="status">{{ note || doc.you }}</span>
         <BngButton v-if="doc.join" @click="call('lobbyJoin')">Join</BngButton>
-        <BngButton @click="call('lobbyClose')">Go to track</BngButton>
+        <BngButton :accent="doc.join ? 'secondary' : 'main'" @click="call('lobbyClose')">Go to track</BngButton>
       </footer>
     </section>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from "vue"
+import { computed, onMounted, onUnmounted, ref, watch } from "vue"
 import { useBridge } from "@/bridge"
 import { BngButton } from "@/common/components/base"
 
@@ -67,6 +114,21 @@ const list = v => (Array.isArray(v) ? v : [])
 const doc = ref({})
 const players = computed(() => list(doc.value.players))
 const cars = computed(() => list(doc.value.cars))
+const groups = computed(() =>
+  [
+    { title: "Race settings", rows: list(doc.value.rules) },
+    { title: "Derby settings", rows: list(doc.value.derby) },
+  ].filter(g => g.rows.length),
+)
+
+// The results or the players. New results turn to themselves, once.
+const results = ref(false)
+watch(
+  () => !!doc.value.news,
+  news => {
+    if (news) results.value = true
+  },
+)
 
 // A line over the usual one for a few seconds, and Take held while one is on its way:
 // a second press would ask for a second car.
@@ -93,6 +155,25 @@ function take(car) {
   call("lobbyTake", Number(car.index))
 }
 
+// An admin's buttons. One that carries a question asks it first, in its own place.
+// Held for a moment after a press: a second one would call the grid again.
+const asking = ref("")
+const pressed = ref(false)
+let askTimer = null
+
+function start(b) {
+  clearTimeout(askTimer)
+  if (b.ask && asking.value !== b.id) {
+    asking.value = b.id
+    askTimer = setTimeout(() => (asking.value = ""), 5000)
+    return
+  }
+  asking.value = ""
+  pressed.value = true
+  askTimer = setTimeout(() => (pressed.value = false), 1500)
+  call("lobbyStart", JSON.stringify(String(b.id)))
+}
+
 function onLobby(data) {
   doc.value = data || {}
 }
@@ -110,6 +191,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   clearTimeout(timer)
+  clearTimeout(askTimer)
   events.off("RaceManagerLobby", onLobby)
   events.off("RaceManagerEditorMsg", onMsg)
   call("lobbyGone")
@@ -134,7 +216,7 @@ onUnmounted(() => {
   display: flex;
   flex-direction: column;
   box-sizing: border-box;
-  width: 44rem;
+  width: 60rem;
   max-width: 92vw;
   max-height: 84vh;
   padding: 1.5rem;
@@ -192,6 +274,39 @@ onUnmounted(() => {
   color: #b8bcc6;
   font-size: 0.9rem;
 }
+.prm-lobby-hint.after {
+  margin: 0.5rem 0 0;
+}
+.prm-lobby-tabs {
+  display: flex;
+  gap: 0.5rem;
+  margin: 1rem 0 0.5rem;
+}
+.prm-lobby-rules {
+  display: grid;
+  grid-template-columns: 7.5rem 1fr;
+  gap: 0.45rem 1rem;
+  margin: 0;
+  padding-right: 0.75rem;
+}
+.prm-lobby-rules dt {
+  color: #b8bcc6;
+}
+.prm-lobby-rules dd {
+  margin: 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.prm-lobby-start {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1rem;
+  padding: 0.75rem 1rem;
+  border-radius: 0.35rem;
+  background: rgba(255, 158, 41, 0.14);
+}
 .prm-lobby-list {
   flex: 1 1 auto;
   min-height: 6rem;
@@ -213,6 +328,22 @@ onUnmounted(() => {
 .prm-lobby-num {
   flex: 0 0 3rem;
   color: #b8bcc6;
+}
+.prm-lobby-pos {
+  flex: 0 0 1.75rem;
+  font-weight: 700;
+}
+.prm-lobby-name small {
+  display: block;
+  overflow: hidden;
+  color: #b8bcc6;
+  font-weight: 400;
+  text-overflow: ellipsis;
+}
+.prm-lobby-time {
+  flex: 0 0 auto;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 .prm-lobby-name {
   flex: 1 1 auto;

@@ -963,6 +963,7 @@ D.onDerbyUpdate = function (rawData)
     and not D.derbyState.out)
 
   if host.feedDerby then host.feedDerby(data) end
+  if host.onDerby then host.onDerby(data) end
   guihooks.trigger('RaceManagerDerby', data)
 end
 
