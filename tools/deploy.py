@@ -213,7 +213,7 @@ def build_hosted(path, client, server_lua):
 
 
 def build_phoenixmp(path):
-    """The zip for a PhoenixMP server: its `mods/` and its `plugins/`."""
+    """The zip for a PhoenixMP server: its `Resources`, laid out as BeamMP's is."""
     server_lua = server_files()
     gone = [n for n in PHOENIXMP_OFF if SERVER_DIR + '/' + n not in server_lua]
     if gone:
@@ -226,11 +226,10 @@ def build_phoenixmp(path):
             # No dates: the same files have to make the same zip, or every player
             # downloads it again.
             z.writestr(zipfile.ZipInfo(f), data, zipfile.ZIP_DEFLATED)
-    inside = 'plugins/Resources/Server/' + SERVER_FOLDER + '/'
+    inside = 'Resources/Server/' + SERVER_FOLDER + '/'
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
     with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
-        # PhoenixMP takes no spaces in a mod's name.
-        z.writestr('mods/' + CLIENT_ZIP.replace(' ', '-'), buf.getvalue())
+        z.writestr('Resources/Client/' + CLIENT_ZIP, buf.getvalue())
         for f in server_lua + ['LICENSE']:
             if os.path.basename(f) not in PHOENIXMP_OFF:
                 z.write(f, inside + os.path.basename(f))
