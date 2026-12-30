@@ -241,7 +241,7 @@ function D.lobbyDoc(data)
     if type(d) == 'table' and not d.away then
       list[#list + 1] = {
         id = d.id, name = info.nameOf(d), number = d.number, tag = tagOf(d),
-        me = d == mine or nil,
+        me = d == mine or nil, bot = d.bot or nil,
       }
     end
   end

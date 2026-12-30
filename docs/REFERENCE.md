@@ -3813,7 +3813,7 @@ hand the whole server unreviewed.
 *Admin → AI*, on a PhoenixMP server only: BeamMP has no way for a server to add
 drivers. Each AI driver joins as a player, so qualifying, the grid, cautions, pit
 stops, the joker, black flags, results and cup points treat it like anybody. The
-board marks it **AI**.
+board and the lobby mark it **AI**.
 
 | Setting | What it does |
 |---|---|
@@ -3834,7 +3834,8 @@ They are added and sent home between sessions only. Each one costs its PC as muc
 another car on the track, so eight on one PC is a good first try.
 
 What they leave alone: lap records, League Manager files, map votes, the derby and
-drag racing. Their tires do not wear, and a stop changes nothing on the car.
+drag racing. [Track limits](#track-limits) do not judge them. Their tires do not
+wear, and a stop changes nothing on the car.
 
 On the console: `prm ai 6` for six, `prm ai 6 60 90` with a skill range, `prm ai off`.
 

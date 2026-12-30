@@ -39,7 +39,7 @@
           <ul v-else class="prm-lobby-list">
             <li v-for="p in players" :key="p.id" :class="{ me: p.me }">
               <span class="prm-lobby-num">{{ p.number ? "#" + p.number : "" }}</span>
-              <span class="prm-lobby-name">{{ p.name }}</span>
+              <span class="prm-lobby-name">{{ p.name }}<span v-if="p.bot" class="prm-lobby-ai" title="An AI driver">AI</span></span>
               <span class="prm-lobby-tag" :class="TONES[p.tag]">{{ p.tag }}</span>
             </li>
             <li v-if="!players.length" class="prm-lobby-none">Waiting for the server</li>
@@ -339,6 +339,15 @@ onUnmounted(() => {
   color: #b8bcc6;
   font-weight: 400;
   text-overflow: ellipsis;
+}
+.prm-lobby-ai {
+  margin-left: 0.4rem;
+  padding: 0 0.25rem;
+  border: 1px solid rgba(159, 211, 255, 0.45);
+  border-radius: 2px;
+  color: #9fd3ff;
+  font-size: 0.7em;
+  font-weight: 700;
 }
 .prm-lobby-time {
   flex: 0 0 auto;

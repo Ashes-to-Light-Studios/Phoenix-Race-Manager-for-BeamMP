@@ -158,14 +158,16 @@ local doc = L.lobbyDoc({ phase = 'grid', layoutName = 'Oval', myPid = 2, drivers
   { id = 4, name = 'Di', status = 'waiting', noCar = true, adminEntry = true },
   { id = 5, name = 'Ed', status = 'waiting', spectating = true },
   { id = 6, name = 'Flo', status = 'finished', away = true },
+  { id = 7, name = 'AI Alder', status = 'gridded', bot = true },
 } })
 local tags = {}
 for _, p in ipairs(doc.players) do tags[p.name] = p.tag end
-check(doc.count == 5 and tags.Flo == nil, 'a driver who left the server is not in the lobby')
+check(doc.count == 6 and tags.Flo == nil, 'a driver who left the server is not in the lobby')
 check(tags.Ann == 'READY' and tags.Bob == 'NOT READY', 'ready and not ready')
 check(tags.Cy == 'NO CAR' and tags.Di == 'IN CAR', 'no car, unless an admin added them')
 check(tags.Ed == 'WATCHING', 'watching')
 check(doc.players[2].me == true and doc.players[1].me == nil, 'this driver is marked')
+check(doc.players[6].bot == true and doc.players[1].bot == nil and tags['AI Alder'] == 'READY', 'and an AI driver')
 check(doc.track == 'Oval' and doc.phase == 'Grid Locked', 'the track and the phase')
 derbyOn = true
 check(L.lobbyDoc({ phase = 'waiting' }).phase == 'Demo derby', 'a derby is not "Waiting"')
