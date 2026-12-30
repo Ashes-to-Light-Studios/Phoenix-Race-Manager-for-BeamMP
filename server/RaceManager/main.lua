@@ -1889,6 +1889,12 @@ local function broadcastState(targetPid)
   if race.practiceSync then race.practiceSync() end
 end
 
+-- To each driver by themselves: only their own send says they are in or out
+-- (youSpectating).
+function race.tellEach()
+  for pid in pairs(onlinePlayers()) do broadcastState(pid) end
+end
+
 -- Out of the session (finished, DNF, derby eliminated). `source` scopes the lock
 -- so race and derby never release each other's spectators.
 local function forceSpectate(pid, reason, source, place, provisional, out)
@@ -5190,6 +5196,7 @@ function RM_onResetLeaderboard(pid)
   end
   respawnAll('race')
   broadcastState()
+  race.tellEach()   -- clearEntries put the spectators back in
   print('[PhoenixRM] Session reset by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
@@ -8425,10 +8432,7 @@ race.dragSetCupHooks(cup.onDragComplete, cup.resultsLines)
     pushAdmins = function ()
       for pid in pairs(authenticatedPlayers) do broadcastState(pid) end
     end,
-    -- Only a driver's own send says they are in or out (youSpectating).
-    tellEach = function ()
-      for pid in pairs(onlinePlayers()) do broadcastState(pid) end
-    end,
+    tellEach = race.tellEach,
     notifyField = notifyField, currentMap = getCurrentMap,
     -- A panel button, pressed by nobody.
     act = function (name, data)

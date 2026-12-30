@@ -1594,6 +1594,8 @@ local function pushRouteState()
     isAdmin      = session.isAdmin,
     -- ...and at which tier (the app is rebuilt on every pause menu).
     role         = session.role,
+    -- ...and whether they are out of the field.
+    youSpectating = selfSpectating,
     -- Pit lane and joker route
     pitRoute     = track.pitRoute,
     pitEntry     = track.pitEntry,
