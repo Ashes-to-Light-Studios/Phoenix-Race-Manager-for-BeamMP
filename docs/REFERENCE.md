@@ -2731,11 +2731,14 @@ menu, halfway across the map. Now it **calls** them to the grid instead.
 - **Not ready when the session starts** means you sit that one out: you stay a
   ghost and watch, and you are called again for the next grid. Nothing is
   recorded against you; you never started.
-- Joining the server, or pressing Race after Spectate, while the grid is being
-  called puts you at the **back** of it with a Ready button of your own, until
-  the start positions run out. **You need a car for that**: a player who joins
-  with no car, or was left off for having none, is not called when they spawn
-  one. They press **JOIN** instead, which places them at the back in one press
+- Joining the server while the grid is being called puts you at the **back** of
+  it, right behind the last car, with a Ready button of your own. With no start
+  position left there you get the rearmost empty one, until there are none.
+- **Spectate, then Race again** while the grid is being called gives you your own
+  slot back. If somebody has taken it, you go to the back.
+- **You need a car for that**: a player who joins with no car, or was left off for
+  having none, is not called when they spawn one. They press **JOIN** instead,
+  which places them at the back in one press
   (see [No car, no grid](#no-car-no-grid)).
 
 **For an admin or moderator**, beside Start Countdown:

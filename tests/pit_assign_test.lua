@@ -301,6 +301,13 @@ for pid = 1, 4 do
   check(s and not seen[s], connected[pid] .. ' has a stall of their own on the grid (' .. tostring(s) .. ')')
   if s then seen[s] = true end
 end
+-- Out and back in: the same place on the grid, and the same stall.
+local was = row(1).gridPos
+RM_onSetSpectating(1, '{"spectating":true}')
+RM_onSetSpectating(1, '{"spectating":false}')
+RM_onSetReady(1, '{"ready":true}')
+check(row(1).gridPos == was and lastSlot(1).slot == 3,
+  'Alice spectates and comes back to her own place and her own stall')
 RM_onSetReadyCheck(ADMIN, '{"on":false}')
 RM_onEndRace(ADMIN)
 
