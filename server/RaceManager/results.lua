@@ -146,10 +146,12 @@ local function buildResultsText(cupRound, banked)
     if down > 0 then return '+' .. down .. (down == 1 and ' lap' or ' laps') .. note end
     return fmtLap(progress.flagTime(rec)) .. note
   end
-  -- Checkpoint skips, in a column of their own while the rule was on: skips,
-  -- warnings, penalty seconds, lifts served and converted, and cut laps. And
-  -- the Race Time column widened when any time carries a penalty note.
+  -- Checkpoint skips and track limits, in one column while either rule was on:
+  -- skips, times off the track, warnings, penalty seconds, lifts served and
+  -- converted, and cut laps. And the Race Time column widened when any time
+  -- carries a penalty note.
   local skipsOn = race.enableCheckpointSkipPenalty == true
+  local limitsOn = race.trackLimits == true
   local timeW = 10
   for _, rec in ipairs(final) do
     if (rec.penaltySeconds or 0) > 0 or (rec.pitStopPenalty or 0) > 0 then timeW = 24 break end
@@ -165,6 +167,18 @@ local function buildResultsText(cupRound, banked)
     if race.checkpointSkipWarningsAllowed > 0 and (rec.checkpointWarningsUsed or 0) > 0 then
       parts[#parts + 1] = string.format('W %d/%d', rec.checkpointWarningsUsed,
         race.checkpointSkipWarningsAllowed)
+    end
+    if (rec.limitHits or 0) > 0 then
+      local why = {}
+      if (rec.limitWarn or 0) > 0 then
+        why[1] = string.format('W %d/%d', rec.limitWarn, race.trackLimitWarnings)
+      end
+      -- Its own seconds, where they are not all of the time penalty below.
+      if (rec.limitPen or 0) > 0 and rec.limitPen ~= rec.penaltySeconds then
+        why[#why + 1] = string.format('+%.1fs', rec.limitPen)
+      end
+      parts[#parts + 1] = rec.limitHits .. ' off track'
+        .. (#why > 0 and ' (' .. table.concat(why, ', ') .. ')' or '')
     end
     if (rec.penaltySeconds or 0) > 0 then
       parts[#parts + 1] = string.format('+%.1fs', rec.penaltySeconds)
@@ -268,16 +282,24 @@ local function buildResultsText(cupRound, banked)
       pitRule.missed == 'time' and string.format('+%.1fs per stop', pitRule.seconds)
         or 'disqualified'))
   end
-  -- The checkpoint skip rule, when it was on (a plain race exports as always).
-  if skipsOn then
-    local w = race.checkpointSkipWarningsAllowed
-    add(string.format(' Checkpoint skips: %s, then %s per skipped checkpoint%s',
-      w == 0 and 'no warnings' or (w .. ' warning' .. (w == 1 and '' or 's')),
-      penalties.skipCostText(1),
-      race.checkpointSkipPenaltyType ~= 'time' and (penalties.liftBlackInForce()
-        and string.format(' (lift within %ds or a black flag)', race.checkpointSkipLiftWindow)
-        or string.format(' (lift within %ds or +%.1fs)', race.checkpointSkipLiftWindow,
-          race.checkpointSkipPenaltySeconds)) or ''))
+  -- The checkpoint skip and track limits rules, when on (a plain race exports
+  -- as always).
+  if skipsOn or limitsOn then
+    local function warnings(w)
+      return w == 0 and 'no warnings' or (w .. ' warning' .. (w == 1 and '' or 's'))
+    end
+    local lift = race.checkpointSkipPenaltyType ~= 'time' and (penalties.liftBlackInForce()
+      and string.format(' (lift within %ds or a black flag)', race.checkpointSkipLiftWindow)
+      or string.format(' (lift within %ds or +%.1fs)', race.checkpointSkipLiftWindow,
+        race.checkpointSkipPenaltySeconds)) or ''
+    if skipsOn then
+      add(string.format(' Checkpoint skips: %s, then %s per skipped checkpoint%s',
+        warnings(race.checkpointSkipWarningsAllowed), penalties.skipCostText(1), lift))
+    end
+    if limitsOn then
+      add(string.format(' Track limits: %s, then %s each time off the track with %d%% of the speed kept%s',
+        warnings(race.trackLimitWarnings), penalties.skipCostText(1), race.trackLimitKeep, lift))
+    end
     local pm = penalties.pitServeMode()
     if pm == 'required' then
       add(string.format(' Penalty seconds: served in the pits within %d lap%s, or disqualified',
@@ -308,7 +330,7 @@ local function buildResultsText(cupRound, banked)
   add(string.format('%-5s %-22s %-10s %s', 'Pos', 'Driver', 'Best Lap', 'Laps'))
   for i, rec in ipairs(quali) do
     local tag = (i == 1 and rec.qualiBest) and '  << POLE POSITION' or ''
-    -- Laps with a checkpoint skipped on them were run but not timed.
+    -- Laps with a track cut on them were run but not timed.
     local cut = (rec.qualiCutLaps or 0) > 0
       and string.format(' (%d cut, not timed)', rec.qualiCutLaps) or ''
     add(string.format('P%-4d %-22s %-10s %-5d%s%s%s',
@@ -336,7 +358,7 @@ local function buildResultsText(cupRound, banked)
   end
   local classCol = classed and string.format(' %-12s', 'Class') or ''
   -- Last: its cells are as long as there is to say.
-  local skipCol = skipsOn and ' Track cuts' or ''
+  local skipCol = (skipsOn or limitsOn) and ' Track cuts' or ''
   -- Counted mandatory stops, while the rule ran: "1/2".
   local pitsOn  = (pitRule.required or 0) > 0
   local pitsCol = pitsOn and string.format(' %-6s', 'Pits') or ''
@@ -371,7 +393,7 @@ local function buildResultsText(cupRound, banked)
     local classVal = classed and string.format(' %-12s',
       rec.class and (rec.class .. (rec.classPos and (' P' .. rec.classPos) or ''))
         or '-') or ''
-    local skipVal = skipsOn and (' ' .. skipCell(rec)) or ''
+    local skipVal = (skipsOn or limitsOn) and (' ' .. skipCell(rec)) or ''
     local pitsVal = pitsOn and string.format(' %-6s',
       string.format('%d/%d', rec.pitCounted or 0, pitRule.required)) or ''
     add(string.format('%-5s %-6s %-22s %-10s %-9d %-5d %-' .. timeW .. 's%s%s%s%s%s%s%s',

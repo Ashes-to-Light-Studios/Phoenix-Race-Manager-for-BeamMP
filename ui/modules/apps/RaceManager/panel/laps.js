@@ -95,7 +95,7 @@
       // color until they are dropped.
       var LAP_COLORS = ['#338ced', '#e76624', '#00a888'];
       // The server's bits (MARKS there).
-      var LAP_MARKS = [[1, 'first lap'], [2, 'checkpoint skipped'], [4, 'time not accepted'],
+      var LAP_MARKS = [[1, 'first lap'], [2, 'track cut'], [4, 'time not accepted'],
                        [8, 'caution'], [16, 'pit lane'], [32, 'reset'], [64, 'lap given']];
       var LAP_SLOW = 8, LAP_PIT = 16;
       var lapsHeld = { id: 0, rev: 0, log: [], cars: [] };   // one session, as sent

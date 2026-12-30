@@ -27,7 +27,7 @@ M.GROUPS = {
   { 'quali',    'qualifying' },
   { 'heats',    'heats and transfers' },
   { 'resets',   'vehicle resets and their penalty' },
-  { 'cuts',     'checkpoint skips' },
+  { 'cuts',     'checkpoint skips and track limits' },
   { 'caution',  'cautions and restarts' },
   { 'pits',     'pit lane, stops and services' },
   { 'tires',    'tire wear, tire heat and brake cooling' },
@@ -114,6 +114,9 @@ M.SETTINGS = {
     { 'cut-lift-missed',  'checkpointSkipLiftUnserved', 'a lift not done costs time, or a black flag' },
     { 'cut-serve',        'checkpointSkipPitServe', 'serve the time in a pit stall' },
     { 'cut-serve-laps',   'checkpointSkipPitLaps', 'laps to serve it in' },
+    { 'limits',           'trackLimits',     'penalties for leaving the paved track' },
+    { 'limits-warnings',  'trackLimitWarnings', 'warnings before the same penalty as a cut' },
+    { 'limits-speed',     'trackLimitKeep',  'percent of the speed kept that makes it count' },
   },
   caution = {
     { 'caution-order',    'cautionMode',     'freeze the order at the line, or at the call' },

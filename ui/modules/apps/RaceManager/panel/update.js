@@ -126,6 +126,17 @@
             }
             $scope.cpSkipLiftBlack = cs.liftBlack === true;
           }
+          // Track limits, each box re-seeded only when the server's value moved.
+          var tl = data.trackLimits || null;
+          $scope.trackLimit.enabled = !!(tl && tl.enabled);
+          if (tl && typeof tl.warnings === 'number') {
+            if ($scope.trackLimit.warnings !== tl.warnings) { $scope.settingsUi.limitWarnings = tl.warnings; }
+            $scope.trackLimit.warnings = tl.warnings;
+          }
+          if (tl && typeof tl.keep === 'number') {
+            if ($scope.trackLimit.keep !== tl.keep) { $scope.settingsUi.limitKeep = tl.keep; }
+            $scope.trackLimit.keep = tl.keep;
+          }
           $scope.myCpSkip = data.myCpSkip || null;
           // Black flags, each box re-seeded only when the server's value moved.
           var bf = data.bf || null;

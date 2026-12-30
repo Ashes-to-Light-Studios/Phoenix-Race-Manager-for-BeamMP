@@ -46,6 +46,13 @@
         <stop offset="0" stop-color="#6a6e76"></stop><stop offset="0.35" stop-color="#22242a"></stop>
         <stop offset="1" stop-color="#000000"></stop>
       </radialGradient>
+      <!-- The black and white flag, split corner to corner. -->
+      <linearGradient id="rml-bulb-d" x1="0" y1="0" x2="1" y2="1">
+        <stop offset="0" stop-color="#2c2f36"></stop><stop offset="0.5" stop-color="#000000"></stop>
+        <stop offset="0.5" stop-color="#ffffff"></stop><stop offset="1" stop-color="#e6e9ec"></stop>
+      </linearGradient>
+      <radialGradient id="rml-halo-d"><stop offset="0.7" stop-color="#ffffff" stop-opacity="0.6"></stop>
+        <stop offset="0.86" stop-color="#ffffff" stop-opacity="0.25"></stop><stop offset="1" stop-color="#ffffff" stop-opacity="0"></stop></radialGradient>
       <!-- Staging bulbs are incandescent: warm white. -->
       <radialGradient id="rml-bulb-s" fx="38%" fy="32%">
         <stop offset="0" stop-color="#ffffff"></stop><stop offset="0.4" stop-color="#fffbe0"></stop>
@@ -266,7 +273,7 @@
   /* AMBER AND YELLOW ARE KEPT FAR APART. Amber is the drag tree, yellow is a
      caution or pace lap, and a driver reads them out of the corner of an eye. */
   .rml-r .rml-lit, .rml-a .rml-lit, .rml-y .rml-lit, .rml-g .rml-lit,
-  .rml-w .rml-lit, .rml-b .rml-lit, .rml-k .rml-lit, .rml-chk-a .rml-lit, .rml-chk-b .rml-lit,
+  .rml-w .rml-lit, .rml-b .rml-lit, .rml-k .rml-lit, .rml-d .rml-lit, .rml-chk-a .rml-lit, .rml-chk-b .rml-lit,
   .rml-small.rml-on .rml-lit { display: inline; }
   .rml-r .rml-bulb { fill: url(#rml-bulb-r); }
   .rml-r .rml-halo { fill: url(#rml-halo-r); }
@@ -287,6 +294,9 @@
   .rml-k .rml-halo { fill: url(#rml-halo-k); }
   .rml-k .rml-hood { stroke: #ffffff; stroke-width: 4; }
   .rml-k .rml-shine { opacity: 0.35; }
+  .rml-d .rml-bulb { fill: url(#rml-bulb-d); }
+  .rml-d .rml-halo { fill: url(#rml-halo-d); }
+  .rml-d .rml-hood { stroke: #ffffff; stroke-width: 4; }
   /* The empty lift meter: unlit glass with a white rim, so it reads as a gauge. */
   .rml-hint-w .rml-hood { stroke: rgba(255, 255, 255, 0.85); stroke-width: 4; }
   .rml-hint-a .rml-hood { stroke: rgba(255, 138, 0, 0.55); }

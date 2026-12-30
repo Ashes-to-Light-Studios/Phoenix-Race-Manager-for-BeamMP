@@ -590,6 +590,12 @@ local function newRecord(pid)
     qualiCutLaps = 0,        -- the same in qualifying, kept with qualiBest
     cutOnLap   = nil,        -- lap a skip was reported on (RM_onLap's cross-check)
     skipSeen   = nil,        -- { ['lap:to'] = true }: one report per crossing
+    -- TRACK LIMITS this session (RM_onTrackLimit). Zero goes out as nil.
+    limitWarn  = 0,          -- warnings spent of trackLimitWarnings
+    limitHits  = 0,          -- times off the track, warned or penalised
+    limitPen   = 0,          -- seconds the rule put on the time (results)
+    limitLap   = nil,        -- the last lap one was reported on; not sent
+    limitAt    = nil,        -- race.time of that report; not sent
     -- Where this driver locked under the caution, stamped at their own crossing:
     --   cautionDown  laps down on the leader (0 = lead lap), compared FIRST
     --   cautionPos   order back to the line within that
@@ -1378,6 +1384,11 @@ local DRIVER_WIRE_FIELDS = {
   -- Of those seconds, the ones the skip rule added (newRecord): what the
   -- client's skip notice counts.
   'cutPen',
+  -- Track limits: warnings spent and times off, so the client can tell its lifts
+  -- from a skip's.
+  'limitWarn', 'limitHits',
+  -- Laps completed that set no time, cut by either rule.
+  'cutLaps', 'qualiCutLaps',
   -- Serving penalty seconds in the pits: served so far, the last lap a stop
   -- counts on, and a window missed. All nil until there is something to say.
   'penaltyServed', 'pitServeBy', 'pitMissed',
@@ -1427,6 +1438,10 @@ local function driverForWire(rec)
   if wire.penaltySeconds == 0 then wire.penaltySeconds = nil end
   if wire.liftOwed == 0 then wire.liftOwed = nil end
   if wire.cutPen == 0 then wire.cutPen = nil end
+  if wire.limitWarn == 0 then wire.limitWarn = nil end
+  if wire.limitHits == 0 then wire.limitHits = nil end
+  if wire.cutLaps == 0 then wire.cutLaps = nil end
+  if wire.qualiCutLaps == 0 then wire.qualiCutLaps = nil end
   if wire.penaltyServed == 0 then wire.penaltyServed = nil end
   if wire.resetPen == 0 then wire.resetPen = nil end
   if wire.resetOwed == 0 then wire.resetOwed = nil end
@@ -1719,6 +1734,12 @@ local function broadcastState(targetPid)
       -- can be a black flag on this layout (it needs stalls).
       liftUnserved = race.checkpointSkipLiftUnserved,
       liftBlack  = penalties.liftBlackInForce(),
+    },
+    -- Track limits: each client watches its own car with these.
+    trackLimits  = {
+      enabled    = race.trackLimits,
+      warnings   = race.trackLimitWarnings,
+      keep       = race.trackLimitKeep,
     },
     -- Black flags: the stop's seconds, the laps to serve it in, and whether
     -- the loaded layout has a stall to serve it in.
@@ -5386,14 +5407,14 @@ function RM_onLap(pid, rawData)
   -- The launch is not a lap time; the crossing still counts.
   if untimedFirstLap then lapTime = nil end
   if race.lapTooQuick(rec, lapTime, measured) then lapTime, note.quick = nil, true end
-  -- A CUT LAP (a checkpoint skipped on it) counts toward the distance, and its
+  -- A CUT LAP (a checkpoint skipped, or off the track) counts toward the distance, and its
   -- time sets nothing: no best, no fastest lap, no qualifying time, so no lap
   -- record. The client says so; a skip reported for this lap says so too.
   if penalties.lapWasCut(rec, rawData) then
     lapTime, note.cut = nil, true
     if quali then
       rec.qualiCutLaps = (rec.qualiCutLaps or 0) + 1
-      MP.SendChatMessage(rec.id, '[PhoenixRM] Lap not timed: you skipped a checkpoint on it.')
+      MP.SendChatMessage(rec.id, '[PhoenixRM] Lap not timed: ' .. penalties.cutReason(rec) .. '.')
     else
       rec.cutLaps = (rec.cutLaps or 0) + 1
     end
@@ -6033,7 +6054,7 @@ function race.putIn(rec, by, own)
   -- Nor the pits it dropped out in under this caution: with no place there is
   -- none to rejoin.
   rec.pitRejoin, rec.pitFrom, rec.pitNote = nil, nil, nil
-  rec.cutOnLap, rec.skipSeen = nil, nil
+  rec.cutOnLap, rec.skipSeen, rec.limitLap = nil, nil, nil
   rec.outLap = false
   rec.joinOut = true
   -- The lap they left part way is run again from the line.
@@ -8861,6 +8882,8 @@ function onInit()
   MP.RegisterEvent('RM_SetCheckpointSkip', 'RM_onSetCheckpointSkip')
   MP.RegisterEvent('RM_CheckpointSkip',    'RM_onCheckpointSkip')
   MP.RegisterEvent('RM_LiftServed',        'RM_onLiftServed')
+  MP.RegisterEvent('RM_SetTrackLimits',    'RM_onSetTrackLimits')
+  MP.RegisterEvent('RM_TrackLimit',        'RM_onTrackLimit')
   MP.RegisterEvent('RM_SetBlackFlag',      'RM_onSetBlackFlag')
   MP.RegisterEvent('RM_Steward',           'RM_onSteward')     -- black flag, clear, DQ
   MP.RegisterEvent('RM_VehicleReset',     'RM_onVehicleReset')

@@ -124,10 +124,10 @@
                ng-change="applyCpSkip()"
                ng-disabled="!canSetRules() || !cpSkipEnabled">
       </span>
-      <span class="rm-setting-sub" title="What a skipped checkpoint costs once the warnings are used up.">
+      <span class="rm-setting-sub" title="What a skipped checkpoint costs once the warnings are used up. Track limits use the same penalty.">
         <label>Penalty</label>
         <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('cpSkipType')}">
-          <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('cpSkipType')" ng-disabled="!canSetRules() || !cpSkipEnabled">
+          <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('cpSkipType')" ng-disabled="!canSetRules() || !cutRules()">
             <span class="rm-layout-trigger-label">{{ choiceWord('cpSkipType', cpSkipType) }}</span>
             <span class="rm-layout-caret">&#9662;</span>
           </button>
@@ -143,7 +143,7 @@
         <input type="number" class="rm-width-num" min="0.5" max="300" step="0.5" ng-model="settingsUi.cpSkipPenaltySec"
                ng-model-options="{ debounce: { default: 500, blur: 0 } }"
                ng-change="applyCpSkip()"
-               ng-disabled="!canSetRules() || !cpSkipEnabled">
+               ng-disabled="!canSetRules() || !cutRules()">
       </span>
       <span class="rm-setting-sub" ng-if="cpSkipHasLift()"
             title="Seconds off the throttle per penalised skip, at racing speed under green, and the green-flag running allowed to serve it in.">
@@ -151,17 +151,17 @@
         <input type="number" class="rm-width-num" min="0.5" max="30" step="0.5" ng-model="settingsUi.cpSkipLiftSec"
                ng-model-options="{ debounce: { default: 500, blur: 0 } }"
                ng-change="applyCpSkip()"
-               ng-disabled="!canSetRules() || !cpSkipEnabled">
+               ng-disabled="!canSetRules() || !cutRules()">
         <label>Serve within (s)</label>
         <input type="number" class="rm-width-num" min="5" max="300" step="1" ng-model="settingsUi.cpSkipLiftWindow"
                ng-model-options="{ debounce: { default: 500, blur: 0 } }"
                ng-change="applyCpSkip()"
-               ng-disabled="!canSetRules() || !cpSkipEnabled">
+               ng-disabled="!canSetRules() || !cutRules()">
       </span>
       <span class="rm-setting-sub" ng-if="cpSkipHasLift()" title="What a lift not served in its window becomes.">
         <label>Unserved</label>
         <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('cpSkipLiftUnserved')}">
-          <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('cpSkipLiftUnserved')" ng-disabled="!canSetRules() || !cpSkipEnabled">
+          <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('cpSkipLiftUnserved')" ng-disabled="!canSetRules() || !cutRules()">
             <span class="rm-layout-trigger-label">{{ choiceWord('cpSkipLiftUnserved', cpSkipLiftUnserved) }}</span>
             <span class="rm-layout-caret">&#9662;</span>
           </button>
@@ -176,7 +176,7 @@
       <span class="rm-setting-sub" title="Whether penalty seconds can be served by stopping in a pit stall, on top of the usual stop.">
         <label>Serve in pits</label>
         <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('cpSkipPitServe')}">
-          <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('cpSkipPitServe')" ng-disabled="!canSetRules() || !cpSkipEnabled">
+          <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('cpSkipPitServe')" ng-disabled="!canSetRules() || !cutRules()">
             <span class="rm-layout-trigger-label">{{ choiceWord('cpSkipPitServe', cpSkipPitServe) }}</span>
             <span class="rm-layout-caret">&#9662;</span>
           </button>
@@ -191,7 +191,7 @@
           <input type="number" class="rm-width-num" min="1" max="20" step="1" ng-model="settingsUi.cpSkipPitLaps"
                  ng-model-options="{ debounce: { default: 500, blur: 0 } }"
                  ng-change="applyCpSkip()"
-                 ng-disabled="!canSetRules() || !cpSkipEnabled">
+                 ng-disabled="!canSetRules() || !cutRules()">
         </span>
       </span>
       <span class="rm-setting-val">{{ cpSkipLabel() }}</span>
@@ -203,6 +203,35 @@
       </span>
       <span class="rm-setting-warn" ng-if="cpSkipLiftNoStalls()">
         No saved layout with pit stalls is loaded, so an unserved lift becomes time. A black flag needs a stall.
+      </span>
+    </span>
+    <!-- TRACK LIMITS. Off as shipped. Each driver's game reads the ground under
+         its own tires, so this is for paved layouts. Its own warnings, then the
+         checkpoint skips' penalty above, with that rule on or off. -->
+    <span class="rm-setting rm-setting-wrap" title="Leaving the paved track with every tire and keeping the speed costs a warning, then the penalty set under Checkpoint skips. The lap sets no time.">
+      <label>Track limits</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': trackLimit.enabled}"
+              ng-click="toggleTrackLimits()"
+              ng-disabled="!canSetRules()">
+        {{ trackLimit.enabled ? '&#10003; Enabled' : 'Disabled' }}
+      </button>
+      <span class="rm-setting-sub" title="Times off the track let off with a warning before the penalties start. 0 penalises the first one.">
+        <label>Warnings</label>
+        <input type="number" class="rm-width-num" min="0" max="99" step="1" ng-model="settingsUi.limitWarnings"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyTrackLimits()"
+               ng-disabled="!canSetRules() || !trackLimit.enabled">
+      </span>
+      <span class="rm-setting-sub" title="It counts when the car comes back with at least this much of the speed it left with. A spin or a slide that costs more is let off. 0 counts every one.">
+        <label>Speed kept (%)</label>
+        <input type="number" class="rm-width-num" min="0" max="100" step="5" ng-model="settingsUi.limitKeep"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyTrackLimits()"
+               ng-disabled="!canSetRules() || !trackLimit.enabled">
+      </span>
+      <span class="rm-setting-val">{{ trackLimitLabel() }}</span>
+      <span class="rm-setting-warn" ng-if="trackLimit.enabled">
+        For paved layouts: it reads the ground, so it cannot see paved runoff or the edge of a dirt track.
       </span>
     </span>
     <!-- BLACK FLAGS, raised by race control or an unserved lift, served by a
