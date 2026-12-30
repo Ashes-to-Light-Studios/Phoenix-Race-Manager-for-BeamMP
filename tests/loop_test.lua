@@ -479,6 +479,7 @@ check(until_(at('run', 'derby'), 40), 'runs')
 hush()
 join(5)
 check(said('You are in from the next session', 5), 'a derby is not joined part way')
+check(row(5).spectating ~= true and row(5).bystander == true, 'and their car is a ghost until it is over')
 check(until_(at('break', 'derby'), 80), 'and its time limit ends it')
 check(until_(at('grid', 'race'), 80) and row(5).status == 'called', 'the next grid has them')
 ready(1, 2, 3, 5)
@@ -489,6 +490,25 @@ check(row(4).status == 'waiting' and said('You are in from the next session', 4)
 
 RM_onEndRace(0)
 op({ op = 'stop' })
+
+-- Stopped under a derby: whoever is out of it stays a ghost, and is solid in the next.
+secs(2)
+op({ op = 'start', name = 'Long' })
+join(1); join(2)
+until_(at('grid', 'derby'), 60)
+for pid = 1, 2 do RM_onDerbyReady(pid, '{"ready":true}') end
+check(until_(at('run', 'derby'), 40) and row(3).bystander == true, 'a derby, with a driver out of the loop')
+op({ op = 'stop' })
+check(not now() and row(3).spectating ~= true and row(3).bystander == true,
+  'stopping the loop does not make their car solid in the derby')
+RM_onDerbyEnd(0)
+secs(20)
+RM_onDerbyEnd(0)
+RM_onDerbyFormUp(0)
+check(row(3).bystander == nil and row(3).spectating ~= true, 'and in the next derby they are solid')
+RM_onDerbyEnd(0)
+secs(2)
+RM_onDerbyEnd(0)
 
 -- ---------------------------------------------------------------------------
 -- 9b. With the ready check off, everyone is placed and it goes

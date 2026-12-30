@@ -334,6 +334,14 @@ check(flag ~= nil and flag.limits.lap == nil and lit == 'off', 'on the lights to
 check(count('RM_PracticeLap') == 0, 'and the lap sets no practice time')
 practiceLap(false)
 check(count('RM_PracticeLap') == 1, 'the next one does')
+to(410, 600); to(10, 600); to(10)
+off(1)
+H.RM_Practice({ on = false }); secs(0.5)
+H.RM_Practice({ on = true, layout = 'oval' })
+veh.x, veh.y = 0, 10
+secs(3)
+practiceLap(false)
+check(count('RM_PracticeLap') == 1, 'a cut in the run before does not count against a new one')
 H.RM_Practice({ on = false })
 
 -- The row: a lift that track limits gave is not a skipped checkpoint.

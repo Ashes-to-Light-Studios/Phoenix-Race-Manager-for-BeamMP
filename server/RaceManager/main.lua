@@ -1029,8 +1029,9 @@ function race.setOptIn(on)
       end
     end
   end
-  -- Never under a session: a car let go of there is solid among the racing ones.
-  if race.phase ~= 'waiting' and race.phase ~= 'finished' then return end
+  -- Never under a session, a derby included: a car let go of there is solid among
+  -- the ones in it.
+  if race.phase ~= 'waiting' and race.phase ~= 'finished' or race.derbyUnderWay() then return end
   for _, rec in pairs(players) do rec.bystander = rec.spectating or nil end
 end
 
@@ -1914,6 +1915,16 @@ end
 -- (youSpectating).
 function race.tellEach()
   for pid in pairs(onlinePlayers()) do broadcastState(pid) end
+end
+
+-- The derby has taken these drivers in: solid, for a ghost cannot be damaged.
+function race.derbyTakes(ids)
+  local changed = false
+  for _, id in ipairs(ids) do
+    local rec = players[id]
+    if rec and rec.bystander then rec.bystander, changed = nil, true end
+  end
+  if changed then broadcastState() end
 end
 
 -- Out of the session (finished, DNF, derby eliminated). `source` scopes the lock
@@ -3012,8 +3023,8 @@ function RM_onSetSpectating(pid, rawData)
     -- The last unready driver may have been this one.
     if race.phase == 'grid' then race.announceIfAllReady() end
   else
-    -- Still a ghost while a session runs that they are not in.
-    if not sessionUnderWay() then rec.bystander = nil end
+    -- Still a ghost while a session or a derby runs that they are not in.
+    if not sessionUnderWay() and not race.derbyUnderWay() then rec.bystander = nil end
     MP.SendChatMessage(-1, '[PhoenixRM] ' .. rec.name .. (loop and ' joined the event loop' or ' rejoined the field')
       .. (race.carOut(rec) and ' (no car spawned yet: spawn one to take a slot).' or '.'))
     -- While the grid is being called, rejoining means the back of it.

@@ -142,7 +142,9 @@ function D.owed()
   local cs, cr = session.cpSkip, session.cpRow
   if practice.on or session.sessionKind ~= 'race' or not sessionRunning() then return 0 end
   if cr.missed then return 0 end
-  if cs.enabled and cs.pitMode ~= 'off' then return cr.pen or 0 end
+  -- Not cs.enabled: track limits seconds are served with the skips rule off. The
+  -- server sends pitMode 'off' when neither rule is on.
+  if cs.pitMode ~= 'off' then return cr.pen or 0 end
   -- Only the reset penalty's seconds (the server's penalties.pitServable).
   if session.resetRule.mode == 'off' then return 0 end
   return math.min(cr.pen or 0, cr.resetOwed or 0)

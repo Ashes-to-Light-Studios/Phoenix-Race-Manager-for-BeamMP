@@ -7050,6 +7050,7 @@ local function onPractice(rawData)
     and #track.startPositions > 0 and #track.route > 0
   session.localLap  = 1
   session.lapStart  = localTime
+  session.lapCut    = false   -- the last run's
   session.armedWp   = 1
   timingReset()
   ghost.practiceSync()
@@ -7216,7 +7217,7 @@ local function onServerUpdate(rawData)
       cs.pitLaps = math.max(1, math.floor(tonumber(r.pitLaps) or cs.pitLaps))
       cs.liftUnserved = r.liftUnserved == 'black' and 'black' or 'time'
     else
-      cs.enabled = false
+      cs.enabled, cs.pitMode = false, 'off'
     end
   end
   -- Black flags: the rule, for the panel and the notices.
