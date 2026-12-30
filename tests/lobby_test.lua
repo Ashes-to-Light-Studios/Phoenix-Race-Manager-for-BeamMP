@@ -260,6 +260,7 @@ local DIR = 'ui/ui-vue/mods/PhoenixRM'
 local index, page = read(DIR .. '/index.js'), read(DIR .. '/Lobby.vue')
 check(index:find('name: "' .. L.ROUTE .. '"', 1, true), 'index.js registers the page lobby.lua opens')
 check(page:find('"RaceManagerLobby"', 1, true), 'the page listens for what lobby.lua sends')
+check(index:find('uiApps: { shown: true }', 1, true), "the HUD apps stay on: BeamMP's throw while they are hidden")
 local main, called = read('lua/ge/extensions/raceManager.lua'), 0
 for name in page:gmatch('call%(["\']([%w_]+)') do
   called = called + 1

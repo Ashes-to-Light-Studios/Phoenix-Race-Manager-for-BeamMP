@@ -16,7 +16,9 @@ const routes = [
     meta: {
       infoBar: { visible: false, showSysInfo: false },
       topBar: { visible: false },
-      uiApps: { shown: false },
+      // Left on, behind the page: hidden, they leave the DOM, and BeamMP's Chat and
+      // Session apps throw on every update until they are back.
+      uiApps: { shown: true },
       // Escape goes back to the track.
       luaRoute: { title: "Phoenix Race Manager", backTarget: "play" },
     },

@@ -186,6 +186,7 @@ session. It needs nothing added, but does need BeamNG v0.39 or newer.
 - **Go to track** or Escape closes it. It closes by itself when you are called to a
   grid, so you can see **Ready** and the lights, and stays away if you come back to
   a race you are still in.
+- The HUD apps stay on beside it, so you can read and answer the chat.
 
 Join the BeamMP server, open the HUD Apps list (**Pause menu → System → HUD
 Apps**; *UI Apps* before BeamNG v0.39), and add **PhoenixRM App** (it's required, and

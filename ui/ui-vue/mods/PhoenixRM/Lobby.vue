@@ -123,11 +123,14 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(8, 9, 12, 0.72);
+  background: rgba(8, 9, 12, 0.4);
   color: #f2f2f2;
   font-family: "Overpass", "Noto Sans", sans-serif;
+  /* The HUD apps beside the box, the chat above all, stay in use. */
+  pointer-events: none;
 }
 .prm-lobby-box {
+  pointer-events: auto;
   display: flex;
   flex-direction: column;
   box-sizing: border-box;

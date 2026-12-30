@@ -7,7 +7,7 @@
 -- join, so it may be late, refused or not known to an older game. Each of those
 -- ends in giveUp: the driver is on the track, with the welcome splash as before.
 --
--- IT GETS OUT OF THE WAY. The page hides the HUD apps, Ready and the lights with
+-- IT GETS OUT OF THE WAY. The page covers the HUD apps, Ready and the lights with
 -- them, so it closes itself the moment this driver is called to a grid.
 
 local D = {}
