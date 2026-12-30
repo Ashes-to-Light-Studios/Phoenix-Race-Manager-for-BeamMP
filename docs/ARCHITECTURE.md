@@ -183,6 +183,13 @@ and `discord.lua` are then not loaded, even if a full install left them behind. 
 also a lock: updaters from before it refuse a path they do not know, and later
 ones refuse a release with no `update.lua`.
 
+**PhoenixMP is another project, in a repository of its own.** The two share no code.
+They meet in two places: the functions and events in PhoenixMP's `docs/PLUGINS.md`,
+which PRM looks for and does without when they are not there (`MP.AddBot`,
+`MP.WebSend`, `MP.IsPlayerAdmin` and so on), and the layout of the zip that
+`python tools/deploy.py --phoenixmp` builds. PRM looks for functions, not for the
+server's name, so one version runs on both. That zip is not in PRM's releases yet.
+
 **The server console is the Admin tab's handlers, called as the console.**
 `console.lua` runs the same `RM_on*` handlers the panel's events reach, as
 `auth.CONSOLE`, an id that passes the admin check only while a console command is
