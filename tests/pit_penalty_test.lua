@@ -436,6 +436,16 @@ local function plainStop(why)
   leaveStall()
 end
 state({ pen = 5, mode = 'off' }); plainStop('rule off')
+-- Track limits owe their seconds under the same rule, with the skips rule off.
+state({ pen = 5, extra = { cpSkip = { enabled = false, warnings = 0, type = 'time', penaltySec = 5,
+  liftSec = 3, liftWindow = 30, maxGates = 2, pitServe = 'required', pitMode = 'required', pitLaps = 3,
+  pitStalls = 1 } } })
+sent = {}
+intoStall()
+frames(12)
+check(countSent('RM_PenaltyServed') == 1 and lastSent('RM_PenaltyServed').seconds == 5,
+  'track limits alone: a stop serves their seconds')
+leaveStall()
 state({ pen = 0 }); plainStop('nothing owed')
 state({ pen = 5, mode = 'required', missed = true }); plainStop('window missed')
 state({ pen = 5, extra = { sessionKind = 'quali', phase = 'qualifying' } }); plainStop('qualifying')

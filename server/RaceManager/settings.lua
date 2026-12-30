@@ -164,6 +164,12 @@ M.RULES = {
   -- or 'black' (a black flag; the seconds where the layout has no stalls).
   { 'checkpointSkipLiftUnserved', { time = true, black = true }, default = 'time' },
 
+  -- TRACK LIMITS: every tire off the paved track with the speed kept. Its own
+  -- warnings, then the checkpoint skips' penalty above, with that rule on or off.
+  { 'trackLimits', 'bool', default = false },
+  { 'trackLimitWarnings', 'int', 0, 99, default = 3 },
+  { 'trackLimitKeep', 'int', 0, 100, default = 65 },    -- percent of the speed it left with; 0 = every one. A cut under braking keeps about 70
+
   -- BLACK FLAGS, raised by race control or an unserved lift: stop in a pit
   -- stall for blackFlagSeconds on top of the usual stop, within blackFlagLaps
   -- laps, or be disqualified. Needs stalls on the loaded layout.

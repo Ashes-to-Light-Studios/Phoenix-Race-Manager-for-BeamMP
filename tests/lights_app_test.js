@@ -72,6 +72,31 @@ send({ light: 'off', moment: 'pitGo', hold: 2 });
 check(big(wide) === 'GO!' && /rml-big-go/.test(bigClass()), 'and its GO in green');
 now += 3000;
 
+// Track limits: the black and white flag, and what it cost.
+const tallCaption = () => tall.one['.rml-cap'].textContent;
+for (const [limits, wideSays, tallSays] of [
+  [{ warn: 1, of: 3 }, 'TRACK LIMITS · WARNING 1/3', 'WARNING 1/3'],
+  [{ warn: 3, of: 3 }, 'TRACK LIMITS · LAST WARNING', 'LAST WARNING'],
+  [{ sec: 5 }, 'TRACK LIMITS · +5s PENALTY', '+5s PENALTY'],
+  [{ lift: true }, 'TRACK LIMITS · LIFT OFF', 'LIFT OFF'],
+  [{ sec: 2.5, lift: true }, 'TRACK LIMITS · +2.5s · LIFT OFF', '+2.5s · LIFT OFF'],
+  [{ lap: 2 }, 'TRACK LIMITS · NO TIME LAP 2', 'NO TIME LAP 2'],
+  [{}, 'TRACK LIMITS · NO LAP TIME', 'NO LAP TIME']]) {
+  send({ light: 'cutLap', moment: 'limits', hold: 5, limits });
+  check(caption() === wideSays && tallCaption() === tallSays, caption() + ' / ' + tallCaption());
+}
+check(lamps().every((c) => /rml-d rml-blink/.test(c)), 'on five black and white lamps, flashing');
+send({ light: 'cutLap' });
+check(caption() === 'TRACK LIMITS · NO LAP TIME', 'a push under it leaves it up');
+now += 6000;
+timers[timers.length - 1]();
+check(caption() === 'NO TIME THIS LAP' && tallCaption() === 'NO TIME', 'then the lap, until the line: ' + caption());
+check(lamps().filter((c) => /rml-d/.test(c)).length === 1 && !lamps().some((c) => /blink/.test(c)), 'on one lamp, steady');
+send({ light: 'off' });
+check(classes.has('rml-hidden'), 'and it goes out');
+send({ light: 'red', moment: 'limits', hold: 5, limits: { warn: 1, of: 3 } });
+check(caption() === 'RED FLAG', 'a red flag stays on top');
+
 // Every light and moment the client can send has words of its own.
 const lua = fs.readFileSync('lua/ge/extensions/raceManager/lights.lua', 'utf8');
 const names = new Set();

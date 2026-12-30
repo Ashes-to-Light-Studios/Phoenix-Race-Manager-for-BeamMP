@@ -280,6 +280,28 @@ function luaStrings(code) {
   const on = sentBy(p, () => p.call('toggleCpSkip'));
   check(on.length === 1 && on[0].startsWith('raceManager.setCheckpointSkip(true, 1, '),
     'but its switch works, with the value the server has: ' + on[0]);
+
+  // Track limits: its own switch and boxes, the skips' penalty.
+  check(!p.scope.cutRules(), 'with both rules off the penalty boxes are closed');
+  same(sentBy(p, () => p.call('toggleTrackLimits')), ['raceManager.setTrackLimits(true)'], 'track limits: the switch');
+  const limits = { enabled: true, warnings: 2, keep: 90 };
+  update({ trackLimits: limits, myCpSkip: { warn: 0, pen: 0, lift: 0, limitWarn: 1 } });
+  check(p.scope.cutRules() && !p.scope.cpSkipEnabled, 'on, they are open with checkpoint skips off');
+  same([p.scope.settingsUi.limitWarnings, p.scope.settingsUi.limitKeep], [2, 90], 'the boxes show the server\'s values');
+  same(p.scope.trackLimitLabel(), '2 warnings, then +5.0s', 'and the rule in a line');
+  same(p.scope.myCpLabel(), 'TL 1/2', 'the driver sees the warnings used');
+  check(p.scope.cpWarnShown({ limitWarn: 1 }) && p.scope.cpWarnLabel({ limitWarn: 1 }) === 'TL 1/2'
+    && !p.scope.cpWarnShown({}), 'so does the board, on the rows that have any');
+  same([p.scope.cutLapsLabel(undefined), p.scope.cutLapsLabel(1), p.scope.cutLapsLabel(2)],
+    ['', '1 lap cut', '2 laps cut'], 'laps that set no time are counted beside the name');
+  p.scope.settingsUi.limitWarnings = 5;
+  update({ trackLimits: limits });
+  same(p.scope.settingsUi.limitWarnings, 5, 'a broadcast leaves what is being typed');
+  same(sentBy(p, () => p.call('applyTrackLimits')), ['raceManager.setTrackLimits(nil, 5, 90)'], 'the boxes are sent together');
+  p.scope.settingsUi.limitKeep = '';
+  same(sentBy(p, () => p.call('applyTrackLimits')), [], 'and not with one empty');
+  update({ trackLimits: undefined });
+  check(!p.scope.trackLimit.enabled, 'a server without the rule has it off');
 }
 
 // ---------------------------------------------------------------------------
@@ -473,6 +495,16 @@ function luaStrings(code) {
   same(sentBy(d, () => d.call('loopLeave')), ['raceManager.setSpectating(true)'], 'then goes');
   up(d, {});
   same(d.scope.loop, null, 'stopped, it is gone');
+
+  // In or out is on the driver's own send alone: JOIN hangs on it.
+  up(d, { loop: LOOP, youSpectating: true });
+  check(d.scope.spectating === true, 'out of the loop, the panel knows it and offers JOIN');
+  up(d, { loop: LOOP });
+  check(d.scope.spectating === true, 'everybody\'s send does not say, and changes nothing');
+  up(d, { loop: LOOP, youSpectating: false });
+  check(d.scope.spectating === false, 'in, it offers Leave');
+  d.emit('RaceManagerRoute', { waypoints: {}, youSpectating: true });
+  check(d.scope.spectating === true, 'a panel rebuilt by the pause menu hears it from the client');
 
   const p = admin();
   const json = (s) => JSON.parse(vm.runInNewContext(s.replace('raceManager.loopOp(', '(')));

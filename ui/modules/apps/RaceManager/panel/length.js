@@ -157,6 +157,7 @@
             }
             p.push(!s.cpSkipEnabled ? 'checkpoint skips off'
               : 'skips: ' + ({ lift: 'lift', liftAndTime: 'lift + time' }[s.cpSkipType] || 'time'));
+            if (s.trackLimit.enabled) { p.push('track limits'); }
             p.push('black flag +' + s.bf.seconds + 's within ' + plural(s.bf.laps, 'lap'));
             break;
           case 'start':

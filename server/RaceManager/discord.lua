@@ -305,6 +305,9 @@ function M.build.race(data)
     return rec.finishTime + (rec.penaltySeconds or 0) + (rec.pitStopPenalty or 0)
   end
   local rows = {}
+  -- A Cut column only when a lap was: a plain race posts as always.
+  local cuts = false
+  for _, rec in ipairs(final) do cuts = cuts or (rec.cutLaps or 0) > 0 end
   -- Room for a penalty note when one is shown (the cell is cut at its width).
   local timeW = 10
   for i, rec in ipairs(final) do
@@ -341,12 +344,15 @@ function M.build.race(data)
       pos, time = 'DNF', 'DNF'
     end
     rows[i] = { pos, host.displayName(rec), lap(rec.raceBest), time }
+    if cuts then table.insert(rows[i], 4, (rec.cutLaps or 0) > 0 and tostring(rec.cutLaps) or '-') end
   end
 
   local lines = { string.format('%s \u{00B7} %s \u{00B7} %d driver%s', where(trackName()),
     host.raceLength(), #final, #final == 1 and '' or 's') }
-  lines[#lines + 1] = grid({ 'Pos', 'Driver', 'Best', 'Time' }, rows, { 4, 18, 9, timeW })
+  lines[#lines + 1] = cuts and grid({ 'Pos', 'Driver', 'Best', 'Cut', 'Time' }, rows, { 4, 18, 9, 3, timeW })
+    or grid({ 'Pos', 'Driver', 'Best', 'Time' }, rows, { 4, 18, 9, timeW })
   lines[#lines + 1] = more(rows, data)
+  if cuts then lines[#lines + 1] = 'Cut: laps completed that set no time, for a track cut.' end
 
   local fields = {}
   local awards = host.sessionAwards(final)
@@ -397,15 +403,19 @@ function M.build.quali(data)
     if a.qualiBest and a.qualiBest ~= b.qualiBest then return a.qualiBest < b.qualiBest end
     return (a.id or 0) < (b.id or 0)
   end)
-  local rows = {}
+  local rows, lapsW = {}, 4
   local pole = list[1] and list[1].qualiBest and list[1] or nil
   for i, rec in ipairs(list) do
-    rows[i] = { 'P' .. i, host.displayName(rec), lap(rec.qualiBest), tostring(rec.qualiLaps or 0) }
+    local laps, cut = tostring(rec.qualiLaps or 0), rec.qualiCutLaps or 0
+    -- Completed, and set no time.
+    if cut > 0 then laps = string.format('%s (%d cut)', laps, cut) end
+    lapsW = math.max(lapsW, #laps)
+    rows[i] = { 'P' .. i, host.displayName(rec), lap(rec.qualiBest), laps }
   end
   if #rows == 0 then return nil end
   local lines = { string.format('%s \u{00B7} %d driver%s', where(trackName()),
     #rows, #rows == 1 and '' or 's') }
-  lines[#lines + 1] = grid({ 'Pos', 'Driver', 'Best', 'Laps' }, rows, { 4, 18, 9, 4 })
+  lines[#lines + 1] = grid({ 'Pos', 'Driver', 'Best', 'Laps' }, rows, { 4, 18, 9, lapsW })
   lines[#lines + 1] = more(rows, {})
   local fields = {}
   addField(fields, 'Pole', pole and (md(host.displayName(pole), 40) .. ' ' .. lap(pole.qualiBest)))

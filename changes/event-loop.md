@@ -12,5 +12,5 @@
 - **Each event has its own length and rules**, from a saved ruleset if you pick
   one. The server's own rules come back after it.
 - **Skip ahead, Stop and Resume**, and after a restart the loop goes on from the
-  event it was on. On the server console: `prm loops`, `prm loop NAME`, and
+  event it was on, or the next one if its results were in. On the server console: `prm loops`, `prm loop NAME`, and
   `prm loop stop`, `skip` or `resume`.

@@ -57,8 +57,28 @@
       };
       // A black flag with nowhere to serve it runs as time, and the panel says so.
       $scope.cpSkipLiftNoStalls = function () {
-        return $scope.cpSkipEnabled && $scope.cpSkipHasLift()
+        return $scope.cutRules() && $scope.cpSkipHasLift()
           && $scope.cpSkipLiftUnserved === 'black' && !$scope.cpSkipPitStalls;
+      };
+
+      // TRACK LIMITS: its own switch and warnings, the skips' penalty. So the
+      // penalty's boxes are open with either rule on.
+      $scope.cutRules = function () {
+        return $scope.cpSkipEnabled || $scope.trackLimit.enabled;
+      };
+      $scope.toggleTrackLimits = function () {
+        bngApi.engineLua('raceManager.setTrackLimits(' + !$scope.trackLimit.enabled + ')');
+      };
+      $scope.applyTrackLimits = function () {
+        var w = cpSkipNum($scope.settingsUi.limitWarnings, true);
+        var k = cpSkipNum($scope.settingsUi.limitKeep, true);
+        if (w === null || k === null) { return; }
+        bngApi.engineLua('raceManager.setTrackLimits(nil, ' + w + ', ' + k + ')');
+      };
+      $scope.trackLimitLabel = function () {
+        var t = $scope.trackLimit;
+        if (!t.enabled) { return 'Off: running wide costs nothing'; }
+        return cutHead(t.warnings) + cutCost('') + cpSkipPitTail();
       };
 
       // BLACK FLAGS: the rule, applied as typed. A blank box is mid-edit.
@@ -208,7 +228,7 @@
       };
       // Required with nowhere to stop runs as Optional, and the panel says so.
       $scope.cpSkipPitNoStalls = function () {
-        return $scope.cpSkipEnabled && $scope.cpSkipPitServe !== 'off' && !$scope.cpSkipPitStalls;
+        return $scope.cutRules() && $scope.cpSkipPitServe !== 'off' && !$scope.cpSkipPitStalls;
       };
       // How the rule line ends while penalty seconds can be served.
       function cpSkipPitTail() {
@@ -224,22 +244,26 @@
       // The seconds box means the penalty in Time mode, and what an unserved
       // lift becomes in Lift mode (both, in Lift + time).
       $scope.cpSkipSecLabel = function () {
-        return $scope.cpSkipType === 'lift' ? 'If not served (s)' : 'Penalty per skip (s)';
+        return $scope.cpSkipType === 'lift' ? 'If not served (s)'
+          : $scope.trackLimit.enabled ? 'Penalty (s)' : 'Penalty per skip (s)';
       };
+      function cutHead(w) {
+        return w === 0 ? 'No warnings: ' : (w + ' warning' + (w === 1 ? '' : 's') + ', then ');
+      }
+      // The penalty; `each` ends the plain time one.
+      function cutCost(each) {
+        var pen = '+' + Number($scope.cpSkipPenaltySec).toFixed(1) + 's';
+        if ($scope.cpSkipType === 'time') { return pen + each; }
+        var lift = 'lift ' + Number($scope.cpSkipLiftSec).toFixed(1) + 's';
+        var black = $scope.cpSkipLiftUnserved === 'black' && $scope.cpSkipPitStalls > 0;
+        var both = $scope.cpSkipType === 'liftAndTime';
+        return (both ? pen + ' and ' : '') + lift + ' (serve within ' + $scope.cpSkipLiftWindow + 's or '
+          + (black ? 'a black flag)' : pen + (both ? ' more)' : ')'));
+      }
       // The rule, in one line, as the results file says it.
       $scope.cpSkipLabel = function () {
         if (!$scope.cpSkipEnabled) { return 'Off: a cut leaves the car armed on the gate it missed'; }
-        var w = $scope.cpSkipWarnings;
-        var head = w === 0 ? 'No warnings: ' : (w + ' warning' + (w === 1 ? '' : 's') + ', then ');
-        var pen = '+' + Number($scope.cpSkipPenaltySec).toFixed(1) + 's';
-        var lift = 'lift ' + Number($scope.cpSkipLiftSec).toFixed(1) + 's';
-        var black = $scope.cpSkipLiftUnserved === 'black' && $scope.cpSkipPitStalls > 0;
-        var serve = ' (serve within ' + $scope.cpSkipLiftWindow + 's or '
-          + (black ? 'a black flag)' : pen + ($scope.cpSkipType === 'liftAndTime' ? ' more)' : ')'));
-        var tail = cpSkipPitTail();
-        if ($scope.cpSkipType === 'lift') { return head + lift + serve + tail; }
-        if ($scope.cpSkipType === 'liftAndTime') { return head + pen + ' and ' + lift + serve + tail; }
-        return head + pen + ' per skipped checkpoint' + tail;
+        return cutHead($scope.cpSkipWarnings) + cutCost(' per skipped checkpoint') + cpSkipPitTail();
       };
       // The board's black flag badge: the stop, the lap (blackBy counts crossings)
       // and why.
@@ -256,16 +280,29 @@
       $scope.penaltyTitle = function (row) {
         var pen = Number(row.penaltySeconds || 0), pit = Number(row.pitStopPenalty || 0);
         var parts = [];
-        if (pen > 0) { parts.push('+' + pen.toFixed(1) + 's for checkpoint skips and black flags'); }
+        if (pen > 0) { parts.push('+' + pen.toFixed(1) + 's for checkpoint skips, track limits and black flags'); }
         if (pit > 0) { parts.push('+' + pit.toFixed(1) + 's for mandatory pit stops not made'); }
         return 'Time penalties: ' + parts.join(', ') + '. Added to the race time in the final '
           + 'classification, not to the order on the road.';
       };
+      // Warnings used: W for checkpoint skips, TL for track limits.
+      function cutWarnings(skips, limits) {
+        var out = [];
+        if ($scope.cpSkipEnabled && $scope.cpSkipWarnings > 0 && skips > 0) {
+          out.push('W ' + skips + '/' + $scope.cpSkipWarnings);
+        }
+        if ($scope.trackLimit.enabled && limits > 0) { out.push('TL ' + limits + '/' + $scope.trackLimit.warnings); }
+        return out;
+      }
       $scope.cpWarnShown = function (row) {
-        return $scope.cpSkipEnabled && $scope.cpSkipWarnings > 0 && (row.checkpointWarningsUsed || 0) > 0;
+        return cutWarnings(row.checkpointWarningsUsed, row.limitWarn).length > 0;
       };
       $scope.cpWarnLabel = function (row) {
-        return 'W ' + (row.checkpointWarningsUsed || 0) + '/' + $scope.cpSkipWarnings;
+        return cutWarnings(row.checkpointWarningsUsed, row.limitWarn).join(' ');
+      };
+      // Laps completed that set no time, for a track cut.
+      $scope.cutLapsLabel = function (n) {
+        return n > 0 ? n + (n === 1 ? ' lap cut' : ' laps cut') : '';
       };
       // This driver's own black flag, for the driver bar.
       $scope.myBlackLabel = function () {
@@ -277,8 +314,7 @@
       $scope.myCpLabel = function () {
         var m = $scope.myCpSkip;
         if (!m) { return ''; }
-        var parts = [];
-        if ($scope.cpSkipWarnings > 0 && m.warn > 0) { parts.push('W ' + m.warn + '/' + $scope.cpSkipWarnings); }
+        var parts = cutWarnings(m.warn, m.limitWarn);
         if (m.missed) {
           parts.push('PIT NOT SERVED: DSQ');
         } else if (m.pen > 0) {

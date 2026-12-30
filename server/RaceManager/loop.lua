@@ -143,7 +143,7 @@ local function save()
   if host.ensureDir then host.ensureDir() end
   local ok, err = host.writeFile(loopsFile(), host.jsonStringify({
     version = 1, loops = loops, last = last, base = run and run.base or putBack,
-    running = run and { name = run.name, map = run.map, index = run.index } or nil,
+    running = run and { name = run.name, map = run.map, index = run.index, done = run.done } or nil,
   }))
   if not ok then say('could not write ' .. loopsFile() .. ': ' .. tostring(err)) end
   return ok and true or false
@@ -178,6 +178,14 @@ end
 local function event()
   local l = saved(run.name)
   return l and l.events[run.index], l
+end
+
+-- The event `last` is at is over and scored: Resume is at the one after it. After
+-- the final one there is nothing to resume.
+local function passed()
+  local l = saved(last.name, last.map)
+  if not l or last.index >= #l.events then last = nil
+  else last.index = last.index + 1 end
 end
 
 local function firstOf(ev)
@@ -253,7 +261,7 @@ local function setUp(index)
     local ev = l.events[i]
     local why = putUp(ev)
     if not why then
-      run.index, run.thenRace = i, nil
+      run.index, run.thenRace, run.done = i, nil, nil
       save()
       go('practice', firstOf(ev), math.max(ev.before, M.SOON))
       say(string.format('"%s", event %d of %d: %s "%s"', l.name, i, #l.events, ev.kind, ev.track))
@@ -393,6 +401,9 @@ function STEP.run(dt, now)
     end
     -- Called off in the countdown.
     if now ~= 'over' and run.what == 'derby' then return go('practice', 'derby', M.SOON) end
+    -- Saved, or a restart in the break would run it again and score it twice.
+    run.done = true
+    save()
     go('break', run.what, l and l.breakTime or 60)
     if l and run.index >= #l.events then champion() end
     return
@@ -460,8 +471,11 @@ function M.tick()
   if putBack then
     race.rules.use(putBack)
     putBack = nil
+    -- The race it was stopped in ran on, and has scored.
+    if last and host.where() == 'over' then passed() end
     save()
     host.broadcast()
+    host.pushAdmins()
   end
   timer(false)
 end
@@ -503,6 +517,11 @@ function M.resume(by)
   open(l, math.min(at.index, #l.events))
   host.act('RM_onCupSetEnabled', { enabled = true })
   say('"' .. l.name .. '" resumed by ' .. by)
+  if at.done then
+    advance()
+    if run then host.tellEach() end
+    return true
+  end
   if setUp(run.index) then
     host.tellEach()
     return true
@@ -518,6 +537,8 @@ function M.stop(why, done)
   carry()
   local name = run.name
   last = not done and { name = name, map = run.map, index = run.index } or nil
+  -- Over within the last tick, too: `run.done` is up to a second behind.
+  if last and (run.done or run.stage == 'run' and host.where() == 'over') then passed() end
   putBack, run, wants = run.base, nil, {}
   race.setOptIn(false)
   if putBack and not host.underWay() then
@@ -670,7 +691,8 @@ end
 -- Boot
 -- ---------------------------------------------------------------------------
 -- After the layouts, the arenas, the cup and the rules are read. The loop that was
--- running goes on from the start of its event, on the same cup.
+-- running goes on from the start of its event, on the same cup, or from the next
+-- one if its results were in.
 function M.warm()
   loops, run, last, putBack, wants, M.broken = {}, nil, nil, nil, {}, nil
   timer(false)
@@ -696,7 +718,8 @@ function M.warm()
   end
   local function mark(t)
     if type(t) ~= 'table' or type(t.map) ~= 'string' or not saved(t.name, t.map) then return nil end
-    return { name = saved(t.name, t.map).name, map = t.map, index = whole(t.index, 1, M.MAX_EVENTS, 1) }
+    return { name = saved(t.name, t.map).name, map = t.map, index = whole(t.index, 1, M.MAX_EVENTS, 1),
+      done = t.done == true or nil }
   end
   last = mark(data.last)
   local base = type(data.base) == 'table' and next(data.base) ~= nil and data.base or nil

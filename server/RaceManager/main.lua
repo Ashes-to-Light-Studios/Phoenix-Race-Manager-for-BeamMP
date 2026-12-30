@@ -152,7 +152,8 @@ local race = {   -- and every race rule beside these (settings.RULES, below)
   -- is shown, announced and recorded, and polices nothing.
   flag         = 'green',
   startSlots   = 0,          -- start positions the loaded track layout has
-  -- The last slot handed out on the grid (a late arrival goes last).
+  -- UNUSED, kept: how many formGrid lined up. A late slot is worked out from who
+  -- is on the grid (race.takeLateSlot).
   gridSize     = 0,
   -- A point-to-point sprint stage: driven once, the last gate a finish.
   pointToPoint = false,
@@ -616,6 +617,12 @@ local function newRecord(pid)
     qualiCutLaps = 0,        -- the same in qualifying, kept with qualiBest
     cutOnLap   = nil,        -- lap a skip was reported on (RM_onLap's cross-check)
     skipSeen   = nil,        -- { ['lap:to'] = true }: one report per crossing
+    -- TRACK LIMITS this session (RM_onTrackLimit). Zero goes out as nil.
+    limitWarn  = 0,          -- warnings spent of trackLimitWarnings
+    limitHits  = 0,          -- times off the track, warned or penalised
+    limitPen   = 0,          -- seconds the rule put on the time (results)
+    limitLap   = nil,        -- the last lap one was reported on; not sent
+    limitAt    = nil,        -- race.time of that report; not sent
     -- Where this driver locked under the caution, stamped at their own crossing:
     --   cautionDown  laps down on the leader (0 = lead lap), compared FIRST
     --   cautionPos   order back to the line within that
@@ -1049,8 +1056,9 @@ function race.setOptIn(on)
       end
     end
   end
-  -- Never under a session: a car let go of there is solid among the racing ones.
-  if race.phase ~= 'waiting' and race.phase ~= 'finished' then return end
+  -- Never under a session, a derby included: a car let go of there is solid among
+  -- the ones in it.
+  if race.phase ~= 'waiting' and race.phase ~= 'finished' or race.derbyUnderWay() then return end
   for _, rec in pairs(players) do rec.bystander = rec.spectating or nil end
 end
 
@@ -1419,6 +1427,11 @@ local DRIVER_WIRE_FIELDS = {
   -- Of those seconds, the ones the skip rule added (newRecord): what the
   -- client's skip notice counts.
   'cutPen',
+  -- Track limits: warnings spent and times off, so the client can tell its lifts
+  -- from a skip's.
+  'limitWarn', 'limitHits',
+  -- Laps completed that set no time, cut by either rule.
+  'cutLaps', 'qualiCutLaps',
   -- Serving penalty seconds in the pits: served so far, the last lap a stop
   -- counts on, and a window missed. All nil until there is something to say.
   'penaltyServed', 'pitServeBy', 'pitMissed',
@@ -1468,6 +1481,10 @@ local function driverForWire(rec)
   if wire.penaltySeconds == 0 then wire.penaltySeconds = nil end
   if wire.liftOwed == 0 then wire.liftOwed = nil end
   if wire.cutPen == 0 then wire.cutPen = nil end
+  if wire.limitWarn == 0 then wire.limitWarn = nil end
+  if wire.limitHits == 0 then wire.limitHits = nil end
+  if wire.cutLaps == 0 then wire.cutLaps = nil end
+  if wire.qualiCutLaps == 0 then wire.qualiCutLaps = nil end
   if wire.penaltyServed == 0 then wire.penaltyServed = nil end
   if wire.resetPen == 0 then wire.resetPen = nil end
   if wire.resetOwed == 0 then wire.resetOwed = nil end
@@ -1764,6 +1781,12 @@ local function broadcastState(targetPid)
       liftUnserved = race.checkpointSkipLiftUnserved,
       liftBlack  = penalties.liftBlackInForce(),
     },
+    -- Track limits: each client watches its own car with these.
+    trackLimits  = {
+      enabled    = race.trackLimits,
+      warnings   = race.trackLimitWarnings,
+      keep       = race.trackLimitKeep,
+    },
     -- Black flags: the stop's seconds, the laps to serve it in, and whether
     -- the loaded layout has a stall to serve it in.
     bf           = {
@@ -1935,6 +1958,22 @@ local function broadcastState(targetPid)
   if race.practiceSync then race.practiceSync() end
 end
 
+-- To each driver by themselves: only their own send says they are in or out
+-- (youSpectating).
+function race.tellEach()
+  for pid in pairs(onlinePlayers()) do broadcastState(pid) end
+end
+
+-- The derby has taken these drivers in: solid, for a ghost cannot be damaged.
+function race.derbyTakes(ids)
+  local changed = false
+  for _, id in ipairs(ids) do
+    local rec = players[id]
+    if rec and rec.bystander then rec.bystander, changed = nil, true end
+  end
+  if changed then broadcastState() end
+end
+
 -- Out of the session (finished, DNF, derby eliminated). `source` scopes the lock
 -- so race and derby never release each other's spectators.
 local function forceSpectate(pid, reason, source, place, provisional, out)
@@ -1997,26 +2036,45 @@ race.readyUp = function (rec, order, count)
   assignGridSlot(rec.id, rec.gridPos, order or 1, count or 1)
 end
 
--- The slot at the back of the grid and, with assigned stalls, the stall (its own
--- if free, else the first free one). Taken here; nil, and told, when full.
+-- The slot for a driver getting onto a grid already formed, and with assigned
+-- stalls the stall (its own if free, else the first free one). Their own slot, if
+-- they gave it up to spectate and it is still empty; else right behind the last car;
+-- else, with no start position there, the rearmost empty one. nil, and told, when
+-- full. WORKED OUT FROM WHO IS ON THE GRID: a count of slots handed out only grew,
+-- so each Spectate and Race cost a place until the grid was "full".
 race.takeLateSlot = function (rec)
-  local nextPos = (race.gridSize or 0) + 1
+  local taken, back = {}, 1
+  for _, r in pairs(players) do
+    -- Whatever its status: a DNF keeps its start position for the results.
+    if r ~= rec and r.gridPos then
+      taken[r.gridPos] = true
+      back = math.max(back, r.gridPos + 1)
+    end
+  end
   -- A field in the pits is limited by its stalls, not the start positions.
   local slots = race.gridKind == 'pits' and race.pitStalls() or race.startSlots
+  local nextPos = rec.slotLeft
+  if not nextPos or taken[nextPos] or (slots > 0 and nextPos > slots) then
+    nextPos = back
+    if slots > 0 and nextPos > slots then
+      nextPos = slots
+      while taken[nextPos] do nextPos = nextPos - 1 end
+    end
+  end
   local stall = race.lateStall(rec)
-  if (slots > 0 and nextPos > slots)
+  if nextPos < 1
       or (race.gridKind == 'pits' and race.pitOrderNow() == 'assigned' and not stall) then
     MP.SendChatMessage(rec.id, '[PhoenixRM] The grid is full: every start position '
       .. 'is taken. You are in the next one.')
     return nil
   end
-  race.gridSize = nextPos
+  rec.slotLeft = nil
   return nextPos, stall
 end
 
--- A late arrival (or a rejoin from Spectate) goes to the back of the grid, not
--- past the last placed start position. Never a driver left off for want of a
--- car: a car spawned later is Join's to use (race.joinLate), not this.
+-- A late arrival, or a rejoin from Spectate, onto the grid being called
+-- (race.takeLateSlot). Never a driver left off for want of a car: a car spawned
+-- later is Join's to use (race.joinLate), not this.
 race.callLate = function (rec)
   if race.phase ~= 'grid' or not race.readyCheck or not isEntrant(rec) then return false end
   if rec.leftOff then return false end
@@ -2068,11 +2126,15 @@ race.tellAdmins = function (msg)
   end
 end
 
+race.whoStarts = function ()
+  return race.optIn and 'The event loop starts it.' or 'Start when you like.'
+end
+
 -- Told once, when the last driver readies.
 race.announceIfAllReady = function ()
   local ready, total = race.readyCounts()
   if total == 0 or ready < total then return end
-  race.tellAdmins(string.format('Everyone is ready (%d/%d). Start when you like.', ready, total))
+  race.tellAdmins(string.format('Everyone is ready (%d/%d). %s', ready, total, race.whoStarts()))
 end
 
 -- At the start: anyone still 'called' sits out, ghosted. Returns false (and
@@ -3023,6 +3085,8 @@ function RM_onSetSpectating(pid, rawData)
     rec.bystander = true
     -- Hand the slot back, or their client stays parked on the grid all race.
     if not placed then
+      -- Theirs again if they are back before anyone needs it (race.takeLateSlot).
+      if race.phase == 'grid' then rec.slotLeft = rec.gridPos end
       rec.gridPos = nil
       rec.status  = 'waiting'
       assignGridSlot(rec.id, nil)
@@ -3031,11 +3095,11 @@ function RM_onSetSpectating(pid, rawData)
     -- The last unready driver may have been this one.
     if race.phase == 'grid' then race.announceIfAllReady() end
   else
-    -- Still a ghost while a session runs that they are not in.
-    if not sessionUnderWay() then rec.bystander = nil end
+    -- Still a ghost while a session or a derby runs that they are not in.
+    if not sessionUnderWay() and not race.derbyUnderWay() then rec.bystander = nil end
     MP.SendChatMessage(-1, '[PhoenixRM] ' .. rec.name .. (loop and ' joined the event loop' or ' rejoined the field')
       .. (race.carOut(rec) and ' (no car spawned yet: spawn one to take a slot).' or '.'))
-    -- While the grid is being called, rejoining means the back of it.
+    -- While the grid is being called: onto it, in their own slot if it is empty.
     race.callLate(rec)
     if loop then
       -- The same with the ready check off, and in a derby being called.
@@ -3583,7 +3647,7 @@ formGrid = function (kind, byName)
   -- owes an out lap.
   race.gridKind = 'grid'
   -- Each car's stall, when the field lines up in them (race.pitStartPlan).
-  for _, rec in pairs(players) do rec.startStall = nil end
+  for _, rec in pairs(players) do rec.startStall, rec.slotLeft = nil, nil end
   -- An if, not `a and b or c`: a quali switch that is OFF must not fall
   -- through to the race's.
   local wantPits
@@ -5257,6 +5321,7 @@ function RM_onResetLeaderboard(pid)
   end
   respawnAll('race')
   broadcastState()
+  race.tellEach()   -- clearEntries put the spectators back in
   print('[PhoenixRM] Session reset by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
@@ -5446,14 +5511,14 @@ function RM_onLap(pid, rawData)
   -- The launch is not a lap time; the crossing still counts.
   if untimedFirstLap then lapTime = nil end
   if race.lapTooQuick(rec, lapTime, measured) then lapTime, note.quick = nil, true end
-  -- A CUT LAP (a checkpoint skipped on it) counts toward the distance, and its
+  -- A CUT LAP (a checkpoint skipped, or off the track) counts toward the distance, and its
   -- time sets nothing: no best, no fastest lap, no qualifying time, so no lap
   -- record. The client says so; a skip reported for this lap says so too.
   if penalties.lapWasCut(rec, rawData) then
     lapTime, note.cut = nil, true
     if quali then
       rec.qualiCutLaps = (rec.qualiCutLaps or 0) + 1
-      MP.SendChatMessage(rec.id, '[PhoenixRM] Lap not timed: you skipped a checkpoint on it.')
+      MP.SendChatMessage(rec.id, '[PhoenixRM] Lap not timed: ' .. penalties.cutReason(rec) .. '.')
     else
       rec.cutLaps = (rec.cutLaps or 0) + 1
     end
@@ -6093,7 +6158,7 @@ function race.putIn(rec, by, own)
   -- Nor the pits it dropped out in under this caution: with no place there is
   -- none to rejoin.
   rec.pitRejoin, rec.pitFrom, rec.pitNote = nil, nil, nil
-  rec.cutOnLap, rec.skipSeen = nil, nil
+  rec.cutOnLap, rec.skipSeen, rec.limitLap = nil, nil, nil
   rec.outLap = false
   rec.joinOut = true
   -- The lap they left part way is run again from the line.
@@ -8514,10 +8579,7 @@ race.dragSetCupHooks(cup.onDragComplete, cup.resultsLines)
     pushAdmins = function ()
       for pid in pairs(authenticatedPlayers) do broadcastState(pid) end
     end,
-    -- Only a driver's own send says they are in or out (youSpectating).
-    tellEach = function ()
-      for pid in pairs(onlinePlayers()) do broadcastState(pid) end
-    end,
+    tellEach = race.tellEach,
     notifyField = notifyField, currentMap = getCurrentMap,
     -- A panel button, pressed by nobody.
     act = function (name, data)
@@ -8950,6 +9012,8 @@ function onInit()
   MP.RegisterEvent('RM_SetCheckpointSkip', 'RM_onSetCheckpointSkip')
   MP.RegisterEvent('RM_CheckpointSkip',    'RM_onCheckpointSkip')
   MP.RegisterEvent('RM_LiftServed',        'RM_onLiftServed')
+  MP.RegisterEvent('RM_SetTrackLimits',    'RM_onSetTrackLimits')
+  MP.RegisterEvent('RM_TrackLimit',        'RM_onTrackLimit')
   MP.RegisterEvent('RM_SetBlackFlag',      'RM_onSetBlackFlag')
   MP.RegisterEvent('RM_Steward',           'RM_onSteward')     -- black flag, clear, DQ
   MP.RegisterEvent('RM_VehicleReset',     'RM_onVehicleReset')

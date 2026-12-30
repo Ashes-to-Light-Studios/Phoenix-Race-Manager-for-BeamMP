@@ -26,6 +26,7 @@ The [README](../README.md) has the short version.
 - [League regulations](#league-regulations)
   - [Vehicle reset limits](#vehicle-reset-limits)
   - [Checkpoint skips (track cuts)](#checkpoint-skips-track-cuts)
+  - [Track limits](#track-limits)
   - [Black flags](#black-flags)
   - [Race control](#race-control)
   - [After the race](#after-the-race)
@@ -175,6 +176,34 @@ qualifying **out lap** - the first lap of a qualifying session is not timed,
 because it starts from a standing grid (see [Step 5](#step-5---qualifying)).
 
 ### Step 1 - Open the app
+
+**The lobby opens first.** A few seconds after you join, a full-screen page lists
+everyone on the server and whether they are in a car, with the track and the
+session. It needs nothing added, but does need BeamNG v0.39 or newer.
+
+- **Race settings** lists the rules in force: the distance, qualifying, the grid,
+  the start, resets, and whatever else is switched on. With a derby arena loaded
+  its rules are there too. They are for reading: an admin changes them in the
+  PhoenixRM App.
+- **Garage** lists the server's approved cars, where it has any. **Take** puts you
+  in one, in place of the car you have.
+- **Join** shows when you are spectating, or when a grid formed without you. With
+  an event loop on it works at any time, otherwise between sessions.
+- **Go to track** or Escape closes it. It closes by itself when you are called to a
+  grid, so you can see **Ready** and the lights, and stays away if you come back to
+  a race you are still in.
+- **It comes back after every event**, for everyone: about 5 seconds after
+  qualifying, a race or a derby is over or called off, on the results.
+  **Players** beside them shows who is here. If you are in a menu it waits up to 40
+  seconds for you, and it does not come up over a grid called in the meantime.
+- **Admins and moderators** also get **Qualifying**, **Race** and **Derby**, the same
+  as **Start Quali**, **Generate Grid** and **Form Up**. Derby needs an arena loaded.
+  If you are in the field, the lobby then closes for you as for everyone, and you
+  start from the PhoenixRM App. If you are spectating it stays, with how many are
+  ready and the next step: **Start Countdown** (**Start Race** with a pace lap,
+  **Start Derby** for a derby), **Ready All** and **Call it off**. Starting without
+  somebody who is not ready asks first.
+- The HUD apps stay on beside it, so you can read and answer the chat.
 
 Join the BeamMP server, open the HUD Apps list (**Pause menu → System → HUD
 Apps**; *UI Apps* before BeamNG v0.39), and add **PhoenixRM App** (it's required, and
@@ -1436,8 +1465,9 @@ heat, with heats) or no stalls at all, again with a chat line saying so. The
 ### Step 7 - Results
 
 When the race closes, the server builds a results file (qualifying
-classification + race classification, pole and winner tagged), ready for league
-standings or a broadcast overlay. Where it is kept is the admin's choice: see
+classification, if there was qualifying, + race classification, pole and winner
+tagged), ready for league standings or a broadcast overlay. Where it is kept is
+the admin's choice: see
 [Where results go](#where-results-go). **As shipped it is kept nowhere**, so
 turn on **Save results** before the first race you want to keep.
 
@@ -2066,6 +2096,9 @@ crossed, so it is not left stuck, and the skip costs a **warning**, then the
 | within (laps) | `checkpointSkipPitLaps` | `3` | 1-20: laps to serve them in, when required |
 | Unserved | `checkpointSkipLiftUnserved` | `"time"` | `"time"` (the seconds), `"black"` (a [black flag](#black-flags)) |
 | (not in the panel) | `checkpointSkipMaxGates` | `2` | 1-5: how far ahead, in gates, a crossing still counts as a skip |
+| Track limits | `trackLimits` | `false` | `true` makes leaving the paved track with the speed kept cost (see [Track limits](#track-limits)) |
+| Warnings | `trackLimitWarnings` | `3` | 0-99. `0` penalises the first time |
+| Speed kept (%) | `trackLimitKeep` | `65` | 0-100: how much of its speed a car must keep for it to count, `0` counts every one |
 | Pit stops | `pitStopsRequired` | `0` | 0-10 mandatory stops in a race, 0 off (see [Mandatory pit stops](#mandatory-pit-stops)) |
 | If missed | `pitStopMissed` | `"dsq"` | `"dsq"` (disqualified at the flag) or `"time"` |
 | + s per stop | `pitStopPenaltySeconds` | `30` | 1-600, in steps of 0.5, per missing stop under `"time"` |
@@ -2263,6 +2296,78 @@ the corrected time with `(+5.0s pen)` beside it, and adds a **Track cuts**
 column: skips, warnings used, penalty seconds, lifts served, converted or owed,
 and cut laps. Qualifying's lines note laps that were cut. The Discord post uses
 the corrected times too.
+
+A cut lap is still a lap completed, so the results say how many set no time for
+it: `2 laps cut` beside the name on the qualifying and race boards, `3 (2 cut)`
+under Laps in the Discord qualifying post, and a **Cut** column in the Discord
+race post when any lap was. The [lap history](#lap-history) marks each one `x`.
+
+### Track limits
+
+A [checkpoint skip](#checkpoint-skips-track-cuts) is seen only when a cut misses
+a whole gate. **Track limits** (admin only, under **Race → Resets and penalties**,
+below **Checkpoint skips**) sees the rest: running wide, or cutting a corner
+between two gates. It is off as shipped.
+
+**It is for paved layouts.** Each driver's game reads the ground under its own
+tires. It cannot see paved runoff, which is tarmac like the track, and on a dirt
+track the track and the verge are the same ground. Leave it off there.
+
+**What counts.** All of the car's tires off the pavement, on grass, dirt, gravel,
+sand, mud, ice or snow, for 0.2 seconds or more, and back on with at least
+**Speed kept** of the speed it left with.
+
+- **One tire on the pavement is on the track.** Curbs and concrete are pavement.
+- **A mistake that cost time is let off.** A spin or a slide that loses more
+  than 35% of the speed has cost enough. A corner cut under braking keeps about
+  70%, so a Speed kept much above 65 lets those off. Set it to 0 to count every one.
+- A car that left at under 36 km/h (22 mph) is let off too: it is usually one
+  recovering from a spin.
+- In the air nothing changes: a jump counts from where the tires were before it
+  until half of them are down again.
+- Two times off less than 0.3 seconds apart are one.
+- Off for more than 10 seconds, or past two gates, is taken to be the track
+  itself and does not count. That covers a layout with a gravel section.
+- **Under green only.** Never under a yellow, a caution called or out, a red
+  flag, a restart or the pace lap, nor on an out lap, in the pit lane, on the
+  joker route or just after a reset.
+
+**What it costs.** Its own **Warnings** first, 3 as shipped. After those, each one
+costs the penalty set under **Checkpoint skips**: the seconds, the lift or both,
+with the same [serving in the pits](#serving-penalty-seconds-in-the-pits) and the
+same black flag for a lift not served. Those boxes are open with either rule on,
+so checkpoint skips can stay off. The lap still counts toward the distance and
+sets no time, even when it only cost a warning.
+
+- **Qualifying:** the lap is not timed. There are no warnings or penalties.
+- **Practice:** the driver is told, and the lap sets no
+  [practice time](#practice-times).
+
+| Case | Driver sees |
+|------|-------------|
+| A warning | `TRACK LIMITS: warning 1/3` |
+| The last warning | `TRACK LIMITS: last warning (3/3), next time: +5.0s` |
+| A penalty | `TRACK LIMITS: +5.0s penalty (warnings used up)`, or the lift |
+| Qualifying | `TRACK LIMITS: this lap will not be timed` |
+
+[PhoenixRM Lights](#race-lights-prm) flies the black and white flag for five
+seconds with the warning or the penalty, then says `NO TIME THIS LAP` until the
+line.
+
+Race control gets one line each time: `Alice off the track on lap 3 (1.2s, kept
+97% of their speed): warning 1/3`. The board and the driver's `CUTS` readout show
+`TL 1/3`. The results file states the rule under the header and adds
+`4 off track (W 3/3)` to the **Track cuts** column.
+
+It does not know why a car went off. For one that was pushed, race control can
+[take the seconds back](#race-control).
+
+To see why a time off did not count, look in the driver's own `beamng.log` for
+`Let off on lap`: it gives the reason, the time off, the speed the car left at and
+how much of it was kept. No line means at least one tire stayed on the pavement.
+
+It costs next to nothing to run: each game checks its own car only, and the server
+hears from it only when there is something to rule on.
 
 ### Black flags
 
@@ -2643,11 +2748,14 @@ menu, halfway across the map. Now it **calls** them to the grid instead.
 - **Not ready when the session starts** means you sit that one out: you stay a
   ghost and watch, and you are called again for the next grid. Nothing is
   recorded against you; you never started.
-- Joining the server, or pressing Race after Spectate, while the grid is being
-  called puts you at the **back** of it with a Ready button of your own, until
-  the start positions run out. **You need a car for that**: a player who joins
-  with no car, or was left off for having none, is not called when they spawn
-  one. They press **JOIN** instead, which places them at the back in one press
+- Joining the server while the grid is being called puts you at the **back** of
+  it, right behind the last car, with a Ready button of your own. With no start
+  position left there you get the rearmost empty one, until there are none.
+- **Spectate, then Race again** while the grid is being called gives you your own
+  slot back. If somebody has taken it, you go to the back.
+- **You need a car for that**: a player who joins with no car, or was left off for
+  having none, is not called when they spawn one. They press **JOIN** instead,
+  which places them at the back in one press
   (see [No car, no grid](#no-car-no-grid)).
 
 **For an admin or moderator**, beside Start Countdown:
@@ -5439,7 +5547,7 @@ out, and so is anyone not in the field for want of a car
 | `pitStops` | Pit stops this session. |
 | `pitStopsCounted`, `pitStopsText` | The stops that count toward the [mandatory ones](#mandatory-pit-stops) (one per lap), and `1/2` while that rule is on (otherwise the stops made, `2`, or `""`). |
 | `finishTime`, `finishText` | Race time at the flag. |
-| `penalty` | Time penalties, in seconds: checkpoint skips and [missed mandatory pit stops](#mandatory-pit-stops) added up. |
+| `penalty` | Time penalties, in seconds: checkpoint skips, [track limits](#track-limits) and [missed mandatory pit stops](#mandatory-pit-stops) added up. |
 | `blackFlag` | A black flag is out for this driver (see [Black flags](#black-flags)). |
 | `resets` | Resets used. |
 | `lapsOwed`, `outOfPosition` | Under a caution, laps back awarded and not yet credited (`0` when none), and whether the car is still not at the tail of the lead lap (see [Laps back](#laps-back)). The overlay shows `OUT OF POS` in its Status column, or as a badge. |
@@ -6053,7 +6161,8 @@ kept in `Data/cups/`. Without points a moderator can start one.
   starts, ends the session, or loads the next event.
 - **Stop** lets a session on track finish without the loop, keeps the cup's
   points and puts everyone back in the field as usual. **Resume** goes on from the
-  start of that event.
+  start of that event, or from the next one if its results are in. After the last
+  event there is nothing to resume: **Start** it again.
 - **You can still run things by hand.** Every button works as before, and the
   loop goes on from whatever you did.
 - **Your rules come back.** An event's ruleset and length last for that event.
@@ -6063,7 +6172,8 @@ kept in `Data/cups/`. Without points a moderator can start one.
 - **Reset Session**, **Clear Everything** and a map change stop it. Drivers
   cannot call a [map vote](#switching-maps) while it runs. Admins can.
 - **A restart goes on** from the start of the event it was on, with the cup as it
-  was, if the server comes back on the same map.
+  was, if the server comes back on the same map. An event whose results are in is
+  not run again.
 
 ### What it does when nobody is there
 
@@ -6244,6 +6354,8 @@ drag tree, flag and status lights use the same colors.
 | The lift meter (see below) | LIFT 1.8s · 22s | A [lift](#checkpoint-skips-track-cuts) owed: served so far, and the time left to serve it |
 | Green | LIFT SERVED | The lift is served |
 | Black, white rims | BLACK FLAG · PIT BY LAP 7 | Your own [black flag](#black-flags) |
+| Black and white, flashing | TRACK LIMITS · WARNING 1/3 | You left the track: see [Track limits](#track-limits). Or `LAST WARNING`, `+5s PENALTY`, `LIFT OFF`, and in qualifying `NO TIME LAP 2` |
+| Black and white, the middle one | NO TIME THIS LAP | The lap was cut, so its time will not count. Up until the line |
 | Green | SERVED · GO | The black flag is served |
 | Black | DISQUALIFIED | Race control ruled you out, or you ran out of time outside a derby arena |
 | The seconds left in red, in place of the lamps | OUT OF BOUNDS | You left the derby arena: get back in |
@@ -6253,6 +6365,12 @@ drag tree, flag and status lights use the same colors.
 GO, the green and your own flags show for a few seconds and go out; the rest stay
 up for as long as they are true. A red flag or a caution always wins over a flag
 of your own.
+
+**Black and white is a warning, black is a stop.** The black and white flag is
+the one racing uses for track limits, and nothing is asked of you. A black flag
+means stop in the pits. `NO TIME THIS LAP` is shown for a
+[checkpoint skip](#checkpoint-skips-track-cuts) too, and not in a race on a
+sprint stage, whose one run keeps its time. Both make no sound.
 
 **The lift meter.** While a lift is owed, the five lamps are a meter that fills
 green as it is served, the lamp being filled blinking, and unlit lamps wear a
@@ -7084,7 +7202,7 @@ on average, so a small one is a steady driver. It needs three clean laps.
 | On a lap | In the results file | It means |
 |---|---|---|
 | first lap | `s` | The first lap off a standing grid, which sets no lap time |
-| checkpoint skipped | `x` | [A track cut](#checkpoint-skips-track-cuts), so the lap set no time |
+| track cut | `x` | A [checkpoint skipped](#checkpoint-skips-track-cuts) or a time off the [track](#track-limits), so the lap set no time |
 | time not accepted | `?` | The driver's game sent a time [far quicker than the server measured](#lap-times-and-the-servers-clock) |
 | caution | `c` | A yellow or red flag was out for some of it |
 | pit lane | `p` | Some of it was in the pit lane, or there was a pit stop on it |
