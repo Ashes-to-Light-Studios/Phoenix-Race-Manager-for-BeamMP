@@ -1,11 +1,14 @@
 -- PhoenixRM: THE LOBBY, client side. A full-screen page over the map with everyone
--- on the server, opened once per join. The page is ui/ui-vue/mods/PhoenixRM: its
+-- on the server, the garage's cars and Join, opened once per join. The page is ui/ui-vue/mods/PhoenixRM: its
 -- index.js registers it with the game's UI router (BeamNG 0.39), and this opens it
 -- and builds all it shows.
 --
 -- A PAGE THAT DOES NOT COME COSTS NOTHING. It arrives in a mod mounted during the
 -- join, so it may be late, refused or not known to an older game. Each of those
 -- ends in giveUp: the driver is on the track, with the welcome splash as before.
+--
+-- IT GETS OUT OF THE WAY. The page hides the HUD apps, Ready and the lights with
+-- them, so it closes itself the moment this driver is called to a grid.
 
 local D = {}
 
@@ -17,7 +20,9 @@ local HOME = 'play'
 
 local POLL   = 0.5   -- seconds between looks at the router
 local STEADY = 4     -- looks in a row on the track before it opens
-local WAIT   = 20    -- seconds after the join it may still open by itself
+-- Seconds after the join it may still open by itself. A first join, with the map
+-- still streaming in, took 13 on one PC.
+local WAIT   = 40
 local MOUNT  = 5     -- seconds the page has to report in once opened
 
 local host
@@ -32,6 +37,9 @@ local function fresh()
     steady  = 0,
     welcome = false,   -- the splash is still owed for this join
     data    = nil,     -- the last RM_Update
+    garage  = nil,     -- the last RM_Garage
+    busy    = false,   -- in a session at the last look
+    derby   = false,   -- what the page was last told
     why     = nil,     -- why it last did not open, for lobbyStatus
   }
 end
@@ -78,6 +86,8 @@ local function giveUp(why)
 end
 
 local function open()
+  -- Before the page loads: a grid called while it does still closes it.
+  st.busy = host.inSession()
   local ok, why = go(D.ROUTE)
   if not ok then return giveUp(why) end
   st.stage, st.left = 'opening', MOUNT
@@ -102,30 +112,87 @@ local function tagOf(d)
   return d.spectating and 'WATCHING' or 'IN CAR'
 end
 
+local function rowOf(data)
+  if data.myPid == nil then return nil end
+  for _, d in ipairs(type(data.drivers) == 'table' and data.drivers or {}) do
+    if type(d) == 'table' and tonumber(d.id) == tonumber(data.myPid) then return d end
+  end
+end
+
+-- By INDEX, as Take sends it: a row with no stored car is left out, never renumbered.
+local function carsOf(g)
+  local list = {}
+  for i, e in ipairs(type(g) == 'table' and type(g.garage) == 'table' and g.garage or {}) do
+    if type(e) == 'table' and e.spawn then
+      list[#list + 1] = { index = i, label = tostring(e.label or e.model or '?'),
+        class = type(e.class) == 'string' and e.class ~= '' and e.class or nil }
+    end
+  end
+  return list
+end
+
+-- The phases the server refuses Join in, unless an event loop is on.
+local UNDERWAY = { countdown = true, racing = true, qualifying = true }
+
+-- Where this driver stands, and what Join would do: 'field', 'grid' (it formed
+-- without them), or nil for no button.
+local function youOf(data, me, cars)
+  if not me then return '', nil end
+  local loop = type(data.loop) == 'table' and data.loop.name
+  if me.spectating then
+    if loop then return 'Join "' .. tostring(loop) .. '" whenever you like.', 'field' end
+    if UNDERWAY[data.phase] then return 'A session is running. You can join when it ends.', nil end
+    return 'You are watching. Join to race.', 'field'
+  end
+  if host.inSession() then return 'You are in this session.', nil end
+  if data.myJoinable then return 'The grid formed without you. Join to start from the back.', 'grid' end
+  if me.noCar and not me.adminEntry then
+    return cars and 'Take a car to get a place on the grid.'
+      or 'Spawn a car on the track to get a place on the grid.', nil
+  end
+  return 'You are in the next session.', nil
+end
+
 function D.lobbyDoc(data)
   data = type(data) == 'table' and data or {}
-  local list = {}
+  local list, mine = {}, rowOf(data)
   for _, d in ipairs(type(data.drivers) == 'table' and data.drivers or {}) do
     -- `away` has left the server and is only still in the results.
     if type(d) == 'table' and not d.away then
       local name = type(d.alias) == 'string' and d.alias ~= '' and d.alias or tostring(d.name or '?')
       list[#list + 1] = {
         id = d.id, name = name, number = d.number, tag = tagOf(d),
-        me = data.myPid ~= nil and tonumber(d.id) == tonumber(data.myPid) or nil,
+        me = d == mine or nil,
       }
     end
   end
+  local cars = carsOf(st.garage)
+  local text, join = youOf(data, mine, #cars > 0)
   return {
     phase = host.derbyOn() and 'Demo derby' or PHASES[data.phase] or 'Waiting',
     track = type(data.layoutName) == 'string' and data.layoutName or '',
     count = #list, players = list,
+    -- Only these are let on the server, or they are only offered.
+    cars = cars, locked = type(st.garage) == 'table' and st.garage.garageEnforce == true or nil,
+    you = text, join = join ~= nil or nil, canTake = not host.inSession() or nil,
   }
 end
 
-local function push() guihooks.trigger('RaceManagerLobby', D.lobbyDoc(st.data)) end
+local function push()
+  st.derby = host.derbyOn()
+  guihooks.trigger('RaceManagerLobby', D.lobbyDoc(st.data))
+end
 
 function D.lobbyState(data)
   st.data = data
+  if st.stage == 'open' then push() end
+end
+
+-- `seq` drops a list that arrives after a newer one, as the panel does.
+function D.lobbyGarage(data)
+  local was = st.garage
+  if was and data.boot == was.boot and (tonumber(data.seq) or 0) < (tonumber(was.seq) or 0) then return end
+  st.garage = data
   if st.stage == 'open' then push() end
 end
 
@@ -140,7 +207,20 @@ function D.lobbyOffer()
   st.stage, st.left, st.poll, st.steady = 'wait', WAIT, 0, 0
 end
 
+-- Open: called to a grid closes it, on the edge, so one opened by hand during a
+-- session stays. The derby's phase comes on its own event, hence the look at it.
+local function watch(dt)
+  st.poll = st.poll - dt
+  if st.poll > 0 then return end
+  st.poll = POLL
+  local was = st.busy
+  st.busy = host.inSession()
+  if st.busy and not was then return D.lobbyClose() end
+  if host.derbyOn() ~= st.derby then push() end
+end
+
 function D.lobbyUpdate(dt)
+  if st.stage == 'open' then return watch(dt) end
   if st.stage ~= 'wait' and st.stage ~= 'opening' then return end
   st.left = st.left - dt
   if st.stage == 'opening' then
@@ -165,7 +245,7 @@ end
 
 -- The page, as it mounts and as it goes.
 function D.lobbyReady()
-  st.stage, st.why = 'open', nil
+  st.stage, st.why, st.poll = 'open', nil, 0
   log('I', 'raceManager', 'Lobby open')
   push()
 end
@@ -175,8 +255,19 @@ function D.lobbyGone()
   welcome()
 end
 
--- The page's button.
+-- The page's buttons.
 function D.lobbyClose() go(HOME) end
+
+-- Asked again here, not taken from the page: it may be a push behind.
+function D.lobbyJoin()
+  local data = type(st.data) == 'table' and st.data or {}
+  local _, join = youOf(data, rowOf(data), false)
+  if join == 'grid' then host.joinGrid() elseif join then host.joinField() end
+end
+
+function D.lobbyTake(index)
+  if not host.inSession() then host.takeCar(index) end
+end
 
 -- Leaving a server: the next join gets its own.
 function D.lobbyReset() fresh() end

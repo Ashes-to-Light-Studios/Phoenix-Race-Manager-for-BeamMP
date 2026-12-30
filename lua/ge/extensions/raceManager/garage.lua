@@ -13,7 +13,7 @@ D.panel = M
 
 -- Assigned by init.
 local fromCurrentServer, inMultiplayer, ownVehicle, playerVehicle, vehicleId
-local pushNotice, editorMsg
+local pushNotice, editorMsg, onGarage
 
 -- The setup's name. Since v0.39 the .pc filename is only a sanitised derivative
 -- of it, so the config's own name keys come first; the stem is the fallback.
@@ -1008,6 +1008,7 @@ function M.onGarage(rawData)
   if not ok or type(data) ~= 'table' then return end
   if not fromCurrentServer(data) then return end
   guihooks.trigger('RaceManagerGarage', data)
+  onGarage(data)
 end
 
 -- A Garage List entry's display name. Empty shows the captured label again.
@@ -1226,7 +1227,7 @@ function D.forgetReport() lastReportedSig = nil end
 function D.init(h)
   fromCurrentServer, inMultiplayer = h.fromCurrentServer, h.inMultiplayer
   ownVehicle, playerVehicle, vehicleId = h.ownVehicle, h.playerVehicle, h.vehicleId
-  pushNotice, editorMsg = h.pushNotice, h.editorMsg
+  pushNotice, editorMsg, onGarage = h.pushNotice, h.editorMsg, h.onGarage
   garage, lastReportedSig, configCheckLeft = freshState(), nil, 0
 end
 

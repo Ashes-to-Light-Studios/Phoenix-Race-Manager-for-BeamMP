@@ -3068,6 +3068,7 @@ garage.init({
   fromCurrentServer = fromCurrentServer, inMultiplayer = inMultiplayer,
   ownVehicle = ownVehicle, playerVehicle = playerVehicle, vehicleId = vehicleId,
   pushNotice = pushNotice, editorMsg = editorMsg,
+  onGarage = function (data) M.lobbyGarage(data) end,
 })
 adopt(garage.panel)
 
@@ -6326,9 +6327,19 @@ do
   local lobby = require('raceManager/lobby')
   lobby.init({
     welcome = function () M.splashOffer() end,
+    -- On a grid, called to one, or in a derby.
     inSession = function ()
-      local s = session.myStatus
-      return s == 'racing' or s == 'qualifying' or s == 'gridded' or s == 'called'
+      local s, d = session.myStatus, derby.derbyState
+      if s == 'racing' or s == 'qualifying' or s == 'gridded' or s == 'called' then return true end
+      if d.phase == 'forming' then return d.myReady ~= nil end
+      return (d.phase == 'countdown' or d.phase == 'running') and not d.out and not selfSpectating
+    end,
+    joinField = function () M.setSpectating(false) end,
+    joinGrid = function () M.joinField() end,
+    -- Back in our own car first: watching somebody else's, a swap adds a second car.
+    takeCar = function (index)
+      bindCameraToOwnVehicle()
+      M.takeGarageCar(index, true)
     end,
     derbyOn = function ()
       local p = derby.derbyState.phase
@@ -6338,6 +6349,7 @@ do
   for _, name in ipairs({
     'lobbyOffer', 'lobbyUpdate', 'lobbyState', 'lobbyReset',
     'lobbyReady', 'lobbyGone', 'lobbyClose', 'lobbyShow', 'lobbyStatus',
+    'lobbyGarage', 'lobbyJoin', 'lobbyTake',
   }) do
     M[name] = lobby[name]
   end
@@ -6538,7 +6550,7 @@ function M.onUpdate(dt)
   -- either wants one, else two comparisons.
   M.trackMapUpdate(dt)
   M.splashUpdate(dt)        -- the welcome splash, only while it is up
-  M.lobbyUpdate(dt)         -- the lobby page: one comparison once it has opened
+  M.lobbyUpdate(dt)         -- the lobby page: two comparisons once it is shut
   M.feedUpdate(dt)          -- the broadcast feed: one comparison while it is off
   M.contactsUpdate(dt)      -- contacts between cars: two comparisons while it is off
   M.uploadUpdate(dt)        -- Install from this PC: one comparison unless sending
