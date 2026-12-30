@@ -1103,6 +1103,8 @@ race.derbyUnderWay = function () return false end
 race.isBot         = function () return false end
 -- Is this driver still in a derby? Inert like the one above.
 race.derbyHolds    = function () return false end
+-- Somebody in a derby goes by another name (RM_onPlayerRename).
+race.derbyRenamed  = function () end
 -- Tells the server how wrecks are to look, whenever that changes. A no-op on BeamMP.
 function race.crashSync()
   if type(MP.SetCarDamage) ~= 'function' then return end
@@ -7952,6 +7954,7 @@ derbyMod.init({
 -- Installed by the host; the inert defaults apply if the module fails to load.
 race.derbyUnderWay    = derbyMod.underWay
 race.derbyHolds       = derbyMod.holds
+race.derbyRenamed     = derbyMod.renamed
 race.derbyLateEntry   = derbyMod.lateEntry
 derbyEntryListChanged = derbyMod.entryListChanged
 
@@ -8888,6 +8891,26 @@ function RM_onPlayerJoin(pid)
   cup.listSend()
 end
 
+-- PHOENIXMP ONLY: an admin there approved or changed the name of somebody who is here.
+-- The same person, so all that is kept of them takes it: a record under another name
+-- than its player's is one whose driver has gone (race.isHere), and forms no grid.
+function RM_onPlayerRename(pid, name, was)
+  pid = pidKey(pid)
+  if not pid or type(name) ~= 'string' or name == '' then return end
+  local rec, ident = players[pid], identities[pid]
+  for _, r in pairs({ rec = rec, quali = rec and rec.qualiRec, ident = ident, kept = ident and ident.qualiRec }) do
+    if r.name == was then r.name = name end
+  end
+  race.derbyRenamed(pid, was, name)
+  if rec then
+    roster.renamed(rec, was)
+    print(string.format('[PhoenixRM] %s is called %s now', tostring(was), name))
+  end
+  pcall(race.dragEntryChanged)
+  pcall(cup.listSend)
+  broadcastState()
+end
+
 function RM_onPlayerDisconnect(pid)
   pid = pidKey(pid)
   if not pid then return end
@@ -9229,6 +9252,7 @@ function onInit()
   MP.RegisterEvent('onConsoleInput',      'RM_onConsoleInput')
   MP.RegisterEvent('onPlayerJoin',        'RM_onPlayerJoin')
   MP.RegisterEvent('onPlayerDisconnect',  'RM_onPlayerDisconnect')
+  MP.RegisterEvent('onPlayerRename',      'RM_onPlayerRename')
   MP.RegisterEvent('RM_Tick',             'RM_Tick')
   MP.RegisterEvent('RM_CountdownTick',    'RM_CountdownTick')
   -- Cancelled first: a hot reload runs onInit again and BeamMP does not

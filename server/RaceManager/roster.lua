@@ -373,6 +373,16 @@ function M.ensure(rec)
   return entry
 end
 
+-- The player's own name changed while they were here (RM_onPlayerRename). An entry nobody
+-- named goes by it, points and all.
+function M.renamed(rec, was)
+  local entry = M.entryFor(rec)
+  if not entry then return end
+  if entry.provisional and entry.name == was then entry.name = rec.name end
+  entry.guest = rec.name
+  saveRosterToDisk()
+end
+
 -- A logged-in player whose account an admin bound before gets that driver back:
 -- name, points, binding. Never a guest (no account), never an entry somebody
 -- connected holds. The account is re-read: the id may be recycled.
