@@ -27,7 +27,7 @@ M.GROUPS = {
   { 'quali',    'qualifying' },
   { 'heats',    'heats and transfers' },
   { 'resets',   'vehicle resets and their penalty' },
-  { 'cuts',     'checkpoint skips' },
+  { 'cuts',     'checkpoint skips and track limits' },
   { 'caution',  'cautions and restarts' },
   { 'pits',     'pit lane, stops and services' },
   { 'tires',    'tire wear, tire heat and brake cooling' },
@@ -114,6 +114,9 @@ M.SETTINGS = {
     { 'cut-lift-missed',  'checkpointSkipLiftUnserved', 'a lift not done costs time, or a black flag' },
     { 'cut-serve',        'checkpointSkipPitServe', 'serve the time in a pit stall' },
     { 'cut-serve-laps',   'checkpointSkipPitLaps', 'laps to serve it in' },
+    { 'limits',           'trackLimits',     'penalties for leaving the paved track' },
+    { 'limits-warnings',  'trackLimitWarnings', 'warnings before the same penalty as a cut' },
+    { 'limits-speed',     'trackLimitKeep',  'percent of the speed kept that makes it count' },
   },
   caution = {
     { 'caution-order',    'cautionMode',     'freeze the order at the line, or at the call' },
@@ -577,8 +580,9 @@ function CMD.loop(rest)
   if op == 'stop' or op == 'skip' then
     if not mod.running() then return say('No event loop is running.') end
     run('RM_onLoop', { op = op })
-    return say(op == 'stop' and 'The event loop is stopped. prm loop resume goes on from this event.'
-      or 'Skipped ahead. Type prm status.')
+    if op == 'skip' then return say('Skipped ahead. Type prm status.') end
+    return say('The event loop is stopped. ' .. (mod.adminWire().last and 'prm loop resume goes on with it.'
+      or 'Its last event was over, so there is nothing to resume.'))
   end
   if op == 'resume' then
     if mod.running() then return say('An event loop is running already.') end

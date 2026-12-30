@@ -55,6 +55,8 @@
         cpSkipLiftSec: 3,
         cpSkipLiftWindow: 30,
         cpSkipPitLaps: 3,       // laps to serve penalty seconds in, when required
+        limitWarnings: 3,       // track limits: warnings, and percent of the speed kept
+        limitKeep: 65,
         // Black flags: the stop's seconds on top of the usual one, and the laps.
         bfSeconds: 10,
         bfLaps: 3,
@@ -140,6 +142,8 @@
       // is in force (it needs stalls).
       $scope.cpSkipLiftUnserved = 'time';
       $scope.cpSkipLiftBlack = false;
+      // TRACK LIMITS, mirrored from the server. The penalty is the skips' own.
+      $scope.trackLimit = { enabled: false, warnings: 3, keep: 65 };
       // BLACK FLAGS: the rule (the stop's seconds, the laps, stalls loaded), this
       // driver's own flag (null while clear), and race control's strip.
       $scope.bf = { seconds: 10, laps: 3, stalls: 0 };

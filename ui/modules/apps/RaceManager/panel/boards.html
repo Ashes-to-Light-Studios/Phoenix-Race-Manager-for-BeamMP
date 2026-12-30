@@ -218,7 +218,9 @@
       <tbody>
         <tr ng-repeat="row in drivers track by row.id" ng-class="{'rm-row-out': row.spectating}">
           <td class="rm-col-grid">P{{ $index + 1 }}</td>
-          <td class="rm-col-name" title="{{ driverName(row) }}{{ realName(row) ? ' (' + realName(row) + ')' : '' }}">{{ driverName(row) }}</td>
+          <td class="rm-col-name" title="{{ driverName(row) }}{{ realName(row) ? ' (' + realName(row) + ')' : '' }}">{{ driverName(row) }}<span
+              class="rm-cp-warn" ng-if="row.qualiCutLaps"
+              title="Laps completed that set no time, for a track cut">{{ cutLapsLabel(row.qualiCutLaps) }}</span></td>
           <!-- Fastest lap of the session, in gold. Qualifying is scored on the
                quali best, so that is the number highlighted here; the race table
                below highlights the race best. One id from the server either way. -->
@@ -336,7 +338,7 @@
               class="rm-ucpass rm-cp-pen" ng-if="row.penaltySeconds || row.pitStopPenalty"
               title="{{ penaltyTitle(row) }}">{{ penaltyLabel(row) }}</span><span
               class="rm-ucpass rm-cp-lift" ng-if="row.liftOwed"
-              title="Owes a lift-off for a skipped checkpoint. Not served in time, or still owed at the flag, it becomes a time penalty.">LIFT</span><span
+              title="Owes a lift-off for a track cut. Not served in time, or still owed at the flag, it becomes a time penalty.">LIFT</span><span
               class="rm-ucpass rm-cp-pen" ng-if="row.pitMissed"
               title="Did not serve the penalty in the pits in time: disqualified at the flag.">PIT &#10005;</span><span
               class="rm-ucpass rm-cp-black" ng-if="row.blackFlag != null"
@@ -345,7 +347,9 @@
               ng-class="pitStopsDone(row) ? 'rm-pit-done' : 'rm-cp-lift'"
               title="Mandatory pit stops made of those required. One counts per lap.">{{ pitStopsLabel(row) }}</span><span
               class="rm-cp-warn" ng-if="cpWarnShown(row)"
-              title="Checkpoint-skip warnings used">{{ cpWarnLabel(row) }}</span></td>
+              title="Warnings used: W checkpoint skips, TL track limits">{{ cpWarnLabel(row) }}</span><span
+              class="rm-cp-warn" ng-if="row.cutLaps"
+              title="Laps completed that set no time, for a track cut">{{ cutLapsLabel(row.cutLaps) }}</span></td>
           <td class="rm-col-lap" ng-if="!pointToPoint" title="{{ (row.outLap && sessionKind === 'quali') ? 'Out lap: not timed, not counted' : (row.cpCleared ? row.cpCleared + ' checkpoint(s) cleared this lap' : '') }}">{{ lapLabel(row) }}</td>
           <td class="rm-col-lap" ng-if="pointToPoint" title="Checkpoints cleared of the stage's total">{{ stageProgress(row) }}</td>
           <!-- Fastest lap of the session, in gold. A plain equality test per

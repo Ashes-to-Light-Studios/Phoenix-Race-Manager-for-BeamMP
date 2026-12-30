@@ -157,10 +157,10 @@
     <span class="rm-driverbar-label" ng-if="jokerEnabled">
       JOKER <b ng-class="{'rm-joker-done': jokerTaken}">{{ jokerTaken ? 'DONE (lap ' + jokerLap + ')' : 'PENDING' }}</b>
     </span>
-    <!-- Checkpoint skips: this driver's warnings, time penalty and a lift-off
-         to serve, only once there is one. -->
-    <span class="rm-driverbar-label" ng-if="cpSkipEnabled &amp;&amp; myCpSkip"
-          title="Your checkpoint skips: warnings used, the time penalty on your race time, and a lift-off to serve">
+    <!-- Checkpoint skips and track limits: this driver's warnings, time penalty
+         and a lift-off to serve, only once there is one. -->
+    <span class="rm-driverbar-label" ng-if="myCpSkip &amp;&amp; cutRules()"
+          title="Your track cuts: warnings used (W checkpoint skips, TL track limits), the time penalty on your race time, and a lift-off to serve">
       CUTS <b class="rm-cp-mine">{{ myCpLabel() }}</b>
     </span>
     <span class="rm-driverbar-label" ng-if="myBlack"

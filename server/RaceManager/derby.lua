@@ -1174,6 +1174,7 @@ function RM_onDerbyFormUp(pid)
   local ordered = {}
   for id in pairs(derbyPlayers) do ordered[#ordered + 1] = id end
   table.sort(ordered)
+  race.derbyTakes(ordered)
   for slot, id in ipairs(ordered) do
     local placed = (slot <= #derby.startPositions) and slot or nil
     -- REMEMBERED: a lost life returns here, and a rebuilt order shifts when
@@ -1397,8 +1398,8 @@ function derby.announceIfAllReady()
     if rec.ready ~= false then ready = ready + 1 end
   end
   if total > 0 and ready == total then
-    race.tellAdmins(string.format('Everyone is ready for the derby (%d/%d). '
-      .. 'Start when you like.', ready, total))
+    race.tellAdmins(string.format('Everyone is ready for the derby (%d/%d). %s', ready, total,
+      race.whoStarts()))
   end
 end
 
@@ -1462,6 +1463,7 @@ local function lateEntry(pid)
       status = 'alive', resets = 0, lives = derby.lives, ready = false,
       slot = (slot <= #derby.startPositions) and slot or nil,
     }
+    race.derbyTakes({ pid })
     broadcastDerbyState()
     return true
   end
