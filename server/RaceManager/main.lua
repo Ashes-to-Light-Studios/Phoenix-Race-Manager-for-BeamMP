@@ -2047,11 +2047,15 @@ race.tellAdmins = function (msg)
   end
 end
 
+race.whoStarts = function ()
+  return race.optIn and 'The event loop starts it.' or 'Start when you like.'
+end
+
 -- Told once, when the last driver readies.
 race.announceIfAllReady = function ()
   local ready, total = race.readyCounts()
   if total == 0 or ready < total then return end
-  race.tellAdmins(string.format('Everyone is ready (%d/%d). Start when you like.', ready, total))
+  race.tellAdmins(string.format('Everyone is ready (%d/%d). %s', ready, total, race.whoStarts()))
 end
 
 -- At the start: anyone still 'called' sits out, ghosted. Returns false (and

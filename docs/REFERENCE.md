@@ -1435,8 +1435,9 @@ heat, with heats) or no stalls at all, again with a chat line saying so. The
 ### Step 7 - Results
 
 When the race closes, the server builds a results file (qualifying
-classification + race classification, pole and winner tagged), ready for league
-standings or a broadcast overlay. Where it is kept is the admin's choice: see
+classification, if there was qualifying, + race classification, pole and winner
+tagged), ready for league standings or a broadcast overlay. Where it is kept is
+the admin's choice: see
 [Where results go](#where-results-go). **As shipped it is kept nowhere**, so
 turn on **Save results** before the first race you want to keep.
 
@@ -6082,7 +6083,8 @@ kept in `Data/cups/`. Without points a moderator can start one.
   starts, ends the session, or loads the next event.
 - **Stop** lets a session on track finish without the loop, keeps the cup's
   points and puts everyone back in the field as usual. **Resume** goes on from the
-  start of that event.
+  start of that event, or from the next one if its results are in. After the last
+  event there is nothing to resume: **Start** it again.
 - **You can still run things by hand.** Every button works as before, and the
   loop goes on from whatever you did.
 - **Your rules come back.** An event's ruleset and length last for that event.
@@ -6092,7 +6094,8 @@ kept in `Data/cups/`. Without points a moderator can start one.
 - **Reset Session**, **Clear Everything** and a map change stop it. Drivers
   cannot call a [map vote](#switching-maps) while it runs. Admins can.
 - **A restart goes on** from the start of the event it was on, with the cup as it
-  was, if the server comes back on the same map.
+  was, if the server comes back on the same map. An event whose results are in is
+  not run again.
 
 ### What it does when nobody is there
 

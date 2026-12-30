@@ -580,8 +580,9 @@ function CMD.loop(rest)
   if op == 'stop' or op == 'skip' then
     if not mod.running() then return say('No event loop is running.') end
     run('RM_onLoop', { op = op })
-    return say(op == 'stop' and 'The event loop is stopped. prm loop resume goes on from this event.'
-      or 'Skipped ahead. Type prm status.')
+    if op == 'skip' then return say('Skipped ahead. Type prm status.') end
+    return say('The event loop is stopped. ' .. (mod.adminWire().last and 'prm loop resume goes on with it.'
+      or 'Its last event was over, so there is nothing to resume.'))
   end
   if op == 'resume' then
     if mod.running() then return say('An event loop is running already.') end

@@ -10,7 +10,7 @@
     <div class="rm-cup-controls" ng-if="loop">
       <button class="rm-btn rm-btn-grid" ng-click="loopSkip()" title="{{ loopSkipTitle() }}">Skip ahead</button>
       <button class="rm-btn rm-btn-end" ng-if="!loopUi.stop" ng-click="loopStop()"
-              title="Stop it. A session on track runs to its end, the cup keeps its points and the server gets its own rules back. Resume goes on from this event.">Stop</button>
+              title="Stop it. A session on track runs to its end, the cup keeps its points and the server gets its own rules back. Resume goes on from there.">Stop</button>
       <span class="rm-confirm" ng-if="loopUi.stop">
         Stop "{{ loop.name }}"? Its points are kept.
         <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="loopStop()">Yes, stop it</button>

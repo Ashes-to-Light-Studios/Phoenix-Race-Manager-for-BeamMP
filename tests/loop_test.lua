@@ -9,7 +9,8 @@
 --   * Nothing holds it up for ever: too few drivers, nobody ready, nobody moving, a
 --     derby nobody wins, a track that was deleted.
 --   * An event's rules are its own, and the server's come back after it.
---   * A restart goes on from the event it was on.
+--   * A restart goes on from the event it was on, and so does Resume. One whose
+--     results are in is never run and scored again.
 --
 -- Run from the repo root: lua5.3 tests/loop_test.lua
 
@@ -108,6 +109,19 @@ local function ready(...) for _, pid in ipairs({ ... }) do RM_onSetReady(pid, '{
 local function op(t, pid) RM_onLoop(pid or 0, encode(t)) end
 local lapAt = {}
 local function lap(pid) RM_onLap(pid, '{"lapTime":60.0}') end
+-- The newest results file, as text.
+local function results()
+  for i = #S.chat, 1, -1 do
+    local path = S.chat[i].msg:match('(Resources/.-%.txt)')
+    local f = path and io.open(path, 'r')
+    if f then
+      local text = f:read('*a')
+      f:close()
+      return text
+    end
+  end
+  return ''
+end
 
 -- ---------------------------------------------------------------------------
 -- The module alone defines nothing global
@@ -124,6 +138,7 @@ end
 S.boot()
 RM_onPlayerJoin(0)
 RM_onLogin(0, '{"password":"phoenix"}')
+RM_onSetResultsSave(0, '{"server":true}')
 cars[0] = nil
 
 local GATES = '[{"x":0,"y":100,"z":0,"hx":0,"hy":1},{"x":0,"y":200,"z":0,"hx":0,"hy":1}]'
@@ -259,6 +274,8 @@ check(until_(at('break'), 90) and state.phase == 'finished', 'the race ends and 
 cup = S.data('cup.json')
 check(cup.round == 1 and #cup.entries >= 3, 'scored as round 1 of the cup')
 check(row(3).status == 'dnf', 'with the driver who left still in them')
+check(results():find('QUALIFYING RESULTS', 1, true) and results():find('POLE POSITION', 1, true),
+  'and its qualifying in the results file')
 
 -- ---------------------------------------------------------------------------
 -- 5. The derby
@@ -326,6 +343,74 @@ secs(2)
 check(state.qualiTimeLimit == 0 and timers.RM_LoopTick == nil, 'and its rules, until it is over')
 
 -- ---------------------------------------------------------------------------
+-- 7b. An event whose results are in is not run again
+-- ---------------------------------------------------------------------------
+do
+  local function rounds() return S.data('cup.json').round end
+  local function resumeAt() return own[0].loops.last and own[0].loops.last.index end
+  local function toRace()
+    check(until_(at('grid', 'race'), 60), 'the grid of event ' .. tostring(now() and now().n))
+    ready(1)
+    check(until_(function () return state.phase == 'racing' end, 40), 'and its race')
+    secs(61)
+  end
+  local function restart()
+    timers = {}
+    for _, name in ipairs({ 'loop', 'rules', 'practice', 'cup', 'derby' }) do package.loaded[name] = nil end
+    S.boot()
+    for pid in pairs(S.connected) do RM_onPlayerJoin(pid) end
+    RM_onLogin(0, '{"password":"phoenix"}')
+  end
+  local pair = { name = 'Pair', minDrivers = 1, gridTime = 15, breakTime = 20, after = 'again',
+    events = { { kind = 'race', track = 'GP', before = 0, quali = 0, length = 'laps', laps = 1 },
+               { kind = 'race', track = 'Club', before = 0, quali = 0, length = 'laps', laps = 1 } } }
+  op({ op = 'save', loop = pair })
+  op({ op = 'start', name = 'Pair' })
+  join(1)
+  check(until_(at('grid', 'race'), 60), 'a loop of two races')
+  hush()
+  ready(1)
+  check(said('Everyone is ready (1/1). The event loop starts it.') and not said('Start when you like'),
+    'admins are not told to start what the loop starts')
+  check(until_(function () return state.phase == 'racing' end, 40), 'which it does')
+  secs(61); lap(1)
+  check(until_(at('break'), 20) and rounds() == 1, 'the first is run and scored')
+  check(results():find('RACE RESULTS', 1, true) and not results():find('QUALIFYING RESULTS', 1, true),
+    'with no qualifying in its results file: there was none')
+
+  op({ op = 'stop' })
+  check(resumeAt() == 2, 'stopped before the next is up, Resume is at the next')
+  op({ op = 'resume' })
+  check(now().n == 2 and now().track == 'Club' and rounds() == 1, 'and goes on to it, on the same cup')
+
+  -- Stopped part way, the race runs on and scores.
+  join(1); toRace()
+  op({ op = 'stop' })
+  check(resumeAt() == 2, 'stopped in a race, it is at that race')
+  lap(1); secs(10)
+  check(rounds() == 2 and resumeAt() == nil, 'until its results are in: the last one, so nothing is left')
+
+  -- A restart between two events, then after the last.
+  op({ op = 'start', name = 'Pair' })
+  join(1); toRace(); lap(1)
+  check(until_(at('break'), 20) and rounds() == 1, 'from the top, the first is scored')
+  restart()
+  check(now() and now().n == 2 and rounds() == 1, 'a restart in the break goes on to the next')
+  join(1); toRace(); lap(1)
+  check(until_(at('break'), 20) and rounds() == 2, 'which is scored')
+  restart()
+  check(now() and now().n == 1 and rounds() == 0, 'and after the last it starts over, as a new cup')
+
+  -- Not finished: the same event again.
+  join(1); toRace()
+  restart()
+  check(now() and now().n == 1 and rounds() == 0, 'a race cut off by a restart is run again')
+  op({ op = 'stop' })
+  op({ op = 'delete', name = 'Pair' })
+  secs(2)
+end
+
+-- ---------------------------------------------------------------------------
 -- 8. A ruleset, no qualifying, and on to another loop
 -- ---------------------------------------------------------------------------
 RM_onSetTotalLaps(0, '{"laps":3}')
@@ -387,7 +472,9 @@ op({ op = 'save', loop = { name = 'Long', minDrivers = 2, gridTime = 15, breakTi
 op({ op = 'start', name = 'Long' })
 join(1); join(2); join(3)
 check(until_(at('grid', 'derby'), 60), 'a derby first')
+hush()
 for pid = 1, 3 do RM_onDerbyReady(pid, '{"ready":true}') end
+check(said('Everyone is ready for the derby (3/3). The event loop starts it.'), 'admins are told the loop starts it')
 check(until_(at('run', 'derby'), 40), 'runs')
 hush()
 join(5)

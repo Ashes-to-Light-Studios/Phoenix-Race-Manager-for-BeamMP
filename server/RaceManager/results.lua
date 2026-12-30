@@ -319,25 +319,31 @@ local function buildResultsText(cupRound, banked)
   if race.closedHow then add(' Ended: ' .. race.closedHow) end
   add('==================================================')
   add('')
-  add('--- QUALIFYING RESULTS ---')
-  -- The lap limit counts TIMED laps; the out lap is said separately.
-  add(string.format(' Format: %s%s%s%s',
-    race.ghostQuali and (race.ghostQualiInvisible and 'ghost mode, rivals invisible' or 'ghost mode')
-      or 'standard',
-    race.qualiOutLapRun and ', out lap not timed' or '',
-    race.qualiLapLimit > 0 and (', ' .. race.qualiLapLimit .. ' timed lap limit') or '',
-    race.qualiTimeLimit > 0 and (', ' .. race.qualiTimeLimit .. 's limit') or ''))
-  add(string.format('%-5s %-22s %-10s %s', 'Pos', 'Driver', 'Best Lap', 'Laps'))
-  for i, rec in ipairs(quali) do
-    local tag = (i == 1 and rec.qualiBest) and '  << POLE POSITION' or ''
-    -- Laps with a track cut on them were run but not timed.
-    local cut = (rec.qualiCutLaps or 0) > 0
-      and string.format(' (%d cut, not timed)', rec.qualiCutLaps) or ''
-    add(string.format('P%-4d %-22s %-10s %-5d%s%s%s',
-      i, displayName(rec), fmtLap(rec.qualiBest), rec.qualiLaps or 0, cut, M.aliasNote(rec), tag))
+  -- Only when somebody ran a lap in it: a race can have had none.
+  local qualified = false
+  for _, rec in ipairs(quali) do
+    if rec.qualiBest or (rec.qualiLaps or 0) > 0 then qualified = true break end
   end
-  if #quali == 0 then add('(no drivers)') end
-  add('')
+  if qualified then
+    add('--- QUALIFYING RESULTS ---')
+    -- The lap limit counts TIMED laps; the out lap is said separately.
+    add(string.format(' Format: %s%s%s%s',
+      race.ghostQuali and (race.ghostQualiInvisible and 'ghost mode, rivals invisible' or 'ghost mode')
+        or 'standard',
+      race.qualiOutLapRun and ', out lap not timed' or '',
+      race.qualiLapLimit > 0 and (', ' .. race.qualiLapLimit .. ' timed lap limit') or '',
+      race.qualiTimeLimit > 0 and (', ' .. race.qualiTimeLimit .. 's limit') or ''))
+    add(string.format('%-5s %-22s %-10s %s', 'Pos', 'Driver', 'Best Lap', 'Laps'))
+    for i, rec in ipairs(quali) do
+      local tag = (i == 1 and rec.qualiBest) and '  << POLE POSITION' or ''
+      -- Laps with a track cut on them were run but not timed.
+      local cut = (rec.qualiCutLaps or 0) > 0
+        and string.format(' (%d cut, not timed)', rec.qualiCutLaps) or ''
+      add(string.format('P%-4d %-22s %-10s %-5d%s%s%s',
+        i, displayName(rec), fmtLap(rec.qualiBest), rec.qualiLaps or 0, cut, M.aliasNote(rec), tag))
+    end
+    add('')
+  end
   add('--- RACE RESULTS ---')
   -- Regulation columns only when armed, so a plain race exports as always.
   -- "lap 4", or "lap 4 x2" for a car that took it twice: as wide as the widest.

@@ -1397,8 +1397,8 @@ function derby.announceIfAllReady()
     if rec.ready ~= false then ready = ready + 1 end
   end
   if total > 0 and ready == total then
-    race.tellAdmins(string.format('Everyone is ready for the derby (%d/%d). '
-      .. 'Start when you like.', ready, total))
+    race.tellAdmins(string.format('Everyone is ready for the derby (%d/%d). %s', ready, total,
+      race.whoStarts()))
   end
 end
 
