@@ -469,6 +469,13 @@ function luaStrings(code) {
   p.emit('RaceManagerBots', Object.assign({}, AI, { count: 6 }));
   same(p.scope.aiUi.edit.count, 6, "and the server's answer is what shows");
   check(sentBy(p, () => p.call('aiApply', true))[0].endsWith(', true)'), 'Use my car takes the car along');
+  p.emit('RaceManagerBots', Object.assign({}, AI, { car: undefined, count: 0, drivers: {} }));
+  p.scope.aiUi.edit.count = 3;
+  check(sentBy(p, () => p.call('aiApply', false))[0].endsWith(', true)'), 'the first Apply takes the car along too');
+  p.emit('RaceManagerBots', Object.assign({}, AI, { car: undefined, count: 3, drivers: {} }));
+  check(sentBy(p, () => p.call('aiNone'))[0].endsWith(', false)'), 'sending them home needs no car');
+  p.emit('RaceManagerBots', Object.assign({}, AI, { car: undefined, cars: 'garage' }));
+  check(sentBy(p, () => p.call('aiApply', false))[0].endsWith(', false)'), 'nor does the Garage List');
 }
 
 // ---------------------------------------------------------------------------

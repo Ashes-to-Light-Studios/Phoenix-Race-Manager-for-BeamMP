@@ -3810,7 +3810,7 @@ hand the whole server unreviewed.
 
 ### AI drivers
 
-*Admin → AI*, on a PhoenixMP server only: BeamMP has no way for a server to add
+The **AI** button in the panel's top row, for admins and on a PhoenixMP server only: BeamMP has no way for a server to add
 drivers. Each AI driver joins as a player, so qualifying, the grid, cautions, pit
 stops, the joker, black flags, results and cup points treat it like anybody. The
 board and the lobby mark it **AI**.
@@ -3821,7 +3821,7 @@ board and the lobby mark it **AI**.
 | **Skill** | From and to, in percent. The drivers are spread between the two |
 | **Aggression** | How close they follow, and how small a gap they go for |
 | **Road width** | The most road they use, in meters. Lower it where they run wide or touch a wall |
-| **Cars** | *Use my car* copies the car you sit in, parts and tuning, for all of them. *Garage List* gives them its cars in turn |
+| **Cars** | *Use my car* copies the car you sit in, parts and tuning, for all of them. The first *Apply* does the same if no car was chosen yet. *Garage List* gives them its cars in turn |
 | **Run by** | *My PC* or *Everyone's PCs*. The PC that runs an AI driver computes it for everybody. If its player leaves, the AI driver leaves too |
 | **Names** | One per line. Empty: AI Alder, AI Bexley and so on |
 

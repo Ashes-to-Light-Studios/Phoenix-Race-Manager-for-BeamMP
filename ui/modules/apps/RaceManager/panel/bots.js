@@ -44,6 +44,8 @@
                   low: aiNumber(e.low, 0, 100, a.low), high: aiNumber(e.high, 0, 100, a.high),
                   nerve: aiNumber(e.nerve, 0, 100, a.nerve), road: aiNumber(e.road, 5, 40, a.road),
                   share: e.share, names: names };
+        // No car chosen yet: Apply takes this admin's too, or nobody would come.
+        if (e.cars === 'mine' && !a.car && d.count > 0) { mine = true; }
         if (mine) { d.cars = 'mine'; }
         else if (e.cars !== a.cars) { d.cars = e.cars; }
         // Nothing is "being changed" any more: the server's answer fills the boxes.
