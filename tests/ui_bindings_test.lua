@@ -2101,6 +2101,25 @@ expect(js:find('$scope.setSpectating = function', 1, true) ~= nil,
 expect(js:find('data.youSpectating', 1, true) ~= nil,
   'and the panel follows the server, which owns whether you are in the field')
 
+-- Whatever the panel reads off a route push, the client has to put there: one that
+-- nothing sent (youSpectating) left every spectator's panel saying they were in.
+do
+  local ext = readFile('lua/ge/extensions/raceManager.lua')
+  local from = ext:find('local function pushRouteState()', 1, true)
+  local push = ext:sub(from, ext:find('\nend', from, true))
+  from = js:find("$scope.$on('RaceManagerRoute'", 1, true)
+  local reads = js:sub(from, js:find("$scope.$on('", from + 10, true))
+  local n = 0
+  for field in reads:gmatch('[^%w_.]data%.([%w_]+)') do
+    n = n + 1
+    expect(push:find('[^%w_]' .. field .. '%s*=') ~= nil,
+      'the panel reads "' .. field .. '" off a route push, and the client sends it')
+  end
+  expect(n > 30, 'the route handler was found')
+  expect(reads:find('takeSpectating(data)', 1, true) ~= nil and push:find('youSpectating%s*=') ~= nil,
+    'whether this driver is out is on it too')
+end
+
 -- THE FLAG IS A GLYPH, AND IT MUST STILL TAKE ITS COLOR FROM THE STATE.
 --
 -- A bare ⚑ renders as an EMOJI, carrying its own color and ignoring CSS

@@ -445,6 +445,16 @@ function luaStrings(code) {
   up(d, {});
   same(d.scope.loop, null, 'stopped, it is gone');
 
+  // In or out is on the driver's own send alone: JOIN hangs on it.
+  up(d, { loop: LOOP, youSpectating: true });
+  check(d.scope.spectating === true, 'out of the loop, the panel knows it and offers JOIN');
+  up(d, { loop: LOOP });
+  check(d.scope.spectating === true, 'everybody\'s send does not say, and changes nothing');
+  up(d, { loop: LOOP, youSpectating: false });
+  check(d.scope.spectating === false, 'in, it offers Leave');
+  d.emit('RaceManagerRoute', { waypoints: {}, youSpectating: true });
+  check(d.scope.spectating === true, 'a panel rebuilt by the pause menu hears it from the client');
+
   const p = admin();
   const json = (s) => JSON.parse(vm.runInNewContext(s.replace('raceManager.loopOp(', '(')));
   p.emit('RaceManagerLayouts', { layouts: [{ name: 'GP', checkpoints: {} }, { name: 'Strip', drag: true, checkpoints: {} }] });

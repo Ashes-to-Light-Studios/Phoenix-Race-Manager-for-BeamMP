@@ -299,5 +299,21 @@ handlers['RM_ApplyLayout']({ name = 'other', width = 40, height = 10, depth = 2,
   checkpoints = { { x = 0, y = 300, z = 0, hx = 0, hy = 1 } } })
 check(#lastRoute().waypoints == 1, 'a different track is applied as before')
 
+-- Out of the field: the panel hears it on the server's message, and again on a
+-- route push, which is what a panel rebuilt by the pause menu gets.
+hooks = {}
+serverState({ phase = 'waiting', totalLaps = 3, maxResets = -1, drivers = {}, youSpectating = true })
+local told
+for _, h in ipairs(hooks) do
+  if h.event == 'RaceManagerUpdate' then told = h.payload.youSpectating end
+end
+check(told == true, 'the server\'s word on who is out reaches the panel')
+serverState({ phase = 'waiting', totalLaps = 3, maxResets = -1, drivers = {} })
+RM.editorToggleVisualize()
+check(lastRoute().youSpectating == true, 'and the client says it again on its own push')
+serverState({ phase = 'waiting', totalLaps = 3, maxResets = -1, drivers = {}, youSpectating = false })
+RM.editorToggleVisualize()
+check(lastRoute().youSpectating == false, 'back in, it says that')
+
 print(string.format('lifecycle_test: %d checks, %d failures', checks, fails))
 os.exit(fails == 0 and 0 or 1)
