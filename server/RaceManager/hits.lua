@@ -1,21 +1,16 @@
 -- PhoenixRM: HITS AND TAKEDOWNS, scored in a derby or a banger race
--- (docs/REFERENCE.md, "Hits and takedowns"). Off until an admin turns the rule
--- on; while it is off nothing here runs and no game watches for contacts.
+-- (docs/REFERENCE.md, "Hits and takedowns"; docs/ARCHITECTURE.md). Off until an
+-- admin turns the rule on. One session's score, from the contacts contacts.lua
+-- settles, by the rules as they stood at the green.
 --
--- contacts.lua finds the contacts, pairs the two games' reports and judges who
--- did it. This keeps the score of one session: it starts at the green, ends
--- with the session, and works from the rules as they stood at the green.
+-- ONLY A CONFIRMED CONTACT SCORES. One a single game reported is counted (the share
+-- both saw says whether to trust the scores) and gives nobody anything.
 --
--- ONLY A CONFIRMED CONTACT SCORES. A contact one game alone reported is counted
--- (the share both games saw is what says whether to trust the scores) and gives
--- nobody anything.
---
--- The score is on the driver's own record (`rec.hit`), so it follows a driver
--- who drops out and comes back:
+-- The score is on the driver's own record (`rec.hit`), so it follows a driver who
+-- drops out and comes back:
 --   n hits that counted, p points, t takedowns, l m h hits by grade, f fouls.
 --
--- Loaded through race.optional and installed through M.init, like prlm.lua:
--- the RM_* global is defined there, not at file scope.
+-- The RM_* global is defined in M.init, not at file scope.
 
 local M = {}
 local host, race, contacts

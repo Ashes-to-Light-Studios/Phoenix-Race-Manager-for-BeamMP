@@ -1,16 +1,11 @@
 -- Phoenix Race Manager: THE OVERLAY'S LOOK, for the broadcast feed (feed.lua).
+-- D.SPEC is the style: every key, its check and its default, in the order written
+-- out. Nothing that fails its check is kept.
 --
--- One spec (D.SPEC) is the style: every key, its check and its default, in the
--- order it is written out. The style page in the browser posts changes, this
--- checks them and keeps what passes in the BeamNG user folder, and the overlay
--- applies it. Nothing that fails a check is kept: a style can only ever hold a
--- color, a bounded number, one of a list, short text, or a link to an image.
---
--- THE OVERLAY FOLDER (settings/raceManager/overlay/) holds the style file and
--- the streamer's own files: logos, fonts, a custom stylesheet. Names are plain
--- (lower-case letters, digits, dot, dash, underscore), the type comes from the
--- extension and the first bytes have to agree with it, and an SVG may hold no
--- script. Nothing outside the folder is ever read or written.
+-- THE OVERLAY FOLDER (settings/raceManager/overlay/) holds the style and the
+-- streamer's own logos, fonts and stylesheet. Names are plain, a file's first
+-- bytes have to agree with its extension, an SVG may hold no script, and nothing
+-- outside the folder is read or written.
 
 local D = {}
 

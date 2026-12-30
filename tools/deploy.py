@@ -7,30 +7,18 @@
     python3 tools/deploy.py --server PATH   skip discovery, use this server
     python3 tools/deploy.py --tidy          also attic loose PhoenixRM files
     python3 tools/deploy.py --force         write the plugin even with the server up
-    python3 tools/deploy.py --no-tests      skip the suite (it already skips a tree that passed)
+    python3 tools/deploy.py --no-tests      skip the suite (skipped anyway if it passed)
 
 Run from the repo root. Exit code is non-zero if anything failed.
 
-Two rules this script will not break, because both have cost real work:
+Two rules this script will not break:
 
-  * It writes "Resources/Client/PhoenixRM Client.zip" and the plugin's .lua
-    files in "Resources/Server/PhoenixRM Server", and NOTHING ELSE. The .lua set
-    is discovered from server/RaceManager rather than listed, so a new module
-    cannot be left behind. (Before 0.24.0 the two were RaceManager.zip and
-    Resources/Server/RaceManager; the plugin takes an old install over itself
-    when it starts, data included.)
+  * It writes "Resources/Client/PhoenixRM Client.zip" and the plugin's .lua files in
+    "Resources/Server/PhoenixRM Server", and NOTHING ELSE. Never that folder's Data:
+    the tracks, the cup, the roster, the settings and the results.
 
-    THE SERVER'S OWN DATA NOW LIVES IN ITS OWN FOLDER, Resources/Server/
-    PhoenixRM Server/Data/: the tracks you have built, the championship, the roster,
-    the garage, the settings and the results. This script has never written
-    anything in there and now it could not do so by accident either -- code and
-    data are two folders rather than two filename conventions in one.
-
-    The pre-Data copies are left where they were as a backup, so an older
-    layouts.json beside main.lua is expected and is not read.
-
-  * It backs up whatever it replaces first, and verifies by hash afterwards.
-    A stale file fails silently in this mod: a button just stops working.
+  * It backs up whatever it replaces first, and verifies by hash afterwards. A stale
+    file fails silently in this mod: a button just stops working.
 """
 
 import argparse
@@ -38,6 +26,7 @@ import datetime
 import hashlib
 import io
 import os
+import re
 import shutil
 import sys
 import zipfile
@@ -45,10 +34,8 @@ import zipfile
 # What goes inside the client zip. BeamNG mounts the zip and reads these from its
 # root, so an extra top-level folder means nothing loads.
 #
-# GLOBBED, not listed. The extension is split into modules now
-# (lua/ge/extensions/raceManager/*.lua) and a hardcoded list silently drops a new
-# one: the zip builds, the mod mounts, and the require fails on a machine that is
-# not this one. The trees below are the whole client surface.
+# GLOBBED, not listed: a list silently drops a new module, and the require fails on a
+# machine that is not this one. The trees below are the whole client surface.
 CLIENT_TREES = [
     'scripts/raceManager',
     'lua/ge/extensions',
@@ -62,10 +49,26 @@ CLIENT_TREES = [
 ]
 
 
+# The panel's source is in parts: the game loads one script and one template for
+# an app, so app.js and app.html name them and the zip gets the whole.
+PANEL = 'ui/modules/apps/RaceManager/'
+JOINED = (PANEL + 'app.js', PANEL + 'app.html')
+
+
+def joined(path):
+    """The file with each `@include panel/x` line replaced by that part."""
+    def text(p):
+        with open(p, encoding='utf-8', newline='') as f:
+            return f.read()
+    return re.sub(r'.*@include (\S+).*\n', lambda m: text(PANEL + m.group(1)), text(path))
+
+
 def client_files():
     out = []
     for tree in CLIENT_TREES:
         for root, _, names in os.walk(tree):
+            if root.replace(os.sep, '/') == PANEL + 'panel':
+                continue
             for n in sorted(names):
                 if n.endswith(('.lua', '.html', '.js', '.json', '.png')):
                     out.append(os.path.join(root, n).replace(os.sep, '/'))
@@ -77,16 +80,8 @@ SERVER_DIR = 'server/RaceManager'
 def server_files():
     """Every .lua the server plugin is made of, entry point first.
 
-    The plugin used to be one file. It is not any more: BeamMP puts each plugin
-    folder on its own package.path, so main.lua can `require` a sibling, and the
-    big subsystems are moving out that way to get clear of Lua's 200-local
-    ceiling.
-
-    DISCOVERED RATHER THAN LISTED, because the failure mode of a list is a new
-    module that is never deployed. main.lua would load, `require` a file that is
-    not on the server, and the plugin would fail at startup -- or worse, the
-    server keeps running the PREVIOUS copy and the change simply has no effect,
-    which in this mod looks like a button that does nothing.
+    DISCOVERED RATHER THAN LISTED: a new module missing from a list is never deployed,
+    and the plugin fails at startup, or the server keeps running the PREVIOUS copy.
     """
     found = sorted(
         os.path.join(SERVER_DIR, n).replace(os.sep, '/')
@@ -129,14 +124,8 @@ def sha_file(path):
 def build(write=True, package=False):
     """Build the client zip in memory, then dist/ from it, and package/ if asked.
 
-    `write=False` builds and reports without touching the working tree, which
-    is what --dry-run needs. It used to build unconditionally, so a dry run
-    quietly rewrote dist/ and package/ while printing "nothing written" -- and
-    since package/ is version-controlled build output, a throwaway file dropped
-    in server/RaceManager to test module discovery ended up committed.
-
-    `package=True` is --build-only, for a release. A plain deploy leaves
-    package/ alone, or every test build lands in the next commit.
+    `write=False` is --dry-run: it reports and touches no file. `package=True` is
+    --build-only, for a release.
     """
     files = client_files()
     if not os.path.exists(SERVER_PLUGIN):
@@ -148,7 +137,10 @@ def build(write=True, package=False):
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w', zipfile.ZIP_DEFLATED) as z:
         for f in files:
-            z.write(f, f)
+            if f in JOINED:
+                z.writestr(zipfile.ZipInfo.from_file(f, f), joined(f), zipfile.ZIP_DEFLATED)
+            else:
+                z.write(f, f)
     client = buf.getvalue()
 
     server_lua = server_files()
@@ -249,15 +241,9 @@ def find_server(explicit=None):
 def rival_plugins(server):
     """Any OTHER PhoenixRM under Resources/Server.
 
-    BeamMP loads EVERY folder under Resources/Server as a plugin, so a folder
-    named "deactivated_plugins" is not deactivated in the slightest. One sat
-    there for weeks holding a PhoenixRM from July, running beside the real
-    one, registering the same events and keeping its own auth state. The admin
-    logged in against the old copy, so End Session and Reset went to a plugin
-    that was not running the race and the real one answered "unauthenticated".
-    From the outside the buttons were simply dead.
-
-    Nothing about that is visible in game, which is why it is checked here.
+    BeamMP loads EVERY folder there as a plugin, "deactivated_plugins" included. A
+    second copy registers the same events and keeps its own logins, so an admin logs in
+    against one while the other runs the race. Nothing about that shows in the game.
     """
     out = []
     base = os.path.join(server, 'Resources', 'Server')
@@ -305,28 +291,13 @@ def deploy(server, client, dry_run=False, force=False, running=False):
     ok = True
     for data, dest in targets:
         rel = os.path.relpath(dest, server)
-        # ALREADY IDENTICAL: nothing to write, so nothing to refuse.
-        #
-        # This check comes FIRST for that reason. It used to sit BELOW the
-        # live-server refusal, so a client-only deploy reported both server
-        # files as REFUSED and exited "FINISHED WITH ERRORS" -- while the
-        # server was up, the files were byte-identical, and nothing was in any
-        # danger. A warning that fires when nothing is wrong is one people
-        # learn to click past, and this one guards a real hazard.
+        # ALREADY IDENTICAL: nothing to write, so nothing to refuse. Before the
+        # live-server check, or a client-only deploy is refused for no reason.
         if os.path.exists(dest) and sha_file(dest) == sha(data):
             print('  unchanged  %s' % rel)
             continue
-        # WRITING A PLUGIN FILE ON A LIVE SERVER ENDS THE SESSION.
-        #
-        # BeamMP watches plugin files and HOT-RELOADS on change: it does not wait
-        # for a restart. The reload runs onInit, which clears the track, so a
-        # deploy mid-race unloads the layout and drops the session back to
-        # waiting with no warning to anybody in it. That happened to a live race
-        # here, and from inside the game it looked like a bug in the joker gates,
-        # because that is what the driver was doing at the time.
-        #
-        # Any server .lua, not just main.lua: BeamMP reloads the plugin when any
-        # file in its folder changes.
+        # WRITING A PLUGIN FILE ON A LIVE SERVER ENDS THE SESSION: BeamMP hot-reloads
+        # when any file in the plugin's folder changes, and onInit clears the track.
         #
         # The client zip is safe: BeamMP only serves it to players as they join.
         if running and not force and dest.endswith('.lua'):

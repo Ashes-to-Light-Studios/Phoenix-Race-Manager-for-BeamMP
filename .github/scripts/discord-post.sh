@@ -1,27 +1,17 @@
 #!/usr/bin/env bash
-# Post one GitHub event to a Discord channel, under the studio's name and
-# avatar, whoever caused it.
+# Post one GitHub event to a Discord channel, under the studio's name and avatar,
+# whoever caused it: that is why the JSON goes to the PLAIN webhook URL, and not to
+# Discord's own GitHub integration.
 #
 # ONLY PULL REQUESTS AND ISSUES go to the channel, plus releases to their own.
-# Pushes (commits, branches, tags) and comments are never posted.
 #
 #   discord-post.sh <event name> <event payload file>
 #
-# This replaces Discord's own GitHub integration (the webhook URL with /github
-# on the end). That one renders the message itself, always as "GitHub" with the
-# sender's GitHub name and picture, and offers nothing to change. Posting the
-# JSON ourselves to the PLAIN webhook URL lets each message carry its own
-# `username` and `avatar_url`.
-#
-# EVERY POST IS FROM THE STUDIO: the name and avatar just below, the same for
-# everybody. Who opened or closed something is not shown.
-#
 # Environment:
-#   DISCORD_WEBHOOK_URL  the channel's webhook URL, or several, one per line:
-#                        each gets every post. Empty: say so and exit 0, so a
-#                        repo without the secret stays green. WHICH channel
-#                        an event goes to is the caller's choice: the workflows
-#                        pass the releases secret here for a release.
+#   DISCORD_WEBHOOK_URL  the channel's webhook URL, or several, one per line: each
+#                        gets every post. Empty: say so and exit 0, so a repo without
+#                        the secret stays green. The workflows pass the releases
+#                        secret here for a release.
 #   DISCORD_DRY_RUN      set to print the JSON instead of posting it.
 set -euo pipefail
 

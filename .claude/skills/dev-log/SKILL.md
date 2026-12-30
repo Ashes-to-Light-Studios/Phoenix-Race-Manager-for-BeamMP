@@ -13,7 +13,7 @@ readable version.)
    Unreleased work: the `changes/*.md` files, and say it is not out yet.
 2. **Read** that section. Check each fact against the code or
    `docs/REFERENCE.md`, not memory: the default, and the setting's label and
-   group as `ui/modules/apps/RaceManager/app.html` spells them now (menus get
+   group as `ui/modules/apps/RaceManager/panel/*.html` spells them now (menus get
    renamed, so older dev-logs can be wrong).
 3. **Write** `Claude outputs/devlog-YYYY-MM-DD.md` (gitignored; add `-X.Y.Z`
    if that date is taken). The last few there show the tone.

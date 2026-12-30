@@ -439,9 +439,7 @@ end
 
 -- The panel reads the marks as the same bits.
 do
-  local f = assert(io.open('ui/modules/apps/RaceManager/app.js', 'r'))
-  local js = f:read('a')
-  f:close()
+  local js = dofile('tests/lib/ui.lua')('ui/modules/apps/RaceManager/app.js')
   local list, bits = js:match('var LAP_MARKS = (%b[]);') or '', {}
   for bit in list:gmatch('%[(%d+), \'') do bits[#bits + 1] = tonumber(bit) end
   local same = #bits == #laps.MARKS

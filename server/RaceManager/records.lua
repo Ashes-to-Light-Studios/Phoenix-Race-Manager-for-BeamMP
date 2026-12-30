@@ -1,24 +1,17 @@
--- PhoenixRM: LAP RECORDS, a persistent leaderboard per map and layout.
+-- PhoenixRM: LAP RECORDS, a leaderboard per map and layout: each driver's best lap of
+-- every qualifying and race session, one row per driver.
 --
--- Each driver's best lap of every qualifying and race session goes on the board
--- for the saved layout that session ran on. One row per driver, fastest first.
+-- THE FILE IS THE TRUTH, not memory. Every read opens it, and every write reads it
+-- first, so an admin's hand edit is never written over with an older copy. A file
+-- that does not parse is never written at all: the laps are dropped and logged.
 --
--- NOTHING GLOBAL AT FILE SCOPE. "records" sorts after "main", so BeamMP runs
--- this file on its own after main.lua has loaded it, and a file-scope handler
--- would replace the initialised one. The RM_Records* globals come from init().
+-- Scored ONCE per session, from finishSession: nothing runs while cars are on track.
 --
--- THE FILE IS THE TRUTH, not memory. Every read opens it, and every write reads
--- it first, so an admin's hand edit shows up the next time the board is opened
--- and is never written over with an older copy. A file that does not parse is
--- never written at all: the session's laps are dropped instead, and logged.
+-- PRACTICE TIMES are a second set of boards (`kind` 'practice', nil is the sessions'),
+-- in Lap Records/Practice/<map>.json. The client sends each practice lap as it is
+-- driven (M.practiceLap); only a driver's personal best writes the file.
 --
--- Scored ONCE per session, from finishSession. Nothing here runs while cars
--- are on track in a session.
---
--- PRACTICE TIMES are a second set of boards (`kind` 'practice', nil is the
--- sessions'), in Lap Records/Practice/<map>.json. Practice is timed on the
--- client, which sends each lap on a saved circuit as it is driven
--- (M.practiceLap); only a driver's personal best writes the file.
+-- NOTHING GLOBAL AT FILE SCOPE: the RM_Records* handlers come from init().
 
 local M = {}
 local host

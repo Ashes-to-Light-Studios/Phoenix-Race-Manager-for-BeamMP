@@ -1,17 +1,12 @@
--- PhoenixRM: HOST TOOLS. Every process the server half starts, in one file:
--- the restart after a map switch or an update, the map zips moved and the Map
--- line rewritten for it, sending to the League Manager, the background job
--- update.lua and discord.lua start, and the shell fallbacks for a BeamMP build
--- with no FS functions.
+-- PhoenixRM: HOST TOOLS. Every process the server half starts, in one file
+-- (docs/ARCHITECTURE.md).
 --
 -- THE HOSTED RELEASE LEAVES THIS FILE OUT, with update.lua and discord.lua
 -- (tools/deploy.py, FULL_ONLY): some game hosts refuse a plugin that can start
--- programs. Nothing may need it. Each user asks with pcall(require) and does
--- without, and tests/hosted_test.lua fails any other file that starts a process
--- itself.
+-- programs. Nothing may need it: each user asks with pcall(require) and does
+-- without, and tests/hosted_test.lua fails any other file that starts a process.
 --
--- NOTHING GLOBAL AT FILE SCOPE: BeamMP runs every .lua in the plugin folder on
--- its own too.
+-- NOTHING GLOBAL AT FILE SCOPE.
 
 local H = {}
 local disk = require('disk')

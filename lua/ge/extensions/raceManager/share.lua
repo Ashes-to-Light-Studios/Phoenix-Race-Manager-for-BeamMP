@@ -1,20 +1,14 @@
--- Phoenix Race Manager: SHARED LAYOUT FILES, client side.
+-- Phoenix Race Manager: SHARED LAYOUT FILES, client side: layouts written to the
+-- BeamNG user folder to pass around, one '<map>.prm.json' per map.
 --
--- Layouts written to files in the BeamNG user folder to pass around (a
--- Discord post), and read back on another PC. ONE FILE PER MAP,
--- '<map>.prm.json', holding any number of layouts.
+-- NOTHING IS EVER OVERWRITTEN, in a file or on a server: an identical layout is
+-- skipped, a different one under a taken name goes in as "Name (2)".
 --
--- NOTHING IS EVER OVERWRITTEN, in a file or on a server. A layout identical
--- to one already there is skipped; a different one under a taken name goes in
--- as "Name (2)". An export merges into the map's file by that rule, and an
--- import is sent to the server's RM_ImportLayout, which keeps it too.
+-- Export asks the server for full copies (the layout list leaves props out), one
+-- event each on RM_LayoutExport. Import is paced, one layout per INTERVAL.
 --
--- Export asks the server for full copies (the layout list leaves props out);
--- they arrive one event each on RM_LayoutExport. Import is paced, one layout
--- per INTERVAL, the way an upload is.
---
--- A file is somebody else's text: size-capped, parsed under pcall, and only
--- the layout's own fields are taken. The server checks every one again.
+-- A file is somebody else's text: size-capped, parsed under pcall, and only the
+-- layout's own fields are taken. The server checks every one again.
 
 local D = {}
 

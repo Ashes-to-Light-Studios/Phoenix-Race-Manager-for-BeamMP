@@ -1,21 +1,15 @@
 <!doctype html>
 <!--
-  Phoenix Race Manager: RACE CONTROL, served by the game at /control (feed.lua).
+  Phoenix Race Manager: RACE CONTROL, served by the game at /control (feed.lua,
+  docs/ARCHITECTURE.md). Off until it is turned on in the Feed panel, whose link
+  carries the key in the fragment (#key=...), which no request sends; it goes up
+  only in the X-PRM-Key header.
 
-  The admin's race-night controls on a second screen or a phone, so the game can
-  spectate with nothing on screen: the panel's session buttons, its per-driver
-  buttons, the steward strip and the rules a marshal sets between sessions. Off
-  until it is turned on in the Feed panel, which gives the link: the key rides
-  the fragment (#key=...), which no request carries, and goes up only in the
-  X-PRM-Key header.
+  Sends a NAME and checked values (POST /control), never code. Text is drawn with
+  textContent only.
 
-  Reads /stream (or /live.json) for the board, and /control.json once a second
-  for what decides the buttons. Sends a NAME and checked values (POST /control),
-  never code; the game calls the same function its own button calls. Text is
-  drawn with textContent only.
-
-  The forms are fixed markup, filled in place: a redraw every second would take
-  a half-typed value and the keyboard away.
+  The forms are fixed markup, filled in place: a redraw every second would take a
+  half-typed value and the keyboard away.
 -->
 <html lang="en">
 <head>

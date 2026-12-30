@@ -1,0 +1,368 @@
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('online')">
+        <span class="rm-fold-caret">{{ foldOpen('online') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Online and updates</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('online')">{{ foldSummary('online') }}</span>
+        <span class="rm-fold-warn" ng-if="!foldOpen('online') &amp;&amp; foldWarn('online')">{{ foldWarn('online') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('online')">
+    <!-- ONLINE FEATURES: does the server go online by itself (update checks,
+         Update and restart, Discord posts). Off as shipped. Turning it ON asks
+         first and says why: on one game host going online cut the server off
+         BeamMP's own login, and every player was kicked (update.lua,
+         M.online). Admin tier only, saved to config.json. No row on an older
+         server, which only reads it from config.json. -->
+    <div class="rm-adminbar" ng-if="isAdmin && onlineFeatures">
+      <span class="rm-adminbar-label">Online features</span>
+      <span class="rm-layouts-hint">{{ onlineFeaturesText() }}</span>
+      <button class="rm-btn rm-btn-mini rm-btn-start"
+              ng-if="isFullAdmin() && !onlineFeatures.on && !onlineUi.confirm" ng-click="onlineAsk()"
+              title="Let the server go online by itself: update checks, Update and restart and Discord posts">Turn on</button>
+      <span class="rm-confirm" ng-if="onlineUi.confirm && !onlineFeatures.on">
+        Only for a server on your own machine. Some game hosts cut a server off the
+        internet when it goes online by itself, and every player is then kicked with
+        "Invalid key". Turn online features on?
+        <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="setOnlineFeatures(true)">Yes, turn on</button>
+        <button class="rm-btn rm-btn-mini" ng-click="onlineAskCancel()">Cancel</button>
+      </span>
+      <button class="rm-btn rm-btn-mini" ng-if="isFullAdmin() && onlineFeatures.on"
+              ng-click="setOnlineFeatures(false)"
+              title="Stop the server going online by itself">Turn off</button>
+      <span class="rm-layouts-hint" ng-if="onlineFeatures.on">
+        If players start being kicked with "Invalid key", set onlineFeatures to
+        false in config.json and restart the server.
+      </span>
+      <span class="rm-layouts-hint" ng-if="!isFullAdmin()">Changing this needs the admin password.</span>
+    </div>
+
+    <!-- UPDATES. Installing is the admin tier's: it cannot be undone from here.
+         It restarts the server the way a map switch does, so it asks first. -->
+    <div class="rm-adminbar rm-update" ng-if="isAdmin && prmUpdate">
+      <span class="rm-adminbar-label">Updates</span>
+      <span class="rm-maps-current" title="The Phoenix Race Manager this server runs">v{{ prmUpdate.current }}</span>
+      <span class="rm-layouts-hint">{{ updateStatusText() }}</span>
+      <button class="rm-btn rm-btn-mini rm-btn-start"
+              ng-if="isFullAdmin() && updateAvailable() && prmUpdate.phase === 'idle' && !updateUi.confirm"
+              ng-disabled="prmUpdate.busy" ng-click="updateAsk()"
+              title="Downloads the release from GitHub, checks it, installs it and restarts the server">Update and restart</button>
+      <span class="rm-confirm" ng-if="updateUi.confirm && prmUpdate.phase === 'idle'">
+        Install v{{ prmUpdate.latest }}? Everyone is disconnected and the server restarts.
+        <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="updateStart()">Yes, update</button>
+        <button class="rm-btn rm-btn-mini" ng-click="updateAskCancel()">Cancel</button>
+      </span>
+      <span class="rm-confirm" ng-if="(prmUpdate.phase === 'downloading' || prmUpdate.phase === 'verifying') && !uploadOnServer()">
+        {{ prmUpdate.phase === 'downloading' ? 'Downloading' : 'Checking' }} v{{ prmUpdate.target }}…
+        <button class="rm-btn rm-btn-mini" ng-click="updateCancel()">Stop</button>
+      </span>
+      <span class="rm-confirm" ng-if="prmUpdate.phase === 'countdown'">
+        Restarting to install v{{ prmUpdate.target }} in {{ prmUpdate.left }}s
+        <button class="rm-btn rm-btn-mini" ng-click="updateCancel()">Stop</button>
+      </span>
+      <span class="rm-confirm" ng-if="prmUpdate.phase === 'kicking' || prmUpdate.phase === 'applying' || prmUpdate.phase === 'restarting'">
+        Installing v{{ prmUpdate.target }} and restarting…
+      </span>
+      <button class="rm-btn rm-btn-mini" ng-if="updateAvailable() && prmUpdate.notes"
+              ng-click="updateToggleNotes()">{{ updateUi.notes ? 'Hide notes' : 'Release notes' }}</button>
+      <button class="rm-btn rm-btn-mini" ng-if="prmUpdate.enabled && prmUpdate.phase === 'idle'"
+              ng-disabled="prmUpdate.checking" ng-click="updateCheck()"
+              title="Ask GitHub for the newest release now">Check now</button>
+      <span class="rm-layouts-hint" ng-if="updateAvailable() && prmUpdate.busy && prmUpdate.phase === 'idle'">
+        Not while {{ prmUpdate.busy }}.
+      </span>
+      <span class="rm-layouts-hint" ng-if="updateAvailable() && !prmUpdate.canUpdate">
+        Installing it needs the admin password.
+      </span>
+      <span class="rm-maps-error" ng-if="prmUpdate.error">{{ prmUpdate.error }}</span>
+      <span class="rm-maps-error" ng-if="prmUpdate.checkError && prmUpdate.enabled">Could not check: {{ prmUpdate.checkError }}</span>
+      <!-- OFFLINE (the default): the server never goes online by itself, so
+           updating is by hand. A game host cut a server off the internet after
+           its own update check (update.lua, M.online). -->
+      <div class="rm-update-steps" ng-if="prmUpdate.online === false">
+        <div>To update by hand:</div>
+        <div>1. Download the {{ prmUpdate.hosted ? 'zip ending in -hosted.zip' : 'PhoenixRM zip' }} from {{ prmUpdate.releases || 'the GitHub Releases page' }}</div>
+        <div>2. Stop the server.</div>
+        <div>3. Upload the zip into the server's Resources folder and extract it there, replacing the old files.</div>
+        <div>4. Delete the zip and start the server.</div>
+        <div class="rm-layouts-hint" ng-if="prmUpdate.hosted">
+          Tracks, results and settings are kept. This version starts no other
+          programs, so it cannot restart the server, update itself or post to
+          Discord. Type prm help on the server console for what can be done there.
+        </div>
+        <div class="rm-layouts-hint" ng-if="!prmUpdate.hosted">
+          Tracks, results and settings are kept. On your own machine, PRM-Setup.exe
+          (Windows) or PRM-Install.sh (Linux) does the same.
+        </div>
+        <div class="rm-layouts-hint" ng-if="!prmUpdate.hosted">
+          Or, from 0.28.0 on: Install from this PC, below. No stopping, uploading
+          or restarting by hand.
+        </div>
+        <div class="rm-layouts-hint" ng-if="!prmUpdate.hosted">
+          Server on your own machine? Turn on Online features above for Check
+          now and Update and restart.
+        </div>
+      </div>
+      <!-- INSTALL FROM THIS PC: the release zip from this admin's BeamNG user
+           folder, sent over BeamMP's own connection (upload.lua here,
+           update.lua on the server). The server needs no network for it, so
+           it is offered with online features off. Admin tier only. -->
+      <div class="rm-update-upload" ng-if="prmUpdate.canUpdate">
+        <div class="rm-mapvote-row">
+          <span class="rm-adminbar-label">Install from this PC</span>
+          <button class="rm-btn rm-btn-mini" ng-click="uploadRefresh()" ng-disabled="uploadBusy()"
+                  title="Look in the folder again">Refresh</button>
+          <button class="rm-btn rm-btn-mini" ng-click="uploadOpenFolder()"
+                  title="Open the folder the release zip goes in">Open folder</button>
+        </div>
+        <div class="rm-layouts-hint" ng-if="!uploadUi.local.files.length">
+          Download PhoenixRM-vX.Y.Z.zip from {{ prmUpdate.releases || 'the GitHub Releases page' }},
+          put it in {{ uploadUi.local.real || uploadUi.local.dir }} (Open folder), then Refresh.
+        </div>
+        <div class="rm-update-file" ng-repeat="f in uploadUi.local.files track by f.name">
+          <span>{{ f.name }}</span>
+          <span class="rm-layouts-hint">{{ uploadSize(f.size) }}</span>
+          <button class="rm-btn rm-btn-mini rm-btn-start"
+                  ng-if="prmUpdate.phase === 'idle' && !uploadBusy()" ng-disabled="prmUpdate.busy"
+                  ng-click="uploadSend(f.name)"
+                  title="Sends it to the server, which checks it. Nothing is installed until you press Install.">Send to server</button>
+        </div>
+        <span class="rm-confirm" ng-if="uploadBusy() || uploadOnServer()">
+          {{ uploadProgressText() }}
+          <button class="rm-btn rm-btn-mini" ng-click="uploadStop()">Stop</button>
+        </span>
+        <span class="rm-maps-error" ng-if="uploadUi.local.phase === 'error'">{{ uploadUi.local.error }}</span>
+        <div class="rm-update-ready" ng-if="uploadReady()">
+          <div>
+            Ready: v{{ prmUpdate.target }} ({{ uploadSize(prmUpdate.targetSize) }}),
+            {{ prmUpdate.targetNewer ? 'newer than this server.' : 'NOT newer than this server (v' + prmUpdate.current + ').' }}
+          </div>
+          <div class="rm-update-sha">SHA-256 {{ prmUpdate.sha256 }}</div>
+          <div class="rm-layouts-hint">Compare it with the one on the release page before installing.</div>
+          <div class="rm-mapvote-row">
+            <button class="rm-btn rm-btn-mini rm-btn-start" ng-if="!uploadUi.confirm"
+                    ng-disabled="prmUpdate.busy" ng-click="uploadAskInstall()">{{ prmUpdate.targetNewer ? 'Install and restart' : 'Install anyway' }}</button>
+            <span class="rm-confirm" ng-if="uploadUi.confirm">
+              Install v{{ prmUpdate.target }}? Everyone is disconnected and the server
+              restarts{{ prmUpdate.panel ? ': your hosting panel starts it again' : '' }}.
+              <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="uploadInstall()">Yes, install</button>
+              <button class="rm-btn rm-btn-mini" ng-click="uploadAskCancel()">Cancel</button>
+            </span>
+            <button class="rm-btn rm-btn-mini" ng-if="!uploadUi.confirm" ng-click="uploadDiscard()">Discard</button>
+            <span class="rm-layouts-hint" ng-if="prmUpdate.busy">Not while {{ prmUpdate.busy }}.</span>
+          </div>
+        </div>
+      </div>
+      <span class="rm-layouts-hint" ng-if="prmUpdate.last">
+        Last update: v{{ prmUpdate.last.from }} to v{{ prmUpdate.last.to }}<span ng-if="prmUpdate.last.at">,
+        {{ updateWhen(prmUpdate.last.at) }}</span><span ng-if="prmUpdate.last.source === 'upload'">, from this PC</span>{{ prmUpdate.last.ok ? ', done' : ', did not take' }}.
+      </span>
+      <div class="rm-update-notes" ng-if="updateUi.notes && prmUpdate.notes">{{ prmUpdate.notes }}</div>
+      <span class="rm-layouts-hint" ng-if="prmUpdate.online !== false">
+        Players get the new version as they rejoin. The files it replaces are
+        kept in the server's _attic folder.
+      </span>
+      <span class="rm-layouts-hint" ng-if="prmUpdate.url">Release page: {{ prmUpdate.url }}</span>
+    </div>
+
+    <!-- ===== Build stamps =====
+         The three pieces deploy separately and BeamNG caches UI files, so one
+         can be older than the others. A stale app.js makes buttons do nothing
+         at all, silently - this row is how you see that in one glance. -->
+    <div class="rm-adminbar">
+      <span class="rm-adminbar-label">Build</span>
+      <span class="rm-build" ng-class="{'rm-build-bad': !buildsMatch()}">
+        app {{ appBuild }}
+        · client {{ clientBuild || '-' }}
+        · server {{ serverBuild || '-' }}
+      </span>
+      <span class="rm-setting-warn" ng-if="!buildsMatch()">
+        ⚠ Mismatch: a stale piece will make controls do nothing. Update all
+        three and clear the BeamNG cache.
+      </span>
+    </div>
+
+      </div>
+    </div>
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('results')">
+        <span class="rm-fold-caret">{{ foldOpen('results') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Results and Discord</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('results')">{{ foldSummary('results') }}</span>
+        <span class="rm-fold-warn" ng-if="!foldOpen('results') &amp;&amp; foldWarn('results')">{{ foldWarn('results') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('results')">
+    <!-- DISCORD. An optional add-on (server/RaceManager/discord.lua): no row
+         on a server without it. The URL is typed into a password field and
+         never sent back, so a streamed panel does not leak it. -->
+    <!-- Off until the owner sets onlineFeatures: a post is the same curl that
+         got a server cut off on a game host (discord.lua, M.online). -->
+    <div class="rm-adminbar rm-discord" ng-if="isAdmin && prmDiscord && prmDiscord.online === false">
+      <span class="rm-adminbar-label">Discord</span>
+      <span class="rm-layouts-hint">
+        Off: this server does not go online by itself. Server on your own
+        machine? Turn on Online features above.
+      </span>
+    </div>
+    <div class="rm-adminbar rm-discord" ng-if="isAdmin && prmDiscord && prmDiscord.online !== false">
+      <span class="rm-adminbar-label">Discord</span>
+      <span class="rm-layouts-hint">{{ discordStatusText() }}</span>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-start': !prmDiscord.configured}"
+              ng-if="prmDiscord.canEdit && !discordUi.editing && !discordUi.confirmRemove"
+              ng-click="discordEdit()"
+              title="Paste a channel's webhook URL. Results are posted there as each session closes.">{{ prmDiscord.configured ? 'Change webhook' : 'Set webhook' }}</button>
+      <span class="rm-confirm" ng-if="discordUi.editing">
+        <input type="password" class="rm-login-input rm-discord-url" maxlength="300"
+               placeholder="https://discord.com/api/webhooks/..." ng-model="discordUi.url"
+               ng-keydown="$event.keyCode === 13 && discordUrlOk() && discordSaveUrl()">
+        <button class="rm-btn rm-btn-mini rm-btn-start" ng-disabled="!discordUrlOk()"
+                ng-click="discordSaveUrl()">Save</button>
+        <button class="rm-btn rm-btn-mini" ng-click="discordEditCancel()">Cancel</button>
+      </span>
+      <button class="rm-btn rm-btn-mini rm-btn-reset"
+              ng-if="prmDiscord.canEdit && prmDiscord.configured && !discordUi.editing && !discordUi.confirmRemove"
+              ng-click="discordAskRemove()" title="Stop posting to Discord">Remove</button>
+      <span class="rm-confirm" ng-if="discordUi.confirmRemove">
+        Stop posting to Discord?
+        <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="discordRemove()">Yes, remove it</button>
+        <button class="rm-btn rm-btn-mini" ng-click="discordCancelRemove()">Cancel</button>
+      </span>
+      <button class="rm-btn rm-btn-mini"
+              ng-if="prmDiscord.canEdit && prmDiscord.configured && !discordUi.editing && !discordUi.confirmRemove"
+              ng-click="discordTest()" title="Post a short message to check the webhook works">Send test</button>
+      <button class="rm-btn rm-btn-mini rm-btn-start" ng-if="prmDiscord.canRetry && prmDiscord.configured"
+              ng-click="discordRetry()" title="Send the post that failed again">Retry</button>
+      <span class="rm-maps-error" ng-if="prmDiscord.error">{{ prmDiscord.error }}</span>
+      <span class="rm-maps-error" ng-if="prmDiscord.last && !prmDiscord.last.ok">
+        The {{ prmDiscord.last.what }} did not post: {{ prmDiscord.last.error }}.
+      </span>
+      <span class="rm-layouts-hint" ng-if="prmDiscord.last && prmDiscord.last.ok">
+        Last post: {{ prmDiscord.last.what }}, {{ updateWhen(prmDiscord.last.at) }}.
+      </span>
+    </div>
+    <div class="rm-adminbar" ng-if="isAdmin && prmDiscord && prmDiscord.configured && prmDiscord.online !== false">
+      <span class="rm-adminbar-label">Post</span>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-start': discordOn('race')}"
+              ng-disabled="!prmDiscord.canEdit" ng-click="discordToggle('race')"
+              title="Every race, heat and feature">Races</button>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-start': discordOn('quali')}"
+              ng-disabled="!prmDiscord.canEdit" ng-click="discordToggle('quali')"
+              title="Qualifying on its own post. The race post always names the pole.">Qualifying</button>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-start': discordOn('derby')}"
+              ng-disabled="!prmDiscord.canEdit" ng-click="discordToggle('derby')">Derbies</button>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-start': discordOn('drag')}"
+              ng-disabled="!prmDiscord.canEdit" ng-click="discordToggle('drag')">Drag</button>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-start': discordOn('attach')}"
+              ng-disabled="!prmDiscord.canEdit" ng-click="discordToggle('attach')"
+              title="Attach the full results file to each post">Results file</button>
+      <span class="rm-layouts-hint">
+        Lit means posted. In Discord: Edit Channel, Integrations, Webhooks, Copy Webhook URL.
+      </span>
+    </div>
+    <!-- THE LEAGUE MANAGER LINK (server/RaceManager/prlm.lua). Only on a
+         server linked to a league, by the link file the league made in the
+         League Manager: a league that does not use it has no row. The key is
+         never sent here. -->
+    <div class="rm-adminbar rm-discord" ng-if="isAdmin && prmLeague">
+      <span class="rm-adminbar-label">League Manager</span>
+      <span class="rm-maps-error" ng-if="prmLeague.error">{{ prmLeague.error }}</span>
+      <span class="rm-layouts-hint" ng-if="!prmLeague.error">{{ prlmStatusText() }}</span>
+      <button class="rm-btn rm-btn-mini" ng-if="prmLeague.canTest && !prmLeague.testing"
+              ng-click="prlmTest()" title="Ask the League Manager which league this server is linked to">Test</button>
+      <button class="rm-btn rm-btn-mini rm-btn-start" ng-if="prmLeague.stalled"
+              ng-click="prlmRetry()" title="Send the results waiting on the server again">Retry</button>
+      <button class="rm-btn rm-btn-mini" ng-if="prmLeague.canTest && !prmLeague.loading"
+              ng-click="prlmTonight()"
+              title="Ask the League Manager for tonight's race, so results arrive with that race chosen">Load tonight's race</button>
+      <span class="rm-layouts-hint" ng-if="prmLeague.loading">Loading tonight's race…</span>
+      <span class="rm-layouts-hint" ng-if="prmLeague.tonight">
+        Tonight: {{ prlmTonightText() }}.
+        <button class="rm-btn rm-btn-mini" ng-if="prmLeague.canTest" ng-click="prlmTonightClear()"
+                title="Send results without a race chosen">Clear</button>
+      </span>
+      <span class="rm-layouts-hint" ng-if="prmLeague.checked && prmLeague.checked.ok">
+        Test: linked to {{ prmLeague.checked.league || 'the League Manager' }}.
+      </span>
+      <span class="rm-maps-error" ng-if="prmLeague.checked && !prmLeague.checked.ok">
+        Test failed: {{ prmLeague.checked.error }}.
+      </span>
+      <span class="rm-maps-error" ng-if="prmLeague.last && !prmLeague.last.ok">
+        The {{ prmLeague.last.what }} were not sent: {{ prmLeague.last.error }}.
+      </span>
+      <span class="rm-layouts-hint" ng-if="prmLeague.last && prmLeague.last.ok">
+        Last sent: {{ prmLeague.last.what }}, {{ updateWhen(prmLeague.last.at) }}.
+      </span>
+      <span class="rm-layouts-hint" ng-if="prmLeague.refused">
+        {{ prmLeague.refused }} file{{ prmLeague.refused === 1 ? '' : 's' }} the League Manager
+        refused {{ prmLeague.refused === 1 ? 'is' : 'are' }} in Data/prlm/refused: drop
+        {{ prmLeague.refused === 1 ? 'it' : 'them' }} into Smart Import.
+      </span>
+    </div>
+    <!-- SAVE RESULTS: where a closing session's results go. Both off as
+         shipped, so an admin chooses; Discord is its own row above. Admin tier
+         only, as Clear Results Cache is. No row on an older server, which
+         always saved both. -->
+    <div class="rm-adminbar" ng-if="isAdmin && resultsSave">
+      <span class="rm-adminbar-label">Save results</span>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-start': resultsSave.server}"
+              ng-disabled="!isFullAdmin()" ng-click="toggleResultsSave('server')"
+              title="Write a results file into the server's results folder as each race, derby and drag tournament closes">On the server</button>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-start': resultsSave.admins}"
+              ng-disabled="!isFullAdmin()" ng-click="toggleResultsSave('admins')"
+              title="Send a copy to every admin and moderator logged in, saved on their own PC (My Results opens it)">On admins' PCs</button>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-start': resultsSave.laps}" ng-if="resultsSave.laps !== undefined"
+              ng-disabled="!isFullAdmin()" ng-click="toggleResultsSave('laps')"
+              title="End a race's results file with every driver's laps and the lap chart. The Laps panel has them either way.">With every lap</button>
+      <span class="rm-layouts-hint">{{ resultsSaveText() }}</span>
+      <span class="rm-layouts-hint" ng-if="!isFullAdmin()">Changing this needs the admin password.</span>
+    </div>
+    <div class="rm-adminbar">
+      <span class="rm-adminbar-label">Results</span>
+      <!-- Two presses. The file this deletes is the only record a league has of
+           a race night once the session is over, and there is no undo. Admin
+           only for exactly that reason. -->
+      <button class="rm-btn rm-btn-reset rm-btn-mini" ng-if="isFullAdmin() && !resultsUi.confirmClear"
+              ng-click="askClearResults()"
+              title="Delete all saved result .txt files on the server">Clear Results Cache</button>
+      <span class="rm-confirm" ng-if="resultsUi.confirmClear">
+        Delete every saved results file on the server?
+        <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="clearResults()">Yes, clear them</button>
+        <button class="rm-btn rm-btn-mini" ng-click="cancelClearResults()">Cancel</button>
+      </span>
+      <!-- ONLY ON THE SERVER'S OWN MACHINE. The results are on the server's
+           disk and a headless server has no desktop to open a window on, so the
+           opening has to happen here. Clear Results Cache is the opposite shape
+           and has no such limit: it asks the server to delete its own files.
+           The path is shown either way, so this cannot be a dead button on a
+           build that will not open an absolute path. -->
+      <!-- YOUR OWN COPIES, and this one really does open. It is inside BeamNG's
+           user folder, which is the only kind of folder the game will open:
+           exploreFolder resolves through the virtual filesystem and refuses
+           anything outside it, which is why the server's copy can only be
+           reported as a path. -->
+      <button class="rm-btn rm-btn-mini" ng-if="!resultsUi.confirmClear && !resultsUi.confirmLocal"
+              ng-click="openLocalResults()"
+              title="Open your own copies of the results, saved on this PC when a session closes while Save results is on for admins' PCs. A race admin without server access still gets the file.">My Results</button>
+      <!-- YOUR PC, NOT THE SERVER, and that is why it is not admin-only. The
+           server's copy is the league's record and this never touches it, so a
+           race director can tidy their own folder after an evening without
+           being handed the admin password to do it.
+
+           Still two presses: the copies are the only file a director without
+           server access actually has, and there is no undo here either. -->
+      <button class="rm-btn rm-btn-reset rm-btn-mini" ng-if="!resultsUi.confirmClear && !resultsUi.confirmLocal"
+              ng-click="askClearLocal()"
+              title="Delete the copies of the results saved on THIS PC. The server's own files are untouched.">Clear My Results</button>
+      <span class="rm-confirm" ng-if="resultsUi.confirmLocal">
+        Delete your own copies on this PC? The server's files are untouched.
+        <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="clearLocalResults()">Yes, clear mine</button>
+        <button class="rm-btn rm-btn-mini" ng-click="cancelClearLocal()">Cancel</button>
+      </span>
+      <button class="rm-btn rm-btn-mini" ng-if="resultsPath && !resultsUi.confirmClear && !resultsUi.confirmLocal"
+              ng-click="openResults()"
+              title="Show the full path to the server's results folder, to paste into a file manager. BeamNG cannot open a folder outside its own files, so this reports the path rather than opening it.">Server Path</button>
+      <span class="rm-layouts-hint">
+        Clear Results Cache deletes the files saved on the server; Clear My
+        Results deletes only the copies on this PC.
+      </span>
+    </div>
+      </div>
+    </div>

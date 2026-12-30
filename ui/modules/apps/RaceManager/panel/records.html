@@ -1,0 +1,146 @@
+  <!-- ================= Lap records (everyone) ============================
+       The fastest lap each driver has set on each saved layout of this map,
+       kept by the server across restarts: the sessions' boards, and the
+       practice boards beside them. A menu panel, built only while it is open:
+       up to fifty rows of watched expressions on a driver's screen. -->
+  <div class="rm-records rm-pop" ng-if="menu.open === 'records' && menuShowing()">
+    <div ng-if="recordsUi.open">
+      <div class="rm-cup-views">
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': records.kind === 'session'}"
+                ng-click="recordsKind('session')"
+                title="Each driver's best lap in qualifying and races">Sessions</button>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-admin-tab-active': records.kind === 'practice'}"
+                ng-click="recordsKind('practice')"
+                title="Each driver's best lap in practice between sessions, auto practice included">Practice</button>
+      </div>
+      <div class="rm-mapvote-row">
+        <div class="rm-layout-dropdown" ng-class="{'rm-layout-dropdown-open': recordsUi.menu}">
+          <button type="button" class="rm-layout-trigger"
+                  ng-class="{'rm-layout-trigger-empty': !records.layout}"
+                  ng-disabled="!records.layouts.length" ng-click="recordsToggleMenu()">
+            <span class="rm-layout-trigger-label">{{ records.layout || 'No saved layout yet' }}</span>
+            <span class="rm-layout-caret">▾</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="recordsUi.menu">
+            <div class="rm-layout-option" ng-repeat="l in records.layouts track by $index"
+                 ng-class="{'rm-layout-option-active': l.name === records.layout}"
+                 ng-click="recordsPick(l)">
+              {{ l.name }}<span class="rm-maps-zip"> {{ l.count ? (l.count + (l.count === 1 ? ' driver' : ' drivers')) : 'no times yet' }}</span><span
+                ng-if="l.name === records.loaded"> (loaded)</span>
+            </div>
+          </div>
+        </div>
+        <span class="rm-layouts-hint">{{ records.mapLabel }}</span>
+      </div>
+      <div class="rm-maps-error" ng-if="records.error">{{ records.error }}</div>
+      <div class="rm-records-list" ng-if="records.laps.length">
+        <div class="rm-cup-strow" ng-repeat="l in records.laps track by $index">
+          <span class="rm-cup-stpos">{{ l.pos }}</span>
+          <span class="rm-cup-stname">{{ l.driver }}</span>
+          <span class="rm-records-time">{{ formatLap(l.time) }}</span>
+          <span class="rm-records-gap">{{ l.gap === null ? '' : '+' + l.gap.toFixed(3) }}</span>
+          <span class="rm-records-car" title="{{ recordsSetIn(l) }}">{{ l.car }}</span>
+          <span class="rm-records-date">{{ l.date }}</span>
+          <button class="rm-btn rm-btn-mini rm-cup-adjbtn"
+                  ng-if="isFullAdmin() && recordsUi.confirmRow !== l.driver"
+                  ng-click="recordsAskRemove(l)" title="Take this time off the board">✕</button>
+          <span class="rm-confirm" ng-if="recordsUi.confirmRow === l.driver">
+            Remove?
+            <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="recordsRemove(l)">Yes</button>
+            <button class="rm-btn rm-btn-mini" ng-click="recordsCancelRemove()">No</button>
+          </span>
+        </div>
+      </div>
+      <div class="rm-cup-hint" ng-if="!records.laps.length && !records.error && !recordsUi.waiting && records.kind === 'session'">
+        No times yet. Each driver's best lap from every qualifying and race
+        session on a saved layout goes on that layout's board.
+      </div>
+      <div class="rm-cup-hint" ng-if="!records.laps.length && !records.error && !recordsUi.waiting && records.kind === 'practice'">
+        No practice times yet. Each driver's best lap in practice on a saved
+        circuit goes on that layout's practice board, auto practice included.
+      </div>
+      <div class="rm-cup-hint" ng-if="records.total > records.laps.length">
+        The fastest {{ records.laps.length }} of {{ records.total }}.
+      </div>
+      <!-- Admin tier only: there is no undo. The file is the board, so a hand
+           edit on the server shows the next time it is opened. -->
+      <div class="rm-mapvote-row" ng-if="isFullAdmin() && records.laps.length">
+        <button class="rm-btn rm-btn-reset rm-btn-mini" ng-if="!recordsUi.confirmClear"
+                ng-click="recordsAskClear()"
+                title="Delete every time on this layout's board">Clear Board</button>
+        <span class="rm-confirm" ng-if="recordsUi.confirmClear">
+          Delete all {{ records.total }} {{ records.kind === 'practice' ? 'practice ' : '' }}times on {{ records.layout }}?
+          <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="recordsClear()">Yes, clear</button>
+          <button class="rm-btn rm-btn-mini" ng-click="recordsCancelClear()">Cancel</button>
+        </span>
+        <span class="rm-layouts-hint">Kept in Data/{{ records.file }} on the server.</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= Laps (everyone) ===================================
+       Every lap of the last few sessions, kept by the server: the lap chart,
+       what each driver's laps come to, and up to three drivers' laps side by
+       side. The chart is drawn by hand (lapsDraw), and the laps bind once. -->
+  <div class="rm-records rm-laps rm-pop" ng-if="menu.open === 'laps' && menuShowing()">
+    <div class="rm-mapvote-row" ng-if="laps.session">
+      <div class="rm-layout-dropdown" ng-class="{'rm-layout-dropdown-open': lapsUi.menu}">
+        <button type="button" class="rm-layout-trigger" ng-click="lapsToggleMenu()">
+          <span class="rm-layout-trigger-label">{{ lapsLabel(laps.session) }}</span>
+          <span class="rm-layout-caret">▾</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="lapsUi.menu">
+          <div class="rm-layout-option" ng-repeat="s in laps.sessions track by s.id"
+               ng-class="{'rm-layout-option-active': s.id === laps.session.id}"
+               ng-click="lapsPickSession(s)">{{ lapsLabel(s) }}</div>
+        </div>
+      </div>
+    </div>
+    <div class="rm-cup-hint" ng-if="!laps.session && !lapsUi.waiting">
+      No laps yet. Every lap of qualifying and of each race is listed here as it is driven.
+    </div>
+    <div class="rm-laps-chart" ng-show="laps.chart"></div>
+    <div class="rm-laps-key" ng-if="laps.chart">
+      <span>Place at the end of each lap.</span>
+      <span ng-if="laps.slowKey"><i class="rm-laps-key-slow"></i>Caution or flag</span>
+      <span ng-if="laps.pitKey"><i class="rm-laps-key-pit"></i>Pit lane</span>
+    </div>
+    <div class="rm-laps-table" ng-if="laps.session">
+      <div class="rm-cup-strow rm-cup-sthead">
+        <span class="rm-laps-pos"></span>
+        <span class="rm-cup-stname rm-laps-pickhint">Pick up to three</span>
+        <span class="rm-laps-num">Laps</span>
+        <span class="rm-laps-t">Best</span>
+        <span class="rm-laps-t" title="The average of the clean laps: timed, with no caution, pit lane, reset or skipped checkpoint on them, and not the first off the grid">Average</span>
+        <span class="rm-laps-t rm-laps-wide" title="How far a clean lap was from the average, on average. The smaller it is, the steadier the driver. Needs three clean laps.">Spread</span>
+        <span class="rm-laps-num rm-laps-wide" ng-if="!laps.quali" title="Pit stops made">Stops</span>
+      </div>
+      <div class="rm-cup-strow rm-laps-driver" ng-repeat="c in laps.cars track by c.k"
+           ng-class="{'rm-laps-driver-on': c.color}" ng-click="lapsPick(c.name)">
+        <span class="rm-laps-pos">{{ c.pos }}</span>
+        <span class="rm-laps-swatch" ng-style="{'background-color': c.color || ''}"></span>
+        <span class="rm-cup-stname">{{ c.name }}</span>
+        <span class="rm-laps-num">{{ c.laps }}</span>
+        <span class="rm-laps-t">{{ lapsMs(c.best) }}</span>
+        <span class="rm-laps-t">{{ lapsMs(c.avg) }}</span>
+        <span class="rm-laps-t rm-laps-wide">{{ c.spread ? '± ' + (c.spread / 1000).toFixed(3) : '-' }}</span>
+        <span class="rm-laps-num rm-laps-wide" ng-if="!laps.quali">{{ c.pits }}</span>
+      </div>
+    </div>
+    <div class="rm-laps-list" ng-if="laps.rows.length">
+      <div class="rm-laps-row rm-laps-row-head">
+        <span class="rm-laps-n">Lap</span>
+        <span class="rm-laps-cell" ng-repeat="c in laps.picked track by c.k">
+          <span class="rm-laps-swatch" ng-style="{'background-color': c.color}"></span> {{ c.name }}
+        </span>
+      </div>
+      <div class="rm-laps-row" ng-repeat="r in laps.rows track by r.key">
+        <span class="rm-laps-n">{{ ::r.n }}</span>
+        <span class="rm-laps-cell" ng-repeat="c in ::r.cells track by $index">
+          <span class="rm-laps-place" ng-if="::c.place">{{ ::c.place }}</span>
+          <span class="rm-laps-time" ng-class="::{'rm-laps-best': c.best}">{{ ::c.time }}</span>
+          <span class="rm-laps-note">{{ ::(c.best ? 'best' + (c.note ? ', ' : '') : '') + c.note }}</span>
+        </span>
+      </div>
+    </div>
+  </div>

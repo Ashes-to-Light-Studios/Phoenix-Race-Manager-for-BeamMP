@@ -99,18 +99,14 @@ function M.awardLaps(rec, laps, reason, note)
   rec.resetTail = nil
 end
 
--- CREDIT `laps` to one car, once it is at the tail: its lap counter. The client
--- is told the lap it now owns (RM_LapCredit): RM_onProgress drops telemetry
--- whose lap disagrees with the server's. Its checkpoint telemetry is KEPT: the
--- car has not moved, and with the laps added it is the race distance of the
--- place it took. Cleared, it read as a car at the line, and the next owed car
--- behind it was out of position until its next report.
+-- CREDIT `laps` to one car, once it is at the tail, and tell its client the lap it
+-- now owns (RM_LapCredit): RM_onProgress drops telemetry whose lap disagrees. Its
+-- checkpoint telemetry is KEPT: cleared, it reads as a car at the line, and the
+-- next owed car behind it is out of position until its next report.
 --
--- A car credited INSIDE ITS OWN CROSSING is still inside RM_onLap. That
--- crossing advances its lap from the credited one and tells the client then
--- (race.crossing): told here, the client would own a lap one short of the
--- server's, and every report after it would be dropped. Credits run off the
--- push now, not the crossing, so this is a guard rather than the common path.
+-- A car credited INSIDE ITS OWN CROSSING is still inside RM_onLap, which advances
+-- its lap and tells the client then (race.crossing). Told here, the client would
+-- own a lap one short of the server's and every report after it would be dropped.
 function M.creditLaps(rec, laps, reason)
   if race.lapsMoved then race.lapsMoved(rec, laps) end
   rec.currentLap      = (rec.currentLap or 0) + laps
@@ -191,21 +187,18 @@ function M.awardLapsBack(why)
   return given
 end
 
--- WHERE OWED LAPS ARE TAKEN: behind every car ahead of it on the frozen board,
--- on the road, counting the laps owed. Held there a second, CONFIRM (reports
--- are a third of a second apart, and two cars side by side swap places in them)
--- and the laps are credited: its race distance is then the place the board
--- gives it, so the green changes nothing. Until then `tailBehind` names the car
--- it must drop behind, the lowest on the board of those it is still not behind,
--- for its own HUD and the board's OUT OF POSITION.
+-- WHERE OWED LAPS ARE TAKEN: behind every car ahead of it on the frozen board, on
+-- the road, counting the laps owed. Held there CONFIRM (two cars side by side swap
+-- places in the reports), the laps are credited: its race distance is then the
+-- place the board gives it, so the green changes nothing. Until then `tailBehind`
+-- names the lowest car on the board it must still drop behind.
 --
--- Cars owing laps themselves are not counted: their road place is not their
--- board place yet. Lapped cars left a lap down (the free pass) are behind on
--- the board, so not counted either: a lead-lap car is ahead of them anyway.
+-- Cars owing laps themselves are not counted: their road place is not their board
+-- place yet.
 --
 -- `final` is the green, with no more waiting: behind them now, the laps are
--- credited, with no margin; still not, they are NOT. The car is then scored
--- where its own laps put it, the only place the board can be right about it.
+-- credited, with no margin; still not, they are NOT, and the car is scored where
+-- its own laps put it.
 function M.checkTail(final)
   if not race.caution then return end
   local MARGIN, CONFIRM = final and 0 or 2.0, 1.0
@@ -241,26 +234,20 @@ function M.checkTail(final)
   end
 end
 
--- PITTED UNDER CAUTION: being in the pits while the order is frozen gives the
--- car's place up, and it RESTARTS WHERE IT REJOINS THE FIELD: behind every car
--- of its lap that went by while it was in there, ahead of those that had not
--- reached it, as a car coming out of the pits does under any caution. Without
--- this the frozen board kept the car in its place, every car that drove by it
--- in the pits was reported as passing under caution and told to give the place
--- back, and it rejoined where it had stopped.
+-- PITTED UNDER CAUTION: a car in the pits while the order is frozen RESTARTS WHERE
+-- IT REJOINS THE FIELD: behind every car of its lap that went by while it was in
+-- there, ahead of those that had not reached it. Kept in its place, every car that
+-- drove by it would be told to give the place back.
 --
 -- IN THE PITS is from the pit entry gate to the pit exit gate, a drive through
--- included: rec.pitLane, off the car's own progress reports, true or false on a
--- layout with both gates (M.checkPitLane). With no such gates, or a client
--- too old to say, it is nil: from a stop in a stall to the next gate cleared.
+-- included: rec.pitLane, off the car's own progress reports (M.checkPitLane). With
+-- no such gates, or a client too old to say, it is nil: from a stop in a stall to
+-- the next gate cleared.
 --
--- Until it rejoins it is out of the pass watch, both ways: a car
--- going by a car in the pits passes nobody. Passes on it still owed are not
--- owed any more; its own are moot. It REJOINS as it leaves the pits, or a gate
--- later when who went by cannot be told yet (M.pitPlaceKnown), or at the
--- green if that comes first. A car
--- still racing back to the line (its place not locked) has nothing to give up:
--- its place locks where it crosses.
+-- Until it rejoins it is out of the pass watch, both ways, and what is still owed
+-- either way is dropped. It REJOINS as it leaves the pits, or a gate later when who
+-- went by cannot be told yet (M.pitPlaceKnown), or at the green. A car still racing
+-- back to the line has nothing to give up: its place locks where it crosses.
 function M.pitted(rec)
   if not race.caution or not rec.cautionPos or race.sessionKind ~= 'race' then return end
   -- Two stalls on one visit is one stop.
@@ -395,18 +382,15 @@ function M.checkPitRejoin(final)
   end
 end
 
--- ITS PLACE: directly behind the lowest car on the board, of its own lap, that
--- is ahead of it on the road, or was ahead of it on the board and is not in the
--- pits itself: a pit lane shorter than the track must not gain a place. At the
--- head of its lap if there is none. Cars a lap
--- apart are never compared (the board orders laps first), and cars still in the
--- pits are no guide: their road place is not their board place. Every caution
--- place is numbered again in the new order.
+-- ITS PLACE: directly behind the lowest car on the board, of its own lap, that is
+-- ahead of it on the road, or was ahead of it on the board and is not in the pits
+-- itself (a pit lane shorter than the track must not gain a place). At the head of
+-- its lap if there is none. Cars still in the pits are no guide: their road place
+-- is not their board place.
 --
--- `final` is the green: from the road alone, distances and all. The board goes
--- back to the road next, so a place kept from before the stop would only be a
--- pass its driver has no time left to give back. A car owed laps keeps its
--- board place even so: M.checkTail settles it.
+-- `final` is the green: from the road alone. The board goes back to the road next,
+-- so a place kept from before the stop would be a pass with no time left to give
+-- back. A car owed laps keeps its board place even so: M.checkTail settles it.
 function M.pitRejoinSlot(rec, final)
   local low = rec.pitFrom and rec.pitFrom.low or {}
   rec.pitRejoin, rec.pitFrom = nil, nil
@@ -625,28 +609,19 @@ function M.routeAt(rec, geo)
   return progress.lapsDone(rec) * geo.total + geo.cum[c] + into
 end
 
--- THE SAFETY CAR (cautionSpeedLeader). Only the leader is held to the caution
--- speed at first; every other locked car is held once it has caught the pack,
--- so the field closes up behind the leader. rec.inPack goes out on the row and
--- each client holds its own car on it.
---   * THE FRONT CAR PACES: the locked lead-lap car furthest round. That is the
---     frozen leader until it pits or spins and is driven past; then it is the
---     car that went by, so a stop under yellow never lets the field run free.
---   * ROUND THE ROAD from there: a car within cautionCatchGap metres of the
---     pack car ahead of it joins, and leaves at three times that (a pit stop,
---     a spin), so it can drive up again. The first car that has not caught up
---     ends the pack: the cars behind it follow it up the road, not held short
---     of it while it closes.
--- Judged on the last progress reports, a third of a second old: a car arriving
--- fast is held a few metres late, and the limiter only cuts the throttle.
--- With no route to measure (an unsaved one) every locked car is held, as with
--- the switch off.
--- LEADER ONLY (cautionLeaderOnly): the front car, picked the same way, is the
--- only car ever held; there is no pack to join. Needs no route: without one
--- the front car is the frozen leader.
--- ON THE PACE LAP, Leader only holds the pace leader (paceLeader) alone. The
--- safety car without it holds the whole field there, as the switch off does:
--- the field starts nose to tail, so there is nothing to catch up.
+-- THE SAFETY CAR (cautionSpeedLeader). Only the leader is held to the caution speed
+-- at first; every other locked car is held once it has caught the pack. rec.inPack
+-- goes out on the row and each client holds its own car on it.
+--   * THE FRONT CAR PACES: the locked lead-lap car furthest round, not the frozen
+--     leader, or its stop under yellow would let the field run free.
+--   * ROUND THE ROAD from there: a car within cautionCatchGap metres of the pack
+--     car ahead of it joins, and leaves at three times that. The first car that
+--     has not caught up ends the pack.
+-- With no route to measure every locked car is held, as with the switch off.
+-- LEADER ONLY (cautionLeaderOnly): the front car is the only car ever held. With
+-- no route it is the frozen leader.
+-- ON THE PACE LAP, Leader only holds the pace leader (paceLeader) alone. The safety
+-- car without it holds the whole field: it starts nose to tail.
 function M.packWatch()
   if race.pacing then
     race.packNoRoute = nil
@@ -744,26 +719,17 @@ function M.gateStamp(rec)
   return onLap and onLap[rec.cpCleared or 0] or race.time
 end
 
--- THE PASS WATCH. Under a caution the board holds the frozen order whatever
--- happens on the road, so a pass gains nothing while the yellow is out -- but
--- the green thaws the board back to the road, and a place taken under yellow
--- and never given back is kept from then on. So every car locked behind
--- another is compared with it AT THE GATES:
---   * through a gate PASS_LEAD seconds or more before it is a PASS: the driver
---     is told to give it back and race control is told who and whom.
---   * the other car through a gate that far ahead again is the place GIVEN
---     BACK, and both are told.
--- NEVER BY THE DISTANCE TO THE NEXT GATE: it is a straight line, and on a leg
--- that bends away from its gate the car behind reads closer. A pack running
--- nose to tail through such bends logged every car passing every other and
--- giving it back, several times a lap. The lead is timed from the crossing
--- stamps, so the push cadence does not shorten it; under it, two cars side by
--- side through a gate, a ping apart, are no pass.
--- Cars a lap or more down are compared by race distance like everybody, so a
--- lead-lap car going by a backmarker on the road is no pass. A car still OWED
--- laps (the free pass, or laps back) is left out: it is dropping to the tail,
--- and M.checkTail watches it instead. Once credited it is at the tail, its
--- race distance is its place, and a pass from there is a pass like any other.
+-- THE PASS WATCH. The board holds the frozen order, but the green thaws it back to
+-- the road, so a place taken under yellow and never given back would be kept. Every
+-- car locked behind another is compared with it AT THE GATES:
+--   * through a gate PASS_LEAD seconds or more before it is a PASS: the driver is
+--     told to give it back and race control is told who and whom.
+--   * the other car through a gate that far ahead again is the place GIVEN BACK.
+-- NEVER BY THE DISTANCE TO THE NEXT GATE: it is a straight line, and on a leg that
+-- bends away from its gate the car behind reads closer. The lead is timed from the
+-- crossing stamps, so the push cadence does not shorten it.
+-- By race distance, so going by a backmarker is no pass. A car still OWED laps is
+-- left out: it is dropping to the tail, and M.checkTail watches it instead.
 --
 -- `final` is the green: the cars in the pits have just been placed.
 function M.checkPasses(final)
@@ -1123,10 +1089,9 @@ local function installHandlers()
     race.cautionCalledOn = lead and lead.currentLap or nil
     race.restartPending = false
     race.cautionLucky   = nil
-    -- CALLED UNDER A RED, THE RED STAYS. It used to be overwritten with the
-    -- yellow, which lifted the red without a word: the clock ran again and a
-    -- stopped field was told to race back. Lifting the red (RM_onSetFlag) is what
-    -- puts the field under this caution.
+    -- CALLED UNDER A RED, THE RED STAYS: a yellow over it would start the clock and
+    -- tell a stopped field to race back. Lifting the red (RM_onSetFlag) is what puts
+    -- the field under this caution.
     local underRed = race.flag == 'red'
     if not underRed then race.flag = 'yellow' end
     race.cautionLap     = nil

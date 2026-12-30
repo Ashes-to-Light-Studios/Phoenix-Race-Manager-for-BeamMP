@@ -1,0 +1,193 @@
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('caution')">
+        <span class="rm-fold-caret">{{ foldOpen('caution') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Cautions and flags</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('caution')">{{ foldSummary('caution') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('caution')">
+    <!-- THE FREE PASS. Not idle-locked, unlike the pace lap above it: this one
+         changes nothing until a yellow is actually called, and a marshal
+         deciding mid-race that an incident does or does not deserve one is
+         making exactly the call the switch is for. -->
+    <span class="rm-setting" title="Under a caution, the first car a lap down takes its lap back and restarts at the tail of the lead lap.">
+      <label>Free pass</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': luckyDog}"
+              ng-click="toggleLuckyDog()"
+              ng-disabled="!isAdmin">
+        {{ luckyDog ? '&#10003; Enabled' : 'Disabled' }}
+      </button>
+      <span class="rm-setting-val" ng-if="luckyDog &amp;&amp; !lapsBack">
+        Lucky dog &middot; one car per caution, the highest placed a lap down
+      </span>
+      <span class="rm-setting-val" ng-if="lapsBack">
+        Covered by Laps back while that is on
+      </span>
+    </span>
+    <!-- LAPS BACK. The free pass for the whole field: every lapped car takes
+         ALL its laps back. Not idle-locked, for the same reason as the free
+         pass. With both on, laps back is the one that runs. -->
+    <span class="rm-setting" title="Under a caution, every lapped car takes all its laps back and restarts at the tail of the lead lap.">
+      <label>Laps back</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': lapsBack}"
+              ng-click="toggleLapsBack()"
+              ng-disabled="!isAdmin">
+        {{ lapsBack ? '&#10003; Enabled' : 'Disabled' }}
+      </button>
+      <span class="rm-setting-val" ng-if="lapsBack">
+        Every lapped car, every caution &middot; restarts at the tail of the lead lap
+      </span>
+    </span>
+    <!-- BLUE FLAGS. Not idle-locked: they score nothing, and a field that finds
+         them in the way mid-race is exactly when an admin reaches for this. -->
+    <span class="rm-setting" title="Show a car about to be lapped the blue flag when a car a lap up is close behind it.">
+      <label>Blue flags</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': blueFlags}"
+              ng-click="toggleBlueFlags()"
+              ng-disabled="!isAdmin">
+        {{ blueFlags ? '&#10003; Enabled' : 'Disabled' }}
+      </button>
+      <span class="rm-setting-val" ng-if="blueFlags">
+        A car about to be lapped is told to let the faster car by
+      </span>
+      <span class="rm-setting-val" ng-if="!blueFlags">
+        Nobody is shown a blue flag
+      </span>
+    </span>
+    <!-- THE CAUTION RULE. Racing back to the line is the default; a league that
+         freezes the field where it stands picks the other. Locked while a
+         caution is out (the server refuses it too): half a field locked one
+         way and half the other is no order at all. -->
+    <span class="rm-setting" title="How a caution freezes the running order.">
+      <label>Caution</label>
+      <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('cautionMode')}">
+        <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('cautionMode')" ng-disabled="!isAdmin || caution || cautionPending">
+          <span class="rm-layout-trigger-label">{{ choiceWord('cautionMode', cautionMode) }}</span>
+          <span class="rm-layout-caret">&#9662;</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="choiceOpen('cautionMode')">
+          <div class="rm-layout-option" ng-repeat="o in choices.cautionMode" title="{{ o.tip }}"
+               ng-class="{'rm-layout-option-active': o.v === cautionMode}"
+               ng-click="closeChoice(); setCautionMode(o.v)">{{ o.t }}</div>
+        </div>
+      </div>
+      <span class="rm-setting-val" ng-if="!caution &amp;&amp; !cautionPending">
+        Passes under yellow never count, and the driver and race control are told
+      </span>
+      <span class="rm-setting-warn" ng-if="caution || cautionPending">
+        Fixed until the restart: this caution runs under the rule it was called under.
+      </span>
+    </span>
+    <!-- NO FINISH UNDER CAUTION. Not locked: it changes nothing until the
+         leader completes a lap under caution near the end. -->
+    <span class="rm-setting" title="A lap the leader completes under caution within the last this-many laps does not count: the race goes a lap further for each, so it never ends under caution. 0 turns it off.">
+      <label>No caution finish</label>
+      <span>last</span>
+      <input type="number" class="rm-width-num" min="0" max="50" step="1" ng-model="settingsUi.cautionLastLaps"
+             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+             ng-change="applyCautionLastLaps()"
+             ng-disabled="!isAdmin || gwcAttempts > 0">
+      <span>laps</span>
+      <span class="rm-setting-val" ng-if="gwcAttempts > 0">
+        Green-white-checkered is on and replaces this
+      </span>
+      <span class="rm-setting-val" ng-if="!(gwcAttempts > 0) &amp;&amp; cautionLastLaps > 0">
+        Caution laps in the last {{ cautionLastLaps }} do not count: the race goes a lap further for each
+      </span>
+      <span class="rm-setting-val" ng-if="!(gwcAttempts > 0) &amp;&amp; !(cautionLastLaps > 0)">
+        Off: every caution lap counts, so a race can end under yellow
+      </span>
+    </span>
+    <!-- GREEN-WHITE-CHECKERED. Not locked, like the rule above it replaces. -->
+    <span class="rm-setting" title="A race that would end under caution goes on: after the restart, one green lap, the white flag, then the checkered. A caution before the white is another attempt; after the last attempt the race can end under caution. 0 turns it off.">
+      <label>Green-white-checkered</label>
+      <input type="number" class="rm-width-num" min="0" max="10" step="1" ng-model="settingsUi.gwcAttempts"
+             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+             ng-change="applyGwcAttempts()"
+             ng-disabled="!isAdmin">
+      <span>attempts</span>
+      <span class="rm-setting-val" ng-if="gwcAttempts > 0">
+        Up to {{ gwcAttempts }} restart{{ gwcAttempts === 1 ? '' : 's' }} for a green finish, then it can end under caution<span ng-if="gwcTried">. Used this race: {{ gwcTried }}</span>
+      </span>
+      <span class="rm-setting-val" ng-if="!(gwcAttempts > 0)">
+        Off
+      </span>
+    </span>
+    <!-- THE CAUTION SPEED. Typed in this admin's units (BeamNG's Units option);
+         every driver sees it in theirs. Not locked, a caution included: it
+         scores nothing. -->
+    <span class="rm-setting" title="The speed the pace lap and a caution hold the field to. Each driver sees it in their own units.">
+      <label>Caution speed</label>
+      <input type="number" class="rm-width-num" min="10" max="200" step="1" ng-model="settingsUi.cautionSpeed"
+             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+             ng-change="applyCautionSpeed()"
+             ng-disabled="!isAdmin">
+      <span>{{ cautionSpeedUnit() === 'kmh' ? 'KM/H' : 'MPH' }}</span>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': cautionSpeed.warn}"
+              ng-click="toggleCautionSpeedWarn()"
+              ng-disabled="!isAdmin"
+              title="Tell a driver over it to slow down: on the pace lap, and under a caution once their place has locked.">
+        {{ cautionSpeed.warn ? '&#10003; Warn' : 'No warning' }}
+      </button>
+      <span class="rm-setting-val" ng-if="cautionSpeed.warn">
+        {{ mySpeedText }} &middot; SLOW DOWN over it, on the pace lap and once a car's caution place locks
+      </span>
+      <span class="rm-setting-val" ng-if="!cautionSpeed.warn">
+        {{ mySpeedText }} on the pace lap &middot; no SLOW DOWN warning
+      </span>
+    </span>
+    <!-- THE CAUTION SPEED LIMITER: each car's own (BeamNG's vehicle
+         controller), switched on by its driver's game wherever the warning
+         holds it. Only with the warning on. -->
+    <span class="rm-setting" title="Hold every car at the caution speed with its own speed limiter, wherever it is warned: the pace lap, and a caution once its place locks.">
+      <label>Caution limiter</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': cautionSpeed.limiter &amp;&amp; cautionSpeed.warn}"
+              ng-click="toggleCautionSpeedLimiter()"
+              ng-disabled="!isAdmin || !cautionSpeed.warn"
+              title="The limiter cuts the throttle at the caution speed. It never brakes, so a car going faster coasts down to it.">
+        {{ cautionSpeed.limiter ? '&#10003; Limiter' : 'Warning only' }}
+      </button>
+      <span class="rm-setting-val" ng-if="!cautionSpeed.warn">Needs the warning on</span>
+      <span class="rm-setting-val" ng-if="cautionSpeed.warn &amp;&amp; cautionSpeed.limiter">
+        Cars are held at {{ mySpeedText }}: the throttle is cut there
+      </span>
+      <span class="rm-setting-val" ng-if="cautionSpeed.warn &amp;&amp; !cautionSpeed.limiter">
+        Told to slow down, not slowed
+      </span>
+    </span>
+    <!-- WHO A CAUTION HOLDS: every car once its place locks, the safety car
+         (the leader, then each car as it catches the car ahead: the server's
+         pack), or the leader alone, the rest free to close up. Needs the
+         warning on. -->
+    <span class="rm-setting" title="Who a caution holds to the caution speed. Whole field: every car once its place locks. Safety car: the leader first, then each car as it catches the car ahead. Leader only: the leader alone, every other car free to close up, on the pace lap too.">
+      <label>Caution holds</label>
+      <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('cautionHold')}">
+        <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('cautionHold')"
+                ng-disabled="!isAdmin || !cautionSpeed.warn">
+          <span class="rm-layout-trigger-label">{{ choiceWord('cautionHold', cautionHold()) }}</span>
+          <span class="rm-layout-caret">&#9662;</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="choiceOpen('cautionHold')">
+          <div class="rm-layout-option" ng-repeat="o in choices.cautionHold" title="{{ o.tip }}"
+               ng-class="{'rm-layout-option-active': o.v === cautionHold()}"
+               ng-click="closeChoice(); setCautionHold(o.v)">{{ o.t }}</div>
+        </div>
+      </div>
+      <span class="rm-setting-val" ng-if="!cautionSpeed.warn">Needs the warning on</span>
+      <span class="rm-setting-val" ng-if="cautionSpeed.warn &amp;&amp; cautionSpeed.leader &amp;&amp; cautionSpeed.only">
+        Only the leader is held, on the pace lap too; every other car closes up freely, no overtaking
+      </span>
+      <span class="rm-setting-val" ng-if="cautionSpeed.warn &amp;&amp; cautionSpeed.leader &amp;&amp; !cautionSpeed.only">
+        The leader is held first; each car once it is within
+        <input type="number" class="rm-width-num" min="10" max="200" step="1" ng-model="settingsUi.cautionCatchGap"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyCautionCatchGap()"
+               ng-disabled="!isAdmin"
+               title="How close behind the car ahead counts as caught up, along the track. A car that drops three times this far back is let go to close up again.">
+        m of the car ahead
+      </span>
+      <span class="rm-setting-val" ng-if="cautionSpeed.warn &amp;&amp; !cautionSpeed.leader">
+        Every car is held once its place locks
+      </span>
+    </span>
+      </div>
+    </div>

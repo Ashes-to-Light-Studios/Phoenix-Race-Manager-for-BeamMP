@@ -1,29 +1,21 @@
--- PhoenixRM: DISCORD, an optional add-on that posts results to a channel
--- through a webhook.
+-- PhoenixRM: DISCORD, an optional add-on that posts results to a channel through a
+-- webhook (docs/ARCHITECTURE.md). Nothing depends on it: without this file, or with
+-- onlineFeatures off or no webhook set, nothing starts a process or touches the
+-- network.
 --
--- OFF UNTIL onlineFeatures IS ON (config.json, or Online features on the Admin
--- tab; see M.online), and then until a webhook is set, from the Admin tab or in Data/discord.json.
--- Until both, nothing here starts a process or touches the network. Deleting
--- this file turns it off as well: main.lua loads it with pcall and nothing
--- else depends on it.
+-- THE WEBHOOK URL IS A SECRET: whoever holds it can post to the channel. It is never
+-- sent to a client and never printed; the panel sees the last digits of its id. Only
+-- a URL that passes checkWebhook is stored, so nothing an admin types reaches a
+-- shell, and curl reads it from a config file: any user on a Linux host can read a
+-- command line.
 --
--- NOTHING GLOBAL AT FILE SCOPE. BeamMP runs every .lua in the plugin folder on
--- its own too, so the RM_Discord* handlers are installed by init().
+-- A post is BUILT when the session ends, so it is a snapshot, and SENT from the tick,
+-- one at a time, by curl in a process of its own that leaves a .done file.
 --
--- THE WEBHOOK URL IS A SECRET: whoever holds it can post to the channel. It is
--- never sent to a client and never printed; the panel sees the last digits of
--- the webhook id. Only a URL that passes checkWebhook is stored, so nothing an
--- admin types reaches a shell, and curl reads it from a config file rather than
--- its command line, where any user on a Linux host could read it.
+-- A RACE'S POST IS EDITED when its results become final or are ruled on afterwards
+-- (review.lua): `data.post` keeps which message it became.
 --
--- BeamMP has no HTTP client, so a post is curl in a process of its own that
--- leaves a .done file, polled once a second (update.lua downloads the same
--- way). A post is BUILT when the session ends, so it is a snapshot, and SENT
--- from the tick, one at a time.
---
--- A RACE'S POST IS EDITED when its results become final or race control rules on
--- them afterwards (review.lua): `data.post`, one table per race, keeps which
--- message it became. A webhook may edit its own messages and no others.
+-- NOTHING GLOBAL AT FILE SCOPE: the RM_Discord* handlers come from init().
 
 local M = {}
 local host

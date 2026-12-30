@@ -12,7 +12,7 @@ The BeamMP server has no physics access, so the mod is split in three:
 | Server plugin | `server/RaceManager/main.lua` | BeamMP server (Lua 5.3, `MP.*` API) | Authoritative race state machine: grid, countdown, one shared clock, finish timestamps, broadcasts the driver table |
 | Mod entry point | `scripts/raceManager/modScript.lua` | In-game (runs at mod mount) | Loads the client bridge - BeamNG **never** auto-loads GE extensions shipped in a mod zip |
 | Client bridge | `lua/ge/extensions/raceManager.lua` | In-game GE Lua (LuaJIT / 5.1) | Waypoint editor, local finish-line detection (the server has no physics), the drag christmas tree and its reaction timing, relays server broadcasts to the UI. The rest is in [files beside it](#modules-inside-the-client) |
-| UI app | `ui/modules/apps/RaceManager/` | In-game UI (Angular) | Race controls, live driver table, waypoint editor panel |
+| UI app | `ui/modules/apps/RaceManager/` | In-game UI (Angular) | Race controls, live driver table, waypoint editor panel. Its source is in [parts](#parts-of-the-panel) |
 | Lights app | `ui/modules/apps/RaceManagerLights/` | In-game UI (Angular, no bindings) | Start lights, flags and the drag tree in a box of their own. Draws the one light `raceManager/lights.lua` pushes on change, which also plays the start sounds. The lift meter is the one thing pushed faster, up to ten times a second while a lift is served |
 | Radar app | `ui/modules/apps/RaceManagerRadar/` | In-game UI (Angular, no bindings) | The cars around this driver's car, in its frame, with outline-to-outline gaps. `raceManager/radar.lua` scans four times a second alone and pushes twenty times a second only while a car is in range |
 | Tire Wear app | `ui/modules/apps/RaceManagerTires/` | In-game UI (Angular, no bindings) | This driver's tires from above: the tread and heat of each zone, grip and the next stop's set, and the figures behind them on request ([TIRE_MODEL.md](TIRE_MODEL.md)). Draws the `RaceManagerTires` push from `raceManager/tires.lua`, twice a second from the car's own extension (`lua/vehicle/extensions/raceManager/tireWear.lua`, its math in `tireThermals.lua`), loaded into this driver's car while tire wear, warm-up or brake cooling is on; asks for one with `tiresResend` as it mounts |
@@ -135,7 +135,7 @@ there costs the history and never a lap or a result. It keeps the laps by the
 driver's record, so they follow a driver who comes back on another id. The panel
 polls: `RM_LapsRequest` says which session it shows and how many of its laps it
 holds, and `RM_Laps` carries the rest, 1,000 at a time, or no answer at all when
-nothing changed. A lap's marks are bits, in both `laps.lua` and `app.js`, and
+nothing changed. A lap's marks are bits, in both `laps.lua` and `panel/laps.js`, and
 `tests/laps_test.lua` fails if they differ. A race's finishing order is taken as it
 closes, and again (`places`) after a late ruling (`review.lua`), which moves the
 order and never a lap.
@@ -434,3 +434,32 @@ never past that check.
 `tests/client_modules_test.lua` fails if a module is not handed something its
 `init()` reads, defines a global, or has a function over LuaJIT's 60 captured
 locals.
+
+## Parts of the panel
+
+The game loads one script and one template for a HUD app, so the panel ships as
+one `app.js` and one `app.html`. In the repo those two are outlines: each
+`@include panel/<part>` line stands for that file, and `tools/deploy.py` puts the
+text in its place as it builds the client zip. Nothing is wrapped or renamed on the
+way. The script's parts are slices of one controller function, so they share its
+variables and run in the order `app.js` names them; the styles cascade in the order
+`app.html` names them. The tests read the joined files (`tests/lib/ui.lua`,
+`tests/lib/panel.js`), and `tests/wiring_test.lua` fails if a part is left out.
+
+A topic has the same name in each language where it has a file of its own
+(`cup.js`, `cup.html`, `cup.css`). The ones a name does not explain:
+
+| Parts | What |
+|---|---|
+| `state.js`, `update.js` | What the server's state is before it arrives, and reading `RaceManagerUpdate` into it |
+| `names.js` | Display names, the panel's build stamp |
+| `board.js`, `gaps.js`, `boards.html` | The live tables: who is where, and the time between them |
+| `notices.js`, `banners.html` | The notice queue and the flag band; also the login's answer and the lists as they arrive |
+| `session.js`, `racecontrol.html` | Logging in, the session buttons, the ready check; race control's strips |
+| `penalties.js`, `caution.js`, `racestart.js`, `pits.js`, `hits.js`, `length.js` | The Race tab's rules, in `race_*.html`. `length.js` also has its folding groups |
+| `review.js` | Rulings after the race and drivers' reports |
+| `derbydrag.js`, `derby.js`, `arena.js`, `drag.js` | What the panel holds for a derby and a drag event, the derby's broadcasts, its arena editor, the drag ladder |
+| `gates.js`, `editor.js`, `track*.html` | The track editor: the gate list, and its buttons |
+| `preview.js` | The layout drawing, and Record Map |
+| `online.js`, `admin_online.html` | Updates, Discord, the League Manager |
+| `hud.js` | The panel's size, fading, folding away; also `loadPref` and `savePref` |

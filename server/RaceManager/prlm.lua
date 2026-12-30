@@ -1,41 +1,24 @@
--- PhoenixRM: THE LEAGUE MANAGER LINK, an optional add-on that hands each
--- session's results to the league's Phoenix Racing League Manager (PRLM,
--- phoenixrlm.com) as prm-results/1 JSON (docs/plans/PRLM-LINK.md).
+-- PhoenixRM: THE LEAGUE MANAGER LINK, an optional add-on that hands each session's
+-- results to the league's Phoenix Racing League Manager as prm-results/1 JSON
+-- (docs/plans/PRLM-LINK.md).
 --
--- PER LEAGUE, AND INVISIBLE UNTIL LINKED. A league that runs on PRLM makes a
--- link file there (League Setup, BeamMP Race Manager) and puts it on the
--- server as Data/prlm.json. Without that file nothing here writes a file,
--- sends an event, shows a row or touches the network: a league that does not
--- use PRLM sees no trace of it. Deleting the file unlinks the server; revoking
--- the key in PRLM does too.
+-- INVISIBLE UNTIL LINKED: without Data/prlm.json (a link file the league makes)
+-- nothing here writes a file, sends an event, shows a row or touches the network.
 --
--- A LINKED SERVER, as each race, heat, feature, derby and drag tournament
--- closes:
---   1. builds the session as prm-results/1 JSON;
---   2. writes it beside the text results, when those are saved on the server;
---   3. sends it to the admins' PCs with the text copy, and always while the
---      server cannot send it itself: the feed's League Manager page sends it
---      from there, which is the way for a rented server;
---   4. when onlineFeatures is on, sends it to PRLM itself, from an outbox on
---      disk, so a restart or PRLM being down for an evening loses nothing.
--- PRLM files it in the league's review inbox. Nothing is scored until staff
--- press Save there, or the league turned on auto-save.
+-- As each session closes: the JSON is written beside the text results, sent to the
+-- admins' PCs (whose feed page can send it on, the only way there for a rented
+-- server) and, with onlineFeatures on, sent from an outbox on disk by hosttools.lua.
 --
--- EVERY SEND IS A NEW ENTRY in that inbox: nothing replaces the last one. So a
--- race whose results are provisional waits in prlm/held until they are final
--- (review.lua), and one ruled on after that goes once more, named as corrected,
--- a while after the last ruling. The admins' PCs get no .json before then
--- either: the feed's page can send a new file by itself.
+-- EVERY SEND IS A NEW ENTRY in the league's inbox: nothing replaces the last one. So
+-- a race whose results are provisional waits in prlm/held until they are final
+-- (review.lua), and one ruled on after that goes once more, named as corrected. The
+-- admins' PCs get no .json before then either: the feed's page sends by itself.
 --
--- NOTHING GLOBAL AT FILE SCOPE: BeamMP runs every .lua in the plugin folder on
--- its own too, so the RM_Prlm* handlers are installed by init().
+-- THE KEY IS A SECRET, under discord.lua's rules for the webhook: never sent to a
+-- client, never printed (the panel sees its last four characters), only a key of the
+-- shape the league makes is used, and it never goes on a command line.
 --
--- THE KEY IS A SECRET, under discord.lua's rules for the webhook: never sent
--- to a client, never printed (the panel sees its last four characters), only
--- a key of the shape PRLM makes is used, and it never goes on a command line.
---
--- hosttools.lua does the sending itself. A hosted install leaves that file
--- out, and step 3 is the only way there.
+-- NOTHING GLOBAL AT FILE SCOPE: the RM_Prlm* handlers come from init().
 
 local M = {}
 local host

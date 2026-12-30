@@ -1,0 +1,193 @@
+  /* Race entry bar */
+  .rm-entry {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 5px 10px;
+    flex-wrap: wrap;
+    background: rgba(52, 168, 83, 0.07);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+  }
+  .rm-entry-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--rm-muted, #9aa0a6);
+    font-weight: 700;
+  }
+  .rm-entry-state { font-size: 11px; color: var(--rm-muted, #9aa0a6); }
+  /* Brake cooling: one end's slider, its percent and the disc's heat. */
+  .rm-cooling { display: inline-flex; align-items: center; gap: 3px; margin: 0 0 0 4px; font: inherit; font-variant-numeric: tabular-nums; }
+  .rm-cooling input[type="range"] { width: 70px; accent-color: #ff6600; }
+  .rm-cooling b { color: #e8eaed; }
+  .rm-entry-in { color: #7ee2a8; font-weight: 600; }
+  .rm-entry-count { margin-left: auto; font-size: 10px; color: var(--rm-soft, #bdc1c6); }
+  /* Not in the field (admins): one chip per driver the board leaves out. */
+  .rm-nofield { background: rgba(154, 160, 166, 0.08); }
+  .rm-nofield-row { display: inline-flex; align-items: center; gap: 4px; }
+  .rm-nofield-name { font-size: 11px; color: #e8eaed; }
+  .rm-nofield-tag {
+    margin-left: 4px;
+    padding: 0 4px;
+    border-radius: 3px;
+    font-size: 9px;
+    font-weight: 700;
+    color: #1a1a1a;
+    background: #9aa0a6;
+  }
+  .rm-added-tag { background: #7ee2a8; }
+  .rm-row-out td { opacity: 0.5; }
+
+  /* Header badges for the new session state */
+  /* COUNTDOWNS ARE WHITE AND BOLD. They were violet (qualifying) and pale blue
+     (a timed race), which vanish over sky and tarmac once the HUD is faded. The
+     direction is said in words now (LEFT, Q), not by color. */
+  .rm-quali-clock { color: #ffffff; font-weight: 700; }
+  .rm-clock-down  { color: #ffffff; font-weight: 700; }
+  .rm-clock-stopped { color: #ff5252; }
+  /* Time is up but the session is still running: read as urgent, not as over. */
+  .rm-final-lap { color: #ffd54f; font-weight: 700; letter-spacing: 0.06em; }
+  .rm-ghost-badge {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    padding: 1px 6px;
+    border-radius: 8px;
+    background: rgba(138, 180, 248, 0.2);
+    color: #8ab4f8;
+  }
+  /* Same shape as the ghost badge: both are "a rule is in force this session"
+     in qualifying's purple. */
+  .rm-out-badge {
+    font-size: 9px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    padding: 1px 6px;
+    border-radius: 8px;
+    background: rgba(171, 71, 188, 0.22);
+    color: #ce93d8;
+  }
+  /* The timing table's own out-lap cell: a state, not a time, so it does not
+     borrow the tabular figures the times beside it are set in. */
+  .rm-col-outlap {
+    color: #ce93d8;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+  .rm-gridslot {
+    font-size: 10px;
+    letter-spacing: 0.5px;
+    color: #8ab4f8;
+    font-variant-numeric: tabular-nums;
+  }
+  .rm-gridslot b { color: #fdd663; }
+  .rm-setting-warn { font-size: 10px; color: #fdd663; }
+
+  /* Starting grid editor rows */
+  .rm-start-row { gap: 6px; cursor: default; }
+  .rm-start-idx { color: #8ab4f8; }
+  /* A picked slot: Place mode's magenta, the color it is drawn in the world. */
+  .rm-pick { width: 20px; min-height: 17px; padding: 1px 0; text-align: center; }
+  .rm-pick-on {
+    background: rgba(255, 51, 230, 0.3);
+    border-color: rgba(255, 51, 230, 0.85);
+    color: #ffd9f7;
+  }
+  .rm-start-picked { background: rgba(255, 51, 230, 0.08); }
+  .rm-grid-pin {
+    width: 38px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: #e8eaed;
+    border-radius: 3px;
+    padding: 1px 4px;
+    font-size: 11px;
+    text-align: center;
+  }
+  .rm-route-tab-start { border-color: #4285f4; color: #8ab4f8; }
+  .rm-route-tab-start-active {
+    background: rgba(66, 133, 244, 0.28);
+    border-color: #4285f4;
+    color: #c3d9ff;
+  }
+  /* Branch gates: cyan, matching the color they are drawn in the world. Far
+     enough from the joker's violet and the route's orange to be told apart at a
+     glance: a branch gate is another way through a checkpoint and must never read
+     as an extra checkpoint on the same lap. */
+  .rm-route-tab-branch { border-color: #33d9f2; color: #7fe6f7; }
+  .rm-route-tab-branch-active {
+    background: rgba(51, 217, 242, 0.24);
+    border-color: #33d9f2;
+    color: #bff2fb;
+  }
+  .rm-lanes {
+    padding: 4px 0;
+    border-top: 1px solid rgba(255, 255, 255, 0.08);
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .rm-lanes-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    flex-wrap: wrap;
+  }
+  .rm-lanes-list { display: flex; gap: 4px; flex-wrap: wrap; }
+  .rm-lane-label { font-size: 10px; color: var(--rm-muted, #9aa0a6); white-space: nowrap; }
+  .rm-lane-num { width: 46px; }
+  .rm-grid-slider { width: 110px; }
+  .rm-lane-picker { min-width: 96px; }
+  .rm-editor-lanes {
+    font-size: 10px;
+    color: #7fe6f7;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  /* Sectors: gold, a color no gate is drawn in, so a badge in the gate list is
+     never read as a kind of gate. */
+  .rm-sectors-title { font-size: 11px; font-weight: 700; color: #e6c86e; }
+  .rm-sector-name {
+    min-width: 24px;
+    font-size: 11px;
+    font-weight: 700;
+    color: #e6c86e;
+  }
+  /* A gate name is short: the pickers stay compact instead of filling the row. */
+  .rm-sectors .rm-lane-picker { flex: 0 1 130px; }
+  .rm-sector-bad { color: #ff8a65; }
+  .rm-editor-sector {
+    font-size: 10px;
+    color: #e6c86e;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  /* Derby arena editing: the two placed lists, side by side while the panel is
+     wide enough and stacked when it is not. The rows themselves reuse the track
+     editor's .rm-editor-* styles: same control, same look. */
+  .rm-derby-lists {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    margin-top: 7px;
+    padding-top: 7px;
+    border-top: 1px dashed rgba(234, 67, 53, 0.35);
+  }
+  .rm-derby-list { flex: 1 1 190px; min-width: 0; }
+  .rm-derby-marker-idx { color: #f28b82; }
+  .rm-derby-edit { border-left-color: rgba(234, 67, 53, 0.5); background: rgba(234, 67, 53, 0.06); }
+
+  /* Derby arena layouts */
+  .rm-derby-layouts {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    margin-top: 7px;
+    padding-top: 7px;
+    border-top: 1px dashed rgba(234, 67, 53, 0.35);
+  }

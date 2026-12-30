@@ -1,39 +1,20 @@
--- PhoenixRM: MAP SWITCHING, as its own module.
+-- PhoenixRM: MAP SWITCHING (docs/ARCHITECTURE.md; docs/REFERENCE.md, "Switching
+-- maps"). Instant for a stock level or a map whose zip BeamMP has listed: MP.Set and
+-- a kick. A RESTART OTHERWISE: BeamMP lists Resources/Client at startup and on
+-- `reloadmods` (3.9+) only, so a zip moved in later is never offered to anybody.
+-- That half is hosttools.lua's; a hosted install refuses such a map and says how to
+-- load it (needsLoading).
 --
--- INSTANT WHEN THE MAP IS ALREADY LOADED. BeamMP hands every joining player the
--- map in its settings, and MP.Set changes that setting in the running server
--- (3.6+ for MP.Get to read it back). So a stock level, or a map whose zip BeamMP
--- has listed, is a countdown, MP.Set and a kick: everyone rejoins straight onto
--- it, with no restart.
+-- THE PIN. A game panel rewrites the Map line from its own setting at every start.
+-- Data/mapPin.json remembers the map chosen in game and the one the server started
+-- on: if the panel put that one back, the chosen map is set again. If the setting
+-- changed since, the owner changed it on purpose, and it wins.
 --
--- A RESTART OTHERWISE. BeamMP lists and hashes Resources/Client at startup, and
--- again only on its console's `reloadmods` (3.9+): any other zip moved in later
--- is never offered to anybody. So a map waiting in custom_maps/ means moving the
--- map zips, rewriting the Map line in ServerConfig.toml, and restarting. That
--- half is hosttools.lua's, which a hosted install does not have: there such a
--- map is refused, with how to load it (needsLoading).
+-- THE MAP STORE IS THE MANAGEMENT TOOL'S: inactive map zips wait in custom_maps/
+-- beside the executable, the active one sits in Resources/Client.
 --
--- THE PIN. A game panel (Pterodactyl, Pelican) rewrites the Map line from its
--- own setting every time it starts the server, so a map chosen in game would
--- not survive a restart. Data/mapPin.json remembers it, with the map the
--- server started on at the time; at the next start, if the panel put that one
--- back, the chosen map is set again. If the setting changed since, the owner
--- changed it on purpose, and it wins.
---
--- NOTHING GLOBAL AT FILE SCOPE. BeamMP runs every .lua in the plugin folder on
--- its own, alphabetically, and "maps" sorts AFTER "main". A handler defined at
--- file scope would be redefined by that second, never-initialised copy on top
--- of the one main.lua set up, and every map command would hit nil upvalues.
--- So the handlers are installed by init(). derby.lua and drag.lua get away
--- with file-scope handlers only because they sort before main.lua.
---
--- THE MAP STORE IS THE MANAGEMENT TOOL'S: inactive map zips wait in
--- custom_maps/ beside the executable, the active one sits in Resources/Client.
--- Using the same folders keeps the tool's own map list right after a switch.
---
--- VOTING lets a driver call a switch; it passes at CFG.mapVotePercent of
--- everyone connected. Admins switch at will, call votes, stop them, and lock
--- voting with CFG.mapVoting.
+-- NOTHING GLOBAL AT FILE SCOPE: "maps" sorts after "main", so a second copy that was
+-- never initialised would replace every handler. They come from init().
 
 local M = {}
 local host

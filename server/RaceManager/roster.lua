@@ -1,15 +1,10 @@
--- PhoenixRM: THE DRIVER ROSTER, the display names an admin has given out.
+-- PhoenixRM: THE DRIVER ROSTER, the display names an admin has given out, which is
+-- what cup points follow. A guest is reattached only by an admin (assigning, or
+-- typing the name again: applyAlias lands here). A logged-in player's entry also
+-- keeps their BeamMP account id, which a guest never has, so that account is
+-- reattached on join. Touches no race state.
 --
--- A cup needs points to follow a driver across races and restarts. The anchor
--- is an admin's decision written down: a roster entry is a name an admin gave
--- somebody. A guest is reattached only by an admin (assigning, or typing the
--- name again: applyAlias lands here). A logged-in player's entry also keeps
--- their BeamMP account id, which BeamMP auth issues and a guest never has, so
--- that account is reattached on join. Touches no race state.
---
--- NOTHING GLOBAL AT FILE SCOPE. "roster" sorts after "main", so BeamMP runs this
--- file on its own after main.lua has loaded it, and a file-scope handler would
--- replace the initialised one. The handlers come from init().
+-- NOTHING GLOBAL AT FILE SCOPE: the RM_* handlers come from init().
 
 local M = {}
 

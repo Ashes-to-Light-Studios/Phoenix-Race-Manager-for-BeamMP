@@ -1,23 +1,16 @@
 -- PhoenixRM: AUTO PRACTICE, lap timing between sessions without Start Practice.
+-- While the switch is on and no session runs, every client times itself on whatever
+-- circuit it has on screen (the client's practice.autoCheck).
 --
--- Free practice (main.lua, RM_onLoadLayout forPractice) is something a driver
--- starts. This starts it for them: while the switch is on and no session runs,
--- every client times itself on whatever circuit it has on screen (the public
--- track or one it pulled up to practise), from the line, solid and without the
--- pit stalls (the client's practice.autoCheck). Practice tracks are per client,
--- so the layouts on one map never compete.
---
--- ON EVERY STATE PUSH: RM_Update carries autoPracticeNow (M.now), and the
--- client decides what it can time. The targeted RM_Practice messages that named
--- the public track missed a driver's own practice track; they are kept, off
--- (M.targeted).
+-- RM_Update carries autoPracticeNow (M.now) and the CLIENT decides what it can time:
+-- only it knows the driver's own practice track. The targeted RM_Practice messages
+-- are kept, off (M.targeted).
 --
 -- THE LOADED TRACK OVER A RESTART. The public layout is kept per map in
--- Data/practice.json and loaded again at boot and on a map switch while auto
--- practice is on: with no track after a restart there is nothing to time.
+-- Data/practice.json and loaded again at boot and on a map switch while the switch is
+-- on: with no track after a restart there is nothing to time.
 --
--- NOTHING GLOBAL AT FILE SCOPE, as rules.lua: RM_onSetAutoPractice comes from
--- init().
+-- NOTHING GLOBAL AT FILE SCOPE: RM_onSetAutoPractice comes from init().
 
 local M = {}
 local host, race

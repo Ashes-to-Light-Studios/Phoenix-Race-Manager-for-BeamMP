@@ -1,21 +1,12 @@
--- Phoenix Race Manager: INSTALL FROM THIS PC, client side.
+-- Phoenix Race Manager: INSTALL FROM THIS PC, client side (docs/ARCHITECTURE.md).
+-- Sends a release zip from the admin's PC to a server that cannot download one, in
+-- numbered base64 pieces on RM_UpdateUpload.
 --
--- On a rented game server the server cannot download an update (online
--- features are off there, for good reason) and the owner has no shell. So the
--- admin downloads the release zip on their own PC, drops it in a folder of
--- their BeamNG user folder, and this sends it to the server over BeamMP's own
--- connection: numbered pieces of base64 on RM_UpdateUpload. The server checks
--- it the way it checks a download (server/RaceManager/update.lua), shows its
--- SHA-256, and installs it when the admin presses Install.
+-- PACED: a piece every INTERVAL, at most WINDOW ahead of what the server says it
+-- has (snapshot.upload.got). Vehicle sync shares the connection.
 --
--- PACED, NOT FLOODED: a piece every INTERVAL, at most WINDOW pieces ahead of
--- what the server says it has (snapshot.upload.got on the admin's own
--- RM_Update, every few pieces). A 1 MB release is about 16 seconds; vehicle
--- sync shares the same connection.
---
--- CHECKED BEFORE A BYTE GOES: read in binary, and the zip's own end record has
--- to agree with its length, which a text-mode read (CR/LF) or a cut-short file
--- breaks.
+-- CHECKED BEFORE A BYTE GOES: read in binary, and the zip's own end record has to
+-- agree with its length, which a text-mode read or a cut-short file breaks.
 
 local D = {}
 

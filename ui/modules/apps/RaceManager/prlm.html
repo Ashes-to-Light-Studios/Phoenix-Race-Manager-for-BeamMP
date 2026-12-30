@@ -1,20 +1,12 @@
 <!doctype html>
 <!--
   Phoenix Race Manager: THE LEAGUE MANAGER PAGE, served by the game at /prlm
-  (feedprlm.lua).
+  (feedprlm.lua). Posts the results files on this PC to the league's Phoenix Racing
+  League Manager, from this browser, for a race server that does not go online.
 
-  For a race server that does not go online by itself (a rented host). A server
-  linked to a league sends each session's prm-results JSON to the admins' PCs;
-  this page posts those files to the league's Phoenix Racing League Manager,
-  from this browser. They land in the league's review inbox: nothing is scored
-  until staff press Save there.
-
-  The link file (prlm.json, from the League Manager's League Setup) is dropped
-  in once and kept in this browser's storage for this page. Its key goes only to
-  the League Manager's own address, never to the game or the race server.
-
-  Reads /prlm/files.json and /prlm/file?name=..., nothing else from the game.
-  Text is drawn with textContent only.
+  The link file (prlm.json) is dropped in once and kept in this browser's storage.
+  Its key goes only to the League Manager's own address, never to the game or the
+  race server. Text is drawn with textContent only.
 -->
 <html lang="en">
 <head>

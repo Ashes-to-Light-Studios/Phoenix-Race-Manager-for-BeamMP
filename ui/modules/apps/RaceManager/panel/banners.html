@@ -1,0 +1,135 @@
+  <!-- ================= Derby warning (hidden by default) =================
+       OUT OF BOUNDS and VEHICLE STOPPED, with the live countdown to being put
+       out. THE FLAG BAND, like a flag: this was a full-panel overlay blinking
+       twice a second, which blacked out the board for as long as a car sat
+       stuck against a wall. Red for out of bounds, amber for stopped. -->
+  <!-- derbyBand, not derbyWarning: the held copy, so the band folds shut after
+       the countdown clears (see BAND_OUT_MS). -->
+  <div class="rm-flagband rm-derby-band"
+       ng-class="(derbyBand.type === 'oob' ? 'rm-flagband-red' : 'rm-flagband-amber') + (derbyBandOut ? ' rm-flagband-out' : '')"
+       ng-if="derbyBand">
+    <span class="rm-wflag" aria-hidden="true">
+      <i class="rm-wflag-pole"></i>
+      <span class="rm-wflag-cloth"><i class="rm-wflag-s" style="--i:0"></i><i class="rm-wflag-s" style="--i:1"></i><i class="rm-wflag-s" style="--i:2"></i><i class="rm-wflag-s" style="--i:3"></i><i class="rm-wflag-s" style="--i:4"></i><i class="rm-wflag-s" style="--i:5"></i><i class="rm-wflag-s" style="--i:6"></i><i class="rm-wflag-s" style="--i:7"></i><i class="rm-wflag-s" style="--i:8"></i><i class="rm-wflag-s" style="--i:9"></i></span>
+    </span>
+    <span class="rm-flagband-text">
+      <span class="rm-flagband-title">{{ derbyBand.type === 'oob' ? 'OUT OF BOUNDS!' : 'VEHICLE STOPPED!' }}</span>
+      <span class="rm-flagband-sub rm-derby-band-timer">{{ derbyBand.type === 'oob' ? 'RETURN IN' : 'DEMOLISHED IN' }} {{ derbyBand.remaining.toFixed(1) }}s</span>
+    </span>
+  </div>
+
+
+
+  <!-- ================= Start lights ================= -->
+  <!-- Three lamps going red one at a time on 3-2-1, then all three snapping
+       green together on GO: the Lights app's colors, so the two never
+       disagree about what the start looks like. A driver knows what it means
+       before reading anything. The number stays underneath: it is still the thing you count
+       along with out loud, and it is the only part that reads at a glance on a
+       collapsed panel. -->
+  <div class="rm-countdown" ng-if="countdown !== null">
+    <div class="rm-lights">
+      <span class="rm-lamp" ng-class="countdown === 0 ? 'rm-lamp-green' : (countdown <= 3 ? 'rm-lamp-red' : '')"></span>
+      <span class="rm-lamp" ng-class="countdown === 0 ? 'rm-lamp-green' : (countdown <= 2 ? 'rm-lamp-red' : '')"></span>
+      <span class="rm-lamp" ng-class="countdown === 0 ? 'rm-lamp-green' : (countdown <= 1 ? 'rm-lamp-red' : '')"></span>
+    </div>
+    <div class="rm-count-num" ng-class="{'rm-count-go': countdown === 0}">{{ countdown === 0 ? 'GO!' : countdown }}</div>
+  </div>
+
+  <!-- ================= The christmas tree =================
+       IT RUNS ON THIS CLIENT, driven frame by frame by drag.lua against its own
+       clock: a reaction time cannot be timed from the server.
+
+       A DRIVER WITH A HANDICAP SEES THEIR OWN TREE, later than the lane alongside by
+       the difference between the two dial-ins: not a hold after the green. -->
+  <div class="rm-drag-tree" ng-if="dragLight.stage !== 'off'">
+    <div class="rm-drag-bulbs">
+      <!-- PRE-STAGE, then STAGE. Under roll-up they are the staging procedure: creep
+           forward, the first one catches, a little further and you are in. Under
+           'hold' the client reports both lit from placement. -->
+      <span class="rm-drag-bulb rm-drag-bulb-stage"
+            ng-class="{'rm-drag-lit-stage': dragLight.prestaged}"></span>
+      <span class="rm-drag-bulb rm-drag-bulb-stage"
+            ng-class="{'rm-drag-lit-stage': dragLight.staged}"></span>
+      <span class="rm-drag-bulb rm-drag-bulb-amber"
+            ng-class="{'rm-drag-lit-amber': dragLight.stage === 'amber1' || dragLight.stage === 'amber2' || dragLight.stage === 'amber3'}"></span>
+      <span class="rm-drag-bulb rm-drag-bulb-amber"
+            ng-class="{'rm-drag-lit-amber': dragLight.stage === 'amber2' || dragLight.stage === 'amber3'}"></span>
+      <span class="rm-drag-bulb rm-drag-bulb-amber"
+            ng-class="{'rm-drag-lit-amber': dragLight.stage === 'amber3'}"></span>
+      <span class="rm-drag-bulb rm-drag-bulb-green"
+            ng-class="{'rm-drag-lit-green': dragLight.stage === 'green'}"></span>
+      <span class="rm-drag-bulb rm-drag-bulb-red"
+            ng-class="{'rm-drag-lit-red': dragLight.stage === 'red'}"></span>
+    </div>
+    <div class="rm-drag-tree-note" ng-if="dragLight.lane">
+      LANE {{ dragLight.lane }}<span ng-if="dragLight.dial"> &middot; dial {{ dragET(dragLight.dial) }}</span><span ng-if="dragLight.delay > 0"> &middot; +{{ dragET(dragLight.delay) }} head start</span>
+    </div>
+    <div class="rm-drag-tree-red" ng-if="dragLight.stage === 'red'">RED LIGHT</div>
+  </div>
+
+  <!-- This driver's own numbers, held on screen after the lights go out. The
+       board agrees a beat later; this is the one that is already there when
+       they look up from the top end. -->
+  <div class="rm-drag-slip" ng-if="dragLast.et != null || dragLast.rt != null">
+    <span class="rm-drag-slip-tag" ng-class="{'rm-drag-slip-foul': dragLast.foul}">{{ dragLast.foul ? 'RED' : 'PASS' }}</span>
+    <span class="rm-drag-slip-num">RT {{ dragET(dragLast.rt) }}</span>
+    <span class="rm-drag-slip-num">ET {{ dragET(dragLast.et) }}</span>
+    <span class="rm-drag-slip-num">{{ dragMPH(dragLast.speed) }} mph</span>
+  </div>
+
+  <!-- ================= Regulation banners (always visible) ================ -->
+  <!-- Forced spectator: shown for as long as the penalty lasts. -->
+  <div class="rm-spectator-bar" ng-if="carTaken">
+    <span class="rm-spectator-tag">SPECTATING</span>
+    <span class="rm-spectator-text">{{ spectatorReason || 'You are out of this session' }}</span>
+  </div>
+  <!-- Vehicle/setup rejected by the Garage List. -->
+  <div class="rm-vehicle-error" ng-if="vehicleError" ng-click="dismissVehicleError()"
+       title="Click to dismiss">
+    <span class="rm-vehicle-error-title">{{ vehicleError.message }}</span>
+    <span class="rm-vehicle-error-detail" ng-if="vehicleError.detail">{{ vehicleError.detail }}</span>
+  </div>
+  <!-- Transient regulation notices (reset used/denied, joker rulings).
+       The strip is what a notice gets unless its kind asks for the flash. -->
+  <div class="rm-notice" ng-class="'rm-notice-' + notice.kind"
+       ng-if="notice && !notice.flash">{{ notice.msg }}</div>
+
+  <!-- The FLAG BAND, for the notices that cannot be missed. Same queue and timer;
+       NOTICE_STYLE says which kinds.
+
+       A BAND IN THE STACK, NOT AN OVERLAY: over the board, it would hide the lap
+       time as a driver crosses the line. Only the flag moves.
+
+       `band` is the flash notice, held a moment after it ends so the band can fold
+       shut (see BAND_OUT_MS). -->
+  <div class="rm-flagband" ng-class="'rm-flagband-' + (band.color || 'gray') + (bandOut ? ' rm-flagband-out' : '')"
+       ng-if="band">
+    <span class="rm-wflag" ng-if="band.kind === 'flag'" aria-hidden="true">
+      <i class="rm-wflag-pole"></i>
+      <span class="rm-wflag-cloth"><i class="rm-wflag-s" style="--i:0"></i><i class="rm-wflag-s" style="--i:1"></i><i class="rm-wflag-s" style="--i:2"></i><i class="rm-wflag-s" style="--i:3"></i><i class="rm-wflag-s" style="--i:4"></i><i class="rm-wflag-s" style="--i:5"></i><i class="rm-wflag-s" style="--i:6"></i><i class="rm-wflag-s" style="--i:7"></i><i class="rm-wflag-s" style="--i:8"></i><i class="rm-wflag-s" style="--i:9"></i></span>
+    </span>
+    <span class="rm-flagband-text">
+      <span class="rm-flagband-title">{{ band.msg }}</span>
+      <span class="rm-flagband-sub" ng-if="band.sub">{{ band.sub }}</span>
+    </span>
+  </div>
+
+  <!-- Pit stop: this driver is held in a stall while the car is serviced. -->
+  <div class="rm-pit" ng-if="pitActive">
+    <span class="rm-pit-title">IN THE PITS</span>
+    <span class="rm-pit-clock">{{ pitClock() | number:1 }}s</span>
+  </div>
+
+  <!-- Reset ghost: this driver's own countdown to contact resuming. Shown only
+       to the ghosted driver - everyone else sees the car itself go translucent.
+       When the timer has run out but a car is still in the way there is no
+       countdown left to show, so it says what the driver has to DO instead. -->
+  <div class="rm-ghost" ng-class="{ 'rm-ghost-blocked': ghost.blocked }" ng-if="ghost">
+    <span class="rm-ghost-title">GHOSTED</span>
+    <span class="rm-ghost-clock" ng-if="!ghost.blocked">{{ ghostLeft | number:1 }}s</span>
+    <span class="rm-ghost-clock" ng-if="ghost.blocked">MOVE CLEAR</span>
+    <span class="rm-ghost-hint" ng-if="ghost.blocked">
+      Another car is in your space: collisions stay off until it is clear
+    </span>
+  </div>

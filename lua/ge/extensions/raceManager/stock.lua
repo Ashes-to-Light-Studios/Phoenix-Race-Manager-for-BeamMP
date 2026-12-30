@@ -1,24 +1,16 @@
--- Phoenix Race Manager: STOCK TRACKS, client side.
+-- Phoenix Race Manager: STOCK TRACKS, client side: BeamNG's own time trials, AI
+-- races and rally stages for the loaded level, read from the game's files and
+-- opened in the admin's editor only. Nothing of BeamNG's ships in the mod.
 --
--- BeamNG's own time trials, AI races and rally stages for the level this PC has
--- loaded, read from the game's files and opened in the admin's editor only.
--- Nothing of BeamNG's ships in the mod: a game update moves the tracks with
--- it, and a mod map that ships races in the same format is listed too.
---
--- A race file is pathnodes (a sphere, usually with a facing normal) joined by
--- segments from one node to the next. How it becomes a layout:
---   * startNode is the start/finish. A segment back to it makes a circuit, and
---     PRM wants that line LAST. Otherwise it is a sprint, start gate first.
---   * Width is radius * 2, heading the normal. A node with no normal faces
---     along the route.
---   * Where a node has two ways on, the first is the route. Another way that
---     rejoins it after the same number of nodes becomes branch gates on those
---     checkpoints; one that does not is left out, and said so.
---   * defaultStartPosition is pole. Its pos is the car's front edge, on or
---     just behind the line, so the slot moves back: a sprint arms its start
---     gate first, and a car parked on top of it never crosses it. A sprint
---     whose start is past that gate (AI races start rolling), or a race with
---     no start at all, gets pole behind the first gate armed instead.
+-- A race file is pathnodes joined by segments. As a layout:
+--   * startNode is the start/finish, and PRM wants that line LAST on a circuit. No
+--     segment back to it makes a sprint, start gate first.
+--   * Where a node has two ways on, the first is the route. Another that rejoins
+--     after the same number of nodes becomes branch gates; one that does not is
+--     left out, and said so.
+--   * defaultStartPosition is pole, moved back: a car parked on a sprint's start
+--     gate never crosses it. A start past that gate (AI races start rolling), or
+--     none at all, gets pole behind the first gate armed instead.
 
 local D = {}
 

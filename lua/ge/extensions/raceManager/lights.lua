@@ -1,19 +1,12 @@
--- PhoenixRM: THE LIGHTS, client side.
+-- PhoenixRM: THE LIGHTS, client side. One light for the Lights app, decided here
+-- and pushed on RaceManagerLights only when it changes, so the app adds nothing to
+-- the digest. The lift meter and the countdowns (a pit stop's, the derby's) are
+-- pushed faster, up to ten times a second, and only when what they show moved.
 --
--- One light for the PhoenixRM Lights app, decided here from the session, the
--- countdown, this driver's own flag edges and the drag tree, and pushed on
--- RaceManagerLights only when it changes: a handful of times a race. The two
--- exceptions are a lift being served and a pit stop, whose meter and countdown
--- are pushed up to ten times a second, and only when what they show moved. The app draws what it is told and
--- binds nothing, so it adds nothing to the digest the main panel already pays
--- for.
---
--- The SOUNDS play from here, on the same transitions, so a driver hears them
--- whether or not the Lights app is on screen.
+-- The SOUNDS play from here, so a driver hears them with the app off the screen.
 
 local D = { soundOn = true }
--- KEPT, OFF: GET READY used to beep, the countdown's own beep, and drivers
--- went on it. true brings it back.
+-- KEPT, OFF: a beep on GET READY, which drivers went on.
 D.READY_BEEP = false
 local host
 
@@ -36,7 +29,7 @@ local SOUND = {
 -- app keeps the time, so nothing here runs on a clock.
 local HOLD = {
   go = 3, green = 4, white = 4, checkered = 6, blue = 4, pitGo = 2,
-  liftServed = 2, blackServed = 3, dsq = 6,
+  liftServed = 2, blackServed = 3, dsq = 6, demolished = 6,
 }
 
 -- THE LIFT METER. The serve window arrives three times a second (cpRow.window)
@@ -51,8 +44,8 @@ local meter = {
 local blackShown = { sec = nil, by = nil }
 -- The cars to let by last pushed: another one moves the names, not the light.
 local letByShown = nil
--- The pit stop's countdown: whether one was on, and what the app last got.
-local stop = { was = false, due = 0, k = -1 }
+-- The countdown over the lamps: which one was on, and what the app last got.
+local stop = { was = nil, due = 0, k = -1 }
 
 -- The standing lights a race is HELD under. Leaving one for plain racing is the
 -- green flag, whichever way it happened: pace lap, restart, red lifted.
@@ -145,33 +138,38 @@ local function blackData()
   return { sec = b.sec, by = b.by }
 end
 
--- A PIT STOP GOES OVER THE STANDING LIGHT, not among them: the car is held, so
--- the clock is what its driver needs, a caution included. lightShown goes on
--- underneath, so the green still sounds. A red, a countdown and the drag tree
--- stay on top.
-local function stopShown()
-  return host.pit.active and lightShown ~= 'red' and lightShown ~= 'tree' and not countdownNum
+-- A COUNTDOWN GOES OVER THE STANDING LIGHT, not among them: a pit stop, or the
+-- derby's two (out of the arena first, as on the panel). The clock is what its
+-- driver needs, a caution included. lightShown goes on underneath, so the green
+-- still sounds. Which one, and its seconds left.
+local function clock()
+  local d = host.derby
+  if (d.oobLeft or 0) > 0 then return 'derbyOut', d.oobLeft end
+  if (d.demoLeft or 0) > 0 then return 'derbyStop', d.demoLeft end
+  if host.pit.active then return 'pit', math.max(host.pit.left or 0, 0) end
 end
 
--- Seconds left, and how many of the whole stop are a penalty or a wrong stall.
-local function stopData()
-  local left = math.max(host.pit.left or 0, 0)
-  stop.k = math.ceil(left * 10)
-  return { left = left, extra = host.pit.hold.extra or 0 }
+-- A red, the start's countdown and the drag tree stay on top.
+local function clockShown()
+  return lightShown ~= 'red' and lightShown ~= 'tree' and not countdownNum
 end
 
 local function push(moment)
-  stop.was = host.pit.active
-  local pitted = stopShown()
+  local on, left = clock()
+  stop.was = on
+  if not clockShown() then on = nil end
+  if on then stop.k = math.ceil(left * 10) end
   letByShown = lightShown == 'letby' and host.session.letBy() or nil
   guihooks.trigger('RaceManagerLights', {
-    light = pitted and 'pit' or lightShown, tree = treeLit, moment = moment,
+    light = on or lightShown, tree = treeLit, moment = moment,
     hold = moment and HOLD[moment] or nil,
     lift = lightShown == 'lift' and liftData() or nil,
     black = lightShown == 'black' and blackData() or nil,
     -- The limit in the driver's units, for the SLOW DOWN caption.
     slow = lightShown == 'slow' and host.session.slow.short or nil,
-    pit = pitted and stopData() or nil,
+    -- `extra`: how many seconds of the stop are a penalty or a wrong stall.
+    pit = on == 'pit' and { left = left, extra = host.pit.hold.extra or 0 } or nil,
+    warn = on and on ~= 'pit' and { left = left } or nil,
     letby = letByShown,
   })
 end
@@ -216,7 +214,7 @@ function D.lightsSync()
   settle()
 end
 
--- Every frame: three comparisons unless a lift or a pit stop is being served.
+-- Every frame: a few comparisons unless a lift or a countdown is on.
 function D.lightsUpdate(dt)
   local s = host.session
   local active = s.lift.active
@@ -228,13 +226,13 @@ function D.lightsUpdate(dt)
     slowWas = s.slow.over
     settle()
   end
-  local pitOn = host.pit.active
-  if pitOn ~= stop.was then
+  local on, left = clock()
+  if on ~= stop.was then
     stop.due = 0
     push()
-  elseif pitOn then
+  elseif on then
     stop.due = stop.due - dt
-    if stop.due <= 0 and stopShown() and math.ceil(math.max(host.pit.left or 0, 0) * 10) ~= stop.k then
+    if stop.due <= 0 and clockShown() and math.ceil(left * 10) ~= stop.k then
       stop.due = METER_EVERY
       push()
     end
@@ -284,7 +282,8 @@ function D.lightsCountdown(n, derby)
 end
 
 -- This driver's own flags: 'white', 'checkered', 'blue', and the penalty
--- moments: 'liftServed', 'blackServed', 'dsq'. And 'pitGo', released from a stop.
+-- moments: 'liftServed', 'blackServed', 'dsq', and a derby's 'demolished'. And
+-- 'pitGo', released from a stop.
 function D.lightsMoment(kind)
   if HOLD[kind] then settle(kind) end
 end

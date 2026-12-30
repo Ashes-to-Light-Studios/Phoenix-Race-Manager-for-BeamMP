@@ -1,0 +1,231 @@
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('penalties')">
+        <span class="rm-fold-caret">{{ foldOpen('penalties') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Resets and penalties</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('penalties')">{{ foldSummary('penalties') }}</span>
+        <span class="rm-fold-warn" ng-if="!foldOpen('penalties') &amp;&amp; foldWarn('penalties')">{{ foldWarn('penalties') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('penalties')">
+    <!-- Module 1: vehicle reset ruleset -->
+    <span class="rm-setting" title="Resets per driver. 0 = none, -1 = unlimited. Past the allowance the car is put back where it was, no penalty.">
+      <label>Max resets</label>
+      <input type="number" class="rm-width-num" min="-1" max="99" step="1" ng-model="settingsUi.resets"
+             ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+             ng-change="applyMaxResets()"
+             ng-disabled="!canSetRules()">
+      <span class="rm-setting-val">{{ resetRuleLabel() }}</span>
+    </span>
+    <span class="rm-setting" title="Repair in place, or respawn at the last checkpoint crossed.">
+      <label>Reset mode</label>
+      <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('resetMode')}">
+        <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('resetMode')" ng-disabled="!canSetRules()">
+          <span class="rm-layout-trigger-label">{{ choiceWord('resetMode', resetMode) }}</span>
+          <span class="rm-layout-caret">&#9662;</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="choiceOpen('resetMode')">
+          <div class="rm-layout-option" ng-repeat="o in choices.resetMode" title="{{ o.tip }}"
+               ng-class="{'rm-layout-option-active': o.v === resetMode}"
+               ng-click="closeChoice(); setResetMode(o.v)">{{ o.t }}</div>
+        </div>
+      </div>
+    </span>
+    <!-- REFUEL ON RESET: BeamNG's reset puts the car's starting fuel back in.
+         Off, each driver's game puts back the fuel the car had, so only a pit
+         stop refuels. Both reset modes, and a reset refused past the allowance. -->
+    <span class="rm-setting" title="Whether a reset in a session refuels the car. BeamNG's own reset puts the starting fuel back in; off, the car keeps the fuel it had and only a pit stop refuels.">
+      <label>Refuel on reset</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': resetRefuel}"
+              ng-click="setResetRefuel(!resetRefuel)"
+              ng-disabled="!canSetRules()">
+        {{ resetRefuel ? '&#10003; Refuel' : 'Keep fuel' }}
+      </button>
+      <span class="rm-setting-val" ng-if="resetRefuel">A reset puts the starting fuel back in</span>
+      <span class="rm-setting-val" ng-if="!resetRefuel">A reset keeps the fuel the car had: refuel in the pits</span>
+    </span>
+    <!-- THE RESET PENALTY, races only. Off as shipped. Under green a reset
+         costs seconds, served in a pit stall as chosen; under a caution it
+         costs the tail of the car's own lap instead, and so do resets in the
+         seconds before the call (the crash it was called for). Race control
+         can still place any car by hand. Locked once a session is under way. -->
+    <span class="rm-setting rm-setting-wrap" title="What a reset costs in a race. Under green: seconds, served in the pits. Under a caution: the tail of the driver's own lap.">
+      <label>Reset penalty</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': resetRule.enabled}"
+              ng-click="toggleResetPenalty()"
+              ng-disabled="!canSetRules()">
+        {{ resetRule.enabled ? '&#10003; Enabled' : 'Disabled' }}
+      </button>
+      <span class="rm-setting-sub" title="Seconds on the race time per reset under green. 0: no time, only the tail under caution.">
+        <span class="rm-setting-unit">+</span>
+        <input type="number" class="rm-width-num" min="0" max="60" step="0.5" ng-model="settingsUi.resetPenSecs"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyResetPenalty()"
+               ng-disabled="!canSetRules() || !resetRule.enabled">
+        <span class="rm-setting-unit">s</span>
+      </span>
+      <span class="rm-setting-sub" title="Whether the seconds are served by stopping in a pit stall, on top of the usual stop.">
+        <label>Serve</label>
+        <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('resetServe')}">
+          <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('resetServe')" ng-disabled="!canSetRules() || !resetRule.enabled">
+            <span class="rm-layout-trigger-label">{{ choiceWord('resetServe', resetRule.serve) }}</span>
+            <span class="rm-layout-caret">&#9662;</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="choiceOpen('resetServe')">
+            <div class="rm-layout-option" ng-repeat="o in choices.resetServe" title="{{ o.tip }}"
+                 ng-class="{'rm-layout-option-active': o.v === resetRule.serve}"
+                 ng-click="closeChoice(); setResetServe(o.v)">{{ o.t }}</div>
+          </div>
+        </div>
+        <span class="rm-setting-sub" ng-if="resetRule.serve === 'required'">
+          <label>within (laps)</label>
+          <input type="number" class="rm-width-num" min="1" max="20" step="1" ng-model="settingsUi.resetPenLaps"
+                 ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+                 ng-change="applyResetPenalty()"
+                 ng-disabled="!canSetRules() || !resetRule.enabled"
+                 title="1: this lap or the next. A reset just past the pit entry still has a lap to get there.">
+        </span>
+      </span>
+      <span class="rm-setting-sub" title="Under a caution a reset sends the car to the back of its own lap instead of the seconds. Off, the seconds apply under caution too.">
+        <label>Under caution</label>
+        <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': resetRule.tail}"
+                ng-click="toggleResetTail()"
+                ng-disabled="!canSetRules() || !resetRule.enabled">
+          {{ resetRule.tail ? '&#10003; Tail of lap' : 'Seconds' }}
+        </button>
+      </span>
+      <span class="rm-setting-sub" ng-if="resetRule.tail"
+            title="Cautions are called by hand, after the crash. A reset this many seconds before the call has its seconds taken back and goes to the tail with the rest. 0: only resets after the call.">
+        <label>Resets before the call (s)</label>
+        <input type="number" class="rm-width-num" min="0" max="60" step="1" ng-model="settingsUi.resetTailBefore"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyResetPenalty()"
+               ng-disabled="!canSetRules() || !resetRule.enabled">
+      </span>
+      <span class="rm-setting-val">{{ resetPenaltyLabel() }}</span>
+      <span class="rm-setting-warn" ng-if="resetPitNoStalls()">
+        No saved layout with pit stalls is loaded, so Required runs as Optional. Serving needs a stall to stop in.
+      </span>
+    </span>
+    <!-- CHECKPOINT SKIPS (track cuts). Off as shipped: a cut leaves the car
+         armed on the gate it missed until it goes back. On, crossing a gate
+         ahead of the one due moves the car on, and the skip costs a warning,
+         then the penalty chosen here. A rule like the others: locked once the
+         session is under way (the server refuses it too). -->
+    <span class="rm-setting rm-setting-wrap" title="Crossing a checkpoint ahead of the one due (cutting the track) moves the car on past it, and costs a warning, then a penalty.">
+      <label>Checkpoint skips</label>
+      <button class="rm-btn rm-btn-mini rm-btn-toggle" ng-class="{'rm-btn-toggle-on': cpSkipEnabled}"
+              ng-click="toggleCpSkip()"
+              ng-disabled="!canSetRules()">
+        {{ cpSkipEnabled ? '&#10003; Enabled' : 'Disabled' }}
+      </button>
+      <span class="rm-setting-sub" title="Skips let off with a warning before the penalties start. 0 penalises the first one.">
+        <label>Warnings</label>
+        <input type="number" class="rm-width-num" min="0" max="99" step="1" ng-model="settingsUi.cpSkipWarnings"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyCpSkip()"
+               ng-disabled="!canSetRules() || !cpSkipEnabled">
+      </span>
+      <span class="rm-setting-sub" title="What a skipped checkpoint costs once the warnings are used up.">
+        <label>Penalty</label>
+        <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('cpSkipType')}">
+          <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('cpSkipType')" ng-disabled="!canSetRules() || !cpSkipEnabled">
+            <span class="rm-layout-trigger-label">{{ choiceWord('cpSkipType', cpSkipType) }}</span>
+            <span class="rm-layout-caret">&#9662;</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="choiceOpen('cpSkipType')">
+            <div class="rm-layout-option" ng-repeat="o in choices.cpSkipType" title="{{ o.tip }}"
+                 ng-class="{'rm-layout-option-active': o.v === cpSkipType}"
+                 ng-click="closeChoice(); setCpSkipType(o.v)">{{ o.t }}</div>
+          </div>
+        </div>
+      </span>
+      <span class="rm-setting-sub" title="Seconds per penalised skip, and per lift not served.">
+        <label>{{ cpSkipSecLabel() }}</label>
+        <input type="number" class="rm-width-num" min="0.5" max="300" step="0.5" ng-model="settingsUi.cpSkipPenaltySec"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyCpSkip()"
+               ng-disabled="!canSetRules() || !cpSkipEnabled">
+      </span>
+      <span class="rm-setting-sub" ng-if="cpSkipHasLift()"
+            title="Seconds off the throttle per penalised skip, at racing speed under green, and the green-flag running allowed to serve it in.">
+        <label>Lift (s)</label>
+        <input type="number" class="rm-width-num" min="0.5" max="30" step="0.5" ng-model="settingsUi.cpSkipLiftSec"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyCpSkip()"
+               ng-disabled="!canSetRules() || !cpSkipEnabled">
+        <label>Serve within (s)</label>
+        <input type="number" class="rm-width-num" min="5" max="300" step="1" ng-model="settingsUi.cpSkipLiftWindow"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyCpSkip()"
+               ng-disabled="!canSetRules() || !cpSkipEnabled">
+      </span>
+      <span class="rm-setting-sub" ng-if="cpSkipHasLift()" title="What a lift not served in its window becomes.">
+        <label>Unserved</label>
+        <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('cpSkipLiftUnserved')}">
+          <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('cpSkipLiftUnserved')" ng-disabled="!canSetRules() || !cpSkipEnabled">
+            <span class="rm-layout-trigger-label">{{ choiceWord('cpSkipLiftUnserved', cpSkipLiftUnserved) }}</span>
+            <span class="rm-layout-caret">&#9662;</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="choiceOpen('cpSkipLiftUnserved')">
+            <div class="rm-layout-option" ng-repeat="o in choices.cpSkipLiftUnserved" title="{{ o.tip }}"
+                 ng-class="{'rm-layout-option-active': o.v === cpSkipLiftUnserved}"
+                 ng-click="closeChoice(); setCpSkipLiftUnserved(o.v)">{{ o.t }}</div>
+          </div>
+        </div>
+      </span>
+      <!-- Penalty SECONDS served in a pit stall. Off as shipped. -->
+      <span class="rm-setting-sub" title="Whether penalty seconds can be served by stopping in a pit stall, on top of the usual stop.">
+        <label>Serve in pits</label>
+        <div class="rm-layout-dropdown rm-choice" ng-class="{'rm-layout-dropdown-open': choiceOpen('cpSkipPitServe')}">
+          <button type="button" class="rm-layout-trigger" ng-click="toggleChoice('cpSkipPitServe')" ng-disabled="!canSetRules() || !cpSkipEnabled">
+            <span class="rm-layout-trigger-label">{{ choiceWord('cpSkipPitServe', cpSkipPitServe) }}</span>
+            <span class="rm-layout-caret">&#9662;</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="choiceOpen('cpSkipPitServe')">
+            <div class="rm-layout-option" ng-repeat="o in choices.cpSkipPitServe" title="{{ o.tip }}"
+                 ng-class="{'rm-layout-option-active': o.v === cpSkipPitServe}"
+                 ng-click="closeChoice(); setCpSkipPitServe(o.v)">{{ o.t }}</div>
+          </div>
+        </div>
+        <span class="rm-setting-sub" ng-if="cpSkipPitServe === 'required'">
+          <label>within (laps)</label>
+          <input type="number" class="rm-width-num" min="1" max="20" step="1" ng-model="settingsUi.cpSkipPitLaps"
+                 ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+                 ng-change="applyCpSkip()"
+                 ng-disabled="!canSetRules() || !cpSkipEnabled">
+        </span>
+      </span>
+      <span class="rm-setting-val">{{ cpSkipLabel() }}</span>
+      <span class="rm-setting-warn" ng-if="cpSkipEnabled &amp;&amp; hasBranches">
+        Gates crossed against their direction are not checked for skips.
+      </span>
+      <span class="rm-setting-warn" ng-if="cpSkipPitNoStalls()">
+        No saved layout with pit stalls is loaded, so Required runs as Optional. Serving needs a stall to stop in.
+      </span>
+      <span class="rm-setting-warn" ng-if="cpSkipLiftNoStalls()">
+        No saved layout with pit stalls is loaded, so an unserved lift becomes time. A black flag needs a stall.
+      </span>
+    </span>
+    <!-- BLACK FLAGS, raised by race control or an unserved lift, served by a
+         stop in a pit stall. Locked once a session is under way, like every
+         rule (the server refuses it too). -->
+    <span class="rm-setting rm-setting-wrap" title="A black flag is served by stopping in a pit stall. Not served in time, the driver is disqualified.">
+      <label>Black flags</label>
+      <span class="rm-setting-sub" title="Seconds held on top of the usual stop (0: the usual stop alone), and the laps to make it in.">
+        <label>Stop (s)</label>
+        <input type="number" class="rm-width-num" min="0" max="120" step="1" ng-model="settingsUi.bfSeconds"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyBlackFlag()"
+               ng-disabled="!canSetRules()">
+        <label>within (laps)</label>
+        <input type="number" class="rm-width-num" min="1" max="20" step="1" ng-model="settingsUi.bfLaps"
+               ng-model-options="{ debounce: { default: 500, blur: 0 } }"
+               ng-change="applyBlackFlag()"
+               ng-disabled="!canSetRules()">
+      </span>
+      <span class="rm-setting-val">{{ bfLabel() }}</span>
+      <span class="rm-setting-warn" ng-if="!bf.stalls">
+        No saved layout with pit stalls is loaded, so no black flag can be raised.
+      </span>
+    </span>
+      </div>
+    </div>

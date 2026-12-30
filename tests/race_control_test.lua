@@ -537,7 +537,7 @@ for _, name in ipairs({ 'startQualifying', 'generateGrid', 'startCountdown', 'st
 end
 check(page:find("action: 'flag'", 1, true) ~= nil, 'and the flags')
 
-local js = slurp('ui/modules/apps/RaceManager/app.js')
+local js = dofile('tests/lib/ui.lua')('ui/modules/apps/RaceManager/app.js')
 for _, call in ipairs({ 'raceManager.feedSetControl(', 'raceManager.feedCopyControl(',
   'raceManager.feedNewControlKey()' }) do
   check(js:find(call, 1, true) ~= nil, 'the panel calls ' .. call)

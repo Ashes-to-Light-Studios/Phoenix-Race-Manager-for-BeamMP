@@ -818,8 +818,42 @@ startDerby(1)
 inField = 0
 for _, p in ipairs(lastDerby.players) do inField = inField + 1 end
 check(inField == 3, 'every connected player is in the field again')
+
+-- Spectating makes a car a ghost, and a ghost in a derby cannot be damaged.
+do
+  local function racing(pid)
+    RM_onRequestState(1)
+    for _, d in ipairs(lastState.drivers) do
+      if d.id == pid then return not d.spectating and not d.bystander end
+    end
+  end
+  lastChat = nil
+  RM_onSetSpectating(2, '{"spectating":true}')
+  check(racing(2) == true, 'a driver still in a running derby cannot spectate')
+  check(lastChat and lastChat:find('in the derby', 1, true) ~= nil, 'and is told why')
+  RM_onDerbyDemolished(2)
+  check(derbyRec(2).status ~= 'alive', '(driver 2 is out)')
+  RM_onSetSpectating(2, '{"spectating":true}')
+  check(racing(2) == false, 'one who is out of it can: that is for the next')
+  RM_onSetSpectating(2, '{"spectating":false}')
+end
 RM_onDerbyEnd(1)
 RM_onDerbyEnd(1)
+RM_onDerbyFormUp(1)
+RM_onSetSpectating(3, '{"spectating":true}')
+RM_onDerbyStart(1)
+for _ = 1, DERBY_COUNTDOWN_STEPS do RM_DerbyCountdownTick() end
+do
+  local ghost
+  for _, d in ipairs(lastState.drivers) do if d.id == 3 then ghost = d.bystander end end
+  check(derbyRec(3) and derbyRec(3).status == 'alive' and not ghost,
+    'nor from form up, which would start them as a ghost')
+end
+RM_onDerbyEnd(1)
+RM_onDerbyEnd(1)
+RM_onSetSpectating(3, '{"spectating":true}')
+check(lastDerby.entrants == 2, 'and once it is over, they can')
+RM_onSetSpectating(3, '{"spectating":false}')
 
 -- ---------------------------------------------------------------------------
 -- Form up and countdown: the derby's own start procedure

@@ -1,0 +1,258 @@
+  /* The driver's half of the Garage List. Styled off rm-cup-driver because it
+     sits in the same strip and should read as one band, not two. */
+  .rm-garage-pick {
+    padding: 5px 10px;
+    border-bottom: 1px solid rgba(66, 133, 244, 0.25);
+    background: rgba(66, 133, 244, 0.04);
+  }
+  .rm-garage-pickhead { cursor: pointer; }
+  /* Map votes: the same band as the garage, and the live vote above it. */
+  .rm-mapvote {
+    padding: 5px 10px;
+    border-bottom: 1px solid rgba(52, 168, 83, 0.25);
+    background: rgba(52, 168, 83, 0.04);
+  }
+  .rm-mapvote-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .rm-mapvote-live {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 6px 10px;
+    border-bottom: 1px solid rgba(52, 168, 83, 0.45);
+    background: rgba(52, 168, 83, 0.12);
+  }
+  .rm-mapvote-q { font-size: 12px; font-weight: 600; color: #e8eaed; }
+  /* A newer release: the map vote's band, in the blue the app uses for info. */
+  .rm-update-ask {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    padding: 6px 10px;
+    border-bottom: 1px solid rgba(138, 180, 248, 0.45);
+    background: rgba(138, 180, 248, 0.10);
+  }
+  .rm-update-ask .rm-cup-title { color: #8ab4f8; }
+  /* The release notes as written: one box, its own line, scrolling. */
+  .rm-update-notes {
+    flex-basis: 100%;
+    max-height: 160px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    font-size: 10px;
+    color: #c8ccd0;
+    background: rgba(0, 0, 0, 0.25);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 3px;
+    padding: 4px 6px;
+  }
+  /* Updating by hand: its own line under the row, the steps one per line. */
+  .rm-update-steps {
+    flex-basis: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    font-size: 10px;
+    color: #c8ccd0;
+    overflow-wrap: anywhere;
+  }
+  /* Lap records: the garage's band, in the purple timing screens use for a best. */
+  .rm-records {
+    padding: 5px 10px;
+    border-bottom: 1px solid rgba(171, 71, 188, 0.3);
+    background: rgba(171, 71, 188, 0.05);
+  }
+  .rm-records .rm-cup-title { color: #ce93d8; }
+  /* The broadcast feed: the records band, in a broadcast blue. */
+  .rm-records.rm-feed {
+    border-bottom-color: rgba(66, 133, 244, 0.3);
+    background: rgba(66, 133, 244, 0.05);
+  }
+  .rm-feed .rm-mapvote-row + .rm-mapvote-row { margin-top: 4px; }
+  .rm-feed-port { width: 64px; min-width: 64px; }
+  .rm-feed-urls { display: flex; flex-direction: column; gap: 3px; margin: 6px 0 4px; }
+  .rm-feed-url { display: flex; align-items: center; gap: 6px; }
+  .rm-feed-url-label { width: 112px; flex: none; font-size: 10px; color: var(--rm-muted, #9aa0a6); }
+  .rm-feed-url-input { flex: 1; min-width: 0; font-family: monospace; }
+
+  /* Teams and car numbers: the cup's band, in teal (a league setting too). */
+  .rm-cup.rm-teams { border-bottom-color: rgba(20, 184, 166, 0.35); background: rgba(20, 184, 166, 0.05); }
+  .rm-teams .rm-cup-sep { color: #2dd4bf; }
+  .rm-teams-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-bottom: 3px; font-size: 11px; }
+  .rm-teams-swatch { display: inline-block; width: 10px; height: 10px; border-radius: 2px; flex: none;
+    border: 1px solid rgba(255, 255, 255, 0.25); vertical-align: middle; }
+  .rm-teams-swatch-big { width: 18px; height: 18px; }
+  .rm-teams-short { width: 34px; flex: none; }
+  .rm-teams-name { flex: 1; min-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rm-teams-driver { flex: 0 1 140px; }
+  .rm-teams-actions { display: inline-flex; gap: 4px; }
+  .rm-teams-form { margin: 6px 0 2px; padding: 5px 6px; border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 3px; background: rgba(0, 0, 0, 0.2); }
+  .rm-teams .rm-cup-title { color: #2dd4bf; }
+  /* The small boxes undo .rm-login-input's 130px floor. */
+  .rm-teams .rm-teams-input-name { width: 150px; }
+  .rm-teams .rm-teams-input-short { width: 52px; min-width: 0; text-transform: uppercase; }
+  .rm-teams .rm-teams-input-hex { width: 74px; min-width: 0; font-family: monospace; }
+  .rm-teams .rm-teams-input-logo { flex: 1; min-width: 160px; }
+  .rm-teams .rm-teams-input-num { width: 40px; min-width: 0; text-align: center; }
+  .rm-teams-palette { display: inline-flex; flex-wrap: wrap; gap: 3px; }
+  .rm-teams-chip { width: 14px; height: 14px; border-radius: 3px; cursor: pointer;
+    border: 1px solid rgba(255, 255, 255, 0.2); }
+  .rm-teams-chip:hover { border-color: #fff; }
+  .rm-teams-picker { width: 170px; flex: none; }
+  /* A driver's own color: a swatch for a trigger, the palette under it. */
+  .rm-teams-color { width: 40px; flex: none; }
+  .rm-teams-color .rm-layout-menu { right: auto; width: 150px; max-height: none; }
+  .rm-teams-color .rm-teams-palette { display: flex; white-space: normal; cursor: default; }
+  .rm-teams-online { width: 7px; height: 7px; border-radius: 50%; background: rgba(255, 255, 255, 0.15); flex: none; }
+  .rm-teams-online-on { background: #3ddc84; }
+  .rm-teams-add { margin-top: 6px; }
+  .rm-input-bad { border-color: #ff6b6b !important; }
+  .rm-records-list { margin-top: 5px; max-height: 180px; overflow-y: auto; }
+  .rm-records-time { width: 64px; text-align: right; color: #e8eaed; font-weight: 700; }
+  .rm-records-gap { width: 50px; text-align: right; color: var(--rm-muted, #9aa0a6); font-size: 10px; }
+  .rm-records-car {
+    width: 90px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    color: var(--rm-muted, #9aa0a6);
+  }
+  .rm-records-date { width: 66px; text-align: right; color: var(--rm-muted, #9aa0a6); font-size: 10px; }
+  /* Laps: the lap chart, the drivers, and the laps of up to three of them. */
+  .rm-laps-chart { position: relative; margin-top: 6px; }
+  .rm-laps-chart svg { display: block; }
+  .rm-laps-chart text {
+    fill: var(--rm-muted, #9aa0a6);
+    font-size: 9px;
+    font-variant-numeric: tabular-nums;
+    paint-order: stroke;
+    stroke: rgba(15, 17, 22, 0.85);
+    stroke-width: 2px;
+  }
+  .rm-laps-chart .rm-laps-name-on { fill: #e8eaed; font-weight: 700; }
+  .rm-laps-grid { stroke: rgba(255, 255, 255, 0.07); stroke-width: 1px; }
+  .rm-laps-slow { fill: rgba(251, 188, 5, 0.14); }
+  .rm-laps-line { fill: none; stroke: rgba(232, 234, 237, 0.26); stroke-width: 1.5px; stroke-linejoin: round; }
+  .rm-laps-line-near { stroke: rgba(232, 234, 237, 0.85); }
+  .rm-laps-line-on { stroke-width: 2px; }
+  .rm-laps-pit { stroke: #0f1116; stroke-width: 2px; }
+  .rm-laps-cross { stroke: rgba(232, 234, 237, 0.4); stroke-width: 1px; }
+  .rm-laps-tip {
+    position: absolute;
+    top: 2px;
+    z-index: 5;
+    padding: 4px 7px;
+    background: #1d2026;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 3px;
+    font-size: 10px;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  .rm-laps-tip-head { color: var(--rm-muted, #9aa0a6); }
+  .rm-laps-tip-row { display: flex; align-items: center; gap: 5px; font-variant-numeric: tabular-nums; }
+  .rm-laps-tip-place { font-weight: 700; }
+  .rm-laps-key {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 12px;
+    font-size: 10px;
+    color: var(--rm-muted, #9aa0a6);
+  }
+  .rm-laps-key i { display: inline-block; width: 8px; height: 8px; margin-right: 4px; vertical-align: -1px; }
+  .rm-laps-key-slow { background: rgba(251, 188, 5, 0.4); }
+  .rm-laps-key-pit { border-radius: 50%; background: #e8eaed; }
+  .rm-laps-swatch { flex: none; display: inline-block; width: 8px; height: 8px; border-radius: 2px;
+    background: rgba(232, 234, 237, 0.26); }
+  .rm-laps-table { margin-top: 5px; container-type: inline-size; }
+  /* Narrow, the names need the room more than these two do. */
+  @container (max-width: 420px) { .rm-laps-wide { display: none; } }
+  .rm-laps-driver { cursor: pointer; }
+  .rm-laps-driver-on { background: rgba(255, 255, 255, 0.05); }
+  .rm-laps-pos { width: 26px; text-align: right; color: #fbbc05; font-weight: 700; }
+  .rm-laps-pickhint { color: inherit; padding-left: 14px; }
+  .rm-laps-num { width: 34px; text-align: right; }
+  .rm-laps-t { width: 56px; text-align: right; }
+  .rm-laps-list { margin-top: 8px; }
+  .rm-laps-row { display: flex; gap: 8px; padding: 1px 4px; font-size: 11px; font-variant-numeric: tabular-nums; }
+  .rm-laps-row:nth-child(even) { background: rgba(255, 255, 255, 0.03); }
+  .rm-laps-row-head { border-bottom: 1px solid rgba(255, 255, 255, 0.12); }
+  .rm-laps-n { width: 26px; flex: none; text-align: right; color: var(--rm-muted, #9aa0a6); }
+  .rm-laps-cell { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rm-laps-place { display: inline-block; width: 22px; color: var(--rm-muted, #9aa0a6); }
+  .rm-laps-best { color: #ce93d8; font-weight: 700; }
+  .rm-laps-note { font-size: 10px; color: var(--rm-muted, #9aa0a6); }
+  .rm-maps-percent { width: 52px; }
+  /* Install from this PC, under the Updates row. */
+  .rm-update-upload { flex-basis: 100%; display: flex; flex-direction: column; gap: 4px; margin-top: 4px; }
+  .rm-update-file { display: flex; align-items: center; gap: 6px; font-size: 11px; color: #e8eaed; }
+  .rm-update-ready { display: flex; flex-direction: column; gap: 3px; font-size: 11px; color: #e8eaed; }
+  .rm-update-sha { font-family: monospace; font-size: 10px; color: #c8ccd0; overflow-wrap: anywhere; }
+  .rm-discord-url { width: 240px; }
+  .rm-garage-pickrow {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 0;
+  }
+  .rm-garage-pickrow .rm-garage-label {
+    flex: 1 1 auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .rm-cup-head { display: flex; align-items: center; gap: 8px; margin-bottom: 5px; }
+  .rm-cup-title {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: #fbbc05;
+    font-weight: 700;
+  }
+  .rm-cup-state { color: #e8eaed; font-size: 11px; margin-left: auto; }
+  .rm-cup-paused { color: #fbbc05; }
+  .rm-cup-off { color: var(--rm-muted, #9aa0a6); }
+  .rm-cup-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 4px;
+  }
+  .rm-cup-name {
+    width: 150px;
+    background: rgba(0, 0, 0, 0.35);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    border-radius: 3px;
+    color: #e8eaed;
+    font-size: 11px;
+    padding: 2px 5px;
+  }
+  .rm-cup-next { color: var(--rm-muted, #9aa0a6); font-size: 10px; }
+  .rm-cup-pending { color: #fdd663; font-size: 10px; }
+  /* The "are you sure" row, shared by every control in the app that destroys
+     something with no undo (End Cup, Clear Results Cache). One class, so a
+     second irreversible button cannot end up looking like an ordinary one. */
+  .rm-confirm {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    color: #f28b82;
+  }
+  .rm-cup-hint { font-size: 10px; color: var(--rm-muted, #9aa0a6); }
+  /* Discipline heading inside the scoring editor. */
+  .rm-cup-sep {
+    margin: 6px 0 4px;
+    padding-top: 4px;
+    border-top: 1px solid rgba(255, 255, 255, 0.12);
+    font-size: 9px;
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+    color: #fbbc05;
+    font-weight: 700;
+  }
+  .rm-cup-sep:first-child { margin-top: 0; padding-top: 0; border-top: none; }
+  .rm-cup-views { display: flex; gap: 4px; margin: 5px 0 2px; }
+  .rm-cup-empty { margin-top: 5px; font-size: 11px; line-height: 1.4; }

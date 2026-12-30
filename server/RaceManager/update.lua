@@ -1,29 +1,18 @@
--- PhoenixRM: UPDATES FROM GITHUB, as its own module.
+-- PhoenixRM: UPDATES, from GitHub or an admin's PC (docs/ARCHITECTURE.md).
 --
 -- OFF UNLESS THE OWNER SAID SO: nothing here reaches the network without
--- onlineFeatures (config.json, or Online features on the Admin tab; see
--- M.online). With it, at startup the server
--- asks GitHub for the newest release, in the background.
--- A newer one is offered to the admins: the panel asks, and the Admin tab has
--- Update and restart, which downloads the release zip, checks it, swaps the
--- files in and restarts the server through maps.lua, the way a map switch does.
+-- onlineFeatures (M.online). A zip sent from an admin's PC (RM_UpdateUpload) needs
+-- no network, so it works on a rented host with online features off.
 --
--- INSTALL FROM AN ADMIN'S PC: the same check, swap and restart, with the
--- release zip sent from the admin's game over BeamMP's own connection
--- (RM_UpdateUpload, in pieces) instead of downloaded. The server never goes
--- online for it, so it works on a rented host with online features off.
+-- WHAT IS TRUSTED. The SHA-256 GitHub lists proves the download is the file the repo
+-- published, not who published it. So only an admin starts an update, never the
+-- server on its own, and nothing GitHub sends reaches a shell: the download URL is
+-- rebuilt from the configured repo and a checked version.
 --
--- NOTHING GLOBAL AT FILE SCOPE: BeamMP runs this file a second time on its own
--- (see maps.lua), so the handlers are installed by init().
+-- NO UNZIP TOOL: many Linux hosts have none, so the zip is read here in plain Lua. It
+-- takes about a second, and runs only while no session is.
 --
--- WHAT IS TRUSTED. The SHA-256 GitHub lists proves the download is the file the
--- repo published, not who published it. So only an admin starts an update,
--- never the server on its own, and nothing GitHub sends reaches a shell: the
--- download URL is rebuilt from the configured repo and a checked version.
---
--- NO UNZIP TOOL: many Linux hosts have none, so the zip is read here. SHA-256,
--- CRC-32 and inflate in plain Lua take about a second for a release, and run
--- only while no session is.
+-- NOTHING GLOBAL AT FILE SCOPE: the handlers come from init().
 
 local M = {}
 local host

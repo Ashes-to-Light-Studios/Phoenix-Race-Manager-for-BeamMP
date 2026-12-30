@@ -1,19 +1,8 @@
--- PhoenixRM: THE RENDERER, as its own module.
+-- PhoenixRM: THE RENDERER: everything this mod draws in the 3D world, and which of
+-- it a driver sees.
 --
--- Everything this mod draws in the 3D world: the palette, gate geometry and its
--- cache, checkpoint and joker gates, the starting grid, pit stalls, direction
--- markers, and the per-frame pass that decides which of them a driver sees.
---
--- THE CONTRACT: everything arrives once through init(host), as stable tables
--- or plain functions, never getters (`track.route` is rebound, `track` is not):
---
---   track, session, edit   the models, by reference
---   marker, nudge, branch, pit   subsystem tables, by reference
---   TUNE                   tuning constants
---   gateDims, sampledVehicle, sessionRunning, jokerClosed, pitDims, pitInside
---                          plain functions
---
--- Nothing here writes host state.
+-- THE CONTRACT, through init(host): stable tables or plain functions, never getters
+-- (`track.route` is rebound, `track` is not). Nothing here writes host state.
 
 local R = {}
 
@@ -731,13 +720,10 @@ local function drawDriverGate(derbyLive)
         session.jokerTaken and p.jokerUsedFill or p.jokerFill, glyph)
     end
   end
-  -- THE PIT LANE IS DRAWN BY DISTANCE, NOT BY WHAT THE CAR CROSSED. It used to
-  -- appear at the entry gate and go at the exit gate or the next checkpoint,
-  -- which hid the stalls from a driver crossing a checkpoint IN the lane (a
-  -- branch gate, a line spanning the pits). Now every stall and exit gate
-  -- within TUNE.PIT_DRAW_DIST of the car is drawn: the whole lane near the
-  -- pits, nothing on the far side of the track. The entry gate's big P is a
-  -- sign for where the lane is, so it is drawn all race.
+  -- THE PIT LANE IS DRAWN BY DISTANCE (TUNE.PIT_DRAW_DIST), NOT BY WHAT THE CAR
+  -- CROSSED: a checkpoint can stand IN the lane (a branch gate, a line spanning the
+  -- pits). The entry gate's big P is a sign for where the lane is, so it is drawn all
+  -- race.
   -- The player's pit switch hides that sign only: stalls and PIT OUT keep the
   -- distance rule, so a driver in the lane always sees them.
   if edit.pitGates ~= false then

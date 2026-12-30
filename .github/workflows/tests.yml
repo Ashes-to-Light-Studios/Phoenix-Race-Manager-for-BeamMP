@@ -1,6 +1,6 @@
 name: Tests
 
-# The Lua suite on every pull request, and on main after each merge. It ran only
+# The tests on every pull request, and on main after each merge. It ran only
 # where a person ran it (tools/tests.py, through release.py and deploy.py), so a
 # branch could merge broken. No build: package.yml makes and publishes that.
 on:
@@ -51,8 +51,8 @@ jobs:
           os.exit(bad == 0 and #arg > 0 and 0 or 1)
           LUA
 
-      # The suite reads the UI scripts as text, so it passes with one that does
-      # not parse, and then the app is blank in the game.
+      # The suite runs the panel's script and reads the others as text, so it
+      # passes with one that does not parse, and that app is blank in the game.
       - name: UI scripts parse
         run: |
           bad=0

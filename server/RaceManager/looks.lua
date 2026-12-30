@@ -1,19 +1,13 @@
--- PhoenixRM: SAVED OVERLAY LOOKS, by name, for every streamer on the server.
+-- PhoenixRM: SAVED OVERLAY LOOKS, by name, for every streamer on the server. A look
+-- fills the asker's own style editor; nothing changes on stream until they save it.
 --
--- The broadcast overlay's look (feedstyle.lua) lives on each streamer's own PC.
--- A league runs one look on formula nights and another on rallycross, so a look
--- is kept here under a name and loaded into any streamer's style editor, where
--- nothing changes on stream until they press Save there.
+-- KEPT AS GIVEN. The feed that loads a look checks every value again (Style.clean),
+-- so a look here is a JSON object under a size cap, and that is all this checks.
 --
--- KEPT AS GIVEN. The feed that loads a look checks every value again
--- (Style.clean), so nothing here knows the style's keys: a look is a JSON
--- object under a size cap, and that is all this file checks.
+-- Listing and loading are open to everyone. Saving takes a login, either tier;
+-- deleting is admin only, as a ruleset's is.
 --
--- Listing and loading are open to everyone: a look only fills the asker's own
--- editor. Saving takes a login, either tier; deleting is admin only, as a
--- ruleset's is.
---
--- NOTHING GLOBAL AT FILE SCOPE, as rules.lua: RM_onLooks comes from init().
+-- NOTHING GLOBAL AT FILE SCOPE: RM_onLooks comes from init().
 
 local M = {}
 local host

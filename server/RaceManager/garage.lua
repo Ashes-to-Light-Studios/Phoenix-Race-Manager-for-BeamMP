@@ -1,8 +1,6 @@
--- PhoenixRM: THE GARAGE LIST, the cars (and setups) a session allows.
---
--- An admin drives a car and presses Whitelist; the client captures its exact
--- configuration (model, parts, tuning) as a signature. Enforcement, since the
--- server cannot inspect vehicles:
+-- PhoenixRM: THE GARAGE LIST, the cars (and setups) a session allows. The server
+-- cannot inspect vehicles, so the client sends its car's exact configuration as a
+-- signature, and it is enforced twice:
 --   1. onVehicleSpawn / onVehicleEdited: a MODEL not on the list ("jbm") is
 --      cancelled before it exists for anyone.
 --   2. RM_VehicleConfig: a signature not on the list has its car removed.

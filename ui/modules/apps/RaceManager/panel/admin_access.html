@@ -1,0 +1,224 @@
+    <div class="rm-adminbar">
+      <span class="rm-adminbar-label">Session</span>
+      <button class="rm-btn rm-btn-mini" ng-click="logout()"
+              title="Log out and return to spectator view">Log out</button>
+      <span class="rm-layouts-hint">
+        Admin rights are dropped on disconnect as well.
+      </span>
+    </div>
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('access')">
+        <span class="rm-fold-caret">{{ foldOpen('access') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Access</span>
+        <span class="rm-fold-warn" ng-if="!foldOpen('access') &amp;&amp; foldWarn('access')">{{ foldWarn('access') }}</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('access')">{{ foldSummary('access') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('access')">
+    <!-- WHAT A MODERATOR SEES INSTEAD OF THE PASSWORD ROWS. A panel that simply
+         omits three controls reads as a panel that is broken; one sentence is
+         the difference between "this is missing" and "this is not yours". -->
+    <div class="rm-adminbar" ng-if="isModerator()">
+      <span class="rm-adminbar-label">Moderator</span>
+      <span class="rm-layouts-hint">
+        You can run the whole night from here: sessions, grids, flags, settings,
+        the editor, the cup, the derby and the drag ladder. Changing either
+        password, ending a cup, clearing the server's results or lap records and
+        deleting a layout need the admin password.
+        Your own copies of the results are still yours to clear, below.
+      </span>
+    </div>
+
+    <div class="rm-adminbar" ng-if="isFullAdmin()">
+      <span class="rm-adminbar-label">Admin password</span>
+      <input type="text" class="rm-login-input" ng-model="authUi.newPassword"
+             placeholder="New admin password (anything)…"
+             ng-keydown="$event.keyCode === 13 && changePassword()">
+      <button class="rm-btn rm-btn-mini" ng-click="changePassword()" ng-disabled="!authUi.newPassword">Set Password</button>
+      <span class="rm-pw-msg" ng-if="pwMsg">{{ pwMsg }}</span>
+      <span class="rm-layouts-hint">
+        Full rights: everything below plus passwords, results and deleting layouts.
+      </span>
+    </div>
+
+    <!-- THE ONE TO HAND OUT. Blank is not a missing value here, it is the OFF
+         switch: an empty moderator password never matches, whatever gets typed
+         into the login box. That is why Set is not disabled on an empty field
+         the way the admin one is. -->
+    <div class="rm-adminbar" ng-if="isFullAdmin()">
+      <span class="rm-adminbar-label">Moderator password</span>
+      <input type="text" class="rm-login-input" ng-model="authUi.newModPassword"
+             placeholder="New moderator password (blank turns it off)…"
+             ng-keydown="$event.keyCode === 13 && changeModPassword()">
+      <button class="rm-btn rm-btn-mini" ng-click="changeModPassword()">Set Moderator</button>
+      <!-- OFF ASKS FIRST: every moderator is logged out, and the names
+           config.json signs in by account can go with the password. -->
+      <span class="rm-confirm" ng-if="authUi.modOffConfirm && modAccounts.length">
+        Moderator login off: log out every moderator and delete {{ modAccounts.join(', ') }} from config?
+        <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="modOff(true)">Yes, log out and delete</button>
+        <button class="rm-btn rm-btn-mini" ng-click="modOff(false)"
+                title="Listed moderators are signed in again when they reconnect">Log out, keep names</button>
+        <button class="rm-btn rm-btn-mini" ng-click="authUi.modOffConfirm = false">Cancel</button>
+      </span>
+      <span class="rm-confirm" ng-if="authUi.modOffConfirm && !modAccounts.length">
+        Moderator login off: log out every moderator?
+        <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="modOff(false)">Yes, log out</button>
+        <button class="rm-btn rm-btn-mini" ng-click="authUi.modOffConfirm = false">Cancel</button>
+      </span>
+      <span class="rm-layouts-hint">
+        Hand this one to whoever runs your race nights. They get every control
+        except changing these passwords, ending a cup, clearing the server's
+        results and deleting layouts. Leave the box empty and press Set Moderator to turn
+        the moderator login off again and log out every moderator.
+      </span>
+    </div>
+
+    <!-- config.json's admins and moderators, signed in on join by BeamMP
+         account. Admin only: a moderator could otherwise promote themselves. -->
+    <div class="rm-adminbar" ng-if="isFullAdmin()">
+      <span class="rm-adminbar-label">Admins &amp; moderators</span>
+      <input type="text" class="rm-login-input" maxlength="40" ng-model="authUi.accountName"
+             placeholder="BeamMP account name or id…">
+      <!-- No Enter key: it would have to pick a tier, and admin is no default. -->
+      <button class="rm-btn rm-btn-mini" ng-click="accountAdd('admins')"
+              ng-disabled="!authUi.accountName">Add Admin</button>
+      <button class="rm-btn rm-btn-mini" ng-click="accountAdd('moderators')"
+              ng-disabled="!authUi.accountName">Add Moderator</button>
+      <div class="rm-alias-rosterlist rm-accounts-list" ng-if="adminAccounts.length || modAccounts.length">
+        <span class="rm-alias-rosterchip" ng-repeat="n in adminAccounts track by $index">
+          {{ n }} <span class="rm-accounts-tier">admin</span>
+          <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="accountRemove('admins', n)"
+                  title="Take them off the admins list. If they are connected on that account they are logged out now.">✕</button>
+        </span>
+        <span class="rm-alias-rosterchip" ng-repeat="n in modAccounts track by $index">
+          {{ n }} <span class="rm-accounts-tier rm-accounts-mod">moderator</span>
+          <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="accountRemove('moderators', n)"
+                  title="Take them off the moderators list. If they are connected on that account they are logged out now.">✕</button>
+        </span>
+      </div>
+      <span class="rm-layouts-hint">
+        Signed in on join with no password while logged in to that BeamMP account;
+        guests never are. Adding someone already listed moves them to the other
+        tier. Logging in with a password adds you too. Removing someone logs them
+        out now, but anyone who knows a password can log back in with it: change
+        it as well.
+      </span>
+    </div>
+
+      </div>
+    </div>
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('map')">
+        <span class="rm-fold-caret">{{ foldOpen('map') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Map</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('map')">{{ foldSummary('map') }}</span>
+        <span class="rm-fold-warn" ng-if="!foldOpen('map') &amp;&amp; foldWarn('map')">{{ foldWarn('map') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('map')">
+    <!-- MAP. Either tier: a switch is undone by switching back. It disconnects
+         everyone and restarts the server, so it asks first. A custom menu,
+         not a native <select>: CEF never draws an OS popup over the game. -->
+    <div class="rm-adminbar rm-maps" ng-if="isAdmin">
+      <span class="rm-adminbar-label">Map</span>
+      <span class="rm-maps-current" title="The map the server is running">{{ mapsCurrentLabel() }}</span>
+
+      <div class="rm-layout-dropdown" ng-if="maps.phase === 'idle' && !maps.vote"
+           ng-class="{'rm-layout-dropdown-open': mapsMenuOpen('admin')}">
+        <button type="button" class="rm-layout-trigger"
+                ng-class="{'rm-layout-trigger-empty': !mapsUi.pick}"
+                ng-click="mapsToggleMenu('admin')"
+                title="Map zips in custom_maps and Resources/Client, then the stock levels">
+          <span class="rm-layout-trigger-label">{{ mapsUi.pick ? mapsLabel(mapsUi.pick) : 'Choose a map…' }}</span>
+          <span class="rm-layout-caret">▾</span>
+        </button>
+        <div class="rm-layout-menu" ng-if="mapsMenuOpen('admin')">
+          <div class="rm-layout-option" ng-repeat="m in maps.list track by m.name"
+               ng-class="{'rm-cup-off': m.current}" ng-click="mapsPick(m)">
+            {{ mapsLabel(m) }}<span class="rm-maps-zip" ng-if="m.custom"> {{ m.name }}</span><span class="rm-maps-zip" ng-if="m.zip"> {{ m.zip }}</span><span class="rm-maps-zip" ng-if="m.instant && !m.current"> · no restart</span><span class="rm-maps-zip" ng-if="mapsNotLoaded(m)"> · not loaded</span><span ng-if="m.current"> (current)</span>
+          </div>
+          <div class="rm-layout-option rm-cup-off" ng-if="!maps.list.length">No maps found</div>
+        </div>
+      </div>
+
+      <button class="rm-btn rm-btn-mini rm-btn-end" ng-if="maps.phase === 'idle' && !maps.vote && !mapsUi.confirm"
+              ng-disabled="!mapsUi.pick" ng-click="mapsAsk()"
+              title="{{ mapsUi.pick && mapsUi.pick.instant ? 'Disconnects everyone, who rejoin straight onto the chosen map: no restart' : 'Disconnects everyone and restarts the server onto the chosen map' }}">Switch Map</button>
+      <button class="rm-btn rm-btn-mini" ng-if="maps.phase === 'idle' && !maps.vote && !mapsUi.confirm"
+              ng-disabled="!mapsUi.pick" ng-click="mapsVoteStart()"
+              title="Let the lobby decide. Runs even while voting is locked for drivers.">Start Vote</button>
+      <span class="rm-confirm" ng-if="maps.phase === 'idle' && mapsUi.confirm">
+        Switch to {{ mapsLabel(mapsUi.pick) }}? {{ mapsConfirmText() }}
+        <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="mapsSwitch()">Yes, switch</button>
+        <button class="rm-btn rm-btn-mini" ng-click="mapsCancelAsk()">Cancel</button>
+      </span>
+      <span class="rm-confirm" ng-if="maps.vote">
+        Vote for {{ maps.vote.label }}: {{ maps.vote.yes }} of {{ maps.vote.needed }} yes, {{ maps.vote.left }}s
+        <button class="rm-btn rm-btn-mini" ng-click="mapsVoteCancel()">Stop Vote</button>
+      </span>
+      <span class="rm-confirm" ng-if="maps.phase === 'countdown'">
+        Switching to {{ maps.targetLabel }} in {{ maps.left }}s{{ maps.instant ? ' (no restart)' : '' }}
+        <button class="rm-btn rm-btn-mini" ng-click="mapsCancel()">Stop</button>
+      </span>
+      <span class="rm-confirm" ng-if="maps.phase === 'kicking' || maps.phase === 'restarting'">
+        Restarting onto {{ maps.targetLabel }}…
+      </span>
+      <span class="rm-confirm" ng-if="maps.phase === 'staged'">
+        {{ maps.targetLabel }} is set: restart the server to load it.
+      </span>
+      <button class="rm-btn rm-btn-mini" ng-if="maps.phase === 'idle' && !maps.vote && !mapsUi.confirm"
+              ng-click="mapsRefresh()" title="Look for map zips again">Refresh</button>
+      <!-- DISPLAY ONLY. The zip, ServerConfig.toml and the per-map files keep
+           the level name; the label goes to Data/mapNames.json. -->
+      <button class="rm-btn rm-btn-mini" ng-if="!mapsUi.confirm && !mapsUi.rename"
+              ng-disabled="!mapsRenameTarget()" ng-click="mapsRenameOpen()"
+              title="Name the chosen map, or the current one, for everyone's map list. No file is renamed.">Rename</button>
+      <span class="rm-confirm rm-maps-rename" ng-if="mapsUi.rename">
+        Show {{ mapsUi.rename.name }} as
+        <input type="text" class="rm-login-input" maxlength="40" ng-model="mapsUi.rename.label"
+               ng-keydown="$event.keyCode === 13 && mapsUi.rename.label && mapsRenameSave(false)">
+        <button class="rm-btn rm-btn-mini rm-btn-start" ng-disabled="!mapsUi.rename.label"
+                ng-click="mapsRenameSave(false)">Save</button>
+        <button class="rm-btn rm-btn-mini" ng-if="mapsUi.rename.custom" ng-click="mapsRenameSave(true)"
+                title="Back to {{ mapsUi.rename.def }}">Default</button>
+        <button class="rm-btn rm-btn-mini" ng-click="mapsRenameCancel()">Cancel</button>
+      </span>
+
+      <span class="rm-maps-error" ng-if="maps.error">{{ maps.error }}</span>
+      <span class="rm-layouts-hint" ng-if="maps.last && !maps.error">
+        Last switch: {{ maps.last.to }}{{ maps.last.ok ? (maps.last.instant ? ', done with no restart' : ', done') : ', failed' }}<span ng-if="maps.last.ok && maps.last.secs">
+        in {{ maps.last.secs }}s</span><span ng-if="maps.last.note">. {{ maps.last.note }}</span>
+      </span>
+      <!-- A game panel puts its own Map back at every start; the map chosen in
+           game was set again (maps.lua, the pin). -->
+      <span class="rm-layouts-hint" ng-if="maps.pinned">
+        Kept {{ maps.pinned.to }}, chosen in game: your hosting panel's Map setting
+        still says {{ maps.pinned.base }}. Set it there to make the choice permanent.
+      </span>
+      <span class="rm-layouts-hint" ng-if="mapsHostRestartText()">{{ mapsHostRestartText() }}</span>
+      <span class="rm-layouts-hint" ng-if="maps.live === false">{{ mapsLiveText() }}</span>
+      <span class="rm-layouts-hint" ng-if="!maps.noRestart">
+        {{ maps.note || mapsRestartText() }} Maps marked "no restart" are already
+        loaded and switch at once; the others wait in the server's custom_maps folder.
+      </span>
+      <!-- The hosted version (maps.lua, needsLoading): only loaded maps. -->
+      <span class="rm-layouts-hint" ng-if="maps.noRestart">
+        Maps marked "no restart" switch at once. To add one, upload its zip to the
+        server's Resources/Client folder, then type reloadmods on the server console
+        (BeamMP 3.9 or newer) or restart the server.
+      </span>
+    </div>
+
+    <!-- MAP VOTES. Locking stops drivers calling one; an admin still can. -->
+    <div class="rm-adminbar" ng-if="isAdmin">
+      <span class="rm-adminbar-label">Map votes</span>
+      <button class="rm-btn rm-btn-mini" ng-class="{'rm-btn-start': maps.voting}"
+              ng-click="mapsVoteLock(maps.voting)"
+              title="Open: any driver may call a map vote. Locked: only admins can.">{{ maps.voting ? 'Open' : 'Locked' }}</button>
+      <span class="rm-layouts-hint">Pass at</span>
+      <input type="number" class="rm-login-input rm-maps-percent" min="1" max="100"
+             ng-model="mapsUi.percent" ng-focus="mapsUi.percentEditing = true"
+             ng-blur="mapsVotePercent()" ng-keydown="$event.keyCode === 13 && mapsVotePercent()">
+      <span class="rm-layouts-hint">% of everyone connected voting yes. Not voting counts as no.</span>
+    </div>
+
+      </div>
+    </div>

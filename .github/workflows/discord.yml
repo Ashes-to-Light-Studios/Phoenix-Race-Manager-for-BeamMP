@@ -1,36 +1,23 @@
 name: Post to Discord
 
-# Pull requests and issues, posted to the Discord channel under the studio's
-# name and avatar, whoever caused it. Nothing else: no commits, branches, tags
-# or comments. Both are set at the top of
+# Pull requests and issues, posted to the Discord channel by
 # .github/scripts/discord-post.sh.
 #
-# THIS REPLACES the webhook under Settings, Webhooks whose URL ends in /github.
-# Leave that one in place and every event is posted twice: delete it once this
-# is working.
-#
 # SET UP ONCE, by a repo admin: Settings, Secrets and variables, Actions, New
-# repository secret, named DISCORD_WEBHOOK_URL, holding the channel's webhook
-# URL (without /github on the end). For more than one channel, put every
-# URL in that same secret, one per line. Until then every run says so and stays
-# green.
+# repository secret, named DISCORD_WEBHOOK_URL, holding the channel's webhook URL
+# (without /github on the end), or several, one per line. Delete any webhook under
+# Settings, Webhooks whose URL ends in /github, or every event is posted twice.
 #
-# RELEASES GO TO THEIR OWN CHANNEL: a second secret, DISCORD_RELEASES_WEBHOOK_URL,
-# holds that channel's webhook URL. Pull requests and issues go to
-# DISCORD_WEBHOOK_URL. While the releases secret is unset, releases are posted
-# with everything else rather than nowhere.
+# RELEASES GO TO THEIR OWN CHANNEL: a second secret, DISCORD_RELEASES_WEBHOOK_URL.
+# While it is unset, releases are posted with everything else.
 #
-# pull_request, not pull_request_target: GitHub blocks pull_request_target on
-# public repositories by default, and the run fails at startup with no jobs.
-# A pull request from a fork gets no secrets here, so it is not posted (the run
-# says so and stays green). Pull requests from this repo's branches post.
+# pull_request, not pull_request_target: GitHub blocks pull_request_target on public
+# repositories by default, and the run fails at startup with no jobs. A pull request
+# from a fork gets no secrets here, so it is not posted.
 #
-# A pull request runs this file as merged into main; issues and releases run
-# main's copy. The script is always main's: the checkout below is the default
-# branch, and the event is only ever read as data by jq. NO PUSH TRIGGER: a
-# push runs the copy on the branch pushed, so a branch made before push was
-# dropped still runs this on its own pushes. It posts nothing, because main's
-# script ignores pushes.
+# NO PUSH TRIGGER: a push runs the copy of this file on the branch pushed, so an old
+# branch can still run it. It posts nothing: the script is always main's, and it
+# ignores pushes.
 on:
   pull_request:
     types: [opened, reopened, closed, ready_for_review]

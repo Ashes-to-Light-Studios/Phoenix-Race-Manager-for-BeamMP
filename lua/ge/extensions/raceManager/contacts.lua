@@ -1,20 +1,13 @@
--- PhoenixRM: CONTACTS, game side (the server half is
--- server/RaceManager/contacts.lua; the solo test mode is contactlab.lua).
+-- PhoenixRM: CONTACTS, game side (docs/ARCHITECTURE.md). This game watches its own
+-- car and sends one RM_Contact for each car it touches; the server pairs the two
+-- games' reports and judges. The solo test mode is contactlab.lua.
 --
--- While the server has it on, this game watches ITS OWN car and sends one
--- RM_Contact for each car it touches: who, how long ago, how fast each car was
--- closing, where each was hit and the damage our car took from it. The server
--- pairs the two games' reports and does all the judging.
+-- A touch can last one frame, so map.objects[id].objectCollisions is read every
+-- frame. A game that lists no collisions gets overlapping outlines and a damage
+-- jump instead, and the contact is marked inferred.
 --
--- What the engine gives (read in the 0.41 game Lua): every car's VM sends the
--- ids its physics collided with THIS FRAME to map.objects[id].objectCollisions,
--- with its damage figure. A touch can last one frame, so it is read every frame.
--- If a game lists no collisions, overlapping outlines and a damage jump stand
--- in, and the contact is marked inferred.
---
--- For a few seconds after a touch it also watches what becomes of our car: a
--- spin, off the track, stopped, reset. That sends nothing of its own: it rides
--- the next RM_Progress (M.aftermath).
+-- What becomes of our car in the seconds after a touch sends nothing of its own:
+-- it rides the next RM_Progress (M.aftermath).
 
 local M = {}
 

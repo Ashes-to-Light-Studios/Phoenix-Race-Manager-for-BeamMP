@@ -1,0 +1,112 @@
+    <div class="rm-fold">
+      <button type="button" class="rm-fold-head" ng-click="toggleFold('drivers')">
+        <span class="rm-fold-caret">{{ foldOpen('drivers') ? '▾' : '▸' }}</span>
+        <span class="rm-fold-name">Drivers</span>
+        <span class="rm-fold-sum" ng-if="!foldOpen('drivers')">{{ foldSummary('drivers') }}</span>
+      </button>
+      <div class="rm-fold-body" ng-if="foldOpen('drivers')">
+    <!-- ===== Display names ===== -->
+    <!-- Readable names over the top of BeamMP's random guest numbers. Display
+         only: every table still keys on the driver's session id, and the timing
+         and scoring systems never see these. -->
+    <div class="rm-alias">
+      <div class="rm-layouts-title">Display Names</div>
+      <!-- SUFFIX, NOT REPLACEMENT, and the label says so rather than promising a
+           rename this cannot do. BeamMP has no server-side way to rename anyone
+           -- the guest identity comes from their auth -- so what this switches on
+           is its own setPlayerNickSuffix, which appends text to the tag and
+           touches nothing else about it: no fade, no color, no occlusion. -->
+      <div class="rm-alias-row rm-alias-tagrow">
+        <button class="rm-btn rm-btn-mini rm-btn-toggle"
+                ng-class="{'rm-btn-toggle-on': nametags}"
+                ng-click="toggleNametags()"
+                title="Append each driver's display name to their BeamMP nametag. It is added after their guest name, not instead of it: BeamMP owns the nametag and this only adds text to it, leaving fade, color and everything else alone. Only players running Phoenix Race Manager see it.">{{ nametags ? 'On' : 'Off' }}</button>
+        <span class="rm-alias-real">Show display names on nametags</span>
+        <span class="rm-alias-current" ng-if="nametags">guest1234 <b>(Name)</b></span>
+      </div>
+      <div class="rm-alias-row" ng-repeat="row in everyDriver track by row.id">
+        <span class="rm-alias-real" title="Real BeamMP name for this session">{{ row.name }}<span
+              class="rm-cup-off" ng-if="row.away" title="Disconnected. Listed until the next grid"> (left)</span></span>
+        <input type="text" class="rm-alias-input" maxlength="20"
+               placeholder="Display name…"
+               ng-model="aliasUi.input[row.id]"
+               ng-keydown="$event.keyCode === 13 && applyAlias(row)">
+        <button class="rm-btn rm-btn-mini rm-btn-start" ng-click="applyAlias(row)">Set</button>
+        <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="clearAlias(row)"
+                ng-disabled="!row.alias" title="Clear this display name">✕</button>
+        <span class="rm-alias-current" ng-if="row.alias">→ {{ row.alias }}</span>
+        <!-- PICK A SAVED DRIVER instead of typing the name. The Set box beside
+             it still adds somebody new; this is for the far commoner case of a
+             regular coming back on a new connection, where the name and the cup
+             points already exist and only the connection is new.
+
+             A custom menu, not a native <select>: CEF never draws an OS popup
+             over the game. -->
+        <div class="rm-layout-dropdown rm-alias-picker" ng-if="cup.roster.length"
+             ng-class="{'rm-layout-dropdown-open': aliasMenuOpen(row)}">
+          <button type="button" class="rm-layout-trigger"
+                  ng-class="{'rm-layout-trigger-empty': !aliasBoundName(row)}"
+                  ng-click="aliasToggleMenu(row)"
+                  title="Assign this connection to a driver already on the roster">
+            <span class="rm-layout-trigger-label">{{ aliasBoundName(row) || 'Saved driver…' }}</span>
+            <span class="rm-layout-caret">▾</span>
+          </button>
+          <div class="rm-layout-menu" ng-if="aliasMenuOpen(row)">
+            <div class="rm-layout-option" ng-repeat="e in aliasRosterFree(row) track by e.id"
+                 ng-click="aliasBindTo(row, e)">
+              {{ e.name }}<span ng-if="isPlaceholder(e)"> (placeholder)</span>
+            </div>
+            <div class="rm-layout-option rm-cup-off" ng-if="!aliasRosterFree(row).length">
+              No saved drivers are free
+            </div>
+            <!-- Unassign, not delete: the roster entry and anything scored under
+                 it stay put and wait to be bound again. -->
+            <div class="rm-layout-option rm-cup-off" ng-if="aliasBoundName(row)"
+                 ng-click="aliasUnbind(row)">Unassign</div>
+          </div>
+        </div>
+      </div>
+      <div class="rm-layouts-hint" ng-if="!drivers.length">
+        No drivers connected yet.
+      </div>
+
+      <!-- ===== The server roster =====
+           Drivers who do not have to be here. A league's entry list is known
+           days before the night, and typing it in advance turns naming somebody
+           on race night into picking a name rather than spelling it exactly.
+           These entries are what the picker above offers, and they are the same
+           entries the Cup scores against. -->
+      <div class="rm-alias-roster">
+        <div class="rm-layouts-title">Server Roster
+          <span class="rm-garage-count">{{ cup.roster.length }} driver{{ cup.roster.length === 1 ? '' : 's' }}</span>
+        </div>
+        <div class="rm-alias-row">
+          <input type="text" class="rm-alias-input" maxlength="20"
+                 placeholder="Add a driver by name…"
+                 ng-model="aliasUi.newName"
+                 ng-keydown="$event.keyCode === 13 && rosterAdd()">
+          <button class="rm-btn rm-btn-mini rm-btn-start" ng-click="rosterAdd()"
+                  ng-disabled="!aliasUi.newName">Add to Roster</button>
+        </div>
+        <div class="rm-alias-rosterlist" ng-if="rosterUnclaimed().length">
+          <span class="rm-alias-rosterchip" ng-repeat="e in rosterUnclaimed() track by e.id">
+            {{ e.name }}<span ng-if="isPlaceholder(e)"> (placeholder)</span>
+            <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="rosterForget(e)"
+                    title="Remove this driver from the roster. Anything scored under them goes too.">✕</button>
+          </span>
+        </div>
+        <div class="rm-layouts-hint">
+          Saved to the server and kept across restarts. Unassigned drivers are
+          listed here; the ones already picked up by somebody on the server are
+          shown against that connection above.
+        </div>
+      </div>
+      <div class="rm-layouts-hint" ng-if="drivers.length">
+        3–20 characters, letters/digits/spaces and <b>- _ .</b> only. A name already
+        in use is refused. Names are saved to the roster. A player logged in to
+        BeamMP gets theirs back on every join; a guest must be assigned again
+        after a reconnect.
+      </div>
+    </div>
+      </div>
+    </div>

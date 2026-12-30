@@ -1,17 +1,14 @@
 angular.module('beamng.apps')
 
 /**
- * PhoenixRM Radar: the cars around this driver's own car and how close they
- * are, heading up, our car in the middle.
+ * PhoenixRM Radar: the cars around this driver's own car, heading up.
  *
- * NO ANGULAR BINDINGS. lua/ge/extensions/raceManager/radar.lua pushes the cars
- * in range on RaceManagerRadar, about twenty times a second while any are near
- * and never while none are. Each push moves a fixed pool of SVG shapes; nothing
- * here is watched, so the app adds nothing to the digest the main panel runs.
+ * NO ANGULAR BINDINGS. radar.lua pushes the cars in range on RaceManagerRadar, about
+ * twenty times a second while any are near and never while none are, so the app adds
+ * nothing to the digest.
  *
- * A PICTURE WITH NO FEED IS CLEARED. Cars on screen and no push for STALE_MS
- * means the feed stopped (a UI reload, a script error, a lost all-clear): the
- * last frame used to stay up for good, showing a car that was not there.
+ * A PICTURE WITH NO FEED IS CLEARED: cars on screen and no push for STALE_MS means
+ * the feed stopped, and the last frame would stay up for good.
  */
 .directive('raceManagerRadar', [function () {
   return {

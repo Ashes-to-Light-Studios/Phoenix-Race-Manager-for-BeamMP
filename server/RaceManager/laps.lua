@@ -1,16 +1,12 @@
--- PhoenixRM: LAP HISTORY (docs/REFERENCE.md, "Lap history"). Every lap of
--- qualifying and of each race, written down as its car crosses the line: the
--- time, the place, and what was on the lap.
+-- PhoenixRM: LAP HISTORY (docs/REFERENCE.md, "Lap history"; docs/ARCHITECTURE.md).
 --
 -- IT ONLY WRITES DOWN. RM_onLap rules on the lap first and hands over what it
 -- decided, so nothing here can change a time, a place or a result.
 --
--- In memory: the last KEEP sessions, for the panel's Laps view. What lasts is
--- the results file, which gets every lap (M.results), and the League Manager's
--- copy (M.league).
+-- In memory: the last KEEP sessions. What lasts is the results file, which gets
+-- every lap (M.results), and the League Manager's copy (M.league).
 --
--- Loaded through race.optional and installed through M.init, like prlm.lua:
--- the RM_* global is defined there, not at file scope.
+-- The RM_* global is defined in M.init, not at file scope.
 
 local M = {}
 local host, race

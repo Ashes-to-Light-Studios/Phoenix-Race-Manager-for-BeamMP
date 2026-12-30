@@ -1,0 +1,447 @@
+  <!-- ================= Broadcast board (spectators) ======================
+       The whole app for somebody watching rather than driving. It renders only while
+       this client is out of the field, and ALONE: see .rm-broadcast in the styles.
+
+       NOT a .rm-table-wrap: that would give it the leaderboard's stored size. It has
+       its own entry in PANELS and its own pair of keys. -->
+  <div class="rm-broadcast-board" ng-if="broadcastMode()" ng-style="bcStyle()">
+    <!-- The status strip. Everything the collapsed header and the driver bar
+         would have carried, minus everything that is about ONE driver: a
+         broadcaster has no lap clock, no joker and no reset allowance. -->
+    <div class="rm-bc-bar">
+      <span class="rm-phase rm-bc-phase" ng-class="'rm-phase-' + phase"
+            ng-if="raceOnBoard()">{{ phaseLabel() }}</span>
+      <span class="rm-review-badge" ng-class="'rm-review-' + review.state" ng-if="raceOnBoard() && reviewBadge()"
+            title="{{ reviewTitle() }}">{{ reviewBadge() }}</span>
+      <span class="rm-phase rm-bc-phase" ng-if="bcDerbyOnBoard()"
+            ng-class="derby.phase === 'finished' ? 'rm-phase-finished' : 'rm-phase-racing'">{{ derbyPhaseLabel() }}</span>
+      <span class="rm-phase rm-bc-phase" ng-if="dragOnBoard()"
+            ng-class="drag.phase === 'complete' ? 'rm-phase-finished' : 'rm-phase-racing'">{{ dragPhaseLabel() }}</span>
+      <span class="rm-bc-stat" ng-if="broadcastLap()">LAP <b>{{ broadcastLap() }}</b></span>
+      <span class="rm-bc-stat" ng-if="raceOnBoard() && (phase === 'racing' || phase === 'finished')">
+        {{ sessionClockDown() ? 'LEFT' : '' }}
+        <b ng-class="{'rm-clock-down': sessionClockDown(), 'rm-clock-stopped': clockStopped}"
+           title="{{ clockStopped ? 'Race clock stopped: red flag' : (sessionClockDown() ? 'Time remaining' : 'Time elapsed') }}">{{ sessionClock() }}</b>
+      </span>
+      <!-- A DERBY OWNS THE STRIP WHILE ONE IS ON, unless a race session is:
+           bcDerbyOnBoard(), the driver's leaderboard rule (derbyOnBoard) plus
+           a derby this board saw decided, held with its winner until a race
+           or a ladder goes live. Every readout above and below honors it. The
+           server refuses to run the two together now, but a derby left formed
+           up behind a race once blanked every guest's board, so the race wins
+           if it ever happens. -->
+      <span class="rm-bc-stat rm-bc-derby" ng-if="bcDerbyOnBoard()">
+        DERBY <b>{{ formatDerbyTime(derby.time) }}</b>
+      </span>
+      <span class="rm-bc-stat" ng-if="bcDerbyOnBoard() && derby.phase !== 'finished' && derby.players.length"
+            title="Cars still in the arena">IN <b>{{ bcDerbyIn.length }}/{{ derby.players.length }}</b></span>
+      <span class="rm-bc-stat rm-bc-final" ng-if="bcDerbyOnBoard() && derby.phase === 'finished' && derby.winner">WINNER <b>{{ derby.winner }}</b></span>
+      <span class="rm-bc-stat rm-bc-mode" ng-if="bcDerbyOnBoard()">{{ bcDerbyMode() }}</span>
+      <!-- A LADDER OWNS IT THE SAME WAY, under the same rule as the feed's
+           `show`: dragOnBoard(). The round and the pass being run, how many are
+           still in, and the low ET where a race would put its fastest lap. -->
+      <span class="rm-bc-stat rm-bc-drag" ng-if="dragOnBoard() && drag.phase !== 'complete' && (drag.practice || drag.roundLabel)">
+        {{ drag.practice ? 'PRACTICE' : drag.roundLabel }}<b ng-if="!drag.practice && drag.passCount > 1"> {{ drag.passIndex }}/{{ drag.passCount }}</b>
+      </span>
+      <span class="rm-bc-stat" ng-if="dragOnBoard() && drag.phase !== 'complete' && bcDrag.total"
+            title="Drivers still in the ladder">IN <b>{{ bcDrag.still }}/{{ bcDrag.total }}</b></span>
+      <span class="rm-bc-stat rm-bc-drag" ng-if="dragOnBoard() && drag.phase === 'complete' && bcDrag.champion">
+        WINNER <b>{{ bcDrag.champion.name }}</b>
+      </span>
+      <span class="rm-bc-stat rm-bc-fastest" ng-if="dragOnBoard() && bcDrag.low"
+            title="Quickest elapsed time of the ladder">
+        LOW ET <b>{{ bcDrag.low.name }}</b> {{ dragET(bcDrag.low.bestET) }}
+      </span>
+      <!-- Qualifying runs to a clock rather than a distance, so it gets the
+           clock the field is actually racing, and FINAL LAP when it expires -
+           the session is still running under it and the board must not read as
+           a session that has ended. -->
+      <span class="rm-bc-stat" ng-if="raceOnBoard() && phase === 'qualifying' && qualiLeft !== null && !finalLap">
+        Q <b>{{ qualiClock() }}</b>
+      </span>
+      <span class="rm-bc-stat rm-bc-final" ng-if="raceOnBoard() && phase === 'qualifying' && finalLap">FINAL LAP</span>
+      <!-- THE SESSION's flag, not this client's. driverFlag is a fact about one
+           driver's own lap (a white flag is theirs alone) and a spectator has no
+           lap for it to be about; what a broadcaster needs is the condition the
+           field is running under. -->
+      <span class="rm-bc-stat rm-bc-fastest" ng-if="raceOnBoard() && bcFastest"
+            title="Fastest lap of the session">
+        FL <b>{{ bcFastest.name }}</b> {{ formatLap(bcFastest.time) }}
+      </span>
+      <!-- End of the first row, the same as the other two bars: the flag and
+           the corner controls, hard right. The fastest-lap holder above is a
+           name of any length, which is exactly why nothing after it may depend
+           on where it happens to end. -->
+      <span class="rm-bar-corner">
+      <span class="rm-flag rm-flag-{{ flag }}" ng-if="flag !== 'green' && raceOnBoard()"
+            title="{{ flag === 'red' ? 'Red flag: the session is stopped' : 'Yellow flag: caution' }}">&#x2691;&#xFE0E;</span>
+      <button class="rm-driverbar-btn" ng-click="resetBroadcastSize()"
+              title="Reset the board size">&#x2922;</button>
+      <!-- The way out. The board hides every other panel, so a control that
+           brings them back has to live on it - the same rule the collapse
+           toggle follows in the header and the driver bar. -->
+      <button class="rm-driverbar-btn" ng-click="toggleBroadcast()"
+              title="Leave the broadcast board">&#x2715;</button>
+      </span>
+    
+      <!-- Second row: left aligned, the view switch and the fade. -->
+      <span class="rm-bar-break"></span>
+      <!-- Race / Points. Only offered when there is a cup running: a toggle to
+           an empty standings table is a control that looks broken. -->
+      <span class="rm-bc-views" ng-if="cup.enabled">
+        <button class="rm-driverbar-btn" ng-class="{'rm-flag-on': broadcastView('race')}"
+                ng-click="setBroadcastView('race')" title="Live race order">Race</button>
+        <button class="rm-driverbar-btn" ng-class="{'rm-flag-on': broadcastView('points')}"
+                ng-click="setBroadcastView('points')" title="Cup standings">Points</button>
+      </span>
+      <label class="rm-driverbar-op" title="Board background opacity">
+        <span>&#x25D1;</span>
+        <input type="range" min="0" max="1" step="0.05" ng-model="lbUi.opacity" ng-change="applyOpacity()">
+      </label>
+</div>
+
+    <!-- ---------------- Race view ----------------
+         NOT DURING A DERBY OR A LADDER: raceOnBoard(). `drivers` is the racing
+         state machine's field and neither mode touches it, so what it holds
+         while one runs is the LAST RACE - the same trap the admin's board fell
+         into once, showing a finished race's results under the derby panel. -->
+    <table class="rm-table rm-bc-table" ng-if="broadcastView('race') && raceOnBoard()">
+      <thead>
+        <tr>
+          <th class="rm-bc-col-pos" title="Live position, and places gained or lost since the grid">Pos</th>
+          <th class="rm-bc-col-name">Driver</th>
+          <th class="rm-bc-col-lap">Lap</th>
+          <!-- The two a commentator actually says out loud. Both are measured at
+               the driver's own last checkpoint, which is the last point they and
+               the car they are being compared against have both reached. -->
+          <th class="rm-bc-col-time" title="{{ sessionKind === 'quali' ? 'Time behind the fastest lap of the session' : 'Time behind the leader, at the last checkpoint this driver reached' }}">Gap</th>
+          <th class="rm-bc-col-time" title="Time behind the car directly ahead">Int</th>
+          <th class="rm-bc-col-time" title="Last lap: gold the session's fastest, green a personal best">Last</th>
+          <th class="rm-bc-col-time">Best</th>
+          <th class="rm-bc-col-lap" ng-if="hitsOn" title="Hit points">Hits</th>
+          <th class="rm-bc-col-note"></th>
+        </tr>
+      </thead>
+      <tbody>
+        <!-- The server's order, rendered as it arrived: assignPositions stamps
+             `position` while walking the sorted array, so the array IS the
+             running order and re-sorting it here would reproduce work already
+             done, three times a second, on a machine that is also encoding a
+             stream. `track by row.id` moves rows on an overtake instead of
+             rebuilding them. -->
+        <tr ng-repeat="row in bcRunning track by row.id"
+            ng-class="{'rm-row-finished': row.status === 'finished', 'rm-bc-watched': isWatching(row)}">
+          <td class="rm-bc-col-pos">
+            <span class="rm-pos" ng-class="{'rm-pos-leader': row.position === 1 && row.status === 'racing'}">{{ positionLabel(row) }}</span>
+            <span class="rm-bc-delta" ng-class="gridDeltaClass(row)"
+                  ng-if="gridDelta(row)" title="Places gained or lost since the grid">{{ gridDelta(row) }}</span>
+          </td>
+          <!-- CLICK A NAME, GET THE CAMERA. The row id is the BeamMP player id,
+               which is the only handle for a driver that means the same thing on
+               every client; the client Lua turns it into a local car. -->
+          <td class="rm-bc-col-name rm-bc-pick" ng-click="watchDriver(row)"
+              title="Watch {{ driverName(row) }}">
+            <span class="rm-bc-eye" ng-if="isWatching(row)">&#x1F441;</span><span class="rm-bc-teambar" ng-if="bcColor(row)" ng-style="{'background-color': bcColor(row)}"></span><span class="rm-bc-carno" ng-if="bcNumber(row)" ng-style="bcChip(row)">{{ bcNumber(row) }}</span>{{ driverName(row) }}
+          </td>
+          <td class="rm-bc-col-lap">{{ lapLabel(row) }}</td>
+          <td class="rm-bc-col-time rm-bc-gap" ng-class="{'rm-bc-lapped': lapsDown(row)}">{{ bcGapLabel(row, $index) }}</td>
+          <td class="rm-bc-col-time rm-bc-int" ng-class="{'rm-bc-lapped': lapsDown(row), 'rm-bc-battle': bcBattle(row)}"
+              title="{{ bcBattle(row) ? 'Inside a second of the car ahead' : '' }}">{{ intervalLabel(row) }}</td>
+          <td class="rm-bc-col-time rm-bc-last" ng-class="bcLastClass(row)">{{ row.lastLap ? formatLap(row.lastLap) : '' }}</td>
+          <td class="rm-bc-col-time" ng-class="{'rm-best-lap': row.id === bestLapPid}">{{ formatLap(row.raceBest || row.qualiBest) }}</td>
+          <td class="rm-bc-col-lap" ng-if="hitsOn" title="{{ hitNum(row, 'n') }} hits">{{ hitNum(row, 'p') }}</td>
+          <!-- Tags for what a commentator mentions: the joker, the stops, a
+               penalty, a black flag. Each only once it has happened. -->
+          <td class="rm-bc-col-note">
+            <span class="rm-bc-tag rm-bc-tag-joker" ng-if="row.jokerTaken > 0"
+                  title="Joker taken{{ row.jokerLap ? ' on lap ' + row.jokerLap : '' }}">J</span><span class="rm-bc-tag" ng-if="row.pitStops > 0" title="Pit stops">P{{ row.pitStops }}</span><span class="rm-bc-tag rm-bc-tag-pen" ng-if="row.penaltySeconds > 0" title="Penalty seconds">+{{ row.penaltySeconds }}s</span><span class="rm-bc-tag rm-bc-tag-black" ng-if="row.blackFlag != null" title="Black flag{{ row.blackWhy ? ': ' + row.blackWhy : '' }}">BLACK</span>
+            <span class="rm-finished-flag" ng-if="row.status === 'finished'">&#x1F3C1;</span>{{ bcNote(row) }}
+          </td>
+        </tr>
+        <tr ng-if="!bcRunning.length">
+          <td colspan="9" class="rm-empty">Nobody in the field yet.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <!-- ---------------- Out of the race ----------------
+         Its own block below the field rather than gray rows at the bottom of
+         it. A retirement is a story of its own on a broadcast, and the ruling
+         that caused it is the part worth reading - which is why this shows the
+         server's own reason text, the same string the results file records. -->
+    <div class="rm-bc-out" ng-if="broadcastView('race') && raceOnBoard() && bcOut.length">
+      <div class="rm-bc-out-head">Out &middot; {{ bcOut.length }}</div>
+      <table class="rm-table rm-bc-table">
+        <tbody>
+          <tr ng-repeat="row in bcOut track by row.id"
+              ng-class="{'rm-row-dsq': row.status === 'dsq', 'rm-bc-watched': isWatching(row)}">
+            <td class="rm-bc-col-pos">
+              <span class="rm-bc-outtag" ng-class="{'rm-bc-dsq': row.status === 'dsq'}">{{ row.status === 'dsq' ? 'DSQ' : 'DNF' }}</span>
+            </td>
+            <!-- Still clickable: the car is where it stopped, ghosted, and the
+                 wreck is often the shot. -->
+            <td class="rm-bc-col-name rm-bc-pick" ng-click="watchDriver(row)"
+                title="Watch {{ driverName(row) }}">
+              <span class="rm-bc-eye" ng-if="isWatching(row)">&#x1F441;</span><span class="rm-bc-carno" ng-if="bcNumber(row)" ng-style="bcChip(row)">{{ bcNumber(row) }}</span>{{ driverName(row) }}
+            </td>
+            <!-- The place they were RUNNING IN when they stopped, which the live
+                 order does not keep: a car that retires is sorted to the bottom
+                 on the very next broadcast. -->
+            <td class="rm-bc-col-lap" title="The place they were running in when they stopped">{{ row.heldPos ? 'P' + row.heldPos : '-' }}</td>
+            <td class="rm-bc-col-note" colspan="5">{{ outcomeLabel(row) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- Sitting the session out is not the same as being out of it, so they are
+         counted rather than listed: a board that put them among the runners
+         would be claiming a bigger field than the one on track. -->
+    <div class="rm-bc-foot" ng-if="broadcastView('race') && raceOnBoard() && bcWatchers">
+      {{ bcWatchers }} spectating
+    </div>
+
+    <!-- ---------------- Race control ----------------
+         What just happened, newest first: the lead changing hands, the fastest
+         lap, a car out and why, stops, jokers, penalties, the flags. The last
+         few only; the board is a graphic, not a log file. -->
+    <div class="rm-bc-log" ng-if="broadcastView('race') && raceOnBoard() && bcLog.race.length">
+      <div class="rm-bc-log-head">Race control</div>
+      <div class="rm-bc-log-row" ng-repeat="e in bcLog.race | limitTo: 5 track by e.seq"
+           ng-class="'rm-bc-log-' + e.kind">
+        <span class="rm-bc-log-clock">{{ e.clock }}</span><span class="rm-bc-log-text">{{ e.text }}</span>
+      </div>
+    </div>
+
+    <!-- ---------------- Derby view ----------------
+         A derby is a parallel game mode with its own field, its own clock and
+         its own way of going out, so it gets its own tables rather than being
+         squeezed into the race one: the cars still in, then the ones out in
+         the order they went with why, as the race view keeps its retirements.
+         Names click through exactly the same way: a derby player row carries
+         the same BeamMP id a driver row does, and the wreck is most of the
+         show. -->
+    <table class="rm-table rm-bc-table" ng-if="broadcastView('race') && bcDerbyOnBoard()">
+      <thead>
+        <tr>
+          <th class="rm-bc-col-pos">#</th>
+          <th class="rm-bc-col-name">Driver</th>
+          <th class="rm-bc-col-lives" ng-if="derbyLivesOn()" title="Lives left">Lives</th>
+          <th class="rm-bc-col-lap" ng-if="derby.maxResets > 0" title="Resets used of those allowed">Rst</th>
+          <th class="rm-bc-col-lap" ng-if="derby.hitsOn" title="Takedowns">TD</th>
+          <th class="rm-bc-col-lap" ng-if="derby.hitsOn" title="Points for hits and takedowns">Pts</th>
+          <th class="rm-bc-col-note">Status</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr ng-repeat="p in bcDerbyIn track by p.id"
+            ng-class="{'rm-derby-row-winner': p.status === 'winner', 'rm-bc-watched': isWatching(p)}">
+          <td class="rm-bc-col-pos"><span class="rm-pos" ng-class="{'rm-pos-leader': p.status === 'winner'}">{{ p.status === 'winner' ? 1 : derby.byPoints &amp;&amp; derby.phase === 'finished' ? bcDerbyPlace[p.id] : '&middot;' }}</span></td>
+          <td class="rm-bc-col-name rm-bc-pick" ng-click="watchDriver(p)"
+              title="Watch {{ driverName(p) }}">
+            <span class="rm-bc-eye" ng-if="isWatching(p)">&#x1F441;</span><span class="rm-bc-teambar" ng-if="bcColor(bcRowFor(p))" ng-style="{'background-color': bcColor(bcRowFor(p))}"></span><span class="rm-bc-carno" ng-if="bcNumber(bcRowFor(p))" ng-style="bcChip(bcRowFor(p))">{{ bcNumber(bcRowFor(p)) }}</span>{{ driverName(p) }}
+          </td>
+          <td class="rm-bc-col-lives" ng-if="derbyLivesOn()" title="{{ p.lives }} of {{ derby.lives }}">{{ bcLives(p, true) }}<span class="rm-bc-lost">{{ bcLives(p, false) }}</span></td>
+          <td class="rm-bc-col-lap" ng-if="derby.maxResets > 0">{{ p.resets || 0 }}/{{ derby.maxResets }}</td>
+          <td class="rm-bc-col-lap" ng-if="derby.hitsOn">{{ hitNum(p, 't') }}</td>
+          <td class="rm-bc-col-lap" ng-if="derby.hitsOn" title="{{ hitNum(p, 'n') }} hits">{{ hitNum(p, 'p') }}</td>
+          <td class="rm-bc-col-note" ng-class="{'rm-bc-winner': p.status === 'winner'}">{{ derbyStatusLabel(p) }}</td>
+        </tr>
+        <tr ng-if="!bcDerbyIn.length">
+          <td colspan="7" class="rm-empty">No participants recorded.</td>
+        </tr>
+      </tbody>
+    </table>
+    <!-- Out, latest first: their finishing place, why, and when. -->
+    <div class="rm-bc-out" ng-if="broadcastView('race') && bcDerbyOnBoard() && bcDerbyOut.length">
+      <div class="rm-bc-out-head">Out &middot; {{ bcDerbyOut.length }}</div>
+      <table class="rm-table rm-bc-table">
+        <tbody>
+          <tr ng-repeat="p in bcDerbyOut track by p.id" ng-class="{'rm-bc-watched': isWatching(p)}">
+            <td class="rm-bc-col-pos" title="Where they finished">P{{ bcDerbyPlace[p.id] }}</td>
+            <td class="rm-bc-col-name rm-bc-pick" ng-click="watchDriver(p)"
+                title="Watch {{ driverName(p) }}">
+              <span class="rm-bc-eye" ng-if="isWatching(p)">&#x1F441;</span><span class="rm-bc-carno" ng-if="bcNumber(bcRowFor(p))" ng-style="bcChip(bcRowFor(p))">{{ bcNumber(bcRowFor(p)) }}</span>{{ driverName(p) }}
+            </td>
+            <td class="rm-bc-col-time" title="When they went out">{{ formatDerbyTime(p.elimTime) }}</td>
+            <td class="rm-bc-col-lap" ng-if="derby.hitsOn" title="Takedowns">{{ hitNum(p, 't') }}</td>
+            <td class="rm-bc-col-lap" ng-if="derby.hitsOn" title="Points for {{ hitNum(p, 'n') }} hits and the takedowns">{{ hitNum(p, 'p') }}</td>
+            <td class="rm-bc-col-note">{{ derbyStatusLabel(p) }}</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="rm-bc-log" ng-if="broadcastView('race') && bcDerbyOnBoard() && bcLog.derby.length">
+      <div class="rm-bc-log-head">Arena</div>
+      <div class="rm-bc-log-row" ng-repeat="e in bcLog.derby | limitTo: 5 track by e.seq"
+           ng-class="'rm-bc-log-' + e.kind">
+        <span class="rm-bc-log-clock">{{ e.clock }}</span><span class="rm-bc-log-text">{{ e.text }}</span>
+      </div>
+    </div>
+
+    <!-- ---------------- Drag ladder view ----------------
+         The pass on the strip, the bracket, then the field: what the overlay's
+         pass and bracket views show a stream, for somebody watching in game.
+         The tree is the one this game shows (a spectator is sent it too); the
+         driver's own tree is folded away with the rest of the app. Names click
+         through to the camera like every other row on this board. -->
+    <div class="rm-bc-drag-view" ng-if="broadcastView('race') && dragOnBoard()">
+      <div class="rm-bc-pass" ng-if="drag.current.lanes.length">
+        <div class="rm-bc-pass-head">
+          <span class="rm-bc-tree" title="The christmas tree">
+            <span class="rm-bc-bulb rm-bc-bulb-amber" ng-class="{'rm-bc-lit': bcAmber(1)}"></span>
+            <span class="rm-bc-bulb rm-bc-bulb-amber" ng-class="{'rm-bc-lit': bcAmber(2)}"></span>
+            <span class="rm-bc-bulb rm-bc-bulb-amber" ng-class="{'rm-bc-lit': bcAmber(3)}"></span>
+            <span class="rm-bc-bulb rm-bc-bulb-green" ng-class="{'rm-bc-lit': dragLight.stage === 'green'}"></span>
+            <span class="rm-bc-bulb rm-bc-bulb-red" ng-class="{'rm-bc-lit': dragLight.stage === 'red'}"></span>
+          </span>
+          <span class="rm-bc-pass-label">{{ drag.current.practice ? 'Practice pass' : drag.current.roundLabel }}</span>
+          <span class="rm-bc-round" ng-if="!drag.current.practice && drag.current.count > 1">pass {{ drag.current.index }} of {{ drag.current.count }}</span>
+          <span class="rm-bc-pass-tag" ng-if="drag.phase === 'ready'">Up next</span>
+        </div>
+        <table class="rm-table rm-bc-table">
+          <thead>
+            <tr>
+              <th class="rm-bc-col-lane" title="Lane, with its prestage and stage bulbs">Ln</th>
+              <th class="rm-bc-col-name">Driver</th>
+              <th class="rm-bc-col-num" ng-if="drag.dialIn">Dial</th>
+              <th class="rm-bc-col-num" title="Reaction time">RT</th>
+              <th class="rm-bc-col-num" title="Elapsed time">ET</th>
+              <th class="rm-bc-col-num" title="Trap speed">MPH</th>
+              <th class="rm-bc-col-note"></th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr ng-repeat="ln in drag.current.lanes track by ln.lane"
+                ng-class="{'rm-bc-pass-win': ln.through || ln.pos === 1, 'rm-bc-pass-lose': ln.pos && !ln.through && ln.pos !== 1, 'rm-bc-watched': isWatching(ln)}">
+              <td class="rm-bc-col-lane">
+                <span class="rm-bc-stage" ng-class="{'rm-bc-stage-on': ln.prestaged}"></span><span class="rm-bc-stage" ng-class="{'rm-bc-stage-on': ln.staged}"></span>
+                {{ ln.lane }}
+              </td>
+              <td class="rm-bc-col-name rm-bc-pick" ng-click="dragWatchLane(ln)" title="Watch {{ ln.name }}">
+                <span class="rm-bc-eye" ng-if="isWatching(ln)">&#x1F441;</span><span class="rm-bc-seed">{{ ln.seed }}</span>{{ ln.name }}
+              </td>
+              <td class="rm-bc-col-num" ng-if="drag.dialIn">{{ dragET(ln.dial) }}</td>
+              <td class="rm-bc-col-num" ng-class="{'rm-bc-red': ln.foul}">{{ dragET(ln.rt) }}</td>
+              <td class="rm-bc-col-num rm-bc-et">{{ dragET(ln.et) }}</td>
+              <td class="rm-bc-col-num">{{ dragMPH(ln.speed) }}</td>
+              <td class="rm-bc-col-note" ng-class="{'rm-bc-red': ln.foul}">{{ bcLaneResult(ln) }}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- The bracket. Rounds left to right, the losers bracket under the
+           winners, the rounds still to be drawn dashed. The lines are drawn
+           from the cards once they are on screen (drawBracketLines). -->
+      <div class="rm-bc-bk" ng-if="bcDrag.w.length">
+        <div class="rm-bc-bk-inner">
+          <div class="rm-bc-bk-lines"></div>
+          <div class="rm-bc-bk-side" ng-repeat="side in ['w', 'l']" ng-if="bcDrag[side].length">
+            <div class="rm-bc-bk-col" ng-repeat="col in bcDrag[side] track by col.key"
+                 data-side="{{ col.side }}" ng-class="{'rm-bc-bk-tbd': col.tbd, 'rm-bc-bk-colive': col.live}">
+              <div class="rm-bc-bk-head">{{ col.label }}</div>
+              <div class="rm-bc-bk-cards">
+                <div class="rm-bc-match" ng-repeat="p in col.passes track by p.key"
+                     ng-class="{'rm-bc-match-live': p.live, 'rm-bc-match-done': p.done, 'rm-bc-match-tbd': p.tbd}">
+                  <div class="rm-bc-mlane" ng-repeat="ln in p.lanes track by ln.key"
+                       data-seed="{{ ln.seed }}"
+                       ng-class="{'rm-bc-mlane-win': ln.win, 'rm-bc-mlane-lose': ln.lose, 'rm-bc-watched': isWatching(ln)}">
+                    <span class="rm-bc-seed">{{ ln.seed || '' }}</span>
+                    <span class="rm-bc-mname" ng-class="{'rm-bc-pick': ln.seed}" ng-click="ln.seed && dragWatchLane(ln)"
+                          title="{{ ln.name }}">{{ ln.name || 'TBD' }}</span>
+                    <span class="rm-bc-met" ng-if="ln.note">{{ ln.note }}</span>
+                    <span class="rm-bc-met" ng-if="!ln.note && ln.et != null">{{ dragET(ln.et) }}</span>
+                  </div>
+                  <div class="rm-bc-mlane rm-bc-bye" ng-if="p.bye && !p.tbd">BYE</div>
+                </div>
+              </div>
+            </div>
+            <div class="rm-bc-bk-col rm-bc-bk-champcol" ng-if="side === 'w' && bcDrag.champion && drag.format !== 'points'">
+              <div class="rm-bc-bk-head">Winner</div>
+              <div class="rm-bc-bk-cards">
+                <div class="rm-bc-champ">{{ bcDrag.champion.name }}</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- The field, in the order the driver's board reads it. -->
+      <table class="rm-table rm-bc-table" ng-if="drag.entrants.length">
+        <thead>
+          <tr>
+            <th class="rm-bc-col-lane" title="Seed">Sd</th>
+            <th class="rm-bc-col-name">Driver</th>
+            <th class="rm-bc-col-lap" ng-if="drag.format === 'points'">Pts</th>
+            <th class="rm-bc-col-lap" ng-if="drag.format !== 'points'" title="Passes won and lost">W-L</th>
+            <th class="rm-bc-col-num" title="Best elapsed time">ET</th>
+            <th class="rm-bc-col-num" title="Best reaction time">RT</th>
+            <th class="rm-bc-col-num" title="Best trap speed">MPH</th>
+            <th class="rm-bc-col-note">Status</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr ng-repeat="e in dragStandings() track by e.seed"
+              ng-class="{'rm-derby-row-out': e.status === 'out' || e.status === 'withdrawn', 'rm-derby-row-winner': e.status === 'champion', 'rm-bc-watched': isWatching(e)}">
+            <td class="rm-bc-col-lane">{{ e.seed }}</td>
+            <td class="rm-bc-col-name" ng-class="{'rm-bc-pick': e.online}" ng-click="watchDriver(e)"
+                title="{{ e.online ? 'Watch ' + e.name : e.name + ' is not on the server' }}">
+              <span class="rm-bc-eye" ng-if="isWatching(e)">&#x1F441;</span>{{ e.name }}
+            </td>
+            <td class="rm-bc-col-lap" ng-if="drag.format === 'points'">{{ e.points }}</td>
+            <td class="rm-bc-col-lap" ng-if="drag.format !== 'points'">{{ e.wins }}-{{ e.losses }}</td>
+            <td class="rm-bc-col-num" ng-class="{'rm-best-lap': bcDrag.low && e.seed === bcDrag.low.seed}">{{ dragET(e.bestET) }}</td>
+            <td class="rm-bc-col-num">{{ dragET(e.bestRT) }}</td>
+            <td class="rm-bc-col-num">{{ dragMPH(e.bestSpeed) }}</td>
+            <td class="rm-bc-col-note">{{ dragEntrantStatus(e) }}</td>
+          </tr>
+        </tbody>
+      </table>
+      <div class="rm-empty" ng-if="!drag.entrants.length">The ladder is being drawn.</div>
+    </div>
+
+    <!-- ---------------- Points view ----------------
+         Read-only, and it computes nothing: the server ranks the standings and
+         this renders the order it is sent. The same rule the admin's cup panel
+         follows, for the same reason - two places deciding who is leading is
+         two places that can disagree. -->
+    <div ng-if="broadcastView('points')">
+      <div class="rm-bc-cupname">
+        {{ cup.name || 'Cup' }}<span class="rm-bc-round" ng-if="cup.round"> &middot; after round {{ cup.round }}</span>
+      </div>
+      <table class="rm-table rm-bc-table">
+        <thead>
+          <tr>
+            <th class="rm-bc-col-pos">Pos</th>
+            <th class="rm-bc-col-name">Driver</th>
+            <th class="rm-bc-col-lap" title="Rounds scored">Rnd</th>
+            <th class="rm-bc-col-lap" title="Wins">Win</th>
+            <th class="rm-bc-col-time">Points</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr ng-repeat="s in cup.standings track by s.entryId">
+            <td class="rm-bc-col-pos">
+              <span class="rm-pos" ng-class="{'rm-pos-leader': s.pos === 1}">P{{ s.pos }}</span>
+            </td>
+            <!-- A standings row is a ROSTER identity, so it only has a car while
+                 the driver it is bound to is connected. Unbound entries are
+                 plain text rather than a click that would do nothing. -->
+            <td class="rm-bc-col-name" ng-class="{'rm-bc-pick': canWatchEntry(s)}"
+                ng-click="watchEntry(s)"
+                title="{{ canWatchEntry(s) ? 'Watch ' + s.name : s.name + ' is not on the server' }}">{{ s.name }}</td>
+            <td class="rm-bc-col-lap">{{ s.rounds || 0 }}</td>
+            <td class="rm-bc-col-lap">{{ s.wins || 0 }}</td>
+            <td class="rm-bc-col-time rm-bc-points">{{ s.total }}</td>
+          </tr>
+          <tr ng-if="!cup.standings.length">
+            <td colspan="5" class="rm-empty">No rounds scored yet.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="rm-lb-grip" ng-mousedown="startBroadcastResize($event)"
+         title="Drag to resize the board"></div>
+  </div>

@@ -32,12 +32,7 @@ end
 -- rule, and a check on the base rule passes or fails for the wrong reason.
 local NL = string.char(10)
 
-local function readFile(path)
-  local f = assert(io.open(path, 'r'), 'cannot open ' .. path)
-  local s = f:read('*a')
-  f:close()
-  return s
-end
+local readFile = dofile('tests/lib/ui.lua')
 
 local html = readFile('ui/modules/apps/RaceManager/app.html')
 local js   = readFile('ui/modules/apps/RaceManager/app.js')

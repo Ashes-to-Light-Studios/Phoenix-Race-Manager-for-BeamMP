@@ -450,6 +450,20 @@ check(rtext:find('Phoenix', 1, true) ~= nil,
 runRace(1, { 0, 1, 2, 3 })
 check(#readCup().entries == 0, 'a race after the cup ended scores nothing')
 
+-- A name the server will not have: said to whoever pressed Start, or it is a
+-- button that does nothing.
+do
+  local say, told = MP.SendChatMessage, nil
+  MP.SendChatMessage = function (pid, msg) if pid == ADMIN then told = msg end end
+  for _, bad in ipairs({ "O'Neil Cup", 'Winter \\\\', 'a/b' }) do
+    told = nil
+    RM_onCupStart(ADMIN, '{"name":"' .. bad .. '"}')
+    check(not readCup().enabled, 'no cup is started as ' .. bad)
+    check(told and told:find('letters, digits', 1, true) ~= nil, 'and the admin is told why: ' .. bad)
+  end
+  MP.SendChatMessage = say
+end
+
 -- ---------------------------------------------------------------------------
 -- 9. The broadcast channel.
 --

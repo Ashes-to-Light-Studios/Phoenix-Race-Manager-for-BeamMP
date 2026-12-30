@@ -1,16 +1,12 @@
--- PhoenixRM: DRAG RACING, as its own module.
+-- PhoenixRM: DRAG RACING, client side. The server owns the bracket
+-- (server/RaceManager/drag.lua); this runs the tree and measures the pass.
 --
--- The client half of the ladder in server/RaceManager/drag.lua: the server owns
--- the bracket, this file does what only a client can.
---   * RUN THE CHRISTMAS TREE on this machine's clock: a reaction time timed
---     against a server tick would measure the network. The server sends the
---     tree's SHAPE (pattern, pre-roll, this lane's handicap).
---   * MEASURE THE PASS: reaction time, elapsed time, trap speed, and a foul.
--- THE HANDICAP IS THE WHOLE TREE: the quicker car's tree starts later by the
--- dial-in difference, so each driver launches on their own green.
--- THE CONTRACT is the derby's (functions, getters, tables by reference). The
--- route and start positions come through GETTERS: they are REASSIGNED when a
--- layout loads (tests/wiring_test.lua checks this).
+-- THE TREE RUNS ON THIS MACHINE'S CLOCK: a reaction time timed against a server
+-- tick would measure the network. The server sends its SHAPE (pattern, pre-roll,
+-- handicap). The handicap is the whole tree: the quicker car's starts later.
+--
+-- THE CONTRACT is the derby's. The route and start positions come through GETTERS:
+-- they are REASSIGNED when a layout loads (tests/wiring_test.lua).
 
 local D = {}
 local host
