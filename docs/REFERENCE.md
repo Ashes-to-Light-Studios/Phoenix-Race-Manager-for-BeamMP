@@ -63,6 +63,7 @@ The [README](../README.md) has the short version.
   - [Upgrading an existing garage.json](#upgrading-an-existing-garagejson)
   - [Settings apply themselves](#settings-apply-themselves)
   - [Rulesets](#rulesets)
+  - [Race setup in the lobby](#race-setup-in-the-lobby)
   - [What a checkpoint looks like](#what-a-checkpoint-looks-like)
   - [Driver UI (non-admins)](#driver-ui-non-admins)
   - [Racing as an admin](#racing-as-an-admin)
@@ -184,8 +185,8 @@ session. It needs nothing added, but does need BeamNG v0.39 or newer.
 
 - **Race settings** lists the rules in force: the distance, qualifying, the grid,
   the start, resets, and whatever else is switched on. With a derby arena loaded
-  its rules are there too. They are for reading: an admin changes them in the
-  PhoenixRM App.
+  its rules are there too. They are for reading: admins and moderators change them
+  under [Race setup](#race-setup-in-the-lobby).
 - **Garage** lists the server's approved cars, where it has any. **Take** puts you
   in one, in place of the car you have.
 - **Join** shows when you are spectating, or when a grid formed without you. With
@@ -207,7 +208,8 @@ session. It needs nothing added, but does need BeamNG v0.39 or newer.
   start from the PhoenixRM App. If you are spectating it stays, with how many are
   ready and the next step: **Start Countdown** (**Start Race** with a pace lap,
   **Start Derby** for a derby), **Ready All** and **Call it off**. Starting without
-  somebody who is not ready asks first.
+  somebody who is not ready asks first. **Race setup**, at the top, is where they
+  [load a track and change the rules](#race-setup-in-the-lobby).
 - The HUD apps stay on beside it, so you can read and answer the chat.
 
 Join the BeamMP server, open the HUD Apps list (**Pause menu → System → HUD
@@ -4749,6 +4751,35 @@ Up to 30 rulesets, names up to 32 characters. They live in `rules.json` beside
 the rules in force. A `rules.json` that does not parse is never written over:
 the rules still change for the night, but are not kept over a restart, and
 rulesets cannot be changed until the file is fixed or removed.
+
+### Race setup in the lobby
+
+Admins and moderators have a **Race setup** page in [the lobby](#step-1---open-the-app),
+beside **Lobby** at the top. It does what the Race tab does, with room to read it:
+
+- **Tracks** lists the layouts saved for this map, with what each has, and the derby
+  arenas under them. **Load** loads one, **Reload** puts the loaded one back as it was
+  saved. Not while a grid, a session or a derby is on.
+- **Rulesets** loads and saves [rulesets](#rulesets), and puts the server defaults
+  back. Saving over a name asks first. Deleting one is still in the Race tab.
+- **Every race rule**, in the same groups as the [server console](#the-server-console):
+  race, grid and start, qualifying, heats, resets, cuts and limits, cautions, pits,
+  tires, joker lap, hits and contacts. A rule that only matters with another one on
+  shows once that one is.
+
+A change is sent as you make it. A number goes when you stop typing or leave the box,
+and starting an event from the lobby sends it first. What you see is what the server
+holds, so a rule another admin changes, or the console, changes on your page too, and
+one the server refuses goes back to what it was and says why.
+
+While a session runs only the rules that may change then can be changed, as in the Race
+tab. With an [event loop](#event-loop) running the page says so: the loop sets the track
+and rules of each event itself.
+
+Choosing a timed race or an endurance with no race time set starts it at 20 minutes.
+
+Still only in the PhoenixRM App: typing a grid order by hand, drawing the heats,
+building tracks and arenas, and switching the map.
 
 ### What a checkpoint looks like
 

@@ -8356,7 +8356,7 @@ end)()
   if not mod then return end
   mod.init({
     race = race, CFG = CFG, DATA_DIR = DATA_DIR,
-    requireAuth = requireAuth, requireFull = auth.requireFull,
+    requireAuth = requireAuth, requireFull = auth.requireFull, isAdmin = isAuthenticated,
     underWay = sessionUnderWay,
     jsonParse = jsonParse, jsonStringify = jsonStringify, writeFile = writeLayoutFile,
     ensureDir = ensureLayoutsDir,

@@ -1054,6 +1054,7 @@ D.onDerbyLayoutList = function (rawData)
   end
   if type(data.layouts) ~= 'table' or #data.layouts == 0 then data.layouts = {} end
   guihooks.trigger('RaceManagerDerbyLayouts', data)
+  if host.onArenas then host.onArenas(data) end
 end
 
 -- ===========================================================================

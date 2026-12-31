@@ -352,17 +352,19 @@ check(info.raceResult({ drivers = {} }) == nil, 'a race nobody was in has no res
 -- The page: the names it shares with the module, and its place in the zip
 -- ---------------------------------------------------------------------------
 local DIR = 'ui/ui-vue/mods/PhoenixRM'
-local index, page = read(DIR .. '/index.js'), read(DIR .. '/Lobby.vue')
+local index, page = read(DIR .. '/index.js'), read(DIR .. '/Lobby.vue') .. read(DIR .. '/Setup.vue')
 check(index:find('name: "' .. L.ROUTE .. '"', 1, true), 'index.js registers the page lobby.lua opens')
 check(page:find('"RaceManagerLobby"', 1, true), 'the page listens for what lobby.lua sends')
 check(index:find('uiApps: { shown: true }', 1, true), "the HUD apps stay on: BeamMP's throw while they are hidden")
 local main, called = read('lua/ge/extensions/raceManager.lua'), 0
-for name in page:gmatch('call%(["\']([%w_]+)') do
+for name in page:gsub('call: "', 'call("'):gmatch('call%(["\']([%w_]+)') do
   called = called + 1
   check(type(L[name]) == 'function', 'the page calls ' .. name .. ', which lobby.lua has')
   check(main:find("'" .. name .. "'", 1, true), name .. ' is on the extension')
 end
-check(called == 6, 'the page reports in and out, joins, takes a car, starts an event and closes')
+check(called >= 14, 'the pages\' calls are read (' .. called .. ')')
+check(page:find('"RaceManagerLobbySetup"', 1, true) and page:find('"RaceManagerLobbyNote"', 1, true),
+  'and listen for what lobbysetup.lua sends')
 
 -- deploy.py packs by folder and by extension: missing either, the page is simply
 -- not there in game.
@@ -460,6 +462,35 @@ do
   state({ status = 'waiting', spectating = true }, { phase = 'grid', paceLap = true,
     drivers = { { id = 3, name = 'Cy', status = 'gridded' } } })
   press('pace', 'RM_StartRace')
+
+  -- Race setup, over the client's own events. What it does with them: lobby_setup_test.
+  local function setup()
+    for i = #car.hooks, 1, -1 do
+      if car.hooks[i].event == 'RaceManagerLobbySetup' then return car.hooks[i].payload end
+    end
+  end
+  state({ status = 'waiting', spectating = true }, { layoutName = 'Oval' })
+  car.sent = {}
+  RM.lobbySetup(true)
+  check(sent('RM_Rules') and sent('RM_RequestLayouts') and sent('RM_DerbyRequestLayouts'), 'client: opened, it asks for all three')
+  car.handlers.RM_RuleSheet({ defs = { { key = 'totalLaps', group = 'race', name = 'laps', what = 'laps in a race', lo = 1, hi = 500, step = 1 } },
+    v = { totalLaps = 5 }, sets = { sets = { 'Friday' } } })
+  car.handlers.RM_Layouts({ layouts = { { name = 'Oval', checkpoints = { {} } }, { name = 'Hill', checkpoints = { {} } } } })
+  car.handlers.RM_DerbyLayouts({ layouts = { { name = 'Bowl', startPositions = { {} } } } })
+  local s = setup()
+  check(s.groups[1].rows[1].v == 5 and s.sets[1] == 'Friday', 'client: the rules reach the page')
+  check(#s.tracks == 2 and s.tracks[1].on and s.arenas[1].name == 'Bowl', 'client: so do the tracks, the loaded one marked, and the arenas')
+  car.sent = {}
+  RM.lobbyTrack('Hill')
+  RM.lobbyArena('Bowl')
+  RM.lobbyRule('totalLaps', 9)
+  check(sent('RM_LoadLayout') and sent('RM_DerbyLoadLayout') and sent('RM_Rules'), 'client: a track, an arena and a rule go to the server')
+  state({ status = 'racing' }, { phase = 'racing', layoutName = 'Oval' })
+  check(setup().busy and setup().groups[1].rows[1].off, 'client: a race on locks it')
+  car.sent = {}
+  RM.lobbyTrack('Hill')
+  RM.lobbyGone()
+  check(sent('RM_LoadLayout') == nil and sent('RM_Rules'), 'client: no track under a race, and the page gone, the server is told')
 end
 
 print(string.format('lobby_test: %d checks, %d failures', checks, fails))
