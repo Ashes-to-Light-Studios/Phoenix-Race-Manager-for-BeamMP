@@ -35,6 +35,8 @@ local set = {
   spec = nil,      -- that car: { model, setup }
   label = nil,     -- what it is called
   road = 11,       -- meters: the widest road they may use
+  style = 'classic', surface = 'dry',
+  learning = false, -- keep experience on this server across changes of host
   auto = false,    -- weight shares by measured simulation speed
   share = false,   -- run them on everybody's PC, not one
   names = nil,     -- the league's own names, or nil
@@ -95,7 +97,23 @@ local function cleanNames(raw)
   return #out > 0 and out or nil
 end
 
+local labels = { 'aggressive', 'patient', 'defensive', 'technical', 'opportunistic', 'rookie' }
+local styles = { classic=true, mixed=true }
+for _, label in ipairs(labels) do styles[label] = true end
+local function personality(name, style)
+  if style == 'mixed' then
+    local h = 0
+    for i = 1, #name do h = (h * 131 + name:byte(i)) % 65521 end
+    return labels[1 + h % #labels]
+  end
+  return style
+end
+
+
+local surfaces = { dry=true, wet=true, loose=true, snow=true }
 local function take(raw)
+  if styles[raw.style] then set.style = raw.style end
+  if surfaces[raw.surface] then set.surface = raw.surface end
   set.count = whole(raw.count, 0, M.MAX, set.count)
   if raw.fill ~= nil then set.fill = raw.fill == true end
   set.low = whole(raw.low, 0, 100, set.low)
@@ -105,6 +123,7 @@ local function take(raw)
   if raw.cars == 'mine' or raw.cars == 'garage' then set.cars = raw.cars end
   set.road = whole(raw.road, 5, 40, set.road)
   if raw.share ~= nil then set.share = raw.share == true end
+  if raw.learning ~= nil then set.learning = raw.learning == true and host.memory ~= nil end
   if raw.auto ~= nil then set.auto = raw.auto == true end
   if not set.share then set.auto = false end
   if raw.names ~= nil then set.names = cleanNames(raw.names) end
@@ -282,7 +301,9 @@ end
 
 local function brief(pid)
   local b = crew[pid]
-  MP.TriggerClientEvent(pid, 'RM_BotSet', Util.JsonEncode({ name = b.name, skill = b.skill, nerve = b.nerve, car = b.car }))
+  b.personality = personality(b.name, set.style)
+  MP.TriggerClientEvent(pid, 'RM_BotSet', Util.JsonEncode({ name = b.name, skill = b.skill,
+    nerve = b.nerve, car = b.car, personality = b.personality }))
 end
 
 local function wanted(list)
@@ -291,7 +312,18 @@ local function wanted(list)
   return set.count
 end
 
+function M.timed(pid)
+  local b = crew[pid]
+  if not set.learning or not b or not b.memory or b.leaving then return end
+  b.credit = now() + 5
+  MP.TriggerClientEvent(pid, 'RM_BotRecord', Util.JsonEncode({ token = b.token }))
+end
+
 function M.sync()
+  if host.memory then
+    local ok, err = pcall(host.memory.flush)
+    if not ok then print('[PhoenixRM] AI learning save failed: ' .. tostring(err)) end
+  end
   if not M.can then return end
   if not host.idle() then
     if set.auto then M.tellAdmins() end
@@ -332,7 +364,7 @@ function M.sync()
       end
     elseif not b.leaving then
       local skill = skillFor(i, want)
-      if b.skill ~= skill or b.nerve ~= set.nerve / 100 then
+      if b.skill ~= skill or b.nerve ~= set.nerve / 100 or b.personality ~= personality(b.name, set.style) then
         b.skill, b.nerve = skill, set.nerve / 100
         brief(pid)
       end
@@ -400,13 +432,13 @@ function M.wire()
   -- What they have to go by: a lap with its speed, a lap, or the checkpoints alone.
   local l = host.race.layout
   local lap = l and (l.pace and 'pace' or l.outline and 'line' or 'none') or nil
-  return { n = size(crew), road = set.road, lap = lap, auto = set.auto }
+  return { n = size(crew), road = set.road, lap = lap, auto = set.auto, learning = set.learning, style = set.style, surface = set.surface }
 end
 
 function M.snapshot()
   local list = {}
   for pid, b in pairs(crew) do
-    list[#list + 1] = { pid = pid, name = b.name, skill = math.floor(b.skill * 100 + 0.5), by = MP.GetPlayerName(b.by) }
+    list[#list + 1] = { pid = pid, name = b.name, personality = b.personality, skill = math.floor(b.skill * 100 + 0.5), by = MP.GetPlayerName(b.by) }
   end
   table.sort(list, function (a, b) return a.pid < b.pid end)
   local hosts = {}
@@ -419,7 +451,7 @@ function M.snapshot()
       end
     end
   end
-  return { can = M.can, auto = set.auto, hosts = hosts, count = set.count, fill = set.fill, low = set.low, high = set.high, nerve = set.nerve,
+  return { can = M.can, style = set.style, surface = set.surface, learning = set.learning, auto = set.auto, hosts = hosts, count = set.count, fill = set.fill, low = set.low, high = set.high, nerve = set.nerve,
     cars = set.cars, car = set.spec and (set.label or set.spec.model) or nil, road = set.road, share = set.share,
     names = set.names, max = M.MAX, drivers = list, coming = size(asked), problem = M.problem }
 end
@@ -434,9 +466,16 @@ end
 -- Apply, from the panel or the console.
 function M.apply(pid, data)
   if not M.can then return false, 'AI drivers need a PhoenixMP server.' end
-  local auto = set.auto
+  if not host.idle() and ((data.learning ~= nil and data.learning ~= set.learning)
+      or (data.style and data.style ~= set.style) or (data.surface and data.surface ~= set.surface)) then
+    return false, 'Change AI learning or racecraft between sessions.'
+  end
+  local auto, learning, surface = set.auto, set.learning, set.surface
   transfer = nil
   take(data)
+  if learning ~= set.learning or surface ~= set.surface then
+    for _, b in pairs(crew) do b.memory, b.token, b.credit, b.lookup = nil, nil, nil, nil end
+  end
   if auto ~= set.auto then samples, lastMove = {}, -math.huge end
   owner, M.problem = pid, nil
   save()
@@ -480,6 +519,7 @@ function M.warm()
     if ok and type(data) == 'table' then take(data)
     else print('[PhoenixRM] Data/bots.json does not parse, so AI drivers start from their defaults') end
   end
+  if host.memory then host.memory.load(host) end
   warmed = true
   MP.CreateEventTimer('RM_BotsTick', M.TICK_MS)
 end
@@ -488,6 +528,11 @@ function M.init(h)
   host, race = h, h.race
   function RM_onBotsSet(pid, raw) M.set(pid, raw) end
   function RM_onBotsRequest(pid) M.request(pid) end
+  function RM_onBotMemory(pid, raw)
+    if set.learning and crew[pid] and runnerOf(pid) == crew[pid].by then
+      host.memory.receive(pid, crew[pid], raw)
+    end
+  end
   function RM_onBotLoad(pid, raw) M.performance(pid, raw) end
   function RM_onBotFailed(pid, raw) M.failed(pid, raw) end
   function RM_BotsTick() M.sync() end

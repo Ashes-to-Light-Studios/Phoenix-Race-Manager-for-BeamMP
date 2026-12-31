@@ -44,6 +44,25 @@
                 title="Use simulation speed and frame times to balance the field between sessions">Automatic</button>
       </div>
       <div class="rm-cup-row">
+        <label>Racecraft</label>
+        <button class="rm-btn rm-btn-mini"
+                ng-repeat="style in ['classic','mixed','aggressive','patient','defensive','technical','opportunistic','rookie']"
+                ng-class="{'rm-flag-on': aiUi.edit.style === style}" ng-click="aiUi.edit.style = style">
+          {{ style === 'mixed' ? 'Mixed personalities' : style.charAt(0).toUpperCase() + style.slice(1) }}
+        </button>
+      </div>
+      <div class="rm-cup-row">
+        <label><input type="checkbox" ng-model="aiUi.edit.learning"> Keep driver learning on this server</label>
+      </div>
+      <div class="rm-cup-row" ng-if="aiUi.edit.learning">
+        <label title="Keep shared experience separate by track condition">Surface</label>
+        <button class="rm-btn rm-btn-mini" ng-repeat="surface in ['dry','wet','loose','snow']"
+                ng-class="{'rm-flag-on': aiUi.edit.surface === surface}" ng-click="aiUi.edit.surface = surface">
+          {{ surface === 'snow' ? 'Snow or ice' : surface.charAt(0).toUpperCase() + surface.slice(1) }}
+        </button>
+        <span class="rm-cup-hint">Change between sessions. New drivers can learn from the field.</span>
+      </div>
+      <div class="rm-cup-row">
         <label title="One on each line. Left empty they have names of their own: AI Alder, AI Bexley…">Names</label>
         <textarea class="rm-ai-names" rows="3" placeholder="One name per line, or empty" ng-model="aiUi.edit.names"></textarea>
       </div>
@@ -58,7 +77,7 @@
       </div>
       <div class="rm-loop-row" ng-repeat="b in ai.drivers track by b.pid">
         <span class="rm-loop-rowname">{{ b.name }}</span>
-        <span class="rm-loop-facts">skill {{ b.skill }}%, run by {{ b.by }}</span>
+        <span class="rm-loop-facts"><span ng-if="b.personality && b.personality !== 'classic'">{{ b.personality }}, </span>skill {{ b.skill }}%, run by {{ b.by }}</span>
       </div>
       <div class="rm-cup-hint" ng-if="ai.coming">{{ ai.coming }} on the way…</div>
       <div class="rm-cup-hint" ng-if="!ai.drivers.length && !ai.coming">None here. They need a track with checkpoints and grid slots.</div>

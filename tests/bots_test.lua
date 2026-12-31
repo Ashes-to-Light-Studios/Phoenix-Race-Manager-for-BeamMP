@@ -109,6 +109,7 @@ local function newCar(x, y, hx, hy)
       return t
     end },
     obj = {
+      queueGameEngineLua = function (_, code) assert(load(code))() end,
       getInitialLength = function () return 4.5 end, getInitialWidth = function () return 1.9 end,
       getCenterPosition = function () return { x = c.x, y = c.y, z = 0 } end,
       getDirectionVectorXYZ = function () return math.cos(c.h), math.sin(c.h), 0 end,
@@ -159,7 +160,8 @@ package.path = 'lua/ge/extensions/?.lua;' .. package.path
 local Bots = require('raceManager/bots')
 local state, heard = {}, nil
 local reports = {}      -- [event] = count
-local HANDLER = { RM_Lap = 'RM_onLap', RM_Progress = 'RM_onProgress', RM_PitStop = 'RM_onPitStop', RM_JokerLap = 'RM_onJokerLap',
+raceManager = Bots
+local HANDLER = { RM_BotMemory = 'RM_onBotMemory', RM_Lap = 'RM_onLap', RM_Progress = 'RM_onProgress', RM_PitStop = 'RM_onPitStop', RM_JokerLap = 'RM_onJokerLap',
   RM_VehicleReset = 'RM_onVehicleReset', RM_GhostStart = 'RM_onGhostStart', RM_GhostEnd = 'RM_onGhostEnd',
   RM_Retire = 'RM_onRetire', RM_BotFailed = 'RM_onBotFailed', RM_PenaltyServed = 'RM_onPenaltyServed' }
 local me = newCar(0, 200, 1, 0)
@@ -306,6 +308,8 @@ end
 -- ---------------------------------------------------------------------------
 -- 2. A race: a pit stop each, a joker each, a caution on the way
 -- ---------------------------------------------------------------------------
+check(not state.bots.learning, 'learning starts private')
+RM_onBotsSet(0, '{"learning":true,"style":"mixed"}')
 RM_onSetSpectating(0, '{"spectating":true}')
 for _, line in ipairs({ 'prm set laps 8', 'prm set pit-stops 1', 'prm set joker on', 'prm set resets 2' }) do RM_onConsoleInput(line) end
 run(0.5)
@@ -313,6 +317,7 @@ check(state.totalLaps == 8 and state.pitStopRule.active == 1 and state.jokerEnab
   .. tostring(state.totalLaps) .. ' laps, ' .. tostring(state.pitStopRule and state.pitStopRule.active) .. ' stops, joker ' .. tostring(state.jokerEnabled))
 RM_onGenerateGrid(0)
 run(6)
+for _, b in ipairs(Bots.botsList()) do check(b.personality ~= 'classic', 'mixed field has a personality') end
 for _, pid in ipairs(four) do
   local r = row(pid)
   check(r and r.status == 'gridded', 'ready without being asked: ' .. tostring(r and r.status))
@@ -401,6 +406,11 @@ four = crew()
 check(#four == 4 and four[1] ~= before, 'and back, as new players')
 RM_onGenerateGrid(0)
 run(5)
+local saved = S.data('bot-learning-v1.json') or {}
+check(#saved == 4, 'each driver has one server profile: ' .. #saved)
+local restored = 0
+for _, b in ipairs(Bots.botsList()) do if b.restored then restored = restored + 1 end end
+check(restored == 4, 'new cars restore the right experience on the grid: ' .. restored)
 RM_onStartCountdown(0)
 run(10, function () return state.phase == 'racing' end)
 run(12)

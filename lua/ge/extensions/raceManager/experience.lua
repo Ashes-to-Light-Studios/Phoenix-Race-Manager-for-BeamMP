@@ -58,10 +58,19 @@ local function load()
   end
 end
 
+M.valid = valid
+
+function M.commandValues(values)
+  if not valid(values) then return end
+  local nums = {}
+  for i = 1, #values do nums[i] = string.format('%.10g', values[i]) end
+  return '{' .. table.concat(nums, ',') .. '}'
+end
+
 function M.read(key)
   load()
   for _, e in ipairs(entries) do
-    if e.key == key then return '{' .. table.concat(e.values, ',') .. '}' end
+    if e.key == key then return M.commandValues(e.values) end
   end
 end
 

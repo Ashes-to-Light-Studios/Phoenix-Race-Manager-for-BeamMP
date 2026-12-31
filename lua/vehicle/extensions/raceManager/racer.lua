@@ -162,6 +162,8 @@ end
 function M.newDriver(o)
   o = o or {}
   local d = {
+    style = o.style or 0,
+    craft = o.style and o.style > 0 and { zones = {}, rivals = {}, count = 0 } or nil,
     skill = clamp(o.skill or 0.7, 0, 1), nerve = clamp(o.nerve or 0.5, 0, 1),
     seed = o.seed or 1, length = o.length or 4.5, width = o.width or 1.9,
     grip = o.grip or 0.72,       -- what the car turned out to have, learned as it goes
@@ -178,6 +180,7 @@ end
 
 function M.setLine(d, L)
   d.line, d.i, d.pass = L, nil, nil
+  if d.craft then d.craft.attempt = nil end
   -- The pace says what the ground holds, before the first corner.
   if L.need and not d.knows then d.grip, d.knows = clamp(L.need, 0.5, 1.9), true end
   M.plan(d)
@@ -263,11 +266,79 @@ function M.observe(d, clean)
   M.plan(d)
 end
 
+-- Score at most once per encounter. Keep opponents local to this race:
+-- the same vehicle id can belong to somebody else on the next grid.
+local function assess(d, list, s, v)
+  local c = d.craft
+  if not d.go or d.calm or d.detour or d.limit or d.halt or d.aside or d.back then
+    c.attempt = nil
+    return
+  end
+  local a = c.attempt
+  if a then
+    local other
+    for _, o in ipairs(list) do if o.id == a.id then other = o break end end
+    if not other then c.attempt = nil return end
+    local ds = M.gap(d.line, s, other.s)
+    local length = (d.length + other.length) * 0.5
+    local clearance = math.abs((d.at or d.off) - other.off) - (d.width + other.width) * 0.5
+    if abs(ds) <= length then a.overlap = true end
+    local squeezed = abs(ds) <= length and clearance < 0.3
+    local passed = a.overlap and ds < -length - 2
+    local delayed = d.clock - a.start > 5 or ds > a.distance + 10
+    if d.bumped or squeezed or passed or delayed then
+      local risk = d.bumped or squeezed
+      local result = risk and -2 or passed and 1 or -1
+      local step = d.style == 6 and 0.25 or 0.5
+      local z = a.zone
+      z[a.side] = clamp((z[a.side] or 0) + result * step, -2, 2)
+      z.risk = clamp((z.risk or 0) + (risk and step or -step * 0.25), 0, 1)
+      if c.rivals[a.id] == nil and c.count < 32 then
+        c.rivals[a.id], c.count = 0, c.count + 1
+      end
+      if c.rivals[a.id] then
+        c.rivals[a.id] = clamp(c.rivals[a.id] + (risk and step or -step * 0.25), 0, 1)
+      end
+      c.attempt, c.wait = nil, d.clock + (passed and 1 or 3)
+    end
+  end
+  if v < 4 or d.bumped then return end
+  local zone = floor(s / max(60, d.line.total / 128))
+  c.zones[zone] = c.zones[zone] or {}
+  return c.zones[zone]
+end
+
+-- Aggressive, patient, defensive, technical, opportunistic and rookie.
+-- Bias the opening needed to start a pass. Never relax a clearance or a cap.
+local function opening(d, z, o, v, list, s)
+  local style = d.style
+  local extra = (z.risk or 0) + (d.craft.rivals[o.id] or 0)
+  local bias = 0
+  if style == 1 then bias = -0.35
+  elseif style == 2 then bias = 0.85
+  elseif style == 3 then
+    for _, r in ipairs(list) do
+      local gap = M.gap(d.line, s, r.s)
+      if gap < 0 and gap > -15 and r.v > v then bias = 1.2 break end
+    end
+  elseif style == 4 then
+    local nextPoint = ahead(d.line, d.i or 1, d.t or 0, max(15, v))
+    bias = d.line.v[nextPoint] < v or abs(d.line.k[nextPoint]) > 0.012
+    bias = bias and 1 or -0.1
+  elseif style == 5 then
+    bias = (abs(o.off) > 0.9 or v - o.v > 3) and -0.45 or 0.45
+  elseif style == 6 then
+    bias = 0.45 + 0.4 * math.sin(d.seed + floor(d.clock / 3))
+  end
+  return max(0.25, 1.5 - d.nerve + bias + extra - 0.2 * max(z[-1] or 0, z[1] or 0))
+end
+
 -- Who is around, and what to do about it. `list`: { s, off, v, length, width } on
 -- the line. Sets d.want (where to be) and d.cap (how fast at most).
 function M.traffic(d, list, s, v)
   local L = d.line
   local i, t = d.i or 1, d.t or 0
+  local z = d.craft and assess(d, list, s, v)
   -- Room on both sides for as far as a pass would take.
   local left, right = math.huge, math.huge
   for m = 0, 4 do
@@ -294,12 +365,23 @@ function M.traffic(d, list, s, v)
     local room = near.apart + 0.9 - 0.5 * d.nerve
     local toLeft, toRight = o.off - room, o.off + room
     local side
-    if faster > 1.5 - d.nerve or o.v < 3 then
+    local threshold = z and not d.side and opening(d, z, o, v, list, s) or 1.5 - d.nerve
+    if faster > threshold or o.v < 3 then
       if toLeft >= -left then side = -1 end
       if toRight <= right and (not side or abs(toRight - d.off) < abs(toLeft - d.off)) then side = 1 end
+      if z and not d.side and toLeft >= -left and toRight <= right then
+        local preference = (z[1] or 0) - (z[-1] or 0)
+        if abs(preference) >= 0.5 and abs(d.off - o.off) < 0.7 then
+          side = preference > 0 and 1 or -1
+        end
+      end
       -- Made up its mind: only a side that closed changes it.
       if side and d.side == -1 and toLeft >= -left - 0.4 then side = -1
       elseif side and d.side == 1 and toRight <= right + 0.4 then side = 1 end
+    end
+    if z and side and o.id and not d.craft.attempt and d.clock >= (d.craft.wait or 0) and gap > 0 then
+      d.craft.attempt = { id = o.id, zone = z, side = side, start = d.clock,
+        distance = gap + (d.length + o.length) * 0.5 }
     end
     d.side = side
     if side then want = side < 0 and toLeft or toRight end
@@ -325,6 +407,14 @@ function M.traffic(d, list, s, v)
     if gap > -1 and gap < 12 + v * 1.8 and abs(o.off - (d.at or d.off)) < apart + 0.25 then
       -- Until there is clear air in front, no faster than closing the gap allows.
       local keep = 2 + v * (0.28 - 0.16 * d.nerve)
+      if z then
+        -- Remember an unexpectedly hard close under braking in this section.
+        if v - o.v > 3 and gap < keep and d.clock >= (z.nextBrake or 0) then
+          z.margin = min((z.margin or 0) + (d.style == 6 and 0.2 or 0.4), 1.6)
+          z.nextBrake = d.clock + 4
+        end
+        keep = keep + (z.margin or 0) + (d.craft.rivals[o.id] or 0)
+      end
       local most = min(max(o.v + (gap - keep) * 0.9, gap > 3 and 2 or 0),
         sqrt(max(o.v * o.v + 2 * 0.35 * M.pace(d) * G * max(gap - 1.5, 0), 0)))
       cap = cap and min(cap, most) or most
@@ -646,7 +736,7 @@ local function others(L)
       if p and abs(p.x - at.x) < 150 and abs(p.y - at.y) < 150 and abs(p.z - at.z) < 6 then
         local i, t, off, far = M.locateTraffic(L, p.x, p.y)
         if far < RANGE then
-          list[#list + 1] = { s = L.s[i] + t, off = off, v = o.vel.x * L.tx[i] + o.vel.y * L.ty[i],
+          list[#list + 1] = { id = id, s = L.s[i] + t, off = off, v = o.vel.x * L.tx[i] + o.vel.y * L.ty[i],
             length = obj:getObjectInitialLength(id), width = obj:getObjectInitialWidth(id) }
         end
       end

@@ -5533,6 +5533,7 @@ function RM_onLap(pid, rawData)
   rec.lastLap = (lapTime and lapTime > 0 and lapTime < math.huge)
     and math.floor(lapTime * 1000 + 0.5) / 1000 or nil
   rec.lastLapOn = rec.currentLap
+  if rec.lastLap and not race.caution and race.botTimed then pcall(race.botTimed, pid) end
   if lapTime and lapTime > 0 then
     if not rec.raceBest or lapTime < rec.raceBest then
       rec.raceBest = lapTime
@@ -8518,7 +8519,9 @@ end)()
 ;(function ()
   local mod = race.optional('bots', 'there are no AI drivers')
   if not mod then return end
+  race.botTimed = mod.timed
   mod.init({
+    memory = race.optional('botmemory', 'AI learning stays local'),
     race = race, DATA_DIR = DATA_DIR,
     jsonParse = jsonParse, jsonStringify = jsonStringify, writeFile = writeLayoutFile,
     ensureDir = ensureLayoutsDir, adminPayload = adminPayload, onlinePlayers = onlinePlayers,
@@ -9246,6 +9249,7 @@ function onInit()
   -- AI drivers (bots.lua). RM_BotsTick is its timer.
   MP.RegisterEvent('RM_BotsSet',          'RM_onBotsSet')
   MP.RegisterEvent('RM_BotsRequest',      'RM_onBotsRequest')
+  MP.RegisterEvent('RM_BotMemory',        'RM_onBotMemory')
   MP.RegisterEvent('RM_BotLoad',          'RM_onBotLoad')
   MP.RegisterEvent('RM_BotFailed',        'RM_onBotFailed')
   MP.RegisterEvent('RM_BotsTick',         'RM_BotsTick')

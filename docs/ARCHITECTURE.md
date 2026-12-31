@@ -148,7 +148,16 @@ In Automatic mode the human client sends `RM_BotLoad` from PhoenixMPBots.perform
 Server bots.lua bounds and smooths samples and adjusts quotas only when idle.
 Vehicle racer.lua reports numeric observations at lap crossings. Client experience.lua
 validates and saves them locally, keyed by driver, vehicle setup and course.
-Tests: capacity_test.lua and experience_test.lua.
+With server learning enabled, the bot asks for its profile on the grid via
+`RM_BotMemory`. Server botmemory.lua binds it to the bot's name and the client
+course/setup key. A timed lap allows one reply to `RM_BotRecord` within five
+seconds. The bot timer batches writes to `Data/bot-learning-v1.json`.
+The key includes the manually selected surface. Matching names get their own
+history. For a new name the server combines matching profiles by median and
+majority. Vehicle racer.lua scores passing attempts on its existing traffic
+tick. Opponent IDs and section preferences never leave the vehicle.
+Tests: capacity_test.lua, experience_test.lua, botmemory_test.lua,
+racecraft_test.lua and bots_test.lua.
 
 **`laps.lua` writes down every lap and rules on none.** `RM_onLap` decides first
 and hands over what it decided; each call into the module is a `pcall`, so a fault

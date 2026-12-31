@@ -158,11 +158,18 @@ local function use(b, name, l)
       local map = getCurrentLevelIdentifier and getCurrentLevelIdentifier() or ''
       lines.key = memory.course(map, host.track().name or '', closed(), text, pace)
     end
-    local key = memory.key(lines.key, b.name, b.car)
+    -- The server supplies the driver identity. Leave it out of the shared
+    -- key so same-setup drivers can contribute on the same surface.
+    local key = memory.key(lines.key, b.shared and b.surface or b.name, b.car)
     if key ~= b.key or not b.driving then
       serial = serial + 1
       b.key, b.token = key, serial
-      restore = memory.read(key)
+      if b.shared then
+        b.pending = true
+        send(b, 'RM_BotMemory', { key = key, token = serial })
+      else
+        restore = memory.read(key)
+      end
       if not restore and b.driving then restore = 'nil' end
     end
   end
@@ -170,7 +177,7 @@ local function use(b, name, l)
     order(b, 'reline(' .. text .. ',' .. loop .. ',' .. pace .. ',' .. tostring(l ~= nil) .. ')')
   else
     b.driving = true
-    order(b, string.format('follow(%s,{closed=%s,go=false,skill=%.3f,nerve=%.3f,seed=%d,pace=%s})', text, loop, b.skill, b.nerve, b.pid, pace))
+    order(b, string.format('follow(%s,{closed=%s,go=false,skill=%.3f,nerve=%.3f,seed=%d,pace=%s,style=%d})', text, loop, b.skill, b.nerve, b.pid, pace, b.style or 0))
   end
   if restore then order(b, 'remember(' .. restore .. ')') end
 end
@@ -178,7 +185,9 @@ end
 function D.botLearned(vid, token, values)
   for _, b in pairs(bots) do
     if b.vid == vid and b.token == token then
-      if not memory.save(b.key, values) then warn('could not save driving experience') end
+      if b.shared then
+        if memory.valid(values) then send(b, 'RM_BotMemory', { token = token, values = values }) end
+      elseif not memory.save(b.key, values) then warn('could not save driving experience') end
       return
     end
   end
@@ -321,7 +330,7 @@ end
 local function lapDone(b)
   local t = clock - b.lapStart
   if b.timing and t < LAP_AGAIN then return end
-  if b.token and b.driving and not (state.caution or state.pacing or b.inLane) then
+  if not b.shared and b.token and b.driving and not (state.caution or state.pacing or b.inLane) then
     order(b, string.format('report(%d)', b.token))
   end
   send(b, 'RM_Lap', { lapTime = t })
@@ -598,17 +607,43 @@ local on = {}
 -- Who they are and what they drive. Again: a changed skill.
 function on.RM_BotSet(b, t)
   b.name = tostring(t.name or 'AI')
+  b.personality = t.personality
   b.skill = math.max(0, math.min(tonumber(t.skill) or 0.7, 1))
   b.nerve = math.max(0, math.min(tonumber(t.nerve) or 0.5, 1))
   b.car = type(t.car) == 'table' and t.car or b.car or { model = 'covet' }
   if b.driving then order(b, string.format('tell({skill=%.3f,nerve=%.3f})', b.skill, b.nerve)) end
 end
 
+-- A late reply must never change a moving car or a different grid.
+function on.RM_BotMemory(b, t)
+  if not b.shared or not b.pending or t.token ~= b.token or running() or not b.driving then return end
+  local values = memory.commandValues(t.values)
+  if not values then return end
+  b.pending, b.restored, b.pooled = nil, true, t.pooled == true
+  order(b, 'remember(' .. values .. ')')
+end
+
+function on.RM_BotRecord(b, t)
+  if b.shared and b.driving and b.token and t.token == b.token and not (b.inLane or state.caution or state.pacing) then
+    order(b, string.format('report(%d)', b.token))
+  end
+end
+
+local styles = { 'aggressive', 'patient', 'defensive', 'technical', 'opportunistic', 'rookie' }
 function on.RM_GridAssign(b, t)
   local slot = tonumber(t.slot)
   b.slot, b.fromPits = slot and math.floor(slot) or nil, t.grid == 'pits'
   b.out, b.gone, b.outAt, b.stop = nil, nil, nil, nil
   if not b.slot then return end
+  local cfg = state.bots or {}
+  local shared = cfg.learning == true
+  local style = 0
+  for i, label in ipairs(styles) do if label == b.personality then style = i break end end
+  if shared or b.shared or style > 0 or (b.style or 0) > 0 then
+    -- Never seed a server profile from a private session, or vice versa.
+    b.driving, b.key, b.token, b.pending, b.restored = nil, nil, nil, nil, nil
+  end
+  b.shared, b.surface, b.style, b.pooled = shared, cfg.surface or 'dry', style, nil
   -- A grid forming works the lines out afresh: the track may have been edited.
   if clock - lines.at > 5 then lines = { at = clock } end
   b.line = nil
@@ -652,6 +687,7 @@ function D.botsState(data)
   if now == phase then return end
   phase = now
   for _, b in pairs(bots) do
+    if running() or now == 'finished' or now == 'waiting' then b.pending = nil end
     if running() and b.slot then
       start(b)
     elseif not running() then
@@ -666,7 +702,7 @@ function D.botsList()
   local list = {}
   for pid, b in pairs(bots) do
     list[#list + 1] = { pid = pid, name = b.name, vid = b.vid, slot = b.slot, lap = b.lap, cp = b.armed,
-      line = b.line, stop = b.stop and b.stop.at, out = b.out or b.gone or false }
+      personality = styles[b.style] or 'classic', pooled = b.pooled, restored = b.restored, shared = b.shared, line = b.line, stop = b.stop and b.stop.at, out = b.out or b.gone or false }
   end
   table.sort(list, function (x, y) return x.pid < y.pid end)
   return list

@@ -3851,6 +3851,46 @@ to a driver name, map, course, recorded pace and car setup. It remembers corner
 penalties, clean passes, grip and steering response. The same driver on another
 PC uses that PC's own experience. To start over, remove this file with the game closed.
 
+**Racecraft** defaults to Classic. Mixed personalities assigns each name a stable
+style. Choose a specific style to use it for the entire field.
+
+| Style | Passing decision |
+|---|---|
+| Aggressive | Takes smaller speed advantages |
+| Patient | Waits for a clearer opening |
+| Defensive | Holds the line when a faster car is close behind |
+| Technical | Avoids starting a pass into a bend or braking zone |
+| Opportunistic | Takes advantage of an opponent running wide or losing speed |
+| Rookie | Varies the opening it needs and learns more slowly |
+
+Adaptive drivers remember successful passing sides and time lost in failed
+attempts by track section. Close calls add caution around that opponent, and
+closing too quickly adds following distance. These decisions respect existing
+clearance and braking limits. Opponent and passing experience stays in that
+car for the race and resets on the next grid. Skill and aggression still apply.
+
+**Keep driver learning on this server** is an opt-in alternative under AI drivers.
+Choose it between sessions and press Apply. It works with all three hosting modes.
+On the next grid, each driver starts from this server's history for that name,
+car setup and course. Existing private files stay on their PCs. A fresh server
+starts with no history. Select the surface (dry, wet, loose or snow) to keep
+different conditions separate. This labels experience and does not change the
+weather or detect it automatically.
+
+When a driver has no personal history, up to 15 other drivers with the same
+setup, surface and course can supply a starting estimate. At least three must
+agree on grip and steering. Only corners reported by a majority of those
+drivers can slow a newcomer, by at most 5%. Personal experience takes priority.
+
+A timed lap outside caution lets the assigned PC update
+the profile once. A cut lap or an untimed formation lap earns no update.
+The next PC running that driver can use the saved experience when it forms up.
+A reply arriving after the start cannot change the car mid-race.
+
+The server keeps the latest 256 profiles in `Data/bot-learning-v1.json`.
+Turning off the option returns to local learning and leaves the server file
+available for later. To clear server history, remove that file with the server stopped.
+
 They need a layout with checkpoints and grid slots. **Record a lap as well**: without
 one they guess the road between the checkpoints, and how fast it can be driven.
 
