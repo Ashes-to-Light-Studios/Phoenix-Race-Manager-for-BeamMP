@@ -120,6 +120,9 @@ end
 -- A record's account: read at join, else from BeamMP while the record is live.
 function M.accountFor(rec)
   if not rec then return nil end
+  -- An AI driver comes back as a new player each time: they go by their name, which no
+  -- account looks like.
+  if rec.bot then return 'ai:' .. rec.name:lower() end
   if rec.account then return rec.account end
   if not isLive(rec) then return nil end
   rec.account = accountOf(rec.id)
@@ -174,7 +177,7 @@ local function rosterHeldAgainst(entryId, rec)
   local pid = rosterClaimedBy(entryId, rec.id)
   if pid == nil then return nil end
   local account, other = M.accountFor(rec), players[pid]
-  if account and other and other.account == account then return nil end
+  if account and other and (other.bot and M.accountFor(other) or other.account) == account then return nil end
   return pid
 end
 
@@ -326,6 +329,20 @@ function M.list()
   return out
 end
 
+-- An AI driver's one entry. Before they had one, each time they came left another behind:
+-- those are taken in. Nobody else's: a person's either has an account or another name.
+local function aiEntry(rec)
+  local account = M.accountFor(rec)
+  local entry, left = M.byAccount(account), {}
+  for _, e in ipairs(M.all()) do
+    if e.provisional and not e.account and e.name == rec.name then left[#left + 1] = e end
+  end
+  for _, e in ipairs(left) do
+    if entry then rosterAbsorb(e, entry) else entry, e.account = e, account end
+  end
+  return entry
+end
+
 -- The entry a driver is scored against, created PROVISIONAL if none (dropping an
 -- unnamed driver's points would be worse than a "Guest_4471" line to rename).
 -- Sets no alias.
@@ -344,7 +361,7 @@ function M.ensure(rec)
   -- An unnamed logged-in driver keeps ONE placeholder, not one per join.
   local account = M.accountFor(rec)
   if not entry and account then
-    entry = M.byAccount(account)
+    entry = rec.bot and aiEntry(rec) or M.byAccount(account)
     if entry and rosterHeldAgainst(entry.id, rec) then entry = nil end
   end
 
@@ -399,7 +416,7 @@ function M.onJoin(rec)
     rec.alias = nil
     rememberIdentity(rec)
   end
-  local entry = M.byAccount(rec.account)
+  local entry = M.byAccount(M.accountFor(rec))
   if not entry or rosterBound[rec.id] == entry.id then return end
   local heldBy = rosterHeldAgainst(entry.id, rec)
   if heldBy then

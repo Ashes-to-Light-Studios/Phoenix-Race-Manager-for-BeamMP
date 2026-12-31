@@ -8,6 +8,7 @@
 --   * the joker is taken once; under a caution they slow down and pass nobody
 --   * a car stuck fast is put back, and retired once its resets are gone
 --   * a person's PC leaving takes its drivers with it; they are no voters
+--   * sent home and back they are the same drivers to the cup, not new ones
 --   * on a server without MP.AddBot nothing here does anything
 --
 -- Run from the repo root: lua tests/bots_test.lua
@@ -258,9 +259,13 @@ end
 -- ---------------------------------------------------------------------------
 -- 1. Asked for
 -- ---------------------------------------------------------------------------
+-- What an earlier version left: an entry for each time AI Alder came.
+S.boot()                                    -- makes the folder
+S.write('roster.json', '{"version":1,"nextId":3,"entries":[{"id":1,"name":"AI Alder","provisional":true},{"id":2,"name":"AI Alder","provisional":true}]}')
 S.boot()
 RM_onLogin(0, '{"password":"phoenix"}')
 RM_onPlayerJoin(0)
+RM_onCupStart(0, '{"name":"Test"}')
 local plain = {}
 for k, list in pairs({ checkpoints = track.route, startPositions = track.startPositions, pits = track.pitRoute, joker = track.jokerRoute }) do plain[k] = list end
 plain.name, plain.width = 'oval', 14
@@ -373,7 +378,14 @@ check(contact <= 2, contact .. ' contacts in the whole race')
 -- 3. Stuck
 -- ---------------------------------------------------------------------------
 for _, line in ipairs({ 'prm set laps 6', 'prm set pit-stops 0', 'prm set joker off', 'prm set resets 1' }) do RM_onConsoleInput(line) end
+RM_onBotsSet(0, '{"count":0}')
+run(4)
+check(#crew() == 0, 'sent home')
+RM_onBotsSet(0, '{"count":4}')
 run(8)
+local before = four[1]
+four = crew()
+check(#four == 4 and four[1] ~= before, 'and back, as new players')
 RM_onGenerateGrid(0)
 run(5)
 RM_onStartCountdown(0)
@@ -388,6 +400,17 @@ check(row(bad).status == 'dnf', 'stuck again with none left: retired, ' .. tostr
 cars[bad].jammed = nil
 RM_onEndRace(0)
 run(10)
+local seen, twice = {}, 0
+for _, e in pairs((S.data('cup.json') or {}).entries or {}) do
+  if e.name:find('^AI ') then seen[e.name] = (seen[e.name] or 0) + 1 end
+end
+for _, n in pairs(seen) do if n > 1 then twice = twice + 1 end end
+check(next(seen) ~= nil and twice == 0, 'the cup has each AI driver once: ' .. twice .. ' twice')
+local alders, linked = 0, 0
+for _, e in pairs((S.data('roster.json') or {}).entries or {}) do
+  if e.name == 'AI Alder' then alders = alders + 1 linked = linked + (e.account == 'ai:ai alder' and 1 or 0) end
+end
+check(alders == 1 and linked == 1, 'and the roster one AI Alder of the three there were: ' .. alders)
 
 -- ---------------------------------------------------------------------------
 -- 4. Fewer, a PC that leaves, votes, records
