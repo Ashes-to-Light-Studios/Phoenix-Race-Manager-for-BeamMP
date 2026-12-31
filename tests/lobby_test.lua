@@ -311,6 +311,16 @@ local out = info.raceResult({ review = { state = 'provisional' }, drivers = {
 check(out.provisional == true and #out.rows == 3, 'provisional results say so, without whoever sat out')
 check(out.rows[1].value == '1:00.000' and out.rows[2].value == '+1 lap', 'a time, and laps down')
 check(out.rows[3].value == 'DSQ' and out.rows[3].note == 'Pit Stop Not Made', 'why somebody is out')
+out = info.raceResult({ drivers = {
+  { id = 1, name = 'Ann', status = 'dnf', outReason = 'DNF - Session ended', heldPos = 1.0 },
+  { id = 2, name = 'Bo', status = 'dnf', heldPos = 2 },
+  { id = 3, name = 'Cy', status = 'dnf', outReason = 'DNF - Disconnected' },
+  { id = 4, name = 'Di', status = 'dsq', outReason = 'Disqualified - Pit Stop Not Made', heldPos = 3 },
+} })
+check(out.rows[1].note == 'Session ended (was P1)' and out.rows[2].note == '(was P2)',
+  'a race ended early: the place each was running in')
+check(out.rows[3].note == 'Disconnected' and out.rows[4].note == 'Pit Stop Not Made',
+  'no place held, or disqualified: only the reason')
 check(info.raceResult({ drivers = {} }) == nil, 'a race nobody was in has no results')
 
 -- ---------------------------------------------------------------------------
