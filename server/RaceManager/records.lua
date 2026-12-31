@@ -277,7 +277,8 @@ function M.onSession(kind)
   local laps = {}
   for _, rec in pairs(host.players) do
     local t = tonumber(rec.raceBest)
-    if t and t > 0 then
+    -- A record is a person's.
+    if t and t > 0 and not rec.bot then
       -- Disqualified is out of the classification, and off the board with it.
       laps[#laps + 1] = { pid = rec.id, away = rec.away, counts = rec.status ~= 'dsq', row = {
         driver = host.displayName(rec), time = ms(t), date = date, session = kind,

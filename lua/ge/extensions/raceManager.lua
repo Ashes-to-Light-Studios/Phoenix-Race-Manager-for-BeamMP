@@ -3079,6 +3079,7 @@ garage.init({
   fromCurrentServer = fromCurrentServer, inMultiplayer = inMultiplayer,
   ownVehicle = ownVehicle, playerVehicle = playerVehicle, vehicleId = vehicleId,
   pushNotice = pushNotice, editorMsg = editorMsg,
+  onGarage = function (data) M.lobbyGarage(data) end,
 })
 adopt(garage.panel)
 
@@ -6104,6 +6105,8 @@ derby.init({
   lightsMoment = function (kind) if M.lightsMoment then M.lightsMoment(kind) end end,
   -- The broadcast feed (feed.lua): each state and countdown. Through M, the same way.
   feedDerby = function (d) if M.feedDerby then M.feedDerby(d) end end,
+  onDerby = function (d) M.lobbyDerby(d) end,
+  onArenas = function (d) M.lobbyArenas(d) end,
   feedDerbyCountdown = function (n) if M.feedDerbyCountdown then M.feedDerbyCountdown(n) end end,
   -- ownVehicle() for anything that moves, freezes, measures or places;
   -- playerVehicle() only for questions about the camera.
@@ -6341,6 +6344,39 @@ do
   M.draftSync, M.draftUpdate, M.draftRestore = draft.sync, draft.update, draft.restore
 end
 
+-- AI drivers this PC runs, on a server that has them (bots.lua). Getters, as below.
+do
+  local bots = require('raceManager/bots')
+  bots.init({
+    track = function () return track end,
+    gateDims = gateDims, metersTo = track.metersTo, nearestAt = branch.nearestAt,
+    crossedAt = branch.crossedAt, crossedForwardAt = branch.crossedForwardAt,
+    crosses = function (wp, p0, p1) return (segmentCrossesGate(wp, p0, p1)) end,
+    inStall = pitstop.inside, headingRot = headingRot, carZ = hold.carZ, ground = groundAt,
+    limitMps = session.slow.limitMps, pitMps = session.slow.pitMps, lapTarget = effectiveLapTarget,
+    outline = function () return M.trackMapHeld(track.name) end,
+    pace = function () return M.trackMapHeldPace(track.name) end,
+    paths = function () return M.trackMapHeldPaths(track.name) end,
+    ghost = function (vid, reason, on) ghost.reason(vid, reason, on) end,
+    ownVehicle = ownVehicle,
+    getVehicle = function (vid)
+      local ok, veh = pcall(getObjectByID, vid)
+      return ok and veh or nil
+    end,
+    vehicles = function ()
+      local ok, list = pcall(getAllVehicles)
+      return ok and type(list) == 'table' and list or {}
+    end,
+    encode = jsonEncode, decode = jsonDecode, log = log,
+    ui = function (name, t) guihooks.trigger(name, t) end,
+    server = function (name, data) if inMultiplayer() then TriggerServerEvent(name, data) end end,
+    say = function (text) guihooks.trigger('RaceManagerEditorMsg', { msg = text }) end,
+  })
+  for _, name in ipairs({ 'botsState', 'botsUpdate', 'botsList', 'botsRequest', 'botsApply', 'onBots' }) do
+    M[name] = bots[name]
+  end
+end
+
 -- The Mini-Map app's shape and cars, and the feed's, the same way. See
 -- trackmap.lua.
 do
@@ -6377,7 +6413,7 @@ do
   for _, name in ipairs({
     'trackMapLayout', 'trackMapOutline', 'trackMapClear', 'trackMapState', 'trackMapSame',
     'trackMapRecord', 'trackMapReset', 'trackMapOpen', 'trackMapClose', 'trackMapUpdate',
-    'trackMapShape', 'trackMapCars', 'trackMapHeld', 'trackMapHeldPaths',
+    'trackMapShape', 'trackMapCars', 'trackMapHeld', 'trackMapHeldPace', 'trackMapHeldPaths',
   }) do
     M[name] = trackmap[name]
   end
@@ -6390,6 +6426,50 @@ do
   local splash = require('raceManager/splash')
   for _, name in ipairs({ 'splashOffer', 'splashReset', 'splashShow', 'splashUpdate' }) do
     M[name] = splash[name]
+  end
+end
+
+-- The lobby page, opened once per join, with the splash after it. See lobby.lua.
+do
+  local lobby = require('raceManager/lobby')
+  lobby.init({
+    welcome = function () M.splashOffer() end,
+    -- On a grid, called to one, or in a derby.
+    inSession = function ()
+      local s, d = session.myStatus, derby.derbyState
+      if s == 'racing' or s == 'qualifying' or s == 'gridded' or s == 'called' then return true end
+      if d.phase == 'forming' then return d.myReady ~= nil end
+      return (d.phase == 'countdown' or d.phase == 'running') and not d.out and not selfSpectating
+    end,
+    joinField = function () M.setSpectating(false) end,
+    joinGrid = function () M.joinField() end,
+    -- Back in our own car first: watching somebody else's, a swap adds a second car.
+    takeCar = function (index)
+      bindCameraToOwnVehicle()
+      M.takeGarageCar(index, true)
+    end,
+    derbyOn = function ()
+      local p = derby.derbyState.phase
+      return p == 'forming' or p == 'countdown' or p == 'running'
+    end,
+    isAdmin = function () return session.isAdmin == true end,
+    -- The panel's own commands, by name (lobby.lua's list, never the page's).
+    command = function (name) M[name]() end,
+    say = function (text) hudMessage('lobby', text, 5) end,
+    send = function (event, t)
+      if inMultiplayer() then TriggerServerEvent(event, type(t) == 'table' and jsonEncode(t) or t) end
+    end,
+    loadTrack = function (name) M.loadLayout(name) end,
+    loadArena = function (name) M.derbyLoadLayout(name) end,
+  })
+  for _, name in ipairs({
+    'lobbyOffer', 'lobbyUpdate', 'lobbyState', 'lobbyReset',
+    'lobbyReady', 'lobbyGone', 'lobbyClose', 'lobbyShow', 'lobbyToggle', 'lobbyStatus',
+    'lobbyGarage', 'lobbyDerby', 'lobbyJoin', 'lobbyTake', 'lobbyStart',
+    'lobbySetup', 'lobbyRule', 'lobbySaved', 'lobbyTrack', 'lobbyArena',
+    'lobbySheet', 'lobbyLayouts', 'lobbyArenas',
+  }) do
+    M[name] = lobby[name]
   end
 end
 
@@ -6588,7 +6668,9 @@ function M.onUpdate(dt)
   -- The Mini-Map app and the feed's map: a scan five times a second while
   -- either wants one, else two comparisons.
   M.trackMapUpdate(dt)
+  M.botsUpdate(dt)          -- AI drivers this PC runs: one lookup while it runs none
   M.splashUpdate(dt)        -- the welcome splash, only while it is up
+  M.lobbyUpdate(dt)         -- the lobby page: two comparisons once it is shut
   M.feedUpdate(dt)          -- the broadcast feed: one comparison while it is off
   M.contactsUpdate(dt)      -- contacts between cars: two comparisons while it is off
   M.uploadUpdate(dt)        -- Install from this PC: one comparison unless sending
@@ -6791,6 +6873,7 @@ function M.saveLayout(name, confirmDrop)
     -- The map this track came with (a shared file's too), saved under its
     -- own name only; nil keeps the server's.
     outline        = M.trackMapHeld(name),
+    pace           = M.trackMapHeldPace(name),
     paths          = M.trackMapHeldPaths(name),
     confirmDrop    = confirmDrop == true,
   })
@@ -7170,6 +7253,7 @@ local function onServerUpdate(rawData)
   if type(data.drivers) == 'table' then session.drivers = data.drivers end
   -- For the track map: team colors, and a map recorded for this track.
   M.trackMapState(data)
+  M.botsState(data)
   -- GET READY: the leader is on the run to the line and the green is coming.
   session.greenReady = data.greenReady == true
   -- The caution has its own notices too (see below).
@@ -7357,7 +7441,7 @@ local function onServerUpdate(rawData)
       { sub = 'Racing resumes', color = 'green' })
   end
   -- youAreAdmin is only on a targeted reply, so this is a join or a panel open.
-  if type(data.youAreAdmin) == 'boolean' then M.splashOffer() end
+  if type(data.youAreAdmin) == 'boolean' then M.lobbyOffer() end
   -- Admin status, only on a targeted reply (RM_RequestState). The server is the
   -- authority: a mismatch corrects the local flag.
   if type(data.youAreAdmin) == 'boolean' and data.youAreAdmin ~= session.isAdmin then
@@ -7701,6 +7785,7 @@ local function onServerUpdate(rawData)
     data.pitLaneMode = pitlane.mode()
   end
   guihooks.trigger('RaceManagerUpdate', data)
+  M.lobbyState(data)
   if M.lightsSync then M.lightsSync() end
   -- The broadcast feed reads it, never writes it (and is guarded inside).
   if M.feedState then M.feedState(data) end
@@ -7965,6 +8050,7 @@ local function onLayoutList(rawData)
   guihooks.trigger('RaceManagerLayouts', data)
   -- Race control's track picker (feed.lua).
   if M.feedLayouts then M.feedLayouts(data) end
+  M.lobbyLayouts(data)
 end
 
 -- Cup standings and rules: a pure relay, the server decides everything.
@@ -8000,7 +8086,7 @@ local function onApplyLayout(rawData)
   -- NOR IS THE SAME TRACK WITH A NEW MAP (trackmap.lua): only the map is
   -- taken, or recording a map mid-race would reset everyone's lap.
   if #track.route > 0 and edit.fingerprint() == edit.stamp and M.trackMapSame(data) then
-    M.trackMapOutline({ name = data.name, points = data.outline, paths = data.paths })
+    M.trackMapOutline({ name = data.name, points = data.outline, pace = data.pace, paths = data.paths })
     track.appliedRaw = rawData
     log('I', 'raceManager', 'Layout "' .. tostring(data.name) .. '" re-sent with a new map: map taken')
     return
@@ -8416,6 +8502,7 @@ local DISPATCH = {
   RM_Update          = onServerUpdate,
   RM_Countdown       = onServerCountdown,
   RM_Layouts         = onLayoutList,
+  RM_RuleSheet       = M.lobbySheet,
   RM_ApplyLayout     = onApplyLayout,
   RM_SaveHeld        = onSaveHeld,
   -- Full copies of saved layouts, for an export to a file.
@@ -8448,6 +8535,8 @@ local DISPATCH = {
   RM_Notice          = onNotice,
   -- A lap handed to this driver without a crossing (the caution's free pass).
   RM_LapCredit       = onLapCredit,
+  -- AI drivers: what was asked for and who is here (bots.lua), for the panel.
+  RM_Bots            = M.onBots,
   -- Cup / series points
   RM_CupUpdate       = onCupUpdate,
   -- A copy of a results file, for an admin who cannot reach the server's.
@@ -8675,6 +8764,7 @@ local function onSessionLeave()
   log('I', 'raceManager', 'BeamMP session ended: clearing local race state')
   nametag.clearAll()
   M.splashReset()
+  M.lobbyReset()
   -- Readers see "not connected" rather than a frozen race.
   M.feedOffline()
   if M.uploadCancel then M.uploadCancel(true) end
@@ -8685,6 +8775,7 @@ end
 
 M.onBeamMPServerLeave = onSessionLeave   -- BeamMP v4.22.0+
 M.onServerLeave       = onSessionLeave   -- BeamMP v4.21.1 and earlier
+M.onPhoenixMPLeft     = onSessionLeave   -- PhoenixMP
 
 -- Joining: the extension may have loaded before BeamMP's network was ready and
 -- bound nothing, so bind again (guarded) and ask for state a beat later, once
@@ -8697,6 +8788,7 @@ end
 
 M.onBeamMPPostJoin = onSessionJoin       -- BeamMP v4.22.0+
 M.runPostJoin      = onSessionJoin       -- BeamMP v4.21.1 and earlier
+M.onPhoenixMPJoined = onSessionJoin      -- PhoenixMP
 end
 
 return M

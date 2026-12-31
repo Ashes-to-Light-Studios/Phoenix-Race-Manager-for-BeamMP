@@ -35,6 +35,7 @@ The [README](../README.md) has the short version.
   - [Holding the grid](#holding-the-grid)
   - [Reset ghosting](#reset-ghosting)
   - [Drafting](#drafting)
+  - [Crash damage](#crash-damage)
   - [Picking a track or an arena](#picking-a-track-or-an-arena)
   - [Joining while a session is running](#joining-while-a-session-is-running)
   - [Cars on and off the track](#cars-on-and-off-the-track)
@@ -44,6 +45,7 @@ The [README](../README.md) has the short version.
   - [Sharing layouts as files](#sharing-layouts-as-files)
   - [Opening BeamNG's own races (stock tracks)](#opening-beamngs-own-races-stock-tracks)
   - [Importing BeamMP scenarii races and derbies](#importing-beammp-scenarii-races-and-derbies)
+  - [AI drivers](#ai-drivers)
   - [Multi-class racing](#multi-class-racing)
   - [The blue flag](#the-blue-flag)
   - [Heats and transfers](#heats-and-transfers)
@@ -61,8 +63,10 @@ The [README](../README.md) has the short version.
   - [Upgrading an existing garage.json](#upgrading-an-existing-garagejson)
   - [Settings apply themselves](#settings-apply-themselves)
   - [Rulesets](#rulesets)
+  - [Race setup in the lobby](#race-setup-in-the-lobby)
   - [What a checkpoint looks like](#what-a-checkpoint-looks-like)
   - [Driver UI (non-admins)](#driver-ui-non-admins)
+  - [Racing as an admin](#racing-as-an-admin)
   - [Broadcast board (spectators)](#broadcast-board-spectators)
 - [Broadcast feed](#broadcast-feed)
 - [Teams and car numbers](#teams-and-car-numbers)
@@ -174,6 +178,39 @@ qualifying **out lap** - the first lap of a qualifying session is not timed,
 because it starts from a standing grid (see [Step 5](#step-5---qualifying)).
 
 ### Step 1 - Open the app
+
+**The lobby opens first.** A few seconds after you join, a full-screen page lists
+everyone on the server and whether they are in a car, with the track and the
+session. It needs nothing added, but does need BeamNG v0.39 or newer.
+
+- **Race settings** lists the rules in force: the distance, qualifying, the grid,
+  the start, resets, and whatever else is switched on. With a derby arena loaded
+  its rules are there too. They are for reading: admins and moderators change them
+  under [Race setup](#race-setup-in-the-lobby).
+- **Garage** lists the server's approved cars, where it has any. **Take** puts you
+  in one, in place of the car you have.
+- **Join** shows when you are spectating, or when a grid formed without you. With
+  an event loop on it works at any time, otherwise between sessions.
+- **Go to track** or Escape closes it. It closes by itself when you are called to a
+  grid, so you can see **Ready** and the lights, and stays away if you come back to
+  a race you are still in.
+- **Open it yourself** with **Lobby** in the PhoenixRM App's menu bar, or with
+  **F3**, which closes it again too. Change the key in **Options → Controls →
+  Bindings → Gameplay**, "PRM lobby". Neither opens it while you are in a session,
+  where it would cover the road, or over a menu.
+- **It comes back after every event**, for everyone: about 5 seconds after
+  qualifying, a race or a derby is over or called off, on the results.
+  **Players** beside them shows who is here. If you are in a menu it waits up to 40
+  seconds for you, and it does not come up over a grid called in the meantime.
+- **Admins and moderators** also get **Qualifying**, **Race** and **Derby**, the same
+  as **Start Quali**, **Generate Grid** and **Form Up**. Derby needs an arena loaded.
+  If you are in the field, the lobby then closes for you as for everyone, and you
+  start from the PhoenixRM App. If you are spectating it stays, with how many are
+  ready and the next step: **Start Countdown** (**Start Race** with a pace lap,
+  **Start Derby** for a derby), **Ready All** and **Call it off**. Starting without
+  somebody who is not ready asks first. **Race setup**, at the top, is where they
+  [load a track and change the rules](#race-setup-in-the-lobby).
+- The HUD apps stay on beside it, so you can read and answer the chat.
 
 Join the BeamMP server, open the HUD Apps list (**Pause menu → System → HUD
 Apps**; *UI Apps* before BeamNG v0.39), and add **PhoenixRM App** (it's required, and
@@ -2086,6 +2123,7 @@ crossed, so it is not left stuck, and the skip costs a **warning**, then the
 | Rate | `tireWearRate` | `100` | 10-1000 %: how fast tires wear, 200 twice as fast |
 | Worn grip | `tireWearGrip` | `85` | 50-99 %: the grip a worn-out tire keeps |
 | Flat when worn out | `tireWearFlat` | `false` | `true`: a tire worn to 0% goes flat (see [Tire wear](#tire-wear)) |
+| Crash damage | `crashDamage` | `"auto"` | `"auto"`, `"smooth"` or `"matching"`: how alike a wreck looks on every PC, on a PhoenixMP server only (see [Crash damage](#crash-damage)) |
 | Tire warm-up | `tireWarmup` | `false` | `true`: tires start cold and grip less until warm (see [Tire warm-up](#tire-warm-up)) |
 | Rate | `tireWarmupRate` | `100` | 25-400 %: how much heat sliding makes, 200 twice as much |
 | Cold grip | `tireColdGrip` | `90` | 50-99 %: the grip of a stone-cold tire |
@@ -2378,7 +2416,8 @@ and the [broadcast feed](#broadcast-feed) has `blackFlag`.
 ### Race control
 
 During a race, admins and moderators get a **Race control** strip under the
-session controls: pick a driver, then
+session controls (one who is racing presses **Full panel** first, see [Racing as an
+admin](#racing-as-an-admin)): pick a driver, then
 
 - **Black flag** raises one, with the seconds typed beside it (empty: the rule's).
 - **Clear** withdraws one. The driver is told `Black flag withdrawn`.
@@ -2718,11 +2757,14 @@ menu, halfway across the map. Now it **calls** them to the grid instead.
 - **Not ready when the session starts** means you sit that one out: you stay a
   ghost and watch, and you are called again for the next grid. Nothing is
   recorded against you; you never started.
-- Joining the server, or pressing Race after Spectate, while the grid is being
-  called puts you at the **back** of it with a Ready button of your own, until
-  the start positions run out. **You need a car for that**: a player who joins
-  with no car, or was left off for having none, is not called when they spawn
-  one. They press **JOIN** instead, which places them at the back in one press
+- Joining the server while the grid is being called puts you at the **back** of
+  it, right behind the last car, with a Ready button of your own. With no start
+  position left there you get the rearmost empty one, until there are none.
+- **Spectate, then Race again** while the grid is being called gives you your own
+  slot back. If somebody has taken it, you go to the back.
+- **You need a car for that**: a player who joins with no car, or was left off for
+  having none, is not called when they spawn one. They press **JOIN** instead,
+  which places them at the back in one press
   (see [No car, no grid](#no-car-no-grid)).
 
 **For an admin or moderator**, beside Start Countdown:
@@ -2953,6 +2995,20 @@ and no car on the server gets a tow, in a session or not, free roam included.
 Locked while a session runs, so a race is driven on the air it started with,
 and kept in [rulesets](#rulesets). A race run with it off says
 `Drafting: off` in the results file.
+
+### Crash damage
+
+On a PhoenixMP server only; the row is not there on BeamMP. Under **Race → Tires and
+drafting**, **Crash damage** says how alike a wreck looks on every driver's screen:
+
+| Setting | What it does |
+|---|---|
+| **Automatic** (as shipped) | Matching wrecks in a derby, smooth racing everywhere else |
+| **Smooth racing** | The same parts break, tires go flat and wheels come off on every PC. How a panel bends may differ a little |
+| **Matching wrecks** | Bodies bend the same on every PC too. For bangers and derbies: a little more data after each hit |
+
+Locked while a session runs, and kept in [rulesets](#rulesets), so each event in the
+event loop can have its own.
 
 ### Picking a track or an arena
 
@@ -3539,6 +3595,7 @@ Resources/Server/PhoenixRM Server/
         teams.json               teams and car numbers
         rules.json               the race rules in force, and saved rulesets
         loops.json               saved event loops, and the one running
+        bots.json                the AI drivers asked for, and their car
         looks.json               overlay looks saved on the server
         practice.json            the auto practice switch, and each map's last track
         dragLadder.json          the drag tournament in progress
@@ -3759,6 +3816,54 @@ silently square off a round arena.
 Imported tracks are **not** approved for practice. Practice lets a non-admin load
 a track on their own, and an import nobody has driven yet is not something to
 hand the whole server unreviewed.
+
+### AI drivers
+
+The **AI** button in the panel's top row, for admins and on a PhoenixMP server only: BeamMP has no way for a server to add
+drivers. Each AI driver joins as a player, so qualifying, the grid, cautions, pit
+stops, the joker, black flags, results and cup points treat it like anybody. The
+board and the lobby mark it **AI**.
+
+| Setting | What it does |
+|---|---|
+| **AI drivers** | How many, up to 15. *Fill the field up to this* counts people too: at 10, seven people race three AI drivers |
+| **Skill** | From and to, in percent. The drivers are spread between the two |
+| **Aggression** | How close they follow, and how small a gap they go for |
+| **Road width** | The most road they use, in meters. Lower it where they run wide or touch a wall |
+| **Cars** | *Use my car* copies the car you sit in, parts and tuning, for all of them. The first *Apply* does the same if no car was chosen yet. *Garage List* gives them its cars in turn |
+| **Run by** | *My PC* or *Everyone's PCs*. The PC that runs an AI driver computes it for everybody. If its player leaves, the AI driver leaves too |
+| **Names** | One per line. Empty: AI Alder, AI Bexley and so on |
+
+They need a layout with checkpoints and grid slots. **Record a lap as well**: without
+one they guess the road between the checkpoints, and how fast it can be driven.
+
+1. Sit in the car they will drive, load the layout, and press **Record Map** on the
+   **Track** tab.
+2. Drive two laps without stopping, as fast as you can without mistakes. Each lap you
+   finish replaces the one before, so the second one, with a flying start, is the one
+   that is kept.
+3. Press **Stop Map**. The next grid drives it.
+
+They then follow your line, to about a meter, at your speed: they brake, lift for a jump
+and get on the throttle where you did. Skill is how much of your speed they manage, all
+of it at 100 percent, a fifth less at 0. In a car with less grip than yours they find
+that out and slow down. Where one of them is put back on the track, or slides off, it is
+slower at that place from then on. A pit lane or a joker is driven by their own
+reckoning. *Road width* is how much of the road they use to pass, and to cut corners
+where no lap is recorded. It ends at a wall in any case. The AI tab says what the loaded
+track has. A lap recorded before this kept no speed: drive it once more.
+
+Every checkpoint has to be wide enough to take in the pit lane or the joker where those
+go past it.
+
+They are added and sent home between sessions only. Each one costs its PC as much as
+another car on the track, so eight on one PC is a good first try.
+
+What they leave alone: lap records, League Manager files, map votes, the derby and
+drag racing. [Track limits](#track-limits) do not judge them. Their tires do not
+wear, and a stop changes nothing on the car.
+
+On the console: `prm ai 6` for six, `prm ai 6 60 90` with a skill range, `prm ai off`.
 
 ### Multi-class racing
 
@@ -4649,6 +4754,41 @@ the rules in force. A `rules.json` that does not parse is never written over:
 the rules still change for the night, but are not kept over a restart, and
 rulesets cannot be changed until the file is fixed or removed.
 
+### Race setup in the lobby
+
+Admins and moderators have a **Race setup** page in [the lobby](#step-1---open-the-app),
+beside **Lobby** at the top. It does what the Race tab does, with room to read it:
+
+- **Tracks** lists the layouts saved for this map, with what each has, and the derby
+  arenas under them. **Load** loads one, **Reload** puts the loaded one back as it was
+  saved. Not while a grid, a session or a derby is on.
+- **Rulesets** loads and saves [rulesets](#rulesets), and puts the server defaults
+  back. Saving over a name asks first. Deleting one is still in the Race tab.
+- **Every race rule**, in the same groups as the [server console](#the-server-console):
+  race, grid and start, qualifying, heats, resets, cuts and limits, cautions, pits,
+  tires, joker lap, hits and contacts. A rule that only matters with another one on
+  shows once that one is.
+
+Each rule is one line. A number or a choice has an arrow either side of it, and a choice
+shows only the option in use, with what that option does under the rule's name. On a
+controller up and down pick the rule, left and right change it, and the shoulder buttons
+go through the groups.
+
+A switch is sent as you flip it. A number or a choice goes just after you stop changing
+it, so the options you pass on the way are never set, and starting an event from the
+lobby sends it first. What you see is what the server
+holds, so a rule another admin changes, or the console, changes on your page too, and
+one the server refuses goes back to what it was and says why.
+
+While a session runs only the rules that may change then can be changed, as in the Race
+tab. With an [event loop](#event-loop) running the page says so: the loop sets the track
+and rules of each event itself.
+
+Choosing a timed race or an endurance with no race time set starts it at 20 minutes.
+
+Still only in the PhoenixRM App: typing a grid order by hand, drawing the heats,
+building tracks and arenas, and switching the map.
+
 ### What a checkpoint looks like
 
 Two different drawings of the same checkpoint, for two different jobs:
@@ -4677,7 +4817,8 @@ instead - visible, and a shade under the gate actually being aimed at.
   session or race the 3D oriented bounding boxes are visible on every
   connected client; the Hide/Show Gates toggle now only applies outside a
   session, where it exists to keep the editor view tidy.
-- **Minimal mode.** A player who is not logged in as an admin sees *only the
+- **Minimal mode.** A player who is not logged in as an admin (or is one and is
+  racing, see [Racing as an admin](#racing-as-an-admin)) sees *only the
   leaderboard* while a session is live - header, session controls, editor,
   derby panel, login bar and all panel backgrounds are removed from the DOM.
   During a derby the leaderboard shows the derby standings instead.
@@ -4755,6 +4896,26 @@ instead - visible, and a shade under the gate actually being aimed at.
 - **One slider fades every surface.** The ◑ control drives the panel fill, the
   header's tint and its bottom rule together. It used to drive the fill alone, so
   a HUD faded to nothing still had a solid orange band across it.
+
+### Racing as an admin
+
+An admin or moderator who is in the race gets the drivers' view, from the countdown
+until they are home or out: the driver bar, the leaderboard, and one thin row of
+race control between them.
+
+| On the row | |
+|---|---|
+| **Caution**, then **Restart** or **Cancel restart**, and **Green now** | In a race |
+| **Yellow**, **Green** | In qualifying |
+| **Red flag** / **Lift red** | In both |
+| **End** | Ends the session or the derby for everyone. Asks first |
+| **2 incidents, 1 report** | What has come in since you last had the lists on screen, and the reports still open. Press it to see them. They can wait: you can [rule on a race after it](#after-the-race), too |
+| **Full panel** | The whole panel, until this session ends. **Race view**, at its top, goes back |
+
+The whole panel comes back by itself when you finish, retire or are put out, and you
+have it throughout when you spectate. On the grid and at a derby's Form Up it is
+still there too, for the start buttons. A panel left open with **Keep open** on also
+stays: close it, or press **Race view**.
 
 ### Broadcast board (spectators)
 
@@ -6120,6 +6281,7 @@ these were collapsed sections.
 
 | Item | Who | What it opens |
 |---|---|---|
+| **Lobby** | everyone | The lobby page (see [Step 1](#step-1---open-the-app)). F3 does the same |
 | **Race** | admins | Every race rule, in groups that fold to a one-line summary: **Qualifying**, **Grid and heats**, **Distance**, **Resets and penalties**, **Start**, **Pits**, **Tires and drafting**, **Cautions and flags**, **Joker lap** |
 | **Layouts ▾** | admins | Every saved track, strip and arena on this map; click one to load it (see [Picking a track or an arena](#picking-a-track-or-an-arena)) |
 | **Track** | admins | Saved layouts, the checkpoint editor, the starting-grid builder and practice approval |
@@ -6151,7 +6313,8 @@ The mode stays after its panel closes, and its menu item is underlined. Open any
 
 **A session going live closes the open panel**, so the board is what an admin
 sees once the lights go out. **Keep open** on the panel's title row stops that,
-and is remembered. A driver's panel always closes: their HUD takes over.
+and is remembered. A driver's panel always closes: their HUD takes over, and so
+does an admin's who is racing (see [Racing as an admin](#racing-as-an-admin)).
 
 **The editors draw in the world only while their panel is open.** The Track and
 Derby editors put authoring furniture on the ground (numbered gates, slot
@@ -6430,7 +6593,8 @@ fix only the pit lane, press Record Map, drive the pit lane, and press Stop.
 A reset, a teleport or a change of car throws away whatever is half driven;
 drive it again. Taking an extra route mid-lap starts the lap over at the next
 pass of the line, because that lap was not the checkpoints alone, and so does
-missing a checkpoint. Drive the racing line: each route is where you drove. The map draws each
+missing a checkpoint. Drive the racing line: each route is where you drove. The lap is
+kept with the speed you drove it at, which [AI drivers](#ai-drivers) go by. The map draws each
 corner of it rounded, over up to 10 m either side.
 
 Until a route is recorded it is sketched from its gates, fainter, and joined
@@ -6449,7 +6613,7 @@ still show the whole field.
 Moved the route? Record it again: re-saving keeps the old map (a branch route
 goes with its checkpoint), and the track preview on the Track tab draws the
 map and the recorded routes under the gates so you can see what no longer fits.
-A shared layout file carries its map with it.
+A shared layout file carries its map with it, and the lap's speed.
 
 **Cost.** The app pings the game every two seconds while it is on screen; the
 game reads every car's position five times a second while it hears the pings,
@@ -7189,6 +7353,10 @@ Discord channel through a webhook. **It is off until
 Until both, the server never contacts Discord. Leave it off on a rented game
 server: a post goes online the same way the update check that got a server cut
 off did (see [Game hosts](#game-hosts)).
+
+On a PhoenixMP server there is no such switch. Its owner puts
+`web = ["discord.com/api/webhooks"]` in `server.toml` and restarts it; the League
+Manager needs its own site in the same list.
 
 **Setting it up.** In Discord, open the channel's settings: **Integrations**,
 **Webhooks**, **New Webhook**, then **Copy Webhook URL**. Posts show

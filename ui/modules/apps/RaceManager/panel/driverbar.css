@@ -37,6 +37,7 @@
   .rm-minimal .rm-vehicle-error,
   .rm-minimal .rm-pit,
   .rm-minimal .rm-ghost,
+  .rm-minimal .rm-racebar,
   .rm-minimal .rm-report {
     width: var(--rm-lb-width, auto);
     max-width: 100%;
@@ -53,6 +54,7 @@
   .rm-minimal .rm-spectator-bar,
   .rm-minimal .rm-vehicle-error,
   .rm-minimal .rm-pit,
+  .rm-minimal .rm-racebar,
   .rm-minimal .rm-ghost {
     background-image: linear-gradient(var(--rm-panel-bg), var(--rm-panel-bg));
   }
@@ -99,6 +101,19 @@
   }
   .rm-minimal .rm-table th { background: transparent; }
   .rm-minimal .rm-table td { border-bottom-color: rgba(255, 255, 255, 0.1); }
+  /* An admin's row of race control while they race (raceview.html). */
+  .rm-racebar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    padding: 3px 6px;
+    font-size: 11px;
+    color: #e8eaed;
+  }
+  .rm-racebar-set { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+  .rm-racebar-right { margin-left: auto; }
+  .rm-racebar-news { border-color: rgba(251, 188, 5, 0.85); color: #fdd663; }
   /* Drag grip in the bottom-right corner of the leaderboard. */
   .rm-lb-grip {
     position: absolute;

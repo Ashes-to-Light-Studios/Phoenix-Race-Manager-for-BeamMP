@@ -3,6 +3,7 @@
 
     python3 tools/deploy.py                 build, then deploy to the server it finds
     python3 tools/deploy.py --build-only    just write dist/ and package/
+    python3 tools/deploy.py --phoenixmp     just write the zip for a PhoenixMP server
     python3 tools/deploy.py --dry-run       say what it would do, write nothing
     python3 tools/deploy.py --server PATH   skip discovery, use this server
     python3 tools/deploy.py --tidy          also attic loose PhoenixRM files
@@ -45,7 +46,9 @@ CLIENT_TREES = [
     'ui/modules/apps/RaceManagerRadar',
     'ui/modules/apps/RaceManagerMap',
     'ui/modules/apps/RaceManagerTires',
+    'ui/ui-vue/mods/PhoenixRM',
     'locales/translations',
+    'settings/inputmaps',
 ]
 
 
@@ -70,7 +73,7 @@ def client_files():
             if root.replace(os.sep, '/') == PANEL + 'panel':
                 continue
             for n in sorted(names):
-                if n.endswith(('.lua', '.html', '.js', '.json', '.png')):
+                if n.endswith(('.lua', '.html', '.js', '.json', '.png', '.vue')):
                     out.append(os.path.join(root, n).replace(os.sep, '/'))
     return sorted(out)
 SERVER_PLUGIN = 'server/RaceManager/main.lua'
@@ -100,6 +103,12 @@ FULL_ONLY = ['hosttools.lua', 'update.lua', 'discord.lua']
 # existed refuses a path it does not know, so it cannot install this one over a
 # full server and take its own update.lua away.
 HOSTED_README = 'installer/hosted/README.txt'
+# THE PHOENIXMP ZIP unpacks into a PhoenixMP server's folder. PhoenixMP is a project
+# of its own: this layout and the functions in its docs/PLUGINS.md are all the two
+# share. A plugin there cannot start programs, so the files that do stay out;
+# discord.lua is in, as it posts through the server (websend.lua).
+PHOENIXMP_NAME = RELEASE_NAME.replace('.zip', '-phoenixmp.zip')
+PHOENIXMP_OFF = ['hosttools.lua', 'update.lua']
 # What the two halves are called on a server and in a release (0.24.0 on), so
 # an owner can see what is installed. The server half holds the LICENSE too.
 CLIENT_ZIP = 'PhoenixRM Client.zip'
@@ -203,6 +212,30 @@ def build_hosted(path, client, server_lua):
             raise SystemExit(HOSTED_README + ' has lost its @VERSION@')
         version = RELEASE_NAME[len('PhoenixRM-v'):-len('.zip')]
         z.writestr(inside + 'README.txt', readme.replace('@VERSION@', version))
+
+
+def build_phoenixmp(path):
+    """The zip for a PhoenixMP server: its `Resources`, laid out as BeamMP's is."""
+    server_lua = server_files()
+    gone = [n for n in PHOENIXMP_OFF if SERVER_DIR + '/' + n not in server_lua]
+    if gone:
+        raise SystemExit('PHOENIXMP_OFF names files that do not exist: ' + ', '.join(gone))
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, 'w') as z:
+        for f in client_files():
+            with open(f, 'rb') as part:
+                data = joined(f) if f in JOINED else part.read()
+            # No dates: the same files have to make the same zip, or every player
+            # downloads it again.
+            z.writestr(zipfile.ZipInfo(f), data, zipfile.ZIP_DEFLATED)
+    inside = 'Resources/Server/' + SERVER_FOLDER + '/'
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+    with zipfile.ZipFile(path, 'w', zipfile.ZIP_DEFLATED) as z:
+        z.writestr('Resources/Client/' + CLIENT_ZIP, buf.getvalue())
+        for f in server_lua + ['LICENSE']:
+            if os.path.basename(f) not in PHOENIXMP_OFF:
+                z.write(f, inside + os.path.basename(f))
+    print('built %s (%d bytes)' % (path, os.path.getsize(path)))
 
 
 def find_server(explicit=None):
@@ -356,6 +389,8 @@ def main():
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--server', help='server directory (skips discovery)')
     ap.add_argument('--build-only', action='store_true')
+    ap.add_argument('--phoenixmp', nargs='?', const=os.path.join('dist', PHOENIXMP_NAME), metavar='ZIP',
+                    help='only build the zip for a PhoenixMP server (default: in dist/)')
     ap.add_argument('--dry-run', action='store_true')
     ap.add_argument('--force', action='store_true',
                     help='write the server plugin even while the server is up')
@@ -367,6 +402,10 @@ def main():
 
     if not os.path.exists(SERVER_PLUGIN):
         raise SystemExit('run this from the repo root')
+
+    if args.phoenixmp:
+        build_phoenixmp(args.phoenixmp)
+        return 0
 
     client = build(write=not args.dry_run, package=args.build_only)
     if args.build_only:

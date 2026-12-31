@@ -251,6 +251,8 @@
          spectating is an entry decision that has nothing to do with rights. -->
     <button class="rm-btn rm-btn-tab" ng-if="spectatorView()" ng-click="toggleBroadcast()"
             title="Switch to the broadcast board: the whole field, the drivers who are out, and click a name to put the camera on them">&#x1F4FA; Broadcast</button>
+    <button class="rm-btn rm-btn-tab" ng-if="raceViewOff()" ng-click="raceViewSet(true)"
+            title="Back to the leaderboard and the few buttons you need while you race">Race view</button>
     <button class="rm-btn rm-btn-tab" ng-if="isAdmin" ng-click="logout()" title="Log out and return to spectator view">Log out</button>
     <!-- Spectators: a way back to the login screen at any time -->
     <button class="rm-btn rm-btn-tab rm-btn-login-tab" ng-if="!isAdmin && !showLogin" ng-click="openLogin()" title="Log in as an admin">🔒 Login</button>

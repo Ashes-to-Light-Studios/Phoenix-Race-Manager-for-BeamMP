@@ -197,6 +197,9 @@
             }
             if (tw.optOut && (tw.on || tw.warmup || tw.brakeCooling)) { p.push('drivers may switch off between sessions'); }
             p.push(s.drafting ? 'drafting on' : 'no drafting');
+            if (s.crashDamage) {
+              p.push({ smooth: 'smooth crash damage', matching: 'matching wrecks' }[s.crashDamage] || 'automatic crash damage');
+            }
             break;
           case 'caution':
             p.push(s.cautionMode === 'call' ? 'Freeze at the call' : 'Race back to the line');

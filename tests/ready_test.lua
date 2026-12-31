@@ -145,7 +145,7 @@ RM_onSetReady(ADMIN, '{"ready":true,"pid":4}')
 check(row(4).status == 'gridded' and placed(4), 'an admin can, for a driver whose panel is closed')
 
 -- ---------------------------------------------------------------------------
--- 3. Late arrivals go to the back
+-- 3. Late arrivals go to the back, and a returning driver to their own slot
 -- ---------------------------------------------------------------------------
 connected[5] = 'Erin'
 RM_onPlayerJoin(5)
@@ -155,8 +155,23 @@ check(row(5).status == 'called' and row(5).gridPos == 5,
 RM_onSetSpectating(3, '{"spectating":true}')
 check(row(3).status == 'waiting' and row(3).gridPos == nil, 'Cara sits out and gives up her slot')
 RM_onSetSpectating(3, '{"spectating":false}')
-check(row(3).status == 'called' and row(3).gridPos == 6,
-  'rejoining while the grid is called is a slot at the back, not her old one')
+check(row(3).status == 'called' and row(3).gridPos == 3,
+  'back while the grid is called, she has her own slot again: nobody took it')
+for _ = 1, 4 do
+  RM_onSetSpectating(3, '{"spectating":true}')
+  RM_onSetSpectating(3, '{"spectating":false}')
+end
+check(row(3).gridPos == 3, 'and however often she changes her mind, it costs no places')
+-- Erin, last, goes for good: the next arrival stands where she stood, not a slot
+-- further back for everyone who ever left.
+RM_onSetSpectating(5, '{"spectating":true}')
+connected[6] = 'Finn'
+RM_onPlayerJoin(6)
+check(row(6).gridPos == 5, 'a late arrival is right behind the last car (got P' .. tostring(row(6).gridPos) .. ')')
+RM_onSetSpectating(5, '{"spectating":false}')
+check(row(5).gridPos == 6, 'Erin finds her slot taken, and goes behind him')
+connected[6] = nil
+RM_onPlayerDisconnect(6)
 
 -- ---------------------------------------------------------------------------
 -- 4. Starting without the drivers who are not ready
@@ -279,6 +294,24 @@ chats = {}
 RM_onPlayerJoin(6)
 check(row(6).status == 'waiting' and row(6).gridPos == nil and saidTo(6, 'grid is full'),
   'a fifth driver on a four-slot grid is told it is full, not given a slot with nowhere to stand')
+RM_onSetSpectating(2, '{"spectating":true}')
+RM_onSetSpectating(3, '{"spectating":true}')
+RM_onSetSpectating(6, '{"spectating":true}')
+RM_onSetSpectating(6, '{"spectating":false}')
+check(row(6).status == 'called' and row(6).gridPos == 3,
+  'with two slots given up it is not full: he has the rearmost empty one')
+RM_onSetSpectating(2, '{"spectating":false}')
+check(row(2).gridPos == 2, 'and Bob still has his own to come back to')
+chats = {}
+RM_onSetSpectating(3, '{"spectating":false}')
+check(row(3).gridPos == nil and saidTo(3, 'grid is full'), 'Cara does not: full again, and she is told')
+-- Dan gives up P4, and the next grid is two cars.
+for _, pid in ipairs({ 3, 4, 6 }) do RM_onSetSpectating(pid, '{"spectating":true}') end
+RM_onGenerateGrid(ADMIN)
+RM_onSetSpectating(4, '{"spectating":false}')
+check(row(4).gridPos == 3, 'a slot given up on one grid is no claim on the next (got P'
+  .. tostring(row(4).gridPos) .. ')')
+for _, pid in ipairs({ 3, 6 }) do RM_onSetSpectating(pid, '{"spectating":false}') end
 
 -- ---------------------------------------------------------------------------
 -- 9. The derby is called the same way

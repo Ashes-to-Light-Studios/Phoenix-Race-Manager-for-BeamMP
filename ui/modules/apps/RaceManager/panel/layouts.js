@@ -323,6 +323,10 @@
           { v: 'set', t: 'Whole set', tip: 'All four only, the set time.' },
           { v: 'pair', t: 'Pairs', tip: 'All four, or the fronts, rears, lefts or rights.' },
           { v: 'single', t: 'Single tires', tip: 'Any of those, or one tire.' }],
+        crashDamage: [
+          { v: 'auto', t: 'Automatic', tip: 'Matching wrecks in a derby, smooth racing everywhere else.' },
+          { v: 'smooth', t: 'Smooth racing', tip: 'The same parts break on every PC. How they bend may differ a little.' },
+          { v: 'matching', t: 'Matching wrecks', tip: 'Bodies bend the same on every PC too, for bangers and derbies. Uses a little more data after a hit.' }],
         cautionMode: [
           { v: 'line', t: 'Race back to the line', tip: 'The field races back to the line, and each car\'s place locks as it completes the leader\'s lap.' },
           { v: 'call', t: 'Freeze at the call', tip: 'Positions freeze where the field is the moment Caution is pressed. No racing back.' }],

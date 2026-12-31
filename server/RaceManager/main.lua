@@ -152,7 +152,8 @@ local race = {   -- and every race rule beside these (settings.RULES, below)
   -- is shown, announced and recorded, and polices nothing.
   flag         = 'green',
   startSlots   = 0,          -- start positions the loaded track layout has
-  -- The last slot handed out on the grid (a late arrival goes last).
+  -- UNUSED, kept: how many formGrid lined up. A late slot is worked out from who
+  -- is on the grid (race.takeLateSlot).
   gridSize     = 0,
   -- A point-to-point sprint stage: driven once, the last gate a finish.
   pointToPoint = false,
@@ -368,6 +369,9 @@ end
 -- grant the higher tier); an empty moderator password never matches.
 function auth.roleOf(pass)
   if type(pass) ~= 'string' or pass == '' then return nil end
+  -- PhoenixMP signs its own admins in, so there the shipped password, which anyone
+  -- can look up, opens nothing.
+  if pass == auth.DEFAULT and type(MP.IsPlayerAdmin) == 'function' then return nil end
   if pass == auth.adminPw then return auth.ADMIN end
   if auth.modPw ~= '' and pass == auth.modPw then return auth.MOD end
   return nil
@@ -385,7 +389,8 @@ auth.misses = {}       -- [key] = { n, locks, till, at }, times in os.time()
 
 function auth.missKey(pid)
   local account = auth.accountOf(pid)
-  if account then return 'account:' .. account end
+  -- A PhoenixMP guest has one too, but could make another for every five guesses.
+  if account and not auth.isGuest(pid) then return 'account:' .. account end
   if type(MP.GetPlayerIdentifiers) == 'function' then
     local ok, ids = pcall(MP.GetPlayerIdentifiers, pid)
     local ip = ok and type(ids) == 'table' and ids.ip or nil
@@ -424,18 +429,34 @@ end
 -- Connections that pressed Log out: not signed in again until they reconnect.
 auth.declined = {}
 
--- The BeamMP account id of a connection, or nil for a guest. Both calls are
--- guarded: a server build without them behaves as if everyone were a guest.
+-- Did the server say this connection is a guest? False when it cannot say.
+function auth.isGuest(pid)
+  if type(MP.IsPlayerGuest) ~= 'function' then return false end
+  local ok, guest = pcall(MP.IsPlayerGuest, pid)
+  return ok and guest == true
+end
+
+-- The account id of a connection, or nil for a guest. On BeamMP its account's; on
+-- PhoenixMP the player's own key, proven at every join, so a guest there has one
+-- too. Every call is guarded: a server build without them behaves as if everyone
+-- were a guest.
 function auth.accountOf(pid)
-  if type(MP.IsPlayerGuest) == 'function' then
-    local ok, guest = pcall(MP.IsPlayerGuest, pid)
-    if ok and guest == true then return nil end
+  if type(MP.GetPlayerAccount) == 'function' then
+    local ok, id = pcall(MP.GetPlayerAccount, pid)
+    return ok and type(id) == 'string' and id ~= '' and id or nil
   end
+  if auth.isGuest(pid) then return nil end
   if type(MP.GetPlayerIdentifiers) ~= 'function' then return nil end
   local ok, ids = pcall(MP.GetPlayerIdentifiers, pid)
   if not ok or type(ids) ~= 'table' or ids.beammp == nil then return nil end
   local id = tostring(ids.beammp)
   return id ~= '' and id or nil
+end
+
+-- PhoenixMP only: an admin, or somebody who knew the password, has said who this is.
+-- The name is that player's from now on, and may be matched like an account's.
+function auth.vouch(pid)
+  if type(MP.ConfirmPlayerName) == 'function' then pcall(MP.ConfirmPlayerName, pid) end
 end
 
 function auth.listed(list, account, lname)
@@ -449,7 +470,13 @@ end
 function auth.accountRole(pid)
   local account = auth.accountOf(pid)
   if not account then return nil end
-  local lname = tostring(MP.GetPlayerName(pid) or ''):lower()
+  -- PhoenixMP only: an admin of the server is one here, with no password.
+  if type(MP.IsPlayerAdmin) == 'function' then
+    local ok, yes = pcall(MP.IsPlayerAdmin, pid)
+    if ok and yes == true then return auth.ADMIN end
+  end
+  -- A guest's name is one they typed: only their id may match.
+  local lname = not auth.isGuest(pid) and tostring(MP.GetPlayerName(pid) or ''):lower() or ''
   if lname == '' then lname = nil end
   if auth.listed(CFG.admins, account, lname) then return auth.ADMIN end
   if auth.listed(CFG.moderators, account, lname) then return auth.MOD end
@@ -464,7 +491,7 @@ function auth.grantAccount(pid)
   local role = auth.accountRole(pid)
   if not role or role == have then return nil end
   authenticatedPlayers[pid] = role
-  print('[PhoenixRM] ' .. role .. ' signed in by BeamMP account: '
+  print('[PhoenixRM] ' .. role .. ' signed in by account: '
     .. tostring(MP.GetPlayerName(pid) or pid) .. ' (' .. tostring(auth.accountOf(pid)) .. ')')
   return role
 end
@@ -1022,7 +1049,7 @@ function race.setOptIn(on)
   race.optIn = on and true or nil
   for _, list in ipairs({ identities, players }) do
     for _, r in pairs(list) do
-      if on and not r.spectating then
+      if on and not r.spectating and not r.bot then
         r.spectating, r.satOut = true, true
       elseif not on and r.satOut then
         r.spectating, r.satOut = false, nil
@@ -1054,6 +1081,9 @@ local function ensurePlayer(pid)
       rec.account     = ident.account
       rec.adminEntry  = ident.adminEntry
     end
+    -- An AI driver (bots.lua) is in whatever is run, an event loop too.
+    rec.bot = race.isBot(pid) or nil
+    if rec.bot then rec.spectating, rec.satOut = false, nil end
     if race.optIn then rec.bystander = rec.spectating or nil end
     race.giveBack(rec)
     -- Whether they have a car, from BeamMP: a fresh joiner has none.
@@ -1069,8 +1099,19 @@ local derbyEntryListChanged
 -- "Is a derby running?", for the racing side, without reaching into derby
 -- state. On `race`, like the hooks below (the locals ceiling).
 race.derbyUnderWay = function () return false end
+-- "Is this one an AI driver?" (bots.lua).
+race.isBot         = function () return false end
 -- Is this driver still in a derby? Inert like the one above.
 race.derbyHolds    = function () return false end
+-- Somebody in a derby goes by another name (RM_onPlayerRename).
+race.derbyRenamed  = function () end
+-- Tells the server how wrecks are to look, whenever that changes. A no-op on BeamMP.
+function race.crashSync()
+  if type(MP.SetCarDamage) ~= 'function' then return end
+  local want = race.crashDamage
+  if want == 'auto' then want = race.derbyUnderWay() and 'matching' or 'smooth' end
+  if want ~= race.crashTold and MP.SetCarDamage(want) then race.crashTold = want end
+end
 -- The drag ladder's hooks on `race`, all inert by default, so a drag.lua that
 -- fails to load costs the drag tab only:
 --   dragUnderWay     a pass is on the strip (no racing grid onto it)
@@ -1113,6 +1154,7 @@ end
 -- In the field now, for the derby and drag: a connection with no record yet
 -- (their join handlers run before ours) is in if it has a car.
 race.inField = function (id)
+  if race.isBot(id) then return false end   -- they race, and that is all they do
   local rec = players[id]
   if rec then return isEntrant(rec) end
   return not race.optIn and race.hasCar(id)
@@ -1361,6 +1403,8 @@ local DRIVER_WIRE_FIELDS = {
   -- Put in mid-session and still driving to the line (race.putIn); and a
   -- record whose driver has disconnected. nil otherwise.
   'joinOut', 'away',
+  -- An AI driver (bots.lua), nil for a person.
+  'bot',
   -- Laps down at the caution, and the cars this one passed under it and has
   -- not given back (names, or nil). inPack: held behind the safety car, or as
   -- Leader only's leader, the pace lap's too (caution.packWatch); nil otherwise.
@@ -1604,6 +1648,7 @@ local function broadcastState(targetPid)
   -- Every rule setter ends here, so a changed rule is written to
   -- Data/rules.json here (rules.lua).
   if race.rulesSync then race.rulesSync() end
+  race.crashSync()
   -- The safety car's pack, on the reports this push carries. Here, not on the
   -- tick: the leader's lock pushes at once and must hold it at once.
   caution.packWatch()
@@ -1639,6 +1684,8 @@ local function broadcastState(targetPid)
     totalLaps    = race.totalLaps,
     -- Regulations: clients enforce locally, the server is authoritative.
     maxResets    = race.maxResets,
+    -- AI drivers: how many, and the road they may use. nil: a server without them.
+    bots         = race.botsWire and race.botsWire() or nil,
     resetMode    = race.resetMode,
     resetRefuel  = race.resetRefuel,
     jokerEnabled = race.jokerEnabled,
@@ -1776,6 +1823,8 @@ local function broadcastState(targetPid)
     ghostQuali     = race.ghostQuali,
     ghostQualiInvisible = race.ghostQualiInvisible,
     drafting       = race.drafting,
+    -- nil on a server that has no such setting: the panel leaves the row out.
+    crashDamage    = type(MP.SetCarDamage) == 'function' and race.crashDamage or nil,
     -- Start from the pit stalls: the two switches, and the grid in force.
     qualiFromPits  = race.qualiFromPits,
     raceFromPits   = race.raceFromPits,
@@ -1975,6 +2024,8 @@ end
 -- Anyone still called at the lights sits out. On `race` for the ceiling.
 race.callToGrid = function (rec, gridPos)
   rec.gridPos   = gridPos
+  -- An AI driver is always ready.
+  if rec.bot then return race.readyUp(rec, gridPos, gridPos) end
   rec.status    = 'called'
   rec.bystander = true
   assignGridSlot(rec.id, nil)
@@ -1987,26 +2038,45 @@ race.readyUp = function (rec, order, count)
   assignGridSlot(rec.id, rec.gridPos, order or 1, count or 1)
 end
 
--- The slot at the back of the grid and, with assigned stalls, the stall (its own
--- if free, else the first free one). Taken here; nil, and told, when full.
+-- The slot for a driver getting onto a grid already formed, and with assigned
+-- stalls the stall (its own if free, else the first free one). Their own slot, if
+-- they gave it up to spectate and it is still empty; else right behind the last car;
+-- else, with no start position there, the rearmost empty one. nil, and told, when
+-- full. WORKED OUT FROM WHO IS ON THE GRID: a count of slots handed out only grew,
+-- so each Spectate and Race cost a place until the grid was "full".
 race.takeLateSlot = function (rec)
-  local nextPos = (race.gridSize or 0) + 1
+  local taken, back = {}, 1
+  for _, r in pairs(players) do
+    -- Whatever its status: a DNF keeps its start position for the results.
+    if r ~= rec and r.gridPos then
+      taken[r.gridPos] = true
+      back = math.max(back, r.gridPos + 1)
+    end
+  end
   -- A field in the pits is limited by its stalls, not the start positions.
   local slots = race.gridKind == 'pits' and race.pitStalls() or race.startSlots
+  local nextPos = rec.slotLeft
+  if not nextPos or taken[nextPos] or (slots > 0 and nextPos > slots) then
+    nextPos = back
+    if slots > 0 and nextPos > slots then
+      nextPos = slots
+      while taken[nextPos] do nextPos = nextPos - 1 end
+    end
+  end
   local stall = race.lateStall(rec)
-  if (slots > 0 and nextPos > slots)
+  if nextPos < 1
       or (race.gridKind == 'pits' and race.pitOrderNow() == 'assigned' and not stall) then
     MP.SendChatMessage(rec.id, '[PhoenixRM] The grid is full: every start position '
       .. 'is taken. You are in the next one.')
     return nil
   end
-  race.gridSize = nextPos
+  rec.slotLeft = nil
   return nextPos, stall
 end
 
--- A late arrival (or a rejoin from Spectate) goes to the back of the grid, not
--- past the last placed start position. Never a driver left off for want of a
--- car: a car spawned later is Join's to use (race.joinLate), not this.
+-- A late arrival, or a rejoin from Spectate, onto the grid being called
+-- (race.takeLateSlot). Never a driver left off for want of a car: a car spawned
+-- later is Join's to use (race.joinLate), not this.
 race.callLate = function (rec)
   if race.phase ~= 'grid' or not race.readyCheck or not isEntrant(rec) then return false end
   if rec.leftOff then return false end
@@ -2169,6 +2239,7 @@ end
 function auth.rememberAccount(pid, role)
   local account = auth.accountOf(pid)
   if not account then return end
+  auth.vouch(pid)
   local name = tostring(MP.GetPlayerName(pid) or ''):match('^%s*(.-)%s*$')
   local lname = name ~= '' and name:lower() or nil
   -- From disk first, or a hand edit since the last join is written over.
@@ -2180,7 +2251,7 @@ function auth.rememberAccount(pid, role)
   if config.save(true) then
     print('[PhoenixRM] ' .. name .. ' (' .. account .. ') added to '
       .. key .. ' in config.json')
-    MP.SendChatMessage(pid, '[PhoenixRM] Your BeamMP account is now on the ' .. key
+    MP.SendChatMessage(pid, '[PhoenixRM] Your account is now on the ' .. key
       .. ' list: you are signed in on join from now on.')
   end
 end
@@ -2355,6 +2426,7 @@ function RM_onSetAccount(pid, rawData)
   local function rank(r) return r == auth.ADMIN and 2 or (r == auth.MOD and 1 or 0) end
   for p in pairs(MP.GetPlayers() or {}) do
     local account = p ~= pid and auth.accountOf(p) or nil
+    if account and not remove and tostring(MP.GetPlayerName(p) or ''):lower() == lname then auth.vouch(p) end
     if account and (account == name or tostring(MP.GetPlayerName(p) or ''):lower() == lname) then
       local have, want = authenticatedPlayers[p], auth.accountRole(p)
       local up = rank(want) > rank(have) and not auth.declined[p]
@@ -3015,6 +3087,8 @@ function RM_onSetSpectating(pid, rawData)
     rec.bystander = true
     -- Hand the slot back, or their client stays parked on the grid all race.
     if not placed then
+      -- Theirs again if they are back before anyone needs it (race.takeLateSlot).
+      if race.phase == 'grid' then rec.slotLeft = rec.gridPos end
       rec.gridPos = nil
       rec.status  = 'waiting'
       assignGridSlot(rec.id, nil)
@@ -3027,7 +3101,7 @@ function RM_onSetSpectating(pid, rawData)
     if not sessionUnderWay() and not race.derbyUnderWay() then rec.bystander = nil end
     MP.SendChatMessage(-1, '[PhoenixRM] ' .. rec.name .. (loop and ' joined the event loop' or ' rejoined the field')
       .. (race.carOut(rec) and ' (no car spawned yet: spawn one to take a slot).' or '.'))
-    -- While the grid is being called, rejoining means the back of it.
+    -- While the grid is being called: onto it, in their own slot if it is empty.
     race.callLate(rec)
     if loop then
       -- The same with the ready check off, and in a derby being called.
@@ -3225,6 +3299,23 @@ function RM_onSetDrafting(pid, rawData)
   broadcastState()
   print('[PhoenixRM] Drafting ' .. (race.drafting and 'on' or 'OFF')
     .. ' by ' .. (MP.GetPlayerName(pid) or pid))
+end
+
+-- Crash damage: { mode }. Locked while a session is under way, like drafting.
+function RM_onSetCrashDamage(pid, rawData)
+  if not requireAuth(pid) then return end
+  if sessionUnderWay() then
+    MP.SendChatMessage(pid, '[PhoenixRM] Crash damage is locked while a session is running. '
+      .. 'Change it before the next one.')
+    broadcastState(pid)
+    return
+  end
+  local data = adminPayload(pid, rawData, true)
+  if not data then return end
+  if data.mode ~= 'auto' and data.mode ~= 'smooth' and data.mode ~= 'matching' then return end
+  race.crashDamage = data.mode
+  broadcastState()
+  print('[PhoenixRM] Crash damage ' .. data.mode .. ' by ' .. (MP.GetPlayerName(pid) or pid))
 end
 
 -- Qualifying length: a lap allowance, a time limit, or neither (0). Locked
@@ -3558,7 +3649,7 @@ formGrid = function (kind, byName)
   -- owes an out lap.
   race.gridKind = 'grid'
   -- Each car's stall, when the field lines up in them (race.pitStartPlan).
-  for _, rec in pairs(players) do rec.startStall = nil end
+  for _, rec in pairs(players) do rec.startStall, rec.slotLeft = nil, nil end
   -- An if, not `a and b or c`: a quali switch that is OFF must not fall
   -- through to the race's.
   local wantPits
@@ -7133,6 +7224,7 @@ function race.layoutEntry(data, name, map, checkpoints, existing)
   -- The same for a field started in the pit stalls (race.pitFirstGate).
   local pitFirst = math.floor(tonumber(data.pitFirstCheckpoint) or 1)
   if pitFirst <= 1 or pitFirst > #checkpoints or data.pointToPoint == true then pitFirst = nil end
+  local outline = race.sanitizeOutline(data.outline)
   return {
     name        = name,
     map         = map,
@@ -7169,7 +7261,9 @@ function race.layoutEntry(data, name, map, checkpoints, existing)
     -- The recorded track map (RM_SaveOutline): the lap, and the extra routes
     -- (pit lane, joker, branches). A save that brings none keeps the stored
     -- ones; a branch route whose checkpoint is gone is dropped.
-    outline      = race.sanitizeOutline(data.outline) or (existing ~= nil and existing.outline) or nil,
+    outline      = outline or (existing ~= nil and existing.outline) or nil,
+    -- The speeds belong to that lap: with another one they go.
+    pace         = race.sanitizePace(outline and data.pace or not outline and existing and existing.pace),
     paths        = race.sanitizePaths(data.paths, #checkpoints)
       or (existing ~= nil and race.sanitizePaths(existing.paths, #checkpoints)) or nil,
   }
@@ -7187,6 +7281,20 @@ function race.sanitizeOutline(v, least)
   for i = 1, n do
     local x = tonumber(v[i])
     if not x or x ~= x or math.abs(x) > 100000 then return nil end
+    out[i] = math.floor(x * 10 + 0.5) / 10
+  end
+  return out
+end
+
+-- How fast that lap was driven, m/s at even steps along it, for the AI drivers. nil
+-- unless every value checks out: the lap is a map without it.
+race.PACE_MAX = 600
+function race.sanitizePace(v)
+  if type(v) ~= 'table' or #v < 8 or #v > race.PACE_MAX then return nil end
+  local out = {}
+  for i = 1, #v do
+    local x = tonumber(v[i])
+    if not x or not (x >= 0 and x <= 200) then return nil end
     out[i] = math.floor(x * 10 + 0.5) / 10
   end
   return out
@@ -7245,7 +7353,7 @@ function race.outlineWire(targetPid)
   race.outlineDirty = false
   local l = race.layout
   if type(l) ~= 'table' or (type(l.outline) ~= 'table' and type(l.paths) ~= 'table') then return nil end
-  return { name = l.name, points = l.outline, paths = l.paths }
+  return { name = l.name, points = l.outline, pace = l.pace, paths = l.paths }
 end
 
 -- A recorded route for a saved layout on this map: the lap (no kind) or an
@@ -7276,8 +7384,8 @@ function RM_onSaveOutline(pid, rawData)
         '[PhoenixRM] Map not saved: there is no layout "%s" on this map. Save the layout first.', data.name))
       return
     end
-    l.outline = outline
-    what, count = 'the lap', #outline / 2
+    l.outline, l.pace = outline, race.sanitizePace(data.pace)
+    what, count = 'the lap' .. (l.pace and ' and its speed' or ''), #outline / 2
   else
     if not l then
       MP.SendChatMessage(pid, string.format(
@@ -7314,7 +7422,7 @@ function RM_onSaveOutline(pid, rawData)
   local live = race.layout
   if type(live) == 'table' and live.map == map and type(live.name) == 'string'
       and live.name:lower() == l.name:lower() then
-    live.outline, live.paths = l.outline, l.paths
+    live.outline, live.pace, live.paths = l.outline, l.pace, l.paths
     race.outlineDirty = true
     broadcastState()
   end
@@ -7863,6 +7971,7 @@ derbyMod.init({
 -- Installed by the host; the inert defaults apply if the module fails to load.
 race.derbyUnderWay    = derbyMod.underWay
 race.derbyHolds       = derbyMod.holds
+race.derbyRenamed     = derbyMod.renamed
 race.derbyLateEntry   = derbyMod.lateEntry
 derbyEntryListChanged = derbyMod.entryListChanged
 
@@ -8078,7 +8187,7 @@ end)()
 -- admin sets a webhook; without the file every race.discord* is nil.
 -- ===========================================================================
 ;(function ()
-  if race.hosted then return end
+  if race.hosted and not MP.WebSend then return end
   local mod = race.optional('discord', 'nothing is posted to Discord')
   if not mod then return end
   mod.paths.data = DATA_DIR
@@ -8247,7 +8356,7 @@ end)()
   if not mod then return end
   mod.init({
     race = race, CFG = CFG, DATA_DIR = DATA_DIR,
-    requireAuth = requireAuth, requireFull = auth.requireFull,
+    requireAuth = requireAuth, requireFull = auth.requireFull, isAdmin = isAuthenticated,
     underWay = sessionUnderWay,
     jsonParse = jsonParse, jsonStringify = jsonStringify, writeFile = writeLayoutFile,
     ensureDir = ensureLayoutsDir,
@@ -8401,6 +8510,28 @@ end)()
   race.practiceWarm     = mod.warm
   race.practiceAutoOn   = function () return mod.on end
   race.practiceAutoNow  = mod.now
+end)()
+
+-- ===========================================================================
+-- AI DRIVERS, on a PhoenixMP server (bots.lua). onInit reads Data/bots.json.
+-- ===========================================================================
+;(function ()
+  local mod = race.optional('bots', 'there are no AI drivers')
+  if not mod then return end
+  mod.init({
+    race = race, DATA_DIR = DATA_DIR,
+    jsonParse = jsonParse, jsonStringify = jsonStringify, writeFile = writeLayoutFile,
+    ensureDir = ensureLayoutsDir, adminPayload = adminPayload, onlinePlayers = onlinePlayers,
+    isAuthed = function (pid) return authenticatedPlayers[pid] ~= nil end,
+    broadcast = function () broadcastState() end,
+    garage = function () return garage.list end,
+    -- Never into or out of a session: a car that leaves one is a DNF.
+    idle = function ()
+      return (race.phase == 'waiting' or race.phase == 'finished') and not race.derbyUnderWay() and not race.dragUnderWay()
+    end,
+  })
+  race.isBot, race.botsWarm, race.botsWire = mod.is, mod.warm, mod.wire
+  race.botJoined, race.botLeft, race.botsApply, race.botsNow = mod.joined, mod.left, mod.apply, mod.snapshot
 end)()
 
 -- ===========================================================================
@@ -8733,6 +8864,7 @@ function RM_onPlayerJoin(pid)
   if race.phase ~= 'waiting' and race.carOut(rec) and not rec.spectating then
     rec.leftOff = true
   end
+  if rec.bot and race.botJoined then race.botJoined(rec) end
   -- Guarded: a roster fault must not cost the player their join.
   local okRoster, rosterErr = pcall(roster.onJoin, rec)
   if not okRoster then print('[PhoenixRM] Roster on join failed: ' .. tostring(rosterErr)) end
@@ -8776,9 +8908,30 @@ function RM_onPlayerJoin(pid)
   cup.listSend()
 end
 
+-- PHOENIXMP ONLY: an admin there approved or changed the name of somebody who is here.
+-- The same person, so all that is kept of them takes it: a record under another name
+-- than its player's is one whose driver has gone (race.isHere), and forms no grid.
+function RM_onPlayerRename(pid, name, was)
+  pid = pidKey(pid)
+  if not pid or type(name) ~= 'string' or name == '' then return end
+  local rec, ident = players[pid], identities[pid]
+  for _, r in pairs({ rec = rec, quali = rec and rec.qualiRec, ident = ident, kept = ident and ident.qualiRec }) do
+    if r.name == was then r.name = name end
+  end
+  race.derbyRenamed(pid, was, name)
+  if rec then
+    roster.renamed(rec, was)
+    print(string.format('[PhoenixRM] %s is called %s now', tostring(was), name))
+  end
+  pcall(race.dragEntryChanged)
+  pcall(cup.listSend)
+  broadcastState()
+end
+
 function RM_onPlayerDisconnect(pid)
   pid = pidKey(pid)
   if not pid then return end
+  if race.botLeft then race.botLeft(pid) end
   -- Session ids are reused: the next holder must not inherit admin rights.
   local wasAdmin = authenticatedPlayers[pid] ~= nil
   authenticatedPlayers[pid] = nil
@@ -8860,6 +9013,7 @@ function onInit()
   -- Before anything broadcasts, or the defaults would be written over them.
   if race.rulesWarm then race.rulesWarm() end
   if race.looksWarm then race.looksWarm() end
+  if race.botsWarm then race.botsWarm() end
   MP.RegisterEvent('RM_Login',            'RM_onLogin')
   MP.RegisterEvent('RM_Logout',           'RM_onLogout')
   MP.RegisterEvent('RM_ChangePassword',   'RM_onChangePassword')
@@ -8889,6 +9043,7 @@ function onInit()
   MP.RegisterEvent('RM_SetPitStopRule',   'RM_onSetPitStopRule')
   MP.RegisterEvent('RM_SetTireWear',      'RM_onSetTireWear')
   MP.RegisterEvent('RM_SetDrafting',      'RM_onSetDrafting')
+  MP.RegisterEvent('RM_SetCrashDamage',   'RM_onSetCrashDamage')
   MP.RegisterEvent('RM_SetQualiLimits',   'RM_onSetQualiLimits')
   -- Module 1: vehicle reset ruleset + forced spectator reports
   MP.RegisterEvent('RM_SetMaxResets',     'RM_onSetMaxResets')
@@ -9088,6 +9243,11 @@ function onInit()
   -- Event loops (loop.lua). RM_LoopTick is its timer.
   MP.RegisterEvent('RM_Loop',             'RM_onLoop')
   MP.RegisterEvent('RM_LoopTick',         'RM_LoopTick')
+  -- AI drivers (bots.lua). RM_BotsTick is its timer.
+  MP.RegisterEvent('RM_BotsSet',          'RM_onBotsSet')
+  MP.RegisterEvent('RM_BotsRequest',      'RM_onBotsRequest')
+  MP.RegisterEvent('RM_BotFailed',        'RM_onBotFailed')
+  MP.RegisterEvent('RM_BotsTick',         'RM_BotsTick')
   -- Saved overlay looks (looks.lua).
   MP.RegisterEvent('RM_Looks',            'RM_onLooks')
   -- Cup / series points (see the CUP section).
@@ -9109,6 +9269,7 @@ function onInit()
   MP.RegisterEvent('onConsoleInput',      'RM_onConsoleInput')
   MP.RegisterEvent('onPlayerJoin',        'RM_onPlayerJoin')
   MP.RegisterEvent('onPlayerDisconnect',  'RM_onPlayerDisconnect')
+  MP.RegisterEvent('onPlayerRename',      'RM_onPlayerRename')
   MP.RegisterEvent('RM_Tick',             'RM_Tick')
   MP.RegisterEvent('RM_CountdownTick',    'RM_CountdownTick')
   -- Cancelled first: a hot reload runs onInit again and BeamMP does not
@@ -9149,16 +9310,19 @@ function onInit()
   -- Only the lines that apply: nothing here is an error.
   if race.hosted then
     print('[PhoenixRM] Hosted version: this server runs no other programs, so it does not '
-      .. 'restart or update itself, or post to Discord.')
+      .. 'restart or update itself' .. (race.discordPost and '.' or ', or post to Discord.'))
     for _, name in ipairs({ 'update', 'discord' }) do
-      local f = io.open(SERVER_DIR .. '/' .. name .. '.lua', 'r')
+      local f = not (name == 'discord' and race.discordPost) and io.open(SERVER_DIR .. '/' .. name .. '.lua', 'r')
       if f then
         f:close()
         print('[PhoenixRM] ' .. name .. '.lua is left from a full install and is not used: delete it.')
       end
     end
   end
-  if auth.adminPw == auth.DEFAULT then
+  if auth.adminPw == auth.DEFAULT and type(MP.IsPlayerAdmin) == 'function' then
+    print('[PhoenixRM] The admin password is off until you set one (prm password NEW). '
+      .. 'Admins of this server are signed in without it.')
+  elseif auth.adminPw == auth.DEFAULT then
     print('[PhoenixRM] WARNING: this server still has the default admin password, which anyone '
       .. 'can look up. Change it: prm password NEW on this console, or the Admin tab in game.')
   end

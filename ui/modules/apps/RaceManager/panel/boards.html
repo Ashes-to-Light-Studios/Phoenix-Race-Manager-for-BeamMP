@@ -20,7 +20,7 @@
         <tr ng-repeat="p in derby.players track by p.id"
             ng-class="{'rm-derby-row-out': p.status === 'eliminated', 'rm-derby-row-winner': p.status === 'winner'}">
           <td class="rm-col-grid">{{ $index + 1 }}</td>
-          <td class="rm-col-name" title="{{ driverName(p) }}{{ realName(p) ? ' (' + realName(p) + ')' : '' }}">{{ driverName(p) }}</td>
+          <td class="rm-col-name" title="{{ driverName(p) }}{{ realName(p) ? ' (' + realName(p) + ')' : '' }}">{{ driverName(p) }}<span class="rm-ai-tag" ng-if="p.bot" title="An AI driver">AI</span></td>
           <td class="rm-col-status">
             <span class="rm-light" ng-class="{'rm-light-called': derbyReadyShown() && p.ready === false, 'rm-light-racing': p.status === 'alive' && !(derbyReadyShown() && p.ready === false), 'rm-light-dnf': p.status === 'eliminated', 'rm-light-finished': p.status === 'winner'}"></span>
             <span class="rm-status-text">{{ derbyStatusLabel(p) }}</span>
@@ -219,6 +219,7 @@
         <tr ng-repeat="row in drivers track by row.id" ng-class="{'rm-row-out': row.spectating}">
           <td class="rm-col-grid">P{{ $index + 1 }}</td>
           <td class="rm-col-name" title="{{ driverName(row) }}{{ realName(row) ? ' (' + realName(row) + ')' : '' }}">{{ driverName(row) }}<span
+              class="rm-ai-tag" ng-if="row.bot" title="An AI driver">AI</span><span
               class="rm-cp-warn" ng-if="row.qualiCutLaps"
               title="Laps completed that set no time, for a track cut">{{ cutLapsLabel(row.qualiCutLaps) }}</span></td>
           <!-- Fastest lap of the session, in gold. Qualifying is scored on the
@@ -324,7 +325,7 @@
                    ng-blur="pinGridSlot(row)"
                    title="Type a starting slot and press Enter to pin this driver to it">
           </td>
-          <td class="rm-col-name" title="{{ driverName(row) }}{{ realName(row) ? ' (' + realName(row) + ')' : '' }}">{{ driverName(row) }}<span
+          <td class="rm-col-name" title="{{ driverName(row) }}{{ realName(row) ? ' (' + realName(row) + ')' : '' }}">{{ driverName(row) }}<span class="rm-ai-tag" ng-if="row.bot" title="An AI driver">AI</span><span
               class="rm-ucpass" ng-if="row.ucPassed"
               title="Passed {{ row.ucPassed }} under caution and has not given the place back. The board keeps the frozen order until the green.">&#9888; owes a place</span><span
               class="rm-ucpass rm-cp-pen" ng-if="row.lapsOwed && row.tailBehind"

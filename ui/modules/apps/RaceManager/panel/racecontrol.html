@@ -3,7 +3,7 @@
        admin reaches for under time pressure, so they must never be one click
        away behind a tab. They are race controls, so they belong to race mode
        and are gone while the derby is being run. -->
-  <div class="rm-controls" ng-if="isAdmin && isMode('race')">
+  <div class="rm-controls" ng-if="isAdmin && isMode('race') && !minimalMode()">
     <button class="rm-btn rm-btn-quali" ng-click="startQualifying()" ng-if="!sessionUnderWay()"
             title="Stand every entrant on a start position and hold. Then Start Countdown.">Start Quali</button>
     <!-- Enabled DURING qualifying on purpose: it is the control that takes you
@@ -129,7 +129,7 @@
        Nothing here penalises anybody; it is what a steward needs to.
        Owed ones listed, given back ones counted, and the strip capped: a long
        caution once pushed the board off the panel. -->
-  <div class="rm-uc-passes" ng-if="isAdmin &amp;&amp; cautionPasses.length">
+  <div class="rm-uc-passes" ng-if="isAdmin &amp;&amp; cautionPasses.length &amp;&amp; !minimalMode()">
     <span class="rm-uc-title">Passed under caution</span>
     <button class="rm-btn rm-btn-mini" ng-if="ucBackCount" ng-click="ucUi.showBack = !ucUi.showBack"
             title="Passes the driver has already given back">{{ ucUi.showBack ? 'Hide given back' : ucBackCount + ' given back' }}</button>
@@ -144,7 +144,7 @@
        Put in: a driver out of the session (back from a disconnect, retired,
        or never in it) goes in, resuming at the start/finish line. Qualifying
        shows Put in alone. -->
-  <div class="rm-steward" ng-if="stewardShown()">
+  <div class="rm-steward" ng-if="stewardShown() && !minimalMode()">
     <span class="rm-steward-title">Race control</span>
     <!-- The app's own dropdown: a native select's popup never draws over the game. -->
     <div class="rm-layout-dropdown rm-steward-pick" ng-class="{'rm-layout-dropdown-open': stewardUi.menu}">
@@ -224,7 +224,7 @@
   </div>
   <!-- AFTER THE RACE: the same rulings on the race as it closed, until the next
        grid. DQ asks nothing here, unlike above: every one of these has an Undo. -->
-  <div class="rm-steward" ng-if="revShown()">
+  <div class="rm-steward" ng-if="revShown() && !minimalMode()">
     <span class="rm-steward-title">After the race</span>
     <span ng-if="rev.state === 'provisional' && !revUi.final">
       <button class="rm-btn rm-btn-mini" ng-click="revOp('more')"
@@ -275,7 +275,7 @@
     </div>
   </div>
   <!-- REPORTS from drivers, newest first: race control's alone. -->
-  <div class="rm-incidents" ng-if="reportsShown()">
+  <div class="rm-incidents" ng-if="reportsShown() && !minimalMode()">
     <div class="rm-incidents-head">
       <span class="rm-steward-title">Reports</span>
       <span>{{ reportsSum() }}</span>
@@ -307,7 +307,7 @@
        of them look like incidents (server/RaceManager/incidents.lua). It only
        lists: the admin decides, with the strip above. Kept past the flag, until
        the next green. -->
-  <div class="rm-incidents" ng-if="incidentsShown()">
+  <div class="rm-incidents" ng-if="incidentsShown() && !minimalMode()">
     <div class="rm-incidents-head">
       <span class="rm-steward-title">Contacts</span>
       <span>{{ incidentsSum() }}</span>
@@ -338,7 +338,7 @@
   <!-- ================= Derby controls (derby mode, admin only) ===========
        Outside the tab bar for the reason the session controls above are: Form Up,
        Start and End are what an admin reaches for with a field waiting. -->
-  <div class="rm-controls rm-derby-controls-bar" ng-if="isAdmin && isMode('derby')">
+  <div class="rm-controls rm-derby-controls-bar" ng-if="isAdmin && isMode('derby') && !minimalMode()">
     <span class="rm-controls-label">Derby
       <span class="rm-derby-phase rm-derby-phase-{{ derby.phase }}">{{ derbyPhaseLabel() }}</span>
     </span>

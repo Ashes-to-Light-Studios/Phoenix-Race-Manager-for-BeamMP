@@ -1,0 +1,43 @@
+  <!-- ================= Race control from the car ==========================
+       One row under the driver bar for an admin who is racing (raceview.js).
+       Only what cannot wait: the rest is on the panel, one press away, or can be
+       ruled on after the race. Each button shows when its twin in
+       racecontrol.html would. -->
+  <div class="rm-racebar" ng-if="raceView()">
+    <span class="rm-racebar-set" ng-if="!wheelUi.end">
+      <button class="rm-btn rm-btn-mini rm-btn-caution" ng-click="callCaution()"
+              ng-if="cautionAvailable() && !caution && !cautionPending"
+              title="{{ cautionButtonTitle() }}">Caution</button>
+      <button class="rm-btn rm-btn-mini rm-btn-green" ng-click="callRestart()"
+              ng-if="cautionAvailable() && caution && !restartPending"
+              title="Restart on this lap">Restart</button>
+      <button class="rm-btn rm-btn-mini rm-btn-caution" ng-click="cancelRestart()"
+              ng-if="cautionAvailable() && caution && restartPending"
+              title="Wave the restart off. The race stays under caution.">Cancel restart</button>
+      <button class="rm-btn rm-btn-mini rm-btn-green" ng-click="setFlag('green')"
+              ng-if="greenNowShown()" title="{{ greenNowTitle() }}">Green now</button>
+      <span class="rm-racebar-set" ng-if="phase === 'qualifying'">
+        <button class="rm-btn rm-btn-mini rm-btn-caution" ng-click="setFlag('yellow')"
+                ng-class="{'rm-flag-on': flag === 'yellow'}" title="Yellow flag: hazard on track">Yellow</button>
+        <button class="rm-btn rm-btn-mini rm-btn-green" ng-click="setFlag('green')"
+                ng-class="{'rm-flag-on': flag === 'green'}" title="Green flag: the track is clear">Green</button>
+      </span>
+      <button class="rm-btn rm-btn-mini rm-btn-redflag" ng-click="setFlag(flag === 'red' ? 'green' : 'red')"
+              ng-if="phase === 'racing' || phase === 'qualifying'" ng-class="{'rm-flag-on': flag === 'red'}"
+              title="Red flag: stop where you are. Press again to lift it.">{{ flag === 'red' ? 'Lift red' : 'Red flag' }}</button>
+      <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="wheelUi.end = true"
+              title="End this session for everyone. Asks first.">End</button>
+    </span>
+    <span class="rm-racebar-set" ng-if="wheelUi.end">
+      End it for everyone?
+      <button class="rm-btn rm-btn-mini rm-btn-end" ng-click="raceViewEnd()">Yes, end</button>
+      <button class="rm-btn rm-btn-mini" ng-click="wheelUi.end = false">No</button>
+    </span>
+    <span class="rm-racebar-set rm-racebar-right">
+      <button class="rm-btn rm-btn-mini rm-racebar-news" ng-if="raceNews()" ng-click="raceViewSet(false)"
+              title="Open the full panel to look at them. They can wait: you can rule on a race after it, too.">{{ raceNews() }}</button>
+      <button class="rm-btn rm-btn-mini" ng-click="raceViewSet(false)"
+              title="The full panel, until this session ends. Race view, at its top, brings this back.">Full panel</button>
+    </span>
+  </div>
+

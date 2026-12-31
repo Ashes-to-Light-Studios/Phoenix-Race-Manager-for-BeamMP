@@ -65,6 +65,7 @@
           takeLoop(data.loop);
           takeSpectating(data);
           if (data.loops) { takeLoops(data.loops); }
+          takeBots(data.bots);
           // Re-seed the distance box when the server's value moves (clamped, or
           // set by another admin).
           if (typeof data.totalLaps === 'number') {
@@ -308,6 +309,7 @@
           $scope.ghostQualiInvisible = !!data.ghostQualiInvisible;
           // Only false is off: a server without the switch leaves it on.
           $scope.drafting = data.drafting !== false;
+          $scope.crashDamage = data.crashDamage || null;
           $scope.hitsOn = data.hitsOn === true;
           if (data.hitRules && typeof data.hitRules === 'object') { seedHitRules(data.hitRules); }
           takeReview(data.review, data.myPid);

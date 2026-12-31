@@ -17,6 +17,7 @@ The BeamMP server has no physics access, so the mod is split in three:
 | Radar app | `ui/modules/apps/RaceManagerRadar/` | In-game UI (Angular, no bindings) | The cars around this driver's car, in its frame, with outline-to-outline gaps. `raceManager/radar.lua` scans four times a second alone and pushes twenty times a second only while a car is in range |
 | Tire Wear app | `ui/modules/apps/RaceManagerTires/` | In-game UI (Angular, no bindings) | This driver's tires from above: the tread and heat of each zone, grip and the next stop's set, and the figures behind them on request ([TIRE_MODEL.md](TIRE_MODEL.md)). Draws the `RaceManagerTires` push from `raceManager/tires.lua`, twice a second from the car's own extension (`lua/vehicle/extensions/raceManager/tireWear.lua`, its math in `tireThermals.lua`), loaded into this driver's car while tire wear, warm-up or brake cooling is on; asks for one with `tiresResend` as it mounts |
 | Mini-Map app | `ui/modules/apps/RaceManagerMap/` | In-game UI (Angular, no bindings) | The loaded track from above with every car on it. `raceManager/trackmap.lua` scans five times a second only while the app renews a lease (a ping every two seconds) or a feed reader asks, and records a layout's map (the lap and each extra route) from an admin's driving |
+| Lobby page | `ui/ui-vue/mods/PhoenixRM/` | In-game UI (Vue, BeamNG 0.39 or newer) | A full-screen page, not a HUD app: nobody has to add it. The game runs `index.js` as the mod mounts, which registers the page with its UI router; `raceManager/lobby.lua` opens it once per join, after each event, and by the panel's button or F3 (`settings/inputmaps/`, an action in `core/input/actions/raceManager.json`), and sends all it shows (`RaceManagerLobby`). If the page does not come, the welcome splash does |
 | App names | `locales/translations/en-US/phoenixRM.translation.json` | In-game (game locale file) | Each HUD app's `app.json` name mapped to itself plus a trailing space. The game's Edit Layout screen shows the `directive` id for any name whose translation is missing or identical, so the space is what makes the name appear. A new or renamed app needs its line here (`tests/naming_test.lua` checks) |
 
 Event flow: local car crosses the start/finish gate → `RM_QualiLap`/`RM_Lap`
@@ -81,8 +82,8 @@ functions.
 Each is a FILE of its own beside `main.lua`, for Lua's 200-local ceiling:
 `derby.lua`, `drag.lua`, `maps.lua`, `records.lua`, `laps.lua`, `update.lua`,
 `discord.lua`, `teams.lua`, `rules.lua`, `looks.lua`, `practice.lua`, `console.lua`,
-`prlm.lua`, `contacts.lua`, `hits.lua`, `incidents.lua`, `review.lua`, `roster.lua`,
-`cup.lua`, `garage.lua`, `loop.lua`, `config.lua` and `clock.lua`.
+`prlm.lua`, `websend.lua`, `contacts.lua`, `hits.lua`, `incidents.lua`, `review.lua`, `roster.lua`,
+`cup.lua`, `garage.lua`, `loop.lua`, `bots.lua`, `config.lua` and `clock.lua`.
 
 Parts of the race itself are files as well, one topic each: `caution.lua`,
 `penalties.lua` and `results.lua` (the classification, the results file and where
@@ -137,6 +138,13 @@ as a full admin under an id no player has, as the console does. While it runs,
 `race.optIn` makes everyone a spectator until they join; `satOut` on a record marks
 who the loop put out, so that stopping puts back those and nobody else.
 
+**An AI driver is a player.** On a PhoenixMP server `bots.lua` asks for them
+(`MP.AddBot`), and from then on each has an id, a record and a car like anybody.
+`race.isBot(pid)` is asked only where a person is meant: map votes, lap records,
+League Manager files, the derby and drag fields. The PC that runs one
+(`MP.GetBotDriver`) sends the reports a person's game sends, under the AI driver's
+id. On BeamMP neither function exists, `M.can` is false and nothing runs.
+
 **`laps.lua` writes down every lap and rules on none.** `RM_onLap` decides first
 and hands over what it decided; each call into the module is a `pcall`, so a fault
 there costs the history and never a lap or a result. It keeps the laps by the
@@ -175,6 +183,13 @@ call rigged to fail. `race.hosted` is `hosttools.lua` not being there; `update.l
 and `discord.lua` are then not loaded, even if a full install left them behind. The hosted zip's `README.txt` is
 also a lock: updaters from before it refuse a path they do not know, and later
 ones refuse a release with no `update.lua`.
+
+**PhoenixMP is another project, in a repository of its own.** The two share no code.
+They meet in two places: the functions and events in PhoenixMP's `docs/PLUGINS.md`,
+which PRM looks for and does without when they are not there (`MP.AddBot`,
+`MP.WebSend`, `MP.IsPlayerAdmin` and so on), and the layout of the zip that
+`python tools/deploy.py --phoenixmp` builds. PRM looks for functions, not for the
+server's name, so one version runs on both. That zip is not in PRM's releases yet.
 
 **The server console is the Admin tab's handlers, called as the console.**
 `console.lua` runs the same `RM_on*` handlers the panel's events reach, as
@@ -323,7 +338,7 @@ frame while it is off. Five rules hold it together:
   where it lets two programs share a port.
 
 **A recorded track map never re-applies a track.** The map is stored on the
-layout (`outline`, the lap as flat x, y pairs, and `paths`, the pit lane, joker
+layout (`outline`, the lap as flat x, y pairs, `pace`, the speed it was driven at in even steps, and `paths`, the pit lane, joker
 and branches) and rides `RM_ApplyLayout` and the layout list. Recording one for the loaded track sends it once on `RM_Update`
 (`trackOutline`, the teams' dirty-flag pattern), and the client's apply guard
 treats a layout that differs only by its outline as the same track, or a map
@@ -423,8 +438,15 @@ the server's broadcasts. Beside it, in `raceManager/`, one topic each:
 | `derby.lua`, `drag.lua`, `tires.lua`, `draft.lua`, `contacts.lua`, `contactlab.lua` | A feature each, or its client half |
 | `limits.lua` | Track limits. `lua/vehicle/extensions/raceManager/trackLimits.lua`, loaded into this driver's own car while the rule is on, says when every tire is off the pavement and when one is back; this times it, judges it and sends `RM_TrackLimit`, which `penalties.lua` rules on |
 | `lights.lua`, `radar.lua`, `trackmap.lua`, `splash.lua` | What the small HUD apps show |
+| `lobby.lua`, `lobbyinfo.lua`, `lobbysetup.lua` | The lobby page: when it opens and comes back, an admin's start buttons, and what happens when it cannot open; the wording of the rules and the results on it; an admin's Race setup. The server sends that page every rule, its limits and the console's words for it (`RM_RuleSheet`, from `rules.lua`), then only what changes, and only to whoever has it open. A new rule shows by itself: `lobbysetup.lua` is where it gets a better name, or is hidden while another is off |
 | `feed.lua`, `feedmodes.lua`, `feedstyle.lua`, `feedprlm.lua` | The broadcast feed |
 | `maps.lua`, `records.lua`, `laps.lua`, `stock.lua`, `share.lua`, `upload.lua` | The panel's lists and files |
+| `bots.lua`, `racingline.lua` | AI drivers this PC runs: their grid slots, laps, stops and orders, and the line they drive |
+
+The driving itself is in the car: `lua/vehicle/extensions/raceManager/racer.lua` steers
+by the line it is given, learns the car's grip as it goes, and looks at the cars around
+it. `bots.lua` tells it the line, the speed limit and when to go, several times a second
+at most.
 
 **State that several files read stays in `raceManager.lua`** (`track`, `session`,
 `pit`, `branch`, `nudge`, `edit`) and is handed over once, by reference, through
@@ -465,6 +487,7 @@ A topic has the same name in each language where it has a file of its own
 | `board.js`, `gaps.js`, `boards.html` | The live tables: who is where, and the time between them |
 | `notices.js`, `banners.html` | The notice queue and the flag band; also the login's answer and the lists as they arrive |
 | `session.js`, `racecontrol.html` | Logging in, the session buttons, the ready check; race control's strips |
+| `raceview.*` | An admin at the wheel: when they get the drivers' view, and its one row of race control |
 | `penalties.js`, `caution.js`, `racestart.js`, `pits.js`, `hits.js`, `length.js` | The Race tab's rules, in `race_*.html`. `length.js` also has its folding groups |
 | `review.js` | Rulings after the race and drivers' reports |
 | `loop.*`, `loopbar.html` | The event loop's admin tab, and the bar with JOIN that every driver sees |

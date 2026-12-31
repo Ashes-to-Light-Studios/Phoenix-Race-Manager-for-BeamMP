@@ -1520,6 +1520,13 @@ D.getDerbyLayouts  = getDerbyLayouts
 D.entryListChanged = derbyEntryListChanged
 D.underWay         = derbyUnderWay
 D.lateEntry        = lateEntry
+function D.renamed(pid, was, name)
+  local rec = derbyPlayers[pid]
+  if not rec or rec.name ~= was then return end
+  rec.name = name
+  broadcastDerbyState()
+end
+
 function D.holds(pid)
   local rec = derbyPlayers[pid]
   return derbyUnderWay() and rec ~= nil and rec.status == 'alive'

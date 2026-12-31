@@ -10,6 +10,10 @@
 --               and ends on the lap
 -- A reset, a jump or another car throws away whatever is half driven.
 --
+-- THE PACE of the lap is kept beside it: how fast it was driven, at even steps from
+-- its first point to its last, however few points the thinned line has. AI drivers
+-- drive to it (raceManager/racingline.lua). A lap without one is as good a map.
+--
 -- AN EXTRA IS DRAWN ONLY WHERE IT LEAVES THE LAP: whole, it is a second line beside
 -- the lap. Its head and tail are cut while within ON_LAP of the lap, never past its
 -- own gates. Cut as the shape is built, not as it is recorded: older maps need it.
@@ -37,6 +41,8 @@ local BLEND        = 30     -- meters each end of a lap is eased over to meet th
 local CLOSE_GAP    = 40     -- meters: lap ends farther apart are not joined
 D.MAX_POINTS       = 600    -- the server's cap (race.OUTLINE_MAX numbers / 2)
 D.MAX_PATHS        = 40     -- extra routes a layout keeps (race.PATHS_MAX)
+D.MAX_PACE         = 600    -- speeds a lap keeps (race.PACE_MAX)
+local PACE_STEP    = 4      -- meters between them, more on a lap too long for that
 D.MAX_DRAWN        = 3000   -- points in one drawn line, rounded
 
 local shape = {
@@ -44,6 +50,7 @@ local shape = {
   name = nil,        -- the applied layout's name
   applied = nil,     -- its decoded payload, for D.trackMapSame
   outline = nil,     -- the recorded lap, flat { x1, y1, x2, y2, ... }
+  pace = nil,        -- how fast it was driven, m/s at even steps along it
   paths = nil,       -- recorded extras: { kind, slot, alt, points }
   routeKey = nil,    -- the gates the sketches were built from
   built = nil,       -- the shape as sent, rebuilt on a new rev
@@ -53,8 +60,9 @@ local rec = {
   on = false,
   px = nil, py = nil, pz = nil,   -- the last frame's position
   lx = 0, ly = 0,                 -- the last kept sample
+  t = 0, v = 0,                   -- seconds since it, and the speed then (m/s)
   veh = nil,
-  lap = nil,         -- { next, pts } once through the start gate
+  lap = nil,         -- { next, pts, v, t } once through the start gate
   since = nil,       -- samples since the last main gate: where an extra starts
   extra = nil,       -- { kind, slot, alt, next, done, pts }
   saved = {},        -- labels kept this session, in order
@@ -104,12 +112,14 @@ local function segDist2(px, py, x1, y1, x2, y2)
   return ex * ex + ey * ey, qx, qy
 end
 
+-- Answers the thinned line, and which points of the given one are left in it.
 function D.simplify(flat, tol)
   local n = math.floor(#flat / 2)
   if n <= 2 then
-    local out = {}
+    local out, kept = {}, {}
     for i = 1, n * 2 do out[i] = flat[i] end
-    return out
+    for i = 1, n do kept[i] = i end
+    return out, kept
   end
   local keep = { [1] = true, [n] = true }
   local stack = { 1, n }
@@ -130,25 +140,70 @@ function D.simplify(flat, tol)
       stack[#stack + 1] = at; stack[#stack + 1] = b
     end
   end
-  local out = {}
+  local out, kept = {}, {}
   for i = 1, n do
     if keep[i] then
       out[#out + 1] = flat[i * 2 - 1]
       out[#out + 1] = flat[i * 2]
+      kept[#kept + 1] = i
     end
   end
-  return out
+  return out, kept
 end
 
 -- Thinned until the server takes it, a tenth of a meter.
 function D.thin(flat)
-  local tol, out = TOL, D.simplify(flat, TOL)
+  local tol, out, kept = TOL, D.simplify(flat, TOL)
   while #out > D.MAX_POINTS * 2 do
     tol = tol * 1.5
-    out = D.simplify(flat, tol)
+    out, kept = D.simplify(flat, tol)
   end
   for i = 1, #out do out[i] = round1(out[i]) end
-  return out
+  return out, kept
+end
+
+-- ---------------------------------------------------------------------------
+-- The pace
+-- ---------------------------------------------------------------------------
+local function lengths(flat)
+  local at = { 0 }
+  for i = 2, math.floor(#flat / 2) do
+    local dx, dy = flat[i * 2 - 1] - flat[i * 2 - 3], flat[i * 2] - flat[i * 2 - 2]
+    at[i] = at[i - 1] + math.sqrt(dx * dx + dy * dy)
+  end
+  return at
+end
+
+-- The speeds `v` driven at the points of `flat`, along `out`, the same line thinned to
+-- the points `kept`. Piece by piece: a chord is shorter than the bend it stands for, and
+-- a lap of them would put the last corner's braking meters late.
+function D.paceAlong(flat, v, out, kept, closed)
+  local at, to = lengths(flat), lengths(out)
+  local total, m = to[#to], #kept
+  if not v or #v ~= #at or m < 2 or m ~= #to or total <= 0 then return nil end
+  local n = math.max(8, math.min(math.floor(total / PACE_STEP + 0.5) + 1, D.MAX_PACE))
+  local pace, q, k = {}, 1, 1
+  for i = 1, n do
+    local s = total * (i - 1) / (n - 1)
+    while q < m - 1 and to[q + 1] < s do q = q + 1 end
+    local a, b = kept[q], kept[q + 1]
+    local f = to[q + 1] > to[q] and math.min((s - to[q]) / (to[q + 1] - to[q]), 1) or 0
+    local d = at[a] + (at[b] - at[a]) * f
+    k = math.max(k, a)
+    while k < #at - 1 and at[k + 1] < d do k = k + 1 end
+    local g = at[k + 1] > at[k] and math.max(0, math.min((d - at[k]) / (at[k + 1] - at[k]), 1)) or 0
+    pace[i] = round1(v[k] + (v[k + 1] - v[k]) * g)
+  end
+  -- A LAP FROM A STANDING START comes round to its first corner far faster than it set
+  -- off. Up to where the start had got to that speed, or braked, it is driven as it ended.
+  if closed then
+    local most, last = 0, pace[n]
+    for i = 1, n - 1 do
+      if pace[i] >= last or pace[i] < most * 0.97 then break end
+      most, pace[i] = math.max(most, pace[i]), last
+    end
+  end
+  return pace
 end
 
 -- A LAP ENDS WHERE IT STARTED. Both ends are just past the S/F gate but at two
@@ -265,6 +320,17 @@ local function cleanOutline(v)
   for i = 1, #v do
     local x = tonumber(v[i])
     if not x or x ~= x or math.abs(x) > 1e5 then return nil end
+    out[i] = x
+  end
+  return out
+end
+
+local function cleanPace(v)
+  if type(v) ~= 'table' or #v < 8 or #v > D.MAX_PACE then return nil end
+  local out = {}
+  for i = 1, #v do
+    local x = tonumber(v[i])
+    if not x or not (x >= 0 and x <= 200) then return nil end
     out[i] = x
   end
   return out
@@ -594,7 +660,7 @@ function D.snap(x, y)
 end
 
 -- Deep equality of two decoded layouts, the map left out.
-local MAP_KEYS = { outline = true, paths = true }
+local MAP_KEYS = { outline = true, paths = true, pace = true }
 local function same(a, b, top)
   if type(a) ~= type(b) then return false end
   if type(a) ~= 'table' then return a == b end
@@ -612,7 +678,8 @@ end
 -- answer here: everything else re-applies as it always has.
 function D.trackMapSame(data)
   if shape.applied == nil or type(data) ~= 'table' then return false end
-  if same(cleanOutline(data.outline), shape.outline) and same(cleanPaths(data.paths), shape.paths) then
+  if same(cleanOutline(data.outline), shape.outline) and same(cleanPaths(data.paths), shape.paths)
+    and same(data.outline and cleanPace(data.pace), shape.pace) then
     return false
   end
   return same(data, shape.applied, true)
@@ -633,17 +700,19 @@ function D.trackMapLayout(data)
   shape.applied = data
   shape.name = name
   shape.outline = cleanOutline(data.outline)
+  shape.pace = shape.outline and cleanPace(data.pace)
   shape.paths = cleanPaths(data.paths)
   bump()
 end
 
--- The map of the loaded layout: { name, points, paths }, the whole of it.
+-- The map of the loaded layout: { name, points, pace, paths }, the whole of it.
 function D.trackMapOutline(t)
   if type(t) ~= 'table' or t.name ~= shape.name then return end
   shape.outline = cleanOutline(t.points)
+  shape.pace = shape.outline and cleanPace(t.pace)
   shape.paths = cleanPaths(t.paths)
   if shape.applied then
-    shape.applied.outline, shape.applied.paths = shape.outline, shape.paths
+    shape.applied.outline, shape.applied.pace, shape.applied.paths = shape.outline, shape.pace, shape.paths
   end
   bump()
 end
@@ -657,6 +726,9 @@ end
 function D.trackMapHeld(name)
   return heldFor(name) and shape.outline or nil
 end
+function D.trackMapHeldPace(name)
+  return heldFor(name) and shape.pace or nil
+end
 function D.trackMapHeldPaths(name)
   return heldFor(name) and shape.paths or nil
 end
@@ -664,7 +736,7 @@ end
 -- The track was cleared.
 function D.trackMapClear()
   stopRecording('Map recording stopped: the track was cleared')
-  shape.applied, shape.name, shape.outline, shape.paths = nil, nil, nil, nil
+  shape.applied, shape.name, shape.outline, shape.pace, shape.paths = nil, nil, nil, nil, nil
   bump()
 end
 
@@ -725,14 +797,17 @@ function D.trackMapRecord()
   end
   rec.on, rec.lap, rec.since, rec.extra, rec.px, rec.saved = true, nil, nil, nil, nil, {}
   msg('Recording the map: drive the lap, the pit lane, the joker or a branch. '
-    .. 'Each is kept when you finish it; drive one again to redo it. Press Stop when done')
+    .. 'Each is kept when you finish it; drive one again to redo it. AI drivers take the '
+    .. 'lap at the speed you do. Press Stop when done')
   pushRec()
 end
 
 -- Kept: thinned, held here at once, and sent.
-local function keepRoute(kind, slot, alt, pts)
-  if kind == 'main' and not host.pointToPoint() then pts = D.closeLap(pts) end
-  local out = D.thin(pts)
+local function keepRoute(kind, slot, alt, pts, v, seconds)
+  local closed = kind == 'main' and not host.pointToPoint()
+  if closed then pts = D.closeLap(pts) end
+  local out, kept = D.thin(pts)
+  local pace = kind == 'main' and D.paceAlong(pts, v, out, kept, closed) or nil
   local what = label(kind, slot, alt)
   -- The server's floor: a lap takes three points, an extra two.
   if #out < (kind == 'main' and 6 or 4) then
@@ -740,7 +815,7 @@ local function keepRoute(kind, slot, alt, pts)
     return
   end
   if kind == 'main' then
-    shape.outline = out
+    shape.outline, shape.pace = out, pace
   else
     local e = { kind = kind, slot = slot, alt = alt, points = out }
     local list, put = {}, false
@@ -750,18 +825,21 @@ local function keepRoute(kind, slot, alt, pts)
     if not put then list[#list + 1] = e end
     shape.paths = list
   end
-  if shape.applied then shape.applied.outline, shape.applied.paths = shape.outline, shape.paths end
+  if shape.applied then
+    shape.applied.outline, shape.applied.pace, shape.applied.paths = shape.outline, shape.pace, shape.paths
+  end
   bump()
   local seen = false
   for _, s in ipairs(rec.saved) do if s == what then seen = true end end
   if not seen then rec.saved[#rec.saved + 1] = what end
+  local size = (seconds and string.format('%.1f s, ', seconds) or '') .. (#out / 2) .. ' points'
   if host.inMultiplayer() then
     TriggerServerEvent('RM_SaveOutline', jsonEncode({
-      name = shape.name, kind = kind ~= 'main' and kind or nil, slot = slot, alt = alt, outline = out,
+      name = shape.name, kind = kind ~= 'main' and kind or nil, slot = slot, alt = alt, outline = out, pace = pace,
     }))
-    msg('Map: ' .. what .. ' kept (' .. (#out / 2) .. ' points) and sent to the server')
+    msg('Map: ' .. what .. ' kept (' .. size .. ') and sent to the server')
   else
-    msg('Map: ' .. what .. ' kept (' .. (#out / 2) .. ' points). Offline, so it is not saved')
+    msg('Map: ' .. what .. ' kept (' .. size .. '). Offline, so it is not saved')
   end
 end
 
@@ -791,13 +869,20 @@ local function anyCrossed(list, p0, p1)
   return false
 end
 
-local function recordUpdate()
+local function newLap(firstNext, pos)
+  rec.lap = { next = firstNext, pts = { pos.x, pos.y }, v = { rec.v }, t = 0 }
+end
+
+local function recordUpdate(dt)
   local veh, pos = host.sample()
   if not veh or not pos then return end
   local id = call(function () return veh:getID() end)
   local px, py, pz = rec.px, rec.py, rec.pz
   rec.px, rec.py, rec.pz = pos.x, pos.y, pos.z
-  if not px then rec.veh = id; return end
+  if not px then
+    rec.veh, rec.lx, rec.ly, rec.t, rec.v = id, pos.x, pos.y, 0, 0
+    return
+  end
   if id ~= rec.veh then
     rec.veh = id
     drop('another car')
@@ -810,10 +895,19 @@ local function recordUpdate()
   end
 
   -- Samples, into every run under way.
+  rec.t = rec.t + dt
+  if rec.lap then rec.lap.t = rec.lap.t + dt end
   local ex, ey = pos.x - rec.lx, pos.y - rec.ly
   if ex * ex + ey * ey >= STEP * STEP then
-    rec.lx, rec.ly = pos.x, pos.y
-    if rec.lap then push(rec.lap.pts, pos.x, pos.y) end
+    -- The car's own speed: slow motion, or a PC that cannot keep up, stretches the clock.
+    local u = call(function () return veh:getVelocity() end)
+    if u then rec.v = math.min(math.sqrt(u.x * u.x + u.y * u.y), 200)
+    elseif rec.t > 0 then rec.v = math.min(math.sqrt(ex * ex + ey * ey) / rec.t, 200) end
+    rec.lx, rec.ly, rec.t = pos.x, pos.y, 0
+    if rec.lap then
+      push(rec.lap.pts, pos.x, pos.y)
+      rec.lap.v[#rec.lap.v + 1] = rec.v
+    end
     if rec.since then push(rec.since, pos.x, pos.y) end
     if rec.extra then push(rec.extra.pts, pos.x, pos.y) end
   end
@@ -875,21 +969,21 @@ local function recordUpdate()
   if lap and hit == lap.next then
     if lap.next >= n then
       push(lap.pts, pos.x, pos.y)
+      lap.v[#lap.v + 1] = rec.v
       rec.lap = nil
-      keepRoute('main', nil, nil, lap.pts)
+      keepRoute('main', nil, nil, lap.pts, lap.v, lap.t)
     else
       lap.next = lap.next + 1
     end
     pushRec()
   end
-  if hit == startAt and not rec.lap then
-    rec.lap = { next = firstNext, pts = {} }
-    push(rec.lap.pts, pos.x, pos.y)
+  -- Over the line again before the first gate: from here, not with the way back in it.
+  if hit == startAt and (not rec.lap or rec.lap.next == firstNext) then
+    newLap(firstNext, pos)
     pushRec()
-  elseif hit == startAt and rec.lap and rec.lap.next ~= firstNext then
+  elseif hit == startAt then
     -- At the start gate again with gates to go: start over from here.
-    rec.lap = { next = firstNext, pts = {} }
-    push(rec.lap.pts, pos.x, pos.y)
+    newLap(firstNext, pos)
     msg('Map: a gate of the lap was missed: recording the lap again from the start gate')
     pushRec()
   end
@@ -944,10 +1038,12 @@ function D.scan()
   local byPid = rowsByPid()
   host.forEachVehicle(nil, function (veh, id)
     if call(function () return veh:isHidden() end) then return end
-    if call(function () return veh:getActive() end) == false then return end
+    -- PhoenixMP switches far cars off on a slow PC, and knows where they are.
+    local far = phoenixMP and phoenixMP.place and call(function () return phoenixMP.place(id) end)
+    if not far and call(function () return veh:getActive() end) == false then return end
     if call(function () return tostring(veh:getJBeamFilename()) end) == 'unicycle' then return end
     if host.isTowed(veh) then return end
-    local p = call(function () return veh:getPosition() end)
+    local p = far or call(function () return veh:getPosition() end)
     if not p then return end
     local pid = ownerOf(id)
     local x, y = D.snap(p.x, p.y)
@@ -985,7 +1081,7 @@ end
 function D.trackMapUpdate(dt)
   dt = tonumber(dt) or 0
   clock = clock + dt
-  if rec.on then recordUpdate() end
+  if rec.on then recordUpdate(dt) end
   if cars.lease > 0 then cars.lease = cars.lease - dt end
   local app = cars.lease > 0
   local feed = host.feedWants()

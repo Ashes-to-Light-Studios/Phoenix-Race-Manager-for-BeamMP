@@ -468,7 +468,7 @@ end
 
 -- THERE IS ALWAYS A WAY BACK IN.
 --
--- minimalMode() is "not an admin AND a session is live", and it strips the app
+-- minimalMode() is a driver's whole live session (an admin's only at the wheel), and it strips the app
 -- down to the leaderboard for the length of that session. The lock button that
 -- opens the admin login lives in the driver bar, which only EXISTS in minimal
 -- mode -- so if the login panel is also gated on `!minimalMode()`, pressing it
@@ -476,8 +476,8 @@ end
 -- could not log back in to stop the race they were running, for as long as it
 -- ran, with no other way in.
 --
--- Logging in clears minimal mode on its own (isAdmin goes true), so the panel
--- only has to be REACHABLE.
+-- Logging in clears minimal mode on its own, or adds the row with Full panel for
+-- somebody racing, so the panel only has to be REACHABLE.
 do
   local login = html:match('<div class="rm%-login"[^>]*>')
   expect(login ~= nil, 'found the admin login panel')
@@ -3030,8 +3030,8 @@ do
     for _ in html:gmatch("menuTab%('" .. tab .. "'%)") do count = count + 1 end
     expect(count == 1, 'the ' .. tab .. ' tab has exactly one menu entry (found ' .. count .. ')')
   end
-  -- 9: Qualifying and Grid are groups in the Race tab, not tabs.
-  expect(n == 9, 'checked every admin tab (found ' .. n .. ')')
+  -- 10: Qualifying and Grid are groups in the Race tab, not tabs.
+  expect(n == 10, 'checked every admin tab (found ' .. n .. ')')
   expect(js:find("var TABS = {[^}]*quali") == nil and js:find("var TABS = {[^}]*grid") == nil,
     'Qualifying and Grid are not tabs: a remembered one opens Race')
   for _, key in ipairs({ 'quali', 'grid' }) do

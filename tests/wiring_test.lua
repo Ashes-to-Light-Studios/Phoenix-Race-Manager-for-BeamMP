@@ -55,7 +55,7 @@ local ui     = dofile('tests/lib/ui.lua')('ui/modules/apps/RaceManager/app.js')
 -- of these -- and the merge is a quoted string in a list, which on its own
 -- proves nothing about whether the module actually has the function.
 local clientModules = {}
-for _, m in ipairs({ 'derby', 'drag', 'maps', 'records', 'laps', 'render', 'lights', 'radar', 'trackmap', 'feed', 'upload' }) do
+for _, m in ipairs({ 'derby', 'drag', 'maps', 'records', 'laps', 'render', 'lights', 'radar', 'trackmap', 'feed', 'upload', 'bots', 'lobby' }) do
   clientModules[#clientModules + 1] = readFile('lua/ge/extensions/raceManager/' .. m .. '.lua')
 end
 
@@ -120,6 +120,11 @@ if dispatchBlock then
   for name in dispatchBlock:gmatch('([%w_]+)%s*=') do
     dispatched[name] = true
   end
+end
+
+-- An AI driver's own are heard by the module that runs them, on the PC that does.
+for name in readFile('lua/ge/extensions/raceManager/bots.lua'):gmatch('function on%.([%w_]+)') do
+  dispatched[name] = true
 end
 
 local sentDownstream = {}

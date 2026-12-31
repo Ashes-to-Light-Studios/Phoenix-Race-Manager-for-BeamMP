@@ -6,7 +6,7 @@
       // so a new tab is TWO edits, the button and this. Qualifying and Grid are
       // groups in Race now; a remembered 'quali' or 'grid' opens Race.
       var TABS = { race: true, track: true, garage: true,
-                   cup: true, loop: true, teams: true, derby: true, drag: true, admin: true };
+                   cup: true, loop: true, bots: true, teams: true, derby: true, drag: true, admin: true };
       var DEFAULT_TAB = 'race';
 
       // The mode a tab puts the panel in. Derby and drag swap the board (`drivers`
@@ -31,7 +31,7 @@
       // remembered: the board is what to come back to.
       $scope.menu = { open: null, group: null };
       var TAB_TITLES = { race: 'Race rules',
-                         track: 'Track', garage: 'Garage List', cup: 'Cup', loop: 'Event loop', teams: 'Teams and numbers',
+                         track: 'Track', garage: 'Garage List', cup: 'Cup', loop: 'Event loop', bots: 'AI drivers', teams: 'Teams and numbers',
                          derby: 'Demo Derby', drag: 'Drag racing', admin: 'Admin' };
       var PANEL_TITLES = { practice: 'Practice', records: 'Lap records', laps: 'Laps',
                            feed: 'Broadcast feed',
@@ -110,6 +110,8 @@
       // panel with Keep open (autoSlim off). A driver's HUD takes over anyway,
       // so theirs always closes.
       function menuSessionEdge() {
+        // Full panel was for the session that is over.
+        if (!$scope.sessionLive()) { $scope.wheelUi.full = $scope.wheelUi.end = false; }
         if (!$scope.menu.open || !$scope.sessionLive()) { return; }
         if ($scope.isAdmin && !$scope.autoSlim) { return; }
         $scope.menuClose();
@@ -262,6 +264,7 @@
         if ($scope.adminTab === 'admin') {
           bngApi.engineLua('raceManager.mapRequest()');
         }
+        if ($scope.adminTab === 'bots') { bngApi.engineLua('raceManager.botsRequest()'); }
       }
       // The one entry point. Kept named selectAdminTab because every caller in
       // the template already says that, and because what it selects IS the tab

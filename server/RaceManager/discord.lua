@@ -15,11 +15,15 @@
 -- A RACE'S POST IS EDITED when its results become final or are ruled on afterwards
 -- (review.lua): `data.post` keeps which message it became.
 --
+-- ON A PHOENIXMP SERVER the server sends the post itself (websend.lua): no process, no
+-- files, and its owner says which sites it may reach.
+--
 -- NOTHING GLOBAL AT FILE SCOPE: the RM_Discord* handlers come from init().
 
 local M = {}
 local host
 local disk = require('disk')
+local web = require('websend')
 -- Not require(): a hosted install has no hosttools.lua, and a copy of this file
 -- left there by a full one must still run on its own without an error.
 local haveTools, tools = pcall(require, 'hosttools')
@@ -57,7 +61,7 @@ local COLOR = { race = 0xF39C12, quali = 0x3498DB, derby = 0xE74C3C, drag = 0x2E
 -- A game host cut a server off the internet after it fetched on its own, every
 -- join refused until a restart (update.lua, M.online). A post is the same curl.
 function M.online()
-  return host ~= nil and host.CFG ~= nil and host.CFG.onlineFeatures == true
+  return web.on() or (host ~= nil and host.CFG ~= nil and host.CFG.onlineFeatures == true)
 end
 M.OFF = 'Discord posts are off on this server (Online features on the Admin tab, '
   .. 'or onlineFeatures in config.json)'
@@ -616,10 +620,10 @@ local function finish(job, ok, why)
   push()
 end
 
--- Where a job goes, as curl's config file has it: a new message (`wait` has
--- Discord answer with it, for its id), or the message this race already has. One
--- posted through another webhook is not this one's to edit.
-local function whereTo(job, webhook)
+-- Where a job goes: a new message (`wait` has Discord answer with it, for its id), or
+-- the message this race already has. One posted through another webhook is not this
+-- one's to edit.
+local function address(job, webhook)
   local url, thread = webhook:match('^([^%?]+)%??(.*)$')
   local post = job.post
   job.editing = post ~= nil and post.id ~= nil and post.webhook == webhook
@@ -628,13 +632,40 @@ local function whereTo(job, webhook)
   elseif post then
     thread = 'wait=true' .. (thread ~= '' and '&' .. thread or '')
   end
-  return 'url = "' .. url .. (thread ~= '' and '?' .. thread or '') .. '"\n'
-    .. (job.editing and 'request = "PATCH"\n' or '')
+  return url .. (thread ~= '' and '?' .. thread or ''), job.editing and 'PATCH' or 'POST'
+end
+
+-- The same, as curl's config file has it.
+local function whereTo(job, webhook)
+  local url, method = address(job, webhook)
+  return 'url = "' .. url .. '"\n' .. (method == 'PATCH' and 'request = "PATCH"\n' or '')
+end
+
+local function begun(job)
+  job.tries = (job.tries or 0) + 1
+  job.started = os.time()
+  M.job = job
+end
+
+local function startWeb(job, webhook)
+  job.webhook, job.answer = webhook, nil
+  local url, method = address(job, webhook)
+  local parts = { { name = 'payload_json', type = 'application/json',
+    data = job.editing and job.edit or job.body } }
+  if job.file then
+    parts[2] = { name = 'files[0]', file = job.file.name, type = 'text/plain', data = job.file.data }
+  end
+  local ok, why = web.send('Discord', url, { method = method, parts = parts }, function (code, http, body)
+    job.answer = { code, http, body }
+  end)
+  if not ok then return finish(job, false, why) end
+  begun(job)
 end
 
 local function start(job, webhook)
   -- The one door to the network: every post comes through here.
   if not M.online() then return finish(job, false, M.OFF) end
+  if web.on() then return startWeb(job, webhook) end
   local cwd = M.cwd()
   if not cwd then return finish(job, false, 'could not tell which folder the server runs in') end
   local dir = jobDir()
@@ -656,9 +687,7 @@ local function start(job, webhook)
     clearJob(job)
     return finish(job, false, 'could not start curl')
   end
-  job.tries = (job.tries or 0) + 1
-  job.started = os.time()
-  M.job = job
+  begun(job)
 end
 
 local CURL = {
@@ -684,6 +713,7 @@ local HTTP = {
 -- nil for a post that landed, else why, whether trying again can help, and
 -- how long Discord asked us to wait.
 function M.postError(code, http, body)
+  if type(code) == 'string' then return code, true end   -- websend.lua's own words
   if code ~= 0 then
     return CURL[code] or ('curl failed (code ' .. tostring(code) .. ')'), AGAIN[code] == true
   end
@@ -700,17 +730,17 @@ end
 local function poll()
   local job = M.job
   local dir = jobDir()
-  local text = disk.read(at(dir .. '/post.done'))
-  local code = text and tonumber(text:match('%d+'))
+  local text = not web.on() and disk.read(at(dir .. '/post.done'))
+  local code = text and tonumber(text:match('%d+')) or (job.answer and job.answer[1])
   if not code then
     if os.time() - job.started <= M.SECONDS + 30 then return end
     M.job = nil
     clearJob(job)
-    return finish(job, false, 'no answer from curl after ' .. (M.SECONDS + 30) .. ' seconds')
+    return finish(job, false, 'no answer after ' .. (M.SECONDS + 30) .. ' seconds')
   end
   M.job = nil
-  local http = disk.read(at(dir .. '/post.code'))
-  local body = disk.read(at(dir .. '/post.resp'))
+  local http = job.answer and job.answer[2] or disk.read(at(dir .. '/post.code'))
+  local body = job.answer and job.answer[3] or disk.read(at(dir .. '/post.resp'))
   clearJob(job)
   local why, again, wait = M.postError(code, http and http:match('%d+'), body)
   if not why then
@@ -874,6 +904,10 @@ function M.set(pid, raw)
     if not url then
       return refuse(pid, 'That is not a Discord webhook URL. In Discord: Edit Channel, '
         .. 'Integrations, Webhooks, Copy Webhook URL.')
+    end
+    if web.on() then
+      local may, why = web.allowed(url)
+      if not may then return refuse(pid, web.ask(why)) end
     end
     cfg.webhook = url
     said[#said + 1] = 'webhook ' .. M.hint(url) .. ' set'

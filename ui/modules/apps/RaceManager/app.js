@@ -21,6 +21,7 @@ angular.module('beamng.apps')
 
       // @include panel/cup.js
       // @include panel/loop.js
+      // @include panel/bots.js
 
       // @include panel/derbydrag.js
 
@@ -67,6 +68,7 @@ angular.module('beamng.apps')
       // @include panel/hits.js
 
       // @include panel/review.js
+      // @include panel/raceview.js
       // @include panel/pits.js
       // @include panel/length.js
 
