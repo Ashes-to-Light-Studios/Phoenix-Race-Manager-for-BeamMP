@@ -6453,10 +6453,11 @@ do
     isAdmin = function () return session.isAdmin == true end,
     -- The panel's own commands, by name (lobby.lua's list, never the page's).
     command = function (name) M[name]() end,
+    say = function (text) hudMessage('lobby', text, 5) end,
   })
   for _, name in ipairs({
     'lobbyOffer', 'lobbyUpdate', 'lobbyState', 'lobbyReset',
-    'lobbyReady', 'lobbyGone', 'lobbyClose', 'lobbyShow', 'lobbyStatus',
+    'lobbyReady', 'lobbyGone', 'lobbyClose', 'lobbyShow', 'lobbyToggle', 'lobbyStatus',
     'lobbyGarage', 'lobbyDerby', 'lobbyJoin', 'lobbyTake', 'lobbyStart',
   }) do
     M[name] = lobby[name]

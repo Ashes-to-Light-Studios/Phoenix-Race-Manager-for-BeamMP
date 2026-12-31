@@ -21,7 +21,7 @@ end
 -- ---------------------------------------------------------------------------
 -- Stubs: the game's router, and the UI
 -- ---------------------------------------------------------------------------
-local at, known, went, hooks, refuse, welcomes, inSession, derbyOn, asked, admin
+local at, known, went, hooks, refuse, welcomes, inSession, derbyOn, asked, admin, said
 log = function () end
 guihooks = { trigger = function (e, p) hooks[#hooks + 1] = { event = e, payload = p } end }
 local uiRouter = {
@@ -45,6 +45,7 @@ L.init({
   derbyOn = function () return derbyOn end,
   isAdmin = function () return admin end,
   command = function (name) asked[#asked + 1] = name end,
+  say = function (text) said = text end,
   joinField = function () asked[#asked + 1] = 'field' end,
   joinGrid = function () asked[#asked + 1] = 'grid' end,
   takeCar = function (i) asked[#asked + 1] = 'car ' .. tostring(i) end,
@@ -250,6 +251,28 @@ L.lobbyShow(); L.lobbyReady(); run(5)
 check(at == 'phoenixLobby', 'opened by hand during a session, it stays')
 inSession = false; run(1); inSession = true; run(1)
 check(at == 'play', 'until the next one')
+
+-- The button and the key.
+join(); L.lobbyToggle(); L.lobbyReady()
+check(at == 'phoenixLobby', 'the button opens it, without waiting its turn')
+L.lobbyToggle(); L.lobbyGone()
+check(at == 'play', 'and closes it')
+at = 'pause'; L.lobbyToggle()
+check(at == 'pause', 'not over a menu')
+at, inSession, said = 'play', true, nil; L.lobbyToggle()
+check(at == 'play' and said and said:find('session', 1, true), 'not over a race this driver is in, and it says so')
+inSession, known, said = false, false, nil; L.lobbyToggle()
+check(at == 'play' and said and said:find('no lobby', 1, true), 'nor in a game without the page')
+
+-- The key: an action the game knows, on F3, in the zip, calling the button's function.
+do
+  local actions, keys = read('lua/ge/extensions/core/input/actions/raceManager.json'),
+    read('settings/inputmaps/keyboard_phoenixRM.json')
+  local control, action = keys:match('"control":%s*"([^"]+)",%s*"action":%s*"([^"]+)"')
+  check(control == 'f3' and actions:find('"' .. tostring(action) .. '"', 1, true), 'F3 is bound to an action of ours')
+  check(actions:find('raceManager.lobbyToggle() end', 1, true), 'which opens the lobby')
+  check(read('tools/deploy.py'):find("'settings/inputmaps'", 1, true), 'and the key map is in the client zip')
+end
 
 join(); run(4); inSession = true
 L.lobbyReady(); run(1)

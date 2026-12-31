@@ -35,6 +35,17 @@ const sentBy = (p, fn) => { const n = p.sent.length; fn(); return p.sent.slice(n
   check(called.size > 500, 'the template calls functions (' + called.size + ')');
   same([...called].filter((n) => typeof p.scope[n] !== 'function'), [],
     'every function the template calls is on the scope: a button without one does nothing');
+
+  // The parts share one scope: the second to set a name wipes the first's.
+  const where = {};
+  const DIR = 'ui/modules/apps/RaceManager/panel/';
+  require('fs').readdirSync(DIR).filter((f) => f.endsWith('.js')).forEach((f) => {
+    for (const m of require('fs').readFileSync(DIR + f, 'utf8').matchAll(/^ {6}\$scope\.(\w+) = (?:\{|function)/gm)) {
+      (where[m[1]] = where[m[1]] || []).push(f);
+    }
+  });
+  check(Object.keys(where).length > 500, 'the scope is read (' + Object.keys(where).length + ')');
+  same(Object.keys(where).filter((n) => where[n].length > 1), [], 'no two parts set the same name');
 }
 
 // ---------------------------------------------------------------------------
@@ -91,7 +102,7 @@ const sentBy = (p, fn) => { const n = p.sent.length; fn(); return p.sent.slice(n
     .map((m) => ({ on: m[1].split(',').map((s) => s.trim()), body: m[2] }));
   const second = css('menu.css').filter((r) => /(^|\s)order: 2;/.test(r.body)).flatMap((r) => r.on)
     .map((s) => s.replace('.rm-root > ', ''))
-    .filter((s) => s !== '.rm-update-ask');   // full admins only, who never have this view
+    .filter((s) => s !== '.rm-update-ask');   // never up in this view
   check(second.includes('.rm-login') && second.length > 8, 'the rows are found (' + second.length + ')');
   const bar = css('driverbar.css');
   const minimal = (row, what) => bar.some((r) => r.on.includes('.rm-minimal ' + row) && what.test(r.body));
@@ -549,6 +560,121 @@ function luaStrings(code) {
   const m = admin('moderator');
   m.scope.cup.standings = [{ name: 'A', total: 3 }];
   check(m.scope.loopBlock().includes('admin password'), 'a moderator cannot reset a cup with points');
+}
+
+// ---------------------------------------------------------------------------
+// The race view: an admin at the wheel has the driver's HUD and one row
+// ---------------------------------------------------------------------------
+{
+  const at = (p, phase, myStatus, more) => p.emit('RaceManagerUpdate', Object.assign({ phase, myStatus,
+    sessionKind: phase === 'qualifying' ? 'quali' : 'race', myPid: 0, drivers: [car(0, myStatus), car(1, 'racing')] }, more));
+  const p = admin();
+  const slim = () => p.scope.raceView() && p.scope.minimalMode();
+  const whole = () => !p.scope.raceView() && !p.scope.minimalMode();
+
+  at(p, 'waiting', 'waiting');
+  check(whole(), 'race view: not between sessions');
+  at(p, 'grid', 'gridded');
+  check(whole(), 'race view: not on the grid, where Start Countdown is on the panel');
+  p.call('menuTab', 'race');
+  at(p, 'countdown', 'gridded');
+  check(slim() && !p.scope.menu.open, 'race view: from the countdown, and the open panel closes');
+  at(p, 'racing', 'racing');
+  check(slim(), 'race view: through the race');
+  at(p, 'racing', 'finished');
+  check(whole(), 'race view: home, and the whole panel is back while others race');
+  at(p, 'racing', 'dnf');
+  check(whole(), 'race view: and when out');
+  at(p, 'racing', 'racing', { youSpectating: true });
+  check(whole(), 'race view: and when watching');
+  at(p, 'qualifying', 'qualifying', { youSpectating: false });
+  check(slim(), 'race view: in qualifying too');
+
+  // The whole panel, asked for: until the session ends.
+  at(p, 'racing', 'racing');
+  p.call('raceViewSet', false);
+  check(whole() && p.scope.raceViewOff(), 'Full panel: the whole panel, and a way back');
+  p.call('menuTab', 'garage');
+  p.call('raceViewSet', true);
+  check(slim() && !p.scope.menu.open, 'Race view: back, and the panel opened meanwhile closes');
+  p.call('raceViewSet', false);
+  at(p, 'racing', 'racing');
+  check(whole(), 'Full panel stays through the race');
+  at(p, 'finished', 'finished');
+  at(p, 'countdown', 'gridded');
+  check(slim(), 'and the next session has the race view again');
+
+  // Keep open, with a panel open, keeps what it says.
+  at(p, 'waiting', 'waiting');
+  p.call('toggleAutoSlim');
+  p.call('menuTab', 'race');
+  at(p, 'racing', 'racing');
+  check(whole() && p.scope.menuShowing() && p.scope.raceViewOff(), 'Keep open: the open panel stays through the start');
+  p.call('menuClose');
+  check(slim(), 'closed, the race view takes over');
+  p.call('toggleAutoSlim');
+
+  // The board follows the race, not the tab an admin was last in.
+  at(p, 'waiting', 'waiting');
+  p.call('menuTab', 'derby');
+  check(p.scope.derbyBoardOnly(), 'on the Derby tab an admin has the derby board');
+  at(p, 'racing', 'racing');
+  check(slim() && !p.scope.derbyBoardOnly() && !p.scope.dragBoardOnly(), 'racing, the race board');
+
+  // The derby: form-up has its buttons, the running derby the row.
+  at(p, 'waiting', 'waiting');
+  const derby = (phase, status) => p.emit('RaceManagerDerby', { derbyPhase: phase,
+    players: [{ id: 0, name: 'Me', status }, { id: 1, name: 'Bo', status: 'alive' }] });
+  derby('forming', 'alive');
+  check(whole(), 'derby: Start Derby is on the panel');
+  derby('running', 'alive');
+  check(slim() && p.scope.derbyBoardOnly(), 'derby: running, the race view on the derby board');
+  same(sentBy(p, () => p.call('raceViewEnd')), ['raceManager.derbyEnd()'], 'derby: End ends the derby');
+  derby('running', 'out');
+  check(whole(), 'derby: out, the whole panel');
+  derby('idle', 'out');
+
+  at(p, 'racing', 'racing');
+  p.scope.wheelUi.end = true;
+  same(sentBy(p, () => p.call('raceViewEnd')), ['raceManager.endRace()'], 'End ends the race');
+  check(!p.scope.wheelUi.end, 'and stops asking');
+
+  // What came in meanwhile.
+  const hits = (incidents) => p.emit('RaceManagerIncidents', { on: true, count: incidents + 3, incidents, list: [] });
+  hits(0);
+  same(p.scope.raceNews(), '', 'nothing new, nothing said');
+  hits(1);
+  same(p.scope.raceNews(), '1 incident', 'an incident while racing is counted');
+  hits(4);
+  same(p.scope.raceNews(), '4 incidents', 'and the next');
+  p.call('raceViewSet', false);
+  hits(5);
+  p.call('raceViewSet', true);
+  same(p.scope.raceNews(), '', 'seen on the panel, they are not new');
+  hits(7);
+  same(p.scope.raceNews(), '2 incidents', 'only what came after');
+  hits(1);
+  same(p.scope.raceNews(), '1 incident', 'a new race counts from nothing');
+  p.emit('RaceManagerIncidents', { on: false });
+  same(p.scope.raceNews(), '', 'with the list off there are none');
+
+  // A driver's view is what it was, and logging in at the wheel keeps it.
+  const d = mount();
+  at(d, 'racing', 'racing');
+  check(d.scope.minimalMode() && !d.scope.raceView() && !d.scope.raceViewOff(), 'a driver has no race control');
+  at(d, 'racing', 'dnf');
+  check(d.scope.minimalMode(), 'and keeps the leaderboard once out');
+  at(d, 'racing', 'racing');
+  d.emit('RaceManagerAuth', { success: true, role: 'moderator' });
+  check(d.scope.minimalMode() && d.scope.raceView(), 'a moderator logging in at the wheel gets the row, not the panel');
+
+  same(sentBy(p, () => p.call('openLobby')), ['raceManager.lobbyToggle()'], 'Lobby asks the game for the page');
+
+  // Nothing of the panel's race control is left under the race view.
+  const rc = require('fs').readFileSync('ui/modules/apps/RaceManager/panel/racecontrol.html', 'utf8');
+  const tops = [...rc.replace(/<!--[\s\S]*?-->/g, '').matchAll(/^  <div [^>]*?ng-if="([^"]*)"/gm)].map((m) => m[1]);
+  check(tops.length >= 7, 'race control is found (' + tops.length + ')');
+  same(tops.filter((c) => !c.includes('!minimalMode()')), [], 'every block of it steps aside');
 }
 
 // ---------------------------------------------------------------------------

@@ -14,7 +14,7 @@
       $scope.updateAskShowing = function () {
         var u = $scope.prmUpdate;
         return $scope.isFullAdmin() && $scope.updateAvailable() && u.phase === 'idle'
-          && !u.busy && $scope.updateUi.dismissed !== u.latest && !$scope.broadcastMode();
+          && !u.busy && $scope.updateUi.dismissed !== u.latest && !$scope.broadcastMode() && !$scope.minimalMode();
       };
       $scope.updateDismiss = function () {
         $scope.updateUi.dismissed = $scope.prmUpdate ? $scope.prmUpdate.latest : null;

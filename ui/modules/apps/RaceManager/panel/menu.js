@@ -110,6 +110,8 @@
       // panel with Keep open (autoSlim off). A driver's HUD takes over anyway,
       // so theirs always closes.
       function menuSessionEdge() {
+        // Full panel was for the session that is over.
+        if (!$scope.sessionLive()) { $scope.wheelUi.full = $scope.wheelUi.end = false; }
         if (!$scope.menu.open || !$scope.sessionLive()) { return; }
         if ($scope.isAdmin && !$scope.autoSlim) { return; }
         $scope.menuClose();

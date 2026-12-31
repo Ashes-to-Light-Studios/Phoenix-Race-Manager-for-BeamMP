@@ -1,5 +1,5 @@
   <!-- ================= Driver bar (minimal mode only) ===================== -->
-  <!-- The only chrome a non-admin keeps during a live session: leaderboard
+  <!-- The only chrome a driver keeps during a live session: leaderboard
        opacity, a size reset, and a way back to the login prompt. -->
   <!-- Fill comes from --rm-panel-bg like every other surface here, so the bar matches
        the board beneath it at every opacity. -->
@@ -292,7 +292,10 @@
     </span>
     <button class="rm-driverbar-btn" ng-click="toggleSound()" ng-if="!hudCollapsed"
             title="{{ soundOn ? 'Start sounds on. Click to mute.' : 'Start sounds muted. Click to turn them on.' }}">{{ soundOn ? '&#x1F50A;' : '&#x1F507;' }}</button>
-    <button class="rm-driverbar-btn" ng-click="openLogin()" ng-if="!hudCollapsed"
+    <!-- Only for somebody watching: the page covers the road. -->
+    <button class="rm-driverbar-btn" ng-click="openLobby()" ng-if="!hudCollapsed && spectatorView()"
+            title="The lobby: who is here, the rules, the last results and the garage">Lobby</button>
+    <button class="rm-driverbar-btn" ng-click="openLogin()" ng-if="!hudCollapsed && !isAdmin"
             title="Admin login">🔒</button>
     <!-- Text size of this bar, for a driver who cannot read the clock. -->
     <span class="rm-bar-font" ng-if="!hudCollapsed">

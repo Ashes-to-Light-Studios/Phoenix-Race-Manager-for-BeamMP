@@ -65,6 +65,7 @@ The [README](../README.md) has the short version.
   - [Rulesets](#rulesets)
   - [What a checkpoint looks like](#what-a-checkpoint-looks-like)
   - [Driver UI (non-admins)](#driver-ui-non-admins)
+  - [Racing as an admin](#racing-as-an-admin)
   - [Broadcast board (spectators)](#broadcast-board-spectators)
 - [Broadcast feed](#broadcast-feed)
 - [Teams and car numbers](#teams-and-car-numbers)
@@ -192,6 +193,10 @@ session. It needs nothing added, but does need BeamNG v0.39 or newer.
 - **Go to track** or Escape closes it. It closes by itself when you are called to a
   grid, so you can see **Ready** and the lights, and stays away if you come back to
   a race you are still in.
+- **Open it yourself** with **Lobby** in the PhoenixRM App's menu bar, or with
+  **F3**, which closes it again too. Change the key in **Options → Controls →
+  Bindings → Gameplay**, "PRM lobby". Neither opens it while you are in a session,
+  where it would cover the road, or over a menu.
 - **It comes back after every event**, for everyone: about 5 seconds after
   qualifying, a race or a derby is over or called off, on the results.
   **Players** beside them shows who is here. If you are in a menu it waits up to 40
@@ -2408,7 +2413,8 @@ and the [broadcast feed](#broadcast-feed) has `blackFlag`.
 ### Race control
 
 During a race, admins and moderators get a **Race control** strip under the
-session controls: pick a driver, then
+session controls (one who is racing presses **Full panel** first, see [Racing as an
+admin](#racing-as-an-admin)): pick a driver, then
 
 - **Black flag** raises one, with the seconds typed beside it (empty: the rule's).
 - **Clear** withdraws one. The driver is told `Black flag withdrawn`.
@@ -4756,7 +4762,8 @@ instead - visible, and a shade under the gate actually being aimed at.
   session or race the 3D oriented bounding boxes are visible on every
   connected client; the Hide/Show Gates toggle now only applies outside a
   session, where it exists to keep the editor view tidy.
-- **Minimal mode.** A player who is not logged in as an admin sees *only the
+- **Minimal mode.** A player who is not logged in as an admin (or is one and is
+  racing, see [Racing as an admin](#racing-as-an-admin)) sees *only the
   leaderboard* while a session is live - header, session controls, editor,
   derby panel, login bar and all panel backgrounds are removed from the DOM.
   During a derby the leaderboard shows the derby standings instead.
@@ -4834,6 +4841,26 @@ instead - visible, and a shade under the gate actually being aimed at.
 - **One slider fades every surface.** The ◑ control drives the panel fill, the
   header's tint and its bottom rule together. It used to drive the fill alone, so
   a HUD faded to nothing still had a solid orange band across it.
+
+### Racing as an admin
+
+An admin or moderator who is in the race gets the drivers' view, from the countdown
+until they are home or out: the driver bar, the leaderboard, and one thin row of
+race control between them.
+
+| On the row | |
+|---|---|
+| **Caution**, then **Restart** or **Cancel restart**, and **Green now** | In a race |
+| **Yellow**, **Green** | In qualifying |
+| **Red flag** / **Lift red** | In both |
+| **End** | Ends the session or the derby for everyone. Asks first |
+| **2 incidents, 1 report** | What has come in since you last had the lists on screen, and the reports still open. Press it to see them. They can wait: you can [rule on a race after it](#after-the-race), too |
+| **Full panel** | The whole panel, until this session ends. **Race view**, at its top, goes back |
+
+The whole panel comes back by itself when you finish, retire or are put out, and you
+have it throughout when you spectate. On the grid and at a derby's Form Up it is
+still there too, for the start buttons. A panel left open with **Keep open** on also
+stays: close it, or press **Race view**.
 
 ### Broadcast board (spectators)
 
@@ -6199,6 +6226,7 @@ these were collapsed sections.
 
 | Item | Who | What it opens |
 |---|---|---|
+| **Lobby** | everyone | The lobby page (see [Step 1](#step-1---open-the-app)). F3 does the same |
 | **Race** | admins | Every race rule, in groups that fold to a one-line summary: **Qualifying**, **Grid and heats**, **Distance**, **Resets and penalties**, **Start**, **Pits**, **Tires and drafting**, **Cautions and flags**, **Joker lap** |
 | **Layouts ▾** | admins | Every saved track, strip and arena on this map; click one to load it (see [Picking a track or an arena](#picking-a-track-or-an-arena)) |
 | **Track** | admins | Saved layouts, the checkpoint editor, the starting-grid builder and practice approval |
@@ -6230,7 +6258,8 @@ The mode stays after its panel closes, and its menu item is underlined. Open any
 
 **A session going live closes the open panel**, so the board is what an admin
 sees once the lights go out. **Keep open** on the panel's title row stops that,
-and is remembered. A driver's panel always closes: their HUD takes over.
+and is remembered. A driver's panel always closes: their HUD takes over, and so
+does an admin's who is racing (see [Racing as an admin](#racing-as-an-admin)).
 
 **The editors draw in the world only while their panel is open.** The Track and
 Derby editors put authoring furniture on the ground (numbered gates, slot

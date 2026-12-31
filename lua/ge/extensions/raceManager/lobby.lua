@@ -1,6 +1,7 @@
 -- PhoenixRM: THE LOBBY, client side. A full-screen page over the map with everyone on
 -- the server, the rules, the last results, the garage's cars, Join, and an admin's
--- start buttons. It opens once per join, and again when an event is over. The page is
+-- start buttons. It opens once per join, again when an event is over, and by a button
+-- or a key (settings/inputmaps/keyboard_phoenixRM.json). The page is
 -- ui/ui-vue/mods/PhoenixRM: its index.js registers it with the game's UI router
 -- (BeamNG 0.39), and this opens it and builds all it shows (the wording of the rules
 -- and results is lobbyinfo.lua).
@@ -401,6 +402,16 @@ end
 
 -- Leaving a server: the next join gets its own.
 function D.lobbyReset() fresh() end
+
+-- The Lobby button and the key. Not over a session this driver is in, where it would
+-- cover the road, and not over a menu.
+function D.lobbyToggle()
+  if st.stage == 'open' or st.stage == 'opening' then return D.lobbyClose() end
+  if not router() or not registered() then return host.say('This game has no lobby page.') end
+  if where() ~= HOME then return end
+  if host.inSession() then return host.say('The lobby opens once you are out of this session.') end
+  open()
+end
 
 -- Console: raceManager.lobbyShow() opens it at any time, and
 -- dump(raceManager.lobbyStatus()) says why it did not open by itself.

@@ -1,4 +1,10 @@
 {
+  "raceManager_lobby": {
+    "cat": "gameplay", "order": 2999, "ctx": "tlua",
+    "title": "PRM lobby",
+    "desc": "Opens or closes the Phoenix Race Manager lobby",
+    "onDown": "if raceManager and raceManager.lobbyToggle then raceManager.lobbyToggle() end"
+  },
   "raceManager_bannerNext": {
     "cat": "gameplay", "order": 3000, "ctx": "tlua",
     "title": "PRM banner: next page",
