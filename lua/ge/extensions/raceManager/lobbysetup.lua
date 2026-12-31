@@ -81,27 +81,45 @@ local LABELS = {
   incidentSeconds = 'Incident within',
 }
 
--- The panel's words for a pick, in its order (panel/layouts.js). One that is missing is
--- shown as the server spells it.
-local STALLS = { { 'grid', 'Grid order' }, { 'assigned', 'Assigned stalls' } }
-local SERVE  = { { 'off', 'Off' }, { 'optional', 'Optional' }, { 'required', 'Required' } }
+-- The panel's words for a pick, in its order (panel/layouts.js), and what each does, which
+-- the page shows for the one picked. One that is missing is shown as the server spells it.
+local STALLS = { { 'grid', 'Grid order', 'Stall 1 is P1, stall 2 is P2, and so on' },
+  { 'assigned', 'Assigned stalls', 'Each car in its own stall, from the Teams tab' } }
+local SERVE_LAPS = 'Served in a pit stop within the laps set, or disqualified'
+local SERVE_ANY  = 'A pit stop clears it, or it goes on the race time'
 local UNITS  = { { 'mph', 'mph' }, { 'kmh', 'km/h' } }
 local PICKS = {
-  raceMode = { { 'laps', 'Laps' }, { 'timed', 'Timed' }, { 'endurance', 'Endurance' } },
-  gridMode = { { 'quali', 'Quali order' }, { 'reverse', 'Reverse quali' }, { 'random', 'Random' },
-    { 'points', 'Points' }, { 'pointsrev', 'Reverse points' }, { 'heats', 'From the heats' } },
-  heatDraw = { { 'quali', 'Quali' }, { 'random', 'Random' }, { 'points', 'Points' } },
-  resetMode = { { 'inplace', 'In place' }, { 'checkpoint', 'Last checkpoint' } },
-  crashDamage = { { 'auto', 'Automatic' }, { 'smooth', 'Smooth racing' }, { 'matching', 'Matching wrecks' } },
-  cautionMode = { { 'line', 'Race back to the line' }, { 'call', 'Freeze at the call' } },
-  checkpointSkipPenaltyType = { { 'time', 'Time' }, { 'lift', 'Lift' }, { 'liftAndTime', 'Lift + time' } },
-  checkpointSkipLiftUnserved = { { 'time', 'Time' }, { 'black', 'Black flag' } },
-  jumpStartPenalty = { { 'time', 'Time' }, { 'joker', 'Double joker' } },
-  pitStopMissed = { { 'dsq', 'Disqualify' }, { 'time', 'Time' } },
-  pitTireChange = { { 'set', 'Whole set' }, { 'pair', 'Pairs' }, { 'single', 'Single tires' } },
-  jokerExtra = { { 'time', 'Time' }, { 'dsq', 'Disqualify' } },
-  racePitOrder = STALLS, qualiPitOrder = STALLS, resetPenaltyServe = SERVE,
-  checkpointSkipPitServe = SERVE, cautionSpeedUnit = UNITS, pitSpeedUnit = UNITS,
+  raceMode = { { 'laps', 'Laps', 'A set number of laps' }, { 'timed', 'Timed', 'Runs to a clock, then a final lap' },
+    { 'endurance', 'Endurance', 'The laps or the clock, whichever comes first' } },
+  gridMode = { { 'quali', 'Quali order', 'Fastest qualifier on pole' },
+    { 'reverse', 'Reverse quali', 'Slowest qualifier on pole, no time at the back' },
+    { 'random', 'Random', 'A random draw' }, { 'points', 'Points', 'The points leader on pole' },
+    { 'pointsrev', 'Reverse points', 'The points leader last of those who have scored' },
+    { 'heats', 'From the heats', 'Heat winners on the front row, then the seconds' } },
+  heatDraw = { { 'quali', 'Quali', 'Spread by qualifying times' }, { 'random', 'Random', 'A shuffle' },
+    { 'points', 'Points', 'Spread by championship standings' } },
+  resetMode = { { 'inplace', 'In place', 'Repaired where the car stands' },
+    { 'checkpoint', 'Last checkpoint', 'Put back at the last checkpoint crossed' } },
+  crashDamage = { { 'auto', 'Automatic', 'Matching wrecks in a derby, smooth racing elsewhere' },
+    { 'smooth', 'Smooth racing', 'The same parts break on every PC, bends may differ' },
+    { 'matching', 'Matching wrecks', 'Bodies bend the same on every PC, for a little more data' } },
+  cautionMode = { { 'line', 'Race back to the line', 'Each place locks as the car reaches the line' },
+    { 'call', 'Freeze at the call', 'Places freeze the moment Caution is pressed' } },
+  checkpointSkipPenaltyType = { { 'time', 'Time', 'Seconds on the race time' },
+    { 'lift', 'Lift', 'Off the throttle for a few seconds' },
+    { 'liftAndTime', 'Lift + time', 'The seconds, and a lift as well' } },
+  checkpointSkipLiftUnserved = { { 'time', 'Time', 'Seconds on the race time' },
+    { 'black', 'Black flag', 'A stop in a pit stall, or disqualified' } },
+  jumpStartPenalty = { { 'time', 'Time', 'Seconds on the race time' }, { 'joker', 'Double joker', 'The joker lap owed twice' } },
+  pitStopMissed = { { 'dsq', 'Disqualify', 'Disqualified at the flag' }, { 'time', 'Time', 'Seconds for each stop missed' } },
+  pitTireChange = { { 'set', 'Whole set', 'All four only' }, { 'pair', 'Pairs', 'All four, or two at a time' },
+    { 'single', 'Single tires', 'All four, two, or just one' } },
+  jokerExtra = { { 'time', 'Time', 'Seconds for each run after the first' }, { 'dsq', 'Disqualify', 'Disqualified at the flag' } },
+  resetPenaltyServe = { { 'off', 'Off', 'It goes on the race time' }, { 'optional', 'Optional', SERVE_ANY },
+    { 'required', 'Required', SERVE_LAPS } },
+  checkpointSkipPitServe = { { 'off', 'Off', 'It goes on the race time' }, { 'optional', 'Optional', SERVE_ANY },
+    { 'required', 'Required', SERVE_LAPS } },
+  racePitOrder = STALLS, qualiPitOrder = STALLS, cautionSpeedUnit = UNITS, pitSpeedUnit = UNITS,
 }
 
 -- What the number at the bottom of its range means.
@@ -185,7 +203,7 @@ local function options(d)
   local out, has = {}, {}
   for _, k in ipairs(d.of) do has[k] = true end
   for _, p in ipairs(PICKS[d.key] or {}) do
-    if has[p[1]] then out[#out + 1] = { v = p[1], label = p[2] }; has[p[1]] = nil end
+    if has[p[1]] then out[#out + 1] = { v = p[1], label = p[2], hint = p[3] }; has[p[1]] = nil end
   end
   for _, k in ipairs(d.of) do
     if has[k] then out[#out + 1] = { v = k, label = sentence(k) } end
@@ -201,8 +219,11 @@ local function rowOf(d, locked)
   }
   if type(d.of) == 'table' then
     row.kind, row.options = 'pick', options(d)
-    -- Set by hand in the Start column, which only the panel has.
-    if d.key == 'gridMode' and v == 'custom' then row.hint = 'Set by hand in the panel. Pick one to replace it' end
+    -- Set by hand in the Start column, which only the panel has. First in the list, so
+    -- it shows, until another is picked.
+    if d.key == 'gridMode' and v == 'custom' then
+      table.insert(row.options, 1, { v = v, label = 'Custom', hint = 'Set by hand in the panel' })
+    end
   elseif d.lo == nil then
     row.kind = 'switch'
   else
@@ -211,7 +232,7 @@ local function rowOf(d, locked)
     -- 0 would make it a race to laps again.
     if d.key == 'raceTimeLimit' then row.lo = 1 end
     row.unit = per == 60 and 'min' or UNIT[d.key] or d.unit == 'time' and 's' or nil
-    row.word = num(v) == num(d.lo) and LOWEST[d.key] or nil
+    row.low = LOWEST[d.key]   -- the page has the number as it is typed, so it decides
   end
   return row
 end

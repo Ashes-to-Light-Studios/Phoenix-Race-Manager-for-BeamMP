@@ -4768,8 +4768,14 @@ beside **Lobby** at the top. It does what the Race tab does, with room to read i
   tires, joker lap, hits and contacts. A rule that only matters with another one on
   shows once that one is.
 
-A change is sent as you make it. A number goes when you stop typing or leave the box,
-and starting an event from the lobby sends it first. What you see is what the server
+Each rule is one line. A number or a choice has an arrow either side of it, and a choice
+shows only the option in use, with what that option does under the rule's name. On a
+controller up and down pick the rule, left and right change it, and the shoulder buttons
+go through the groups.
+
+A switch is sent as you flip it. A number or a choice goes just after you stop changing
+it, so the options you pass on the way are never set, and starting an event from the
+lobby sends it first. What you see is what the server
 holds, so a rule another admin changes, or the console, changes on your page too, and
 one the server refuses goes back to what it was and says why.
 

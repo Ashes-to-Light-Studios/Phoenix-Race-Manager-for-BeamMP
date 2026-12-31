@@ -3,12 +3,13 @@
 <template>
   <div class="prm-setup">
     <nav class="prm-setup-nav">
-      <BngButton v-for="s in sections" :key="s.id" :accent="section === s.id ? 'main' : 'secondary'" @click="pick(s.id)">
+      <span class="prm-setup-keys"><BngBinding ui-event="tab_l" controller /><BngBinding ui-event="tab_r" controller /></span>
+      <BngButton v-for="s in sections" :key="s.id" :class="{ 'prm-setup-here': section === s.id }" :accent="section === s.id ? 'main' : 'secondary'" @click="pick(s.id)">
         {{ s.title }}
       </BngButton>
     </nav>
 
-    <div class="prm-setup-body">
+    <div ref="body" class="prm-setup-body">
       <p v-if="doc.loop" class="prm-setup-hint">{{ doc.loop }}</p>
 
       <template v-if="section === 'tracks'">
@@ -59,40 +60,53 @@
       <template v-else-if="group">
         <h2>{{ group.title }}</h2>
         <p v-if="doc.running" class="prm-setup-hint">{{ doc.running }}</p>
-        <ul>
-          <li v-for="r in list(group.rows)" :key="r.key">
+        <!-- The game's own settings row: up and down pick one, left and right change it. -->
+        <BngRow v-for="r in list(group.rows)" :key="r.key" class="prm-setup-row" :disabled="!!r.off">
+          <template #label>
             <span class="prm-setup-text"
               ><strong>{{ r.label }}</strong
-              ><small>{{ r.hint }}</small></span
+              ><small
+                ><b v-if="r.low && Number(shown(r)) === r.lo">{{ r.low }}. </b>{{ about(r) }}</small
+              ></span
             >
-            <BngSwitch v-if="r.kind === 'switch'" :model-value="!!r.v" :disabled="!!r.off" @value-changed="v => set(r, v)" />
-            <span v-else-if="r.kind === 'pick'" class="prm-setup-picks">
-              <BngButton
-                v-for="o in list(r.options)"
-                :key="o.v"
-                :accent="o.v === r.v ? 'main' : 'secondary'"
-                :disabled="!!r.off"
-                @click="o.v === r.v || set(r, o.v)"
-                >{{ o.label }}</BngButton
-              >
-            </span>
-            <span v-else class="prm-setup-number">
-              <small v-if="r.word && !(r.key in draft)">{{ r.word }}</small>
-              <BngInput
-                type="number"
-                :model-value="r.key in draft ? draft[r.key] : r.v"
-                :min="r.lo"
-                :max="r.hi"
-                :step="r.step"
-                :suffix="r.unit"
-                :disabled="!!r.off"
-                :show-external-button="false"
-                @update:model-value="v => edit(r, v)"
-                @blur="commit(r.key)"
-              />
-            </span>
-          </li>
-        </ul>
+          </template>
+          <BngSwitch v-if="r.kind === 'switch'" :model-value="!!r.v" @value-changed="v => set(r, v)" />
+          <BngSelect
+            v-else-if="r.kind === 'pick'"
+            class="prm-setup-control"
+            loop
+            :options="list(r.options)"
+            :config="PICK"
+            :model-value="shown(r)"
+            @update:model-value="v => edit(r, v)"
+          />
+          <BngInput
+            v-else
+            :ref="c => (boxes[r.key] = c)"
+            class="prm-setup-control"
+            type="number"
+            :model-value="shown(r)"
+            :min="r.lo"
+            :max="r.hi"
+            :step="r.step"
+            :suffix="r.unit"
+            :show-external-button="false"
+            @update:model-value="v => edit(r, v)"
+            @blur="commit(r.key)"
+          >
+            <!-- The same arrows as a choice has: the box's own turn into button icons with a controller. -->
+            <template #spinner-down="{ changeValue }">
+              <BngButton v-bng-click="{ clickCallback: changeValue, holdCallback: changeValue }" accent="text" bng-no-nav="true">
+                <BngIcon :type="icons.arrowLargeLeft" />
+              </BngButton>
+            </template>
+            <template #spinner-up="{ changeValue }">
+              <BngButton v-bng-click="{ clickCallback: changeValue, holdCallback: changeValue }" accent="text" bng-no-nav="true">
+                <BngIcon :type="icons.arrowLargeRight" />
+              </BngButton>
+            </template>
+          </BngInput>
+        </BngRow>
       </template>
       <p v-else class="prm-setup-hint">Asking the server for the rules</p>
     </div>
@@ -100,9 +114,10 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
 import { useBridge } from "@/bridge"
-import { BngButton, BngInput, BngSwitch } from "@/common/components/base"
+import { BngBinding, BngButton, BngIcon, BngInput, BngRow, BngSelect, BngSwitch, icons } from "@/common/components/base"
+import { vBngClick } from "@/common/directives"
 
 const { api, events } = useBridge()
 
@@ -126,10 +141,15 @@ function call(name, ...args) {
 
 const set = (r, v) => call("lobbyRule", r.key, v)
 
-// A NUMBER BEING TYPED is held here, so the server's next word does not undo it, and
-// sent once typing stops. Out of range is not sent: the box says so itself.
+// A VALUE BEING CHANGED is held here, so the server's next word does not undo it, and sent
+// once it rests: an option passed on the way to another is never set.
 const draft = reactive({})
 const waiting = {}
+const shown = r => (r.key in draft ? draft[r.key] : r.v)
+
+// What the option showing does, or the rule itself.
+const PICK = { value: o => o?.v, label: o => o?.label }
+const about = r => (r.kind === "pick" && list(r.options).find(o => o.v === shown(r))?.hint) || r.hint
 
 function row(key) {
   for (const g of list(doc.value.groups)) for (const r of list(g.rows)) if (r.key === key) return r
@@ -146,26 +166,45 @@ function commit(key) {
   clearTimeout(waiting[key])
   delete waiting[key]
   const r = row(key)
-  const v = draft[key]
-  const n = v === "" || v == null ? NaN : Number(v)
-  if (!r || !Number.isFinite(n) || n === r.v) delete draft[key]
-  else if (n >= r.lo && n <= r.hi) set(r, n)
+  let v = draft[key]
+  if (r?.kind === "number") v = v === "" || v == null ? NaN : Number(v)
+  if (!r || Number.isNaN(v) || v === r.v) delete draft[key]
+  // Out of range is not sent: the box says so itself.
+  else if (r.kind !== "number" || (v >= r.lo && v <= r.hi)) set(r, v)
 }
 
-// Everything typed, now: before a race is started, or the page goes.
+// Everything changed, now: before a race is started, or the page goes.
 function flush() {
   Object.keys(waiting).forEach(commit)
 }
 
+const body = ref(null)
 function pick(id) {
   flush()
   section.value = id
+  nextTick(() => {
+    if (!body.value) return
+    body.value.scrollTop = 0
+    body.value.parentElement.querySelector(".prm-setup-here")?.scrollIntoView({ block: "nearest" })
+  })
 }
 
 function onSetup(data) {
   doc.value = data || {}
   // The server's answer to what was sent.
   Object.keys(draft).forEach(key => key in waiting || delete draft[key])
+  // Back, in a number box, returns to its clean value: what the page opened on, if not told.
+  nextTick(() => Object.keys(boxes).forEach(key => key in draft || boxes[key]?.setCleanValue?.(row(key)?.v)))
+}
+const boxes = {}
+
+// The shoulder buttons go through the sections: left and right change values here. The rule
+// that was selected is gone then, so the first one is, or up and down would do nothing.
+function step(by) {
+  const all = sections.value
+  pick(all[(all.findIndex(s => s.id === section.value) + by + all.length) % all.length].id)
+  const first = '[tabindex="0"]:not([disabled])'
+  nextTick(() => (body.value?.querySelector(first) || body.value?.parentElement.querySelector(first))?.focus())
 }
 
 // Saving over a name asks first, on the button.
@@ -184,7 +223,7 @@ function save() {
   name.value = ""
 }
 
-defineExpose({ flush })
+defineExpose({ flush, step })
 
 onMounted(() => {
   events.on("RaceManagerLobbySetup", onSetup)
@@ -212,7 +251,13 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 0.35rem;
   min-height: 0;
-  overflow-y: auto;
+  /* Room for the focus frame, which else brings up a sideways scroll bar. */
+  padding: 0.25rem;
+  overflow: hidden auto;
+}
+.prm-setup-keys {
+  display: flex;
+  justify-content: space-between;
 }
 .prm-setup-nav > * {
   flex: 0 0 auto;
@@ -220,8 +265,8 @@ onBeforeUnmount(() => {
 .prm-setup-body {
   flex: 1 1 auto;
   min-width: 0;
-  padding-right: 0.75rem;
-  overflow-y: auto;
+  padding: 0.25rem 0.75rem 0.25rem 0.25rem;
+  overflow: hidden auto;
 }
 .prm-setup h2 {
   margin: 0 0 0.5rem;
@@ -267,21 +312,28 @@ onBeforeUnmount(() => {
   font-size: 0.85rem;
   font-weight: 700;
 }
-.prm-setup-picks {
-  display: flex;
-  flex: 0 1 auto;
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 0.35rem;
-}
-.prm-setup-number {
-  display: flex;
-  flex: 0 0 auto;
+/* The game's own settings for its row: where the value starts, and the size of a switch. */
+.prm-setup-row {
+  --bng-row-breakpoint: calc(100% - 19rem);
+  --bng-switch-toggle-size: 1.75rem;
   align-items: center;
-  gap: 0.75rem;
+  margin: 0 0 0.3rem;
 }
-.prm-setup-number > :last-child {
-  width: 12rem;
+.prm-setup-row small b {
+  color: #ff9e29;
+  font-weight: 600;
+}
+.prm-setup-control {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+/* The box also has a second, stacked pair of arrows that shows under the mouse. */
+.prm-setup-row :deep(.hover-spinner) {
+  display: none;
+}
+.prm-setup-row :deep(input) {
+  padding-right: 0;
+  text-align: center;
 }
 .prm-setup-save {
   display: flex;

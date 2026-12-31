@@ -1,6 +1,6 @@
 <!-- Phoenix Race Manager: THE LOBBY. Draws what lobby.lua sends and decides nothing. -->
 <template>
-  <div class="prm-lobby">
+  <div class="prm-lobby" v-bng-on-ui-nav:tab_l,tab_r="setup ? onSections : null">
     <section class="prm-lobby-box" :class="{ wide: setup || (cars.length && groups.length), tall: setup }">
       <header class="prm-lobby-head">
         <div>
@@ -108,6 +108,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue"
 import { useBridge } from "@/bridge"
 import { BngButton } from "@/common/components/base"
+import { vBngOnUiNav } from "@/common/directives"
 import Setup from "./Setup.vue"
 
 const { api, events } = useBridge()
@@ -132,6 +133,7 @@ const groups = computed(() =>
 const tab = ref("home")
 const setup = computed(() => !!doc.value.setup && tab.value === "setup")
 const setupPage = ref(null)
+const onSections = evt => setupPage.value?.step(evt.detail.name === "tab_l" ? -1 : 1)
 
 // The results or the players. New results turn to themselves, once.
 const results = ref(false)

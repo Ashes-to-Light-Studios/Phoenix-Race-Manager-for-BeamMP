@@ -100,7 +100,12 @@ do
   for key, s in pairs(spec) do
     if type(s[2]) == 'table' then
       local has = {}
-      for _, p in ipairs(picks[key] or {}) do has[p[1]] = true; check(s[2][p[1]], key .. ' has the option ' .. p[1]) end
+      for _, p in ipairs(picks[key] or {}) do
+        has[p[1]] = true
+        check(s[2][p[1]], key .. ' has the option ' .. p[1])
+        check(p[3] or p[1] == 'mph' or p[1] == 'kmh', key .. ': says what ' .. p[1] .. ' does')
+        check(#p[2] <= 21, key .. ': "' .. p[2] .. '" fits between the arrows')
+      end
       for k in pairs(s[2]) do check(has[k], key .. ': lobbysetup.lua has no word for ' .. k) end
     end
   end
@@ -140,12 +145,17 @@ set('jumpStartSeconds', 7.5)
 check(rules.read('jumpStartSeconds') == 7.5, 'half seconds')
 set('freeStart', false)
 check(rules.read('freeStart') == false and row('jumpStartSeconds') == nil, 'off again')
-check(row('maxResets').word == 'Unlimited', 'the number that means unlimited says so')
+check(row('maxResets').low == 'Unlimited' and row('maxResets').v == row('maxResets').lo, 'the number that means unlimited says so')
 set('maxResets', 3)
-check(row('maxResets').v == 3 and row('maxResets').word == nil, 'and any other is a number')
+check(row('maxResets').v == 3, 'and any other is a number')
 set('jokerEnabled', true)
 check(rules.read('jokerEnabled') == false and row('jokerEnabled').v == false and note and note:find('Joker', 1, true),
   'no joker route on this track: it stays off and says why')
+set('gridMode', 'heats')
+check(rules.read('gridMode') == 'quali' and row('gridMode').v == 'quali' and note ~= nil, 'a grid from heats that were never run: refused')
+set('gridMode', 'random')
+check(row('gridMode').v == 'random' and #row('gridMode').options == 6, 'another grid order: taken')
+note = nil
 set('nope', 1)
 check(note == nil, 'what is not a rule is not sent')
 check(row('crashDamage') == nil, 'crash damage is only for a PhoenixMP server')
