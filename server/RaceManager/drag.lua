@@ -1308,8 +1308,8 @@ local function stagePass(index)
   pass.ready = {}
   for i, e in ipairs(p.lanes) do
     if e.id then
-      pass.ready[i] = not called
-      if called then
+      pass.ready[i] = not called or race.isBot(e.id)
+      if not pass.ready[i] then
         pass.staged[i], pass.prestaged[i] = false, false
       else
         drag.sendLane(i, e, p, i, #p.lanes)

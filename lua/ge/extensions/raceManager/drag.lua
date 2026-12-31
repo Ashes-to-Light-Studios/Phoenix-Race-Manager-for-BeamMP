@@ -96,6 +96,8 @@ local function lightsFor(pattern)
   return pattern == 'pro' and DRAG_PRO_LIGHTS or DRAG_SPORT_LIGHTS
 end
 
+D.lightsFor, D.launchDist = lightsFor, DRAG_LAUNCH_DIST
+
 -- Staging steps in the game's Messages app; one category, so each replaces the
 -- last.
 local function stageHint(text)

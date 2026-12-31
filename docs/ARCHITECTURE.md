@@ -140,8 +140,8 @@ who the loop put out, so that stopping puts back those and nobody else.
 
 **An AI driver is a player.** On a PhoenixMP server `bots.lua` asks for them
 (`MP.AddBot`), and from then on each has an id, a record and a car like anybody.
-`race.isBot(pid)` is asked only where a person is meant: map votes, lap records,
-League Manager files, the derby and drag fields. The PC that runs one
+`race.isBot(pid)` excludes AI drivers from map votes, lap records and
+League Manager files. Derby and drag automatically ready them when called. The PC that runs one
 (`MP.GetBotDriver`) sends the reports a person's game sends, under the AI driver's
 id. On BeamMP neither function exists, `M.can` is false and nothing runs.
 In Automatic mode the human client sends `RM_BotLoad` from PhoenixMPBots.performance.

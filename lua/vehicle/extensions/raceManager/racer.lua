@@ -627,6 +627,7 @@ local function follow(flat, o)
   local L = M.newLine(flat, o.closed ~= false, o.pace)
   if L.n < 8 then return end
   o.length, o.width = obj:getInitialLength(), obj:getInitialWidth()
+  M.directActive = nil
   me = M.newDriver(o)
   M.setLine(me, L)
   local main = controller.mainController
@@ -671,9 +672,43 @@ function M.tell(o)
 end
 
 local function stop()
-  if not me then return end
-  me = nil
+  if not me and not M.directActive then return end
+  me, M.directActive = nil, nil
   for _, name in ipairs(INPUTS) do press(name, 0) end
+end
+
+-- A normal slot reset repairs and fills. Keep tank levels here so one
+-- driver's placement cannot restore another driver's fuel.
+local levels
+function M.dragFuel(action)
+  if action == 'save' then levels = {} end
+  for key, tank in pairs(energyStorage.getStorages() or {}) do
+    if (tank.type == 'fuelTank' or tank.type == 'electricBattery') and (tank.energyCapacity or 0) > 0 then
+      local name = tank.name or key
+      if action == 'save' then
+        levels[name] = (tank.storedEnergy or 0) / tank.energyCapacity
+      elseif tank.setRemainingRatio then
+        local ratio = action == 'fill' and 1 or (levels and levels[name])
+        if ratio then tank:setRemainingRatio(ratio) end
+      end
+    end
+  end
+  if action ~= 'save' then levels = nil end
+end
+
+function M.onReset() M.directActive = nil end
+
+-- A strip or arena has no racing line. Drop the circuit controller before
+-- accepting direct inputs, otherwise updateGFX would overwrite them.
+function M.direct(steer, gas, brake, hold)
+  if me then stop() end
+  local main = controller.mainController
+  if main and main.setGearboxMode and not M.directActive then main.setGearboxMode('arcade') end
+  M.directActive = true
+  press('steering', steer)
+  press('throttle', gas)
+  press('brake', brake)
+  press('parkingbrake', hold)
 end
 
 -- How much of the car stands on loose ground, by the game's name for what is under each

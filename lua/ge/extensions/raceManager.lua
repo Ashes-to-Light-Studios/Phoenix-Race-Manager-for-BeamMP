@@ -6348,6 +6348,11 @@ end
 do
   local bots = require('raceManager/bots')
   bots.init({
+    derby = derby, drag = drag, moveKeep = hold.moveKeep,
+    vehicleFor = function (pid)
+      if pid == localServerId() then return ownVehicle() end
+      return ghost.vehicleForPid(pid)
+    end,
     track = function () return track end,
     gateDims = gateDims, metersTo = track.metersTo, nearestAt = branch.nearestAt,
     crossedAt = branch.crossedAt, crossedForwardAt = branch.crossedForwardAt,
