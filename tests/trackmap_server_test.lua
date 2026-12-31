@@ -169,6 +169,39 @@ club = layoutIn(lastOf('RM_Layouts', 0), 'Club')
 check(club and club.outline and #club.outline == 6, 'a save that brings a map (a shared file\'s) replaces it')
 
 -- ---------------------------------------------------------------------------
+-- The pace: how fast the lap was driven, for the AI drivers
+-- ---------------------------------------------------------------------------
+do
+  local LAP = '{"name":"Club","outline":[5,5,6,6,7,7],"pace":[%s]}'
+  local function save(numbers) RM_onSaveOutline(0, LAP:format(numbers)) return layoutIn(lastOf('RM_Layouts', 0), 'Club') end
+  RM_onLoadLayout(0, '{"name":"Club"}')
+  out = {}
+  club = save('10,11,12.34,13,14,15,16,17')
+  check(club.pace and #club.pace == 8 and club.pace[3] == 12.3, 'kept with the lap, a tenth of a meter a second')
+  local u = lastOf('RM_Update', -1)
+  check(u and u.trackOutline and u.trackOutline.pace and #u.trackOutline.pace == 8, 'and sent to everybody with it')
+  RM_onSaveLayout(0, CLUB)
+  out = {}
+  boot()
+  RM_onRequestLayouts(0)
+  club = layoutIn(lastOf('RM_Layouts', 0), 'Club')
+  check(club.pace and #club.pace == 8, 'a re-save without a map keeps it, through a restart')
+  for what, bad in pairs({ ['too few'] = '1,2,3', ['a negative one'] = '1,2,3,4,5,6,7,-8', ['one no car does'] = '1,2,3,4,5,6,7,201',
+    ['words'] = '1,2,3,4,5,6,7,"x"', ['too many'] = ('1,'):rep(600) .. '1' }) do
+    club = save(bad)
+    check(club.outline and #club.outline == 6 and club.pace == nil, what .. ': the lap is kept, the pace is not')
+  end
+  save('10,11,12,13,14,15,16,17')
+  RM_onSaveOutline(0, '{"name":"Club","outline":[5,5,6,6,8,8]}')
+  club = layoutIn(lastOf('RM_Layouts', 0), 'Club')
+  check(club.pace == nil, 'another lap without one drops the old one\'s')
+  save('10,11,12,13,14,15,16,17')
+  RM_onSaveLayout(0, CLUB:sub(1, -2) .. ',"outline":[5,5,6,6,7,7],"pace":[9,9,9,9,9,9,9,9]}')
+  club = layoutIn(lastOf('RM_Layouts', 0), 'Club')
+  check(club.pace and club.pace[1] == 9, 'a shared file brings its own')
+end
+
+-- ---------------------------------------------------------------------------
 -- Extra routes: the pit lane, the joker, branches
 -- ---------------------------------------------------------------------------
 out = {}

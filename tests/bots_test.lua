@@ -70,7 +70,7 @@ for i = 1, 4 do track.pitRoute[i] = { x = -40 + i * 15, y = -R + 17, z = 0, hx =
 track.pitEntry = { gate(-110, -R + 12, 1, 0, 8) }
 track.pitExit = { gate(100, -R + 12, 1, 0, 8) }
 track.jokerRoute = { gate(40, R + 12, -1, 0, 8), gate(-40, R + 12, -1, 0, 8) }
-local outline = {}
+local outline, pace = {}, nil
 do
   local function add(x, y) outline[#outline + 1] = x outline[#outline + 1] = y end
   for x = 60, HALF, 15 do add(x, -R) end
@@ -195,7 +195,7 @@ Bots.init({
   limitMps = function () return (state.cautionSpeed and state.cautionSpeed.v or 50) * 0.44704 end,
   pitMps = function () return (state.pitSpeed and state.pitSpeed.v or 35) * 0.44704 end,
   lapTarget = function () return state.totalLaps end,
-  outline = function () return outline end, paths = function () return nil end,
+  outline = function () return outline end, pace = function () return pace end, paths = function () return nil end,
   ghost = function (vid, _, on) ghosts[vid] = on or nil end, ownVehicle = function () return me end,
   getVehicle = function (vid) return world[vid] end,
   vehicles = function () local t = {} for _, c in pairs(world) do t[#t + 1] = c end return t end,

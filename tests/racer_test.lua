@@ -9,6 +9,9 @@
 --   * a speed limit is kept, and a driver told to hold stands still
 --   * a slower car is passed without touching it, and a standing one as well
 --   * eight cars from a grid finish their laps
+--   * given the speed a lap was driven at, they drive it so: quicker than by their own
+--     reckoning, slow where it was slow for no reason the line shows, and slower where
+--     they came to grief
 --
 -- Run from the repo root: lua tests/racer_test.lua
 
@@ -259,6 +262,96 @@ do
   end
   check(worst < before * 1.1, string.format('a knock is not taken for grip (%.2f before, %.2f at most after)', before, worst))
   check(d.grip > before * 0.85, string.format('nor for a lack of it (%.2f)', d.grip))
+end
+
+-- ===========================================================================
+-- 6. At the speed somebody drove it
+-- ===========================================================================
+do
+  -- The person: the middle of the twisty road, near the limit of a car with grip 1, and
+  -- over a jump at 12 m/s.
+  local pts, flat = twisty(), {}
+  for _, p in ipairs(pts) do for _, k in ipairs({ 'x', 'y', 'z', 'left', 'right' }) do flat[#flat + 1] = p[k] end end
+  local L = R.newLine(flat, true)
+  R.profile(L, 0.93)
+  local out, pace, half = {}, {}, nil
+  for i = 1, L.n do
+    out[#out + 1], out[#out + 2] = L.x[i], L.y[i]
+    if L.s[i] > L.total * 0.5 and L.s[i] < L.total * 0.5 + 40 then L.v[i] = 12 half = half or i end
+  end
+  out[#out + 1], out[#out + 2] = out[1], out[2]
+  -- Braking and pulling away as a car does.
+  for _ = 1, 2 do
+    for i = L.n, 1, -1 do local j = R.wrap(L, i + 1) L.v[i] = math.min(L.v[i], math.sqrt(L.v[j] ^ 2 + 2 * 6 * L.len[i])) end
+    for i = 1, L.n do local j = R.wrap(L, i - 1) L.v[i] = math.min(L.v[i], math.sqrt(L.v[j] ^ 2 + 2 * 5 * L.len[j])) end
+  end
+  local steps = 200
+  for i = 0, steps do
+    local q = R.ahead(L, 1, 0, math.min(L.total * i / steps, L.total - 0.01))
+    pace[i + 1] = math.min(L.v[q], 45)
+  end
+  local gates = {}
+  for q = 1, 4 do
+    local i = math.floor(L.n * q / 4)
+    gates[q] = { x = L.x[i], y = L.y[i], z = 0, hx = L.tx[i], hy = L.ty[i], width = 11 }
+  end
+  gates[4] = { x = L.x[1], y = L.y[1], z = 0, hx = L.tx[1], hy = L.ty[1], width = 11 }
+  local line, ref = Line.course({ gates = gates, outline = out, pace = pace, closed = true, road = 11 })
+  check(ref and #ref == #line / 5, 'the pace comes with the line, point for point')
+  local free, none = Line.course({ gates = gates, outline = out, closed = true, road = 11 })
+  check(free and none == nil, 'without one there is none')
+  local PL = R.newLine(line, true, ref)
+  local far = 0
+  for i = 1, PL.n do local _, _, _, d = R.locate(L, PL.x[i], PL.y[i]) far = math.max(far, d) end
+  check(far < 1.5, string.format('the line is the lap as driven (%.1f m off it)', far))
+  local person = 0
+  for i = 1, PL.n do person = person + PL.len[i] / math.max(PL.ref[i], 1) end
+
+  local function drive(skill, grip, seconds, before)
+    local keep = R.newLine
+    R.newLine = function (l, c) return keep(l, c, ref) end
+    local e = { d = R.newDriver({ skill = skill }), car = newCar(PL.x[1], PL.y[1], PL.tx[1], PL.ty[1], grip or 1, 0.2) }
+    if before then before(e, keep(line, true, ref)) end
+    local slow = 0
+    local r = race(line, { e }, seconds or 160, function (t)
+      local s = e.d.s / PL.total
+      if t > 55 and s > 0.51 and s < 0.52 then slow = math.max(slow, e.car.v) end
+    end)[1]
+    R.newLine = keep
+    return r, slow, e
+  end
+  local ace, over = drive(1)
+  check(ace.wide < 0.6, 'on the road: ' .. tostring(ace.where))
+  check(ace.last < person * 1.06, string.format('the best of them does the lap as the person did (%.1f of %.1f s)', ace.last, person))
+  check(over < 13.5, string.format('and is as slow over the jump, which the line does not show (%.1f m/s)', over))
+  local fair, poor = drive(0.6), drive(0)
+  check(ace.last < fair.last and fair.last < poor.last, string.format('skill is how much of it (%.1f, %.1f, %.1f s)', ace.last, fair.last, poor.last))
+  check(fair.last < person * 1.15, string.format('and at 60%% that is still a race (%.1f of %.1f s)', fair.last, person))
+  check(poor.last < person * 1.4 and poor.last > person * 1.12, string.format('at none it is not (%.1f s)', poor.last))
+  local worse = drive(0.8, 0.75, 150)
+  check(worse.wide < 2.5 and worse.laps >= 2, string.format('a car with less grip than the person\'s finds out (%.1f m over the edge, %d laps)', worse.wide, worse.laps))
+  -- Put back at a place: slower there, and nowhere else.
+  local d = R.newDriver({ skill = 1 })
+  local M1 = R.newLine(line, true, ref)
+  R.setLine(d, M1)
+  local was = {}
+  for i = 1, M1.n do was[i] = M1.v[i] end
+  d.i = 100
+  R.slower(d, 0.08)
+  check(math.abs(M1.v[98] / was[98] - 0.92) < 0.01 and M1.v[140] == was[140], 'where it went wrong it is driven slower, elsewhere as before')
+  R.slower(d, 0.08)
+  check(M1.v[98] / was[98] < 0.86 and #d.spots == 1, 'and slower still the second time')
+  local M2 = R.newLine(line, true, ref)
+  R.setLine(d, M2)
+  check(M2.v[98] / was[98] < 0.86, 'on the next line it is sent too')
+  -- A way through the pits: its own reckoning there, the pace everywhere else.
+  local stall = { x = PL.x[60] + PL.ty[60] * 12, y = PL.y[60] - PL.tx[60] * 12, hx = PL.tx[60], hy = PL.ty[60] }
+  local by, part, rest = Line.detour(line, { stop = stall, closed = true, pace = ref })
+  local own, theirs = 0, 0
+  for i = 1, #by / 5 do
+    if i >= part.from and i <= part.to then own = own + (rest[i] ~= 0 and 1 or 0) else theirs = theirs + (rest[i] == 0 and 1 or 0) end
+  end
+  check(rest and #rest == #by / 5 and own == 0 and theirs == 0, 'by way of a stall: ' .. own .. ' and ' .. theirs .. ' points with the wrong idea')
 end
 
 print(string.format('racer_test: %d checks, %d failures', checks, fails))

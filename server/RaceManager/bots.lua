@@ -242,7 +242,10 @@ end
 -- On every RM_Update, so small. nil on a server without them.
 function M.wire()
   if not M.can then return nil end
-  return { n = size(crew), road = set.road }
+  -- What they have to go by: a lap with its speed, a lap, or the checkpoints alone.
+  local l = host.race.layout
+  local lap = l and (l.pace and 'pace' or l.outline and 'line' or 'none') or nil
+  return { n = size(crew), road = set.road, lap = lap }
 end
 
 function M.snapshot()

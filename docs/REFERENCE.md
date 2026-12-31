@@ -3825,10 +3825,26 @@ board and the lobby mark it **AI**.
 | **Run by** | *My PC* or *Everyone's PCs*. The PC that runs an AI driver computes it for everybody. If its player leaves, the AI driver leaves too |
 | **Names** | One per line. Empty: AI Alder, AI Bexley and so on |
 
-They need a layout with checkpoints and grid slots, and nothing more: the line comes
-from the checkpoints, or from the recorded track map if the layout has one, which is
-better. Record it with *Record Map* on a twisty track. Every checkpoint has to be wide
-enough to take in the pit lane or the joker where those go past it.
+They need a layout with checkpoints and grid slots. **Record a lap as well**: without
+one they guess the road between the checkpoints, and how fast it can be driven.
+
+1. Sit in the car they will drive, load the layout, and press **Record Map** on the
+   **Track** tab.
+2. Drive two laps without stopping, as fast as you can without mistakes. Each lap you
+   finish replaces the one before, so the second one, with a flying start, is the one
+   that is kept.
+3. Press **Stop Map**. The next grid drives it.
+
+They then follow your line at your speed: they brake, lift for a jump and get on the
+throttle where you did. Skill is how much of your speed they manage, all of it at
+100 percent, a fifth less at 0. In a car with less grip than yours they find that out
+and slow down. Where one of them is put back on the track, or slides off, it is slower
+at that place from then on. A pit lane or a joker is driven by their own reckoning.
+The AI tab says what the loaded track has. A lap recorded before this kept no speed:
+drive it once more.
+
+Every checkpoint has to be wide enough to take in the pit lane or the joker where those
+go past it.
 
 They are added and sent home between sessions only. Each one costs its PC as much as
 another car on the track, so eight on one PC is a good first try.
@@ -6509,7 +6525,8 @@ fix only the pit lane, press Record Map, drive the pit lane, and press Stop.
 A reset, a teleport or a change of car throws away whatever is half driven;
 drive it again. Taking an extra route mid-lap starts the lap over at the next
 pass of the line, because that lap was not the checkpoints alone, and so does
-missing a checkpoint. Drive the racing line: each route is where you drove. The map draws each
+missing a checkpoint. Drive the racing line: each route is where you drove. The lap is
+kept with the speed you drove it at, which [AI drivers](#ai-drivers) go by. The map draws each
 corner of it rounded, over up to 10 m either side.
 
 Until a route is recorded it is sketched from its gates, fainter, and joined
@@ -6528,7 +6545,7 @@ still show the whole field.
 Moved the route? Record it again: re-saving keeps the old map (a branch route
 goes with its checkpoint), and the track preview on the Track tab draws the
 map and the recorded routes under the gates so you can see what no longer fits.
-A shared layout file carries its map with it.
+A shared layout file carries its map with it, and the lap's speed.
 
 **Cost.** The app pings the game every two seconds while it is on screen; the
 game reads every car's position five times a second while it hears the pings,

@@ -30,7 +30,7 @@ local function car(id, x, y, opts)
   function v:getRotation() return { x = 0, y = 0, z = 0, w = 1 } end
   function v:getDirectionVector() return { x = 0, y = 1, z = 0 } end
   function v:getDirectionVectorUp() return { x = 0, y = 0, z = 1 } end
-  function v:getVelocity() return { x = 0, y = 0, z = 0 } end
+  function v:getVelocity() return { x = self.speed or 0, y = 0, z = 0 } end
   function v:getJBeamFilename() return self.model end
   function v:getInitialLength() return 4.5 end
   function v:getInitialWidth() return 1.9 end
@@ -220,9 +220,38 @@ do
   check(far <= 4, 'within a few meters of every recorded point (farthest ' .. far .. ' m)')
 end
 check(RM.trackMapHeld('square') == outline, 'a save under its name sends it')
+
+-- THE PACE: 30 m/s on the way right and left, 12 through the two sides between.
+do
+  local before = #saves()
+  local function side(x, y, speed) me.speed = speed driveTo(x, y) end
+  side(0, 200, 5) side(0, 100, 5)            -- a crawl to the line, and over it
+  side(0, 0, 9) side(200, 0, 30) side(200, 200, 12) side(0, 200, 30) side(0, 90, 20)
+  local got = saves()
+  local p = got[#got]
+  check(#got == before + 1 or #got == before + 2, 'the lap is sent')
+  local pace, n = p.pace, p.pace and #p.pace or 0
+  check(n > 100 and n <= trackmap.MAX_PACE, 'with its speed every few meters (got ' .. n .. ')')
+  local function at(m) return pace[math.floor(m / 800 * (n - 1) + 1.5)] end
+  check(pace and at(200) == 30 and at(400) == 12 and at(600) == 30 and at(780) == 20,
+    'each where it was driven: ' .. table.concat({ at(200), at(400), at(600), at(780) }, ' '))
+  check(pace and pace[1] == 20 and at(50) == 20, 'a standing start is driven as the lap ended: ' .. tostring(pace[1]))
+  check(RM.trackMapHeldPace('square') == pace and RM.trackMapHeldPace('Square II') == nil, 'and a save sends it with the lap')
+  check(lastMsg():find(' s, ', 1, true) ~= nil, 'the admin is told the lap time: ' .. lastMsg())
+  -- The same track with only a new pace is no new track.
+  local again = square()
+  again.outline, again.pace = p.outline, { 9, 9, 9, 9, 9, 9, 9, 9 }
+  check(RM.trackMapSame(again) == true, 'another pace is another map, not another track')
+  handlers['RM_Update']({ phase = 'waiting', drivers = {}, rmProtocol = 2, youAreAdmin = true, jokerEnabled = true,
+    trackOutline = { name = 'Square', points = p.outline, pace = { 1, 2, 3, 4, 5, 6, 7, 999 } } })
+  check(RM.trackMapHeld('square') and RM.trackMapHeldPace('square') == nil, 'one that makes no sense is left out, the lap is not')
+  me.speed = nil
+  driveTo(0, 90)
+end
 check(RM.trackMapHeld('Square II') == nil, 'a Save As under another name does not')
+sent = {}
 lap()
-check(#saves() == 2, 'a second lap redoes it: the newest replaces the old')
+check(#saves() >= 1, 'another lap redoes it: the newest replaces the old')
 
 -- A reset throws the lap away; the next pass of the line starts it again.
 sent = {}
