@@ -187,8 +187,11 @@ session. It needs nothing added, but does need BeamNG v0.39 or newer.
   the start, resets, and whatever else is switched on. With a derby arena loaded
   its rules are there too. They are for reading: admins and moderators change them
   under [Race setup](#race-setup-in-the-lobby).
-- **Garage** lists the server's approved cars, where it has any. **Take** puts you
-  in one, in place of the car you have.
+- **Garage** has **Choose a car**, which opens the game's own vehicle selector. The car
+  you pick replaces the one you have, and the lobby comes back. While the
+  [Garage List](#vehicle--setup-locking-the-garage-list) is enforced, the selector shows
+  only the cars on it. Under it are the server's approved cars, where it has any:
+  **Take** puts you in one.
 - **Join** shows when you are spectating, or when a grid formed without you. With
   an event loop on it works at any time, otherwise between sessions.
 - **Go to track** or Escape closes it. It closes by itself when you are called to a
@@ -4566,6 +4569,13 @@ together, because the two would rule the same cars differently.
 Refusals name the mode in force, so a driver is told whether the thing to undo
 is a part swap or a tune.
 
+While the list is enforced, **Choose a car** in [the lobby](#step-1---open-the-app) shows
+drivers only what it allows: under **Model** every build of a listed model, otherwise the
+listed cars that are saved configurations on the driver's PC. A car built in the session,
+or from a file the driver does not have, is in no vehicle selector. The lobby lists it
+with **Take** instead. The game's own way into the selector still shows every car, so an
+admin can fetch a new one to add.
+
 ### Car names
 
 An entry is listed under the label the game gave the car when it was captured,
@@ -4788,8 +4798,9 @@ beside **Lobby** at the top. It does what the Race tab does, with room to read i
 
 Each rule is one line. A number or a choice has an arrow either side of it, and a choice
 shows only the option in use, with what that option does under the rule's name. On a
-controller up and down pick the rule, left and right change it, and the shoulder buttons
-go through the groups.
+controller, with the d-pad or the stick, up and down pick the rule and left and right
+change it: left is off and right is on for a switch. The shoulder buttons go through the
+groups.
 
 A switch is sent as you flip it. A number or a choice goes just after you stop changing
 it, so the options you pass on the way are never set, and starting an event from the

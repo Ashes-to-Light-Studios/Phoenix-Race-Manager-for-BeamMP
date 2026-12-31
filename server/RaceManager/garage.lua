@@ -251,7 +251,9 @@ function M.snapshot()
     -- `label` is what to show; `default` the captured label of a renamed entry.
     list[i] = { model = e.model, label = garage.nameOf(e), class = e.class,
                 default = e.name and e.label or nil,
-                spawn = (e.cfg ~= nil or e.pc ~= nil) or nil }
+                spawn = (e.cfg ~= nil or e.pc ~= nil) or nil,
+                -- The saved configuration's name, for the lobby's vehicle selector.
+                config = type(e.pc) == 'string' and e.pc:match('^/?vehicles/[^/]+/(.+)%.pc$') or nil }
   end
   -- The saved set names, cached here; writing a set drops the cache.
   garageView = { list = list, enforce = g.enforce, mode = g.mode, sets = gset.names() }

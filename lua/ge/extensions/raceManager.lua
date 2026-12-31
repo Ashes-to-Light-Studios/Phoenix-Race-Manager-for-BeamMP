@@ -6448,6 +6448,10 @@ do
       bindCameraToOwnVehicle()
       M.takeGarageCar(index, true)
     end,
+    swapCar = function (model, opts)
+      bindCameraToOwnVehicle()
+      core_vehicles.replaceVehicle(model, opts)
+    end,
     derbyOn = function ()
       local p = derby.derbyState.phase
       return p == 'forming' or p == 'countdown' or p == 'running'
@@ -6465,12 +6469,13 @@ do
   for _, name in ipairs({
     'lobbyOffer', 'lobbyUpdate', 'lobbyState', 'lobbyReset',
     'lobbyReady', 'lobbyGone', 'lobbyClose', 'lobbyShow', 'lobbyToggle', 'lobbyStatus',
-    'lobbyGarage', 'lobbyDerby', 'lobbyJoin', 'lobbyTake', 'lobbyStart',
+    'lobbyGarage', 'lobbyDerby', 'lobbyJoin', 'lobbyTake', 'lobbyChoose', 'lobbyStart',
     'lobbySetup', 'lobbyRule', 'lobbySaved', 'lobbyTrack', 'lobbyArena',
     'lobbySheet', 'lobbyLayouts', 'lobbyArenas',
   }) do
     M[name] = lobby[name]
   end
+  M.onVehicleSelectorClosed = lobby.lobbyChosen   -- the game's own hook
 end
 
 -- The broadcast feed: race data for a stream's overlay, served on this PC from

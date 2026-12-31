@@ -9,7 +9,7 @@
       </BngButton>
     </nav>
 
-    <div ref="body" class="prm-setup-body">
+    <div ref="body" class="prm-setup-body" v-bng-on-ui-nav:focus_l,focus_r,focus_lr="onSideways">
       <p v-if="doc.loop" class="prm-setup-hint">{{ doc.loop }}</p>
 
       <template v-if="section === 'tracks'">
@@ -61,7 +61,7 @@
         <h2>{{ group.title }}</h2>
         <p v-if="doc.running" class="prm-setup-hint">{{ doc.running }}</p>
         <!-- The game's own settings row: up and down pick one, left and right change it. -->
-        <BngRow v-for="r in list(group.rows)" :key="r.key" class="prm-setup-row" :disabled="!!r.off">
+        <BngRow v-for="r in list(group.rows)" :key="r.key" class="prm-setup-row" :data-rule="r.key" :disabled="!!r.off">
           <template #label>
             <span class="prm-setup-text"
               ><strong>{{ r.label }}</strong
@@ -117,7 +117,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, watch } from "vue"
 import { useBridge } from "@/bridge"
 import { BngBinding, BngButton, BngIcon, BngInput, BngRow, BngSelect, BngSwitch, icons } from "@/common/components/base"
-import { vBngClick } from "@/common/directives"
+import { vBngClick, vBngOnUiNav } from "@/common/directives"
 
 const { api, events } = useBridge()
 
@@ -176,6 +176,30 @@ function commit(key) {
 // Everything changed, now: before a race is started, or the page goes.
 function flush() {
   Object.keys(waiting).forEach(commit)
+}
+
+// LEFT AND RIGHT ON A RULE never leave it. The game's own controls change the value and let
+// the press go on, and it then moves the selection to the next button: stopped here. They
+// also know no left or right for a switch, nor the stick for a choice: done here.
+// The release goes on. Stopped, a press that began on another button would repeat for ever.
+let stick = 0
+function onSideways(evt) {
+  const { name, value } = evt.detail
+  const analog = name === "focus_lr"
+  const now = analog ? (Math.abs(value) >= 0.5 ? Math.sign(value) : 0) : value ? (name === "focus_l" ? -1 : 1) : 0
+  // The stick keeps reporting where it is: one step for each push.
+  const by = analog && now === stick ? 0 : now
+  if (analog) stick = now
+  const at = document.activeElement?.closest?.(".prm-setup-row")
+  if (!at || !now) return
+  evt.stopPropagation()
+  const r = row(at.dataset.rule)
+  if (!r || r.off || !by) return
+  if (r.kind === "switch" && !!r.v !== by > 0) set(r, by > 0)
+  if (r.kind === "pick" && analog) {
+    const all = list(r.options)
+    if (all.length) edit(r, all[(all.findIndex(o => o.v === shown(r)) + by + all.length) % all.length].v)
+  }
 }
 
 const body = ref(null)
