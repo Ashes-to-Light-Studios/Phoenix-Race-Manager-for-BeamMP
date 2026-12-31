@@ -6354,6 +6354,7 @@ do
     inStall = pitstop.inside, headingRot = headingRot, carZ = hold.carZ, ground = groundAt,
     limitMps = session.slow.limitMps, pitMps = session.slow.pitMps, lapTarget = effectiveLapTarget,
     outline = function () return M.trackMapHeld(track.name) end,
+    pace = function () return M.trackMapHeldPace(track.name) end,
     paths = function () return M.trackMapHeldPaths(track.name) end,
     ghost = function (vid, reason, on) ghost.reason(vid, reason, on) end,
     ownVehicle = ownVehicle,
@@ -6411,7 +6412,7 @@ do
   for _, name in ipairs({
     'trackMapLayout', 'trackMapOutline', 'trackMapClear', 'trackMapState', 'trackMapSame',
     'trackMapRecord', 'trackMapReset', 'trackMapOpen', 'trackMapClose', 'trackMapUpdate',
-    'trackMapShape', 'trackMapCars', 'trackMapHeld', 'trackMapHeldPaths',
+    'trackMapShape', 'trackMapCars', 'trackMapHeld', 'trackMapHeldPace', 'trackMapHeldPaths',
   }) do
     M[name] = trackmap[name]
   end
@@ -6864,6 +6865,7 @@ function M.saveLayout(name, confirmDrop)
     -- The map this track came with (a shared file's too), saved under its
     -- own name only; nil keeps the server's.
     outline        = M.trackMapHeld(name),
+    pace           = M.trackMapHeldPace(name),
     paths          = M.trackMapHeldPaths(name),
     confirmDrop    = confirmDrop == true,
   })
@@ -8075,7 +8077,7 @@ local function onApplyLayout(rawData)
   -- NOR IS THE SAME TRACK WITH A NEW MAP (trackmap.lua): only the map is
   -- taken, or recording a map mid-race would reset everyone's lap.
   if #track.route > 0 and edit.fingerprint() == edit.stamp and M.trackMapSame(data) then
-    M.trackMapOutline({ name = data.name, points = data.outline, paths = data.paths })
+    M.trackMapOutline({ name = data.name, points = data.outline, pace = data.pace, paths = data.paths })
     track.appliedRaw = rawData
     log('I', 'raceManager', 'Layout "' .. tostring(data.name) .. '" re-sent with a new map: map taken')
     return

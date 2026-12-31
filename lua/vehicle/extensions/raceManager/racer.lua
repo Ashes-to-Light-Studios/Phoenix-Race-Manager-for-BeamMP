@@ -2,6 +2,10 @@
 -- (raceManager/racingline.lua), as fast as the car's own grip allows and no faster
 -- than it is told, and races whoever it meets on the way.
 --
+-- WITH A PACE, the speed somebody drove that line at, it drives to that instead: it knows
+-- of the jumps, the holes and the dirt what no arithmetic on a line can. Skill is how
+-- much of it they manage. Where they come to grief all the same they are slower next time.
+--
 -- WHY NOT THE GAME'S AI: it drives on the map's roads, which a race track seldom has,
 -- and given a path of its own it either moves the car to the path's start (no use on
 -- a grid) or runs into a road network that is not there.
@@ -14,16 +18,27 @@ local M = {}
 local min, max, abs, sqrt, floor = math.min, math.max, math.abs, math.sqrt, math.floor
 local G = 9.81
 
+-- LOOSE GROUND holds a car better the more it slides and the further its wheels are turned:
+-- 0.66 g with the wheels near straight, 0.95 g well sideways, for a race truck on dirt.
+-- What on a road says the tires have had enough is how one drives there. All of these are
+-- on top of what a road gets:
+local SPIN = 0.26            -- wheelspin before easing off
+local LEAN = 0.8             -- bend asked of the tires, of what they are known to hold
+local PUSH = 1.5             -- bend asked beyond what comes before it counts as a slide
+local DRIFT = 0.5            -- and radians sideways
+
 local function clamp(v, lo, hi) return v < lo and lo or v > hi and hi or v end
 
 -- ---------------------------------------------------------------------------
 -- The line
 -- ---------------------------------------------------------------------------
--- `flat`: x, y, z, room to the left, room to the right, for each point.
-function M.newLine(flat, closed)
+-- `flat`: x, y, z, room to the left, room to the right, for each point. `pace`: the
+-- speed it was driven at for each, 0 where nobody did.
+function M.newLine(flat, closed, pace)
   local n = floor(#flat / 5)
   local L = { n = n, closed = closed, x = {}, y = {}, z = {}, left = {}, right = {},
-    s = {}, len = {}, tx = {}, ty = {}, k = {}, slope = {}, v = {} }
+    s = {}, len = {}, tx = {}, ty = {}, k = {}, slope = {}, v = {}, ease = {},
+    ref = pace and #pace == n and pace or nil }
   for i = 1, n do
     local o = (i - 1) * 5
     L.x[i], L.y[i], L.z[i], L.left[i], L.right[i] = flat[o + 1], flat[o + 2], flat[o + 3], flat[o + 4], flat[o + 5]
@@ -53,6 +68,17 @@ function M.newLine(flat, closed)
     for i = 1, n do k[i] = (L.k[M.wrap(L, i - 1)] + 2 * L.k[i] + L.k[M.wrap(L, i + 1)]) * 0.25 end
     L.k = k
   end
+  for i = 1, n do L.ease[i] = 1 end
+  -- What the tires held, in all but the wildest tenth of the corners.
+  if L.ref then
+    local held = {}
+    for i = 1, n do
+      local g = L.ref[i] ^ 2 * abs(L.k[i]) / G
+      if g > 0.25 then held[#held + 1] = g end
+    end
+    table.sort(held)
+    L.need = held[max(floor(#held * 0.9), 1)]
+  end
   return L
 end
 
@@ -63,15 +89,24 @@ end
 
 -- The speed the line can be driven at with this much grip, into L.v. Braking is
 -- worked backwards from every corner, sharing the grip with what the corner uses.
-function M.profile(L, grip, top)
+-- `share`: of a recorded pace, where there is one.
+function M.profile(L, grip, top, share)
   local v, a = L.v, grip * G
-  for i = 1, L.n do v[i] = min(sqrt(a / max(abs(L.k[i]), 1e-5)), top or 120) end
+  local ref = share and L.ref
+  for i = 1, L.n do
+    local r = ref and ref[i] or 0
+    v[i] = (r > 0 and r * share or min(sqrt(a / max(abs(L.k[i]), 1e-5)), top or 120)) * L.ease[i]
+  end
   if not L.closed then v[L.n] = min(v[L.n], top or 120) end
   for _ = 1, L.closed and 2 or 1 do
     for i = L.closed and L.n or L.n - 1, 1, -1 do
       local j = M.wrap(L, i + 1)
       local side = min(v[j] * v[j] * abs(L.k[i]) / a, 1)
       local brake = 0.72 * a * sqrt(max(1 - side * side, 0.05)) + G * L.slope[i]
+      -- Somebody braked harder here, so it can be done.
+      if ref and ref[i] > 0 and ref[j] > 0 and L.len[i] > 0 then
+        brake = max(brake, min((ref[i] ^ 2 - ref[j] ^ 2) / (2 * L.len[i]) * 1.05, 1.35 * a))
+      end
       v[i] = min(v[i], sqrt(v[j] * v[j] + 2 * L.len[i] * max(brake, 1)))
     end
   end
@@ -132,6 +167,7 @@ function M.newDriver(o)
     grip = o.grip or 0.72,       -- what the car turned out to have, learned as it goes
     gain = o.gain or 0.17,      -- curvature for full steering at this speed, learned as well
     gains = {}, sure = 0,      -- by speed, 8 m/s each: cars steer less the faster they go
+    spots = {},                 -- places driven slower: { x, y, f }
     off = 0, want = 0,          -- meters right of the line: now, and going to
     go = false, limit = nil,    -- m/s
     clock = 0, still = 0, slid = 0, hard = 0, trim = 0, tc = 1, abs = 1, u = 0, held = 0,
@@ -142,12 +178,59 @@ end
 
 function M.setLine(d, L)
   d.line, d.i = L, nil
-  M.profile(L, M.pace(d))
-  d.paced, d.fresh = d.grip, true
+  -- The pace says what the ground holds, before the first corner.
+  if L.need and not d.knows then d.grip, d.knows = clamp(L.need, 0.5, 1.9), true end
+  M.plan(d)
+  d.fresh = true
 end
 
 -- The grip a driver of this skill dares to use.
 function M.pace(d) return d.grip * (0.66 + 0.27 * d.skill) end
+
+-- And how much of a recorded pace. A car that turned out to hold less than the one it was
+-- driven with (d.grip, learned) cannot have all of it.
+function M.share(d)
+  local L = d.line
+  local all = 0.8 + 0.2 * d.skill
+  return L.need and all * clamp(sqrt(1.1 * d.grip / clamp(L.need, 0.5, 1.9)), 0.7, 1) or all
+end
+
+-- The speeds of the line, as this driver would have them now.
+local BEFORE, AFTER = 60, 12       -- meters around a place to be careful at
+function M.plan(d)
+  local L = d.line
+  for i = 1, L.n do L.ease[i] = 1 end
+  for _, p in ipairs(d.spots) do
+    local q, _, _, far = M.locate(L, p.x, p.y)
+    if far < 15 then
+      for side = -1, 1, 2 do
+        local i, s, reach = q, 0, side < 0 and BEFORE or AFTER
+        while s <= reach do
+          L.ease[i] = min(L.ease[i], p.f)
+          local j = M.wrap(L, i + side)
+          if j == i then break end
+          s = s + L.len[side < 0 and j or i]
+          i = j
+        end
+      end
+    end
+  end
+  M.profile(L, M.pace(d), nil, M.share(d))
+  d.paced = d.grip
+end
+
+-- It went wrong here: slower from now on, more so each time.
+function M.slower(d, by)
+  if not d.line or not d.i then return end
+  local x, y = d.line.x[d.i], d.line.y[d.i]
+  local near
+  for _, p in ipairs(d.spots) do
+    if (p.x - x) ^ 2 + (p.y - y) ^ 2 < 30 * 30 then near = p end
+  end
+  if near then near.f = max(near.f * (1 - by), 0.55)
+  elseif #d.spots < 40 then d.spots[#d.spots + 1] = { x = x, y = y, f = 1 - by } end
+  M.plan(d)
+end
 
 -- Who is around, and what to do about it. `list`: { s, off, v, length, width } on
 -- the line. Sets d.want (where to be) and d.cap (how fast at most).
@@ -261,7 +344,7 @@ function M.drive(d, c, dt)
   local turn = tx * c.fy - ty * c.fx + turned  -- how far left of the line it points
   local facing = tx * c.fx + ty * c.fy
   if facing < 0 then turn = turn < 0 and -1 or 1 end
-  local reach = 4 + 0.4 * max(v, 0)
+  local reach = 3 + 0.3 * max(v, 0)
   local aim = clamp(err / (2 * reach), -0.45, 0.45)   -- right of it: point left
   -- What is left over in a long corner goes into `trim`, slowly.
   if v > 4 and abs(err) < 1.5 and abs(pull) < 0.3 then d.trim = clamp(d.trim + err / (reach * reach) * dt * 1.2, -0.012, 0.012) else d.trim = d.trim * (1 - dt) end
@@ -270,7 +353,7 @@ function M.drive(d, c, dt)
   bent = bent / max(1 + bent * d.off, 0.5)
   local k = bent + 2 * (aim - turn - pull / max(v, 6)) / reach + d.trim
   -- More than the tires can turn only makes them slide.
-  local most = 1.1 * d.grip * G / max(speed * speed, 9)
+  local most = (1.1 + LEAN * (c.loose or 0)) * d.grip * G / max(speed * speed, 9)
   -- Sliding wide and too fast: give the tires back to the brakes.
   if d.slid > 0.1 and d.i and v > L.v[i] + 1.5 then most = most * 0.75 end
   -- Into a corner too fast: some of the grip has to slow the car before it can turn.
@@ -306,13 +389,14 @@ function M.drive(d, c, dt)
   local si, st = ahead(L, i, t, max(v, 0) * 0.12)
   local top = mix(L, L.v, si, st)
   -- Off the line the corner is another one, and dirtier.
-  if abs(off) > 2 then top = top * 0.95 end
+  if abs(off) > 2 and not L.ref then top = top * 0.95 end
   do
     local bow = mix(L, L.k, si, st)
     if bow * off < 0 then top = top * sqrt(max(1 + bow * off, 0.5)) end
     -- Pushed wide with the tires at their end: only less speed brings it back.
     local out = bow > 0.003 and err or bow < -0.003 and -err or 0
-    if out > 0.8 then top = top * (1 - min((out - 0.8) * 0.05, 0.3)) end
+    local free = L.ref and 1.5 or 0.8
+    if out > free then top = top * (1 - min((out - free) * 0.05, 0.3)) end
   end
   -- Side by side through a corner takes something in hand to hold a lane.
   if d.beside then top = top * (0.9 + 0.04 * d.nerve) end
@@ -322,12 +406,13 @@ function M.drive(d, c, dt)
   if d.cap then top = min(top, d.cap) end
   if left then top = min(top, sqrt(5 * max(left - 0.2, 0)) + 0.3) end
   if d.scare then
-    top, d.scare = top * 0.93, d.scare > dt and d.scare - dt or nil
+    top, d.scare = top * (L.ref and 0.97 or 0.93), d.scare > dt and d.scare - dt or nil
   end
   if facing < 0.3 then top = min(top, 7) end
   local fi, ft = ahead(L, si, st, 4)
   local ramp = (mix(L, L.v, fi, ft) ^ 2 - top * top) / 8
-  local a = (top - v) * 2.2 + (top >= line and clamp(ramp, -12, 0) * 0.8 or 0)
+  -- Behind a pace that rises is too late: it takes the throttle that goes with it.
+  local a = (top - v) * 2.2 + (top >= line and clamp(ramp, -12, L.ref and 6 or 0) * 0.8 or 0)
   -- The last meters into a stall, on top of what closing on it asks for.
   if left and top < v + 1 and left < 60 then a = a - 2.5 end
   local used = min(abs(c.yaw * v) / (d.grip * G), 1)
@@ -335,9 +420,11 @@ function M.drive(d, c, dt)
   local gas, brake = 0, 0
   if a > 0 then gas = min(a / 3.5, 1) * min(left + 0.12, 1)
   else brake = min(-a / (0.8 * d.grip * G), clamp(left + 0.15, 0.4 + 0.3 * fast, 1)) end
-  -- WHEELSPIN AND LOCKING: ease off at once, come back over half a second.
+  -- WHEELSPIN AND LOCKING: ease off at once, come back over half a second. Loose ground
+  -- (c.loose, 0..1) pushes a car hardest with its wheels well ahead of it.
   local slip = (c.wheel - v) / max(v, 4)
-  if gas > 0 and slip > 0.14 then d.tc = max(d.tc - dt * 6, 0.12) else d.tc = min(d.tc + dt * 1.6, 1) end
+  local loose = c.loose or 0
+  if gas > 0 and slip > 0.14 + SPIN * loose then d.tc = max(d.tc - dt * 6, 0.12) else d.tc = min(d.tc + dt * 1.6, 1) end
   if brake > 0 and slip < -0.2 and v > 3 then d.abs = max(d.abs - dt * 12, 0.15) else d.abs = min(d.abs + dt * 5, 1) end
   gas, brake = gas * d.tc, brake * d.abs
 
@@ -348,7 +435,7 @@ function M.drive(d, c, dt)
   local asked = d.sure > 0.7 and abs(d.held) * d.gain or 0
   -- Pushed to the outside of the corner, whatever the steering says.
   local wide = (bend > 0 and err or -err) > 1.1 and abs(pull) < 0.5
-  local over = v > 7 and used > 0.5 and (asked > abs(bend) * 1.3 + 0.002 or angle > 0.16 or wide)
+  local over = v > 7 and used > 0.5 and (asked > abs(bend) * (1.3 + PUSH * loose) + 0.002 or angle > 0.16 + DRIFT * loose or wide)
   if d.slid == 0 then d.before = d.grip end
   d.slid = over and d.slid + dt or max(d.slid - dt * 2, 0)
   -- What the tires have held lately is what they can: never think less of them.
@@ -363,6 +450,10 @@ function M.drive(d, c, dt)
   end
   d.lat = (d.lat or 0) + (min(abs(c.yaw * v) / G, d.grip * 1.1) - (d.lat or 0)) * min(dt / 0.25, 1)
   d.pulled = max((d.pulled or 0) - dt * 0.012, d.lat)
+  if over and d.slid > 0.6 and L.ref and d.clock > (d.eased or 0) then
+    d.eased = d.clock + 4
+    M.slower(d, 0.03)
+  end
   if over and d.slid > 0.25 then
     if d.slid > 0.8 then d.before = d.before * (1 - 0.3 * dt) end
     d.scare = 1.5
@@ -378,10 +469,7 @@ function M.drive(d, c, dt)
       d.grip = min(d.grip * 1.04, d.most or 1.9, 1.9)
     end
   end
-  if abs(d.grip - d.paced) > 0.015 then
-    M.profile(L, M.pace(d))
-    d.paced = d.grip
-  end
+  if abs(d.grip - d.paced) > 0.015 then M.plan(d) end
 
   -- Going nowhere with the throttle open. The world side decides what happens next.
   if speed < 1 and top > 3 then d.still = d.still + dt else d.still = max(d.still - dt * 3, 0) end
@@ -411,7 +499,7 @@ local function press(name, v) input.event(name, v, 'FILTER_AI', nil, nil, nil, '
 -- `flat` as newLine takes it. `o`: closed, skill, nerve, seed, and what `tell` takes.
 local function follow(flat, o)
   o = o or {}
-  local L = M.newLine(flat, o.closed ~= false)
+  local L = M.newLine(flat, o.closed ~= false, o.pace)
   if L.n < 8 then return end
   o.length, o.width = obj:getInitialLength(), obj:getInitialWidth()
   me = M.newDriver(o)
@@ -423,9 +511,9 @@ local function follow(flat, o)
 end
 
 -- Another line for the same driver, who keeps what they learned about the car.
-local function reline(flat, closed)
+local function reline(flat, closed, pace)
   if not me then return end
-  local L = M.newLine(flat, closed ~= false)
+  local L = M.newLine(flat, closed ~= false, pace)
   if L.n < 8 then return end
   me.halt, me.side = nil, nil
   M.setLine(me, L)
@@ -463,6 +551,24 @@ local function stop()
   for _, name in ipairs(INPUTS) do press(name, 0) end
 end
 
+-- How much of the car stands on loose ground, by the game's name for what is under each
+-- wheel. In the air: as it was.
+local HARD = { ASPHALT = true, METAL = true, PLASTIC = true, RUBBER = true, WOOD = true, ROCK = true, RUMBLE_STRIP = true, COBBLESTONE = true }
+local function looseness(was)
+  local kinds = particles.getMaterialsParticlesTable()
+  local on, soft = 0, 0
+  for _, w in pairs(wheels.wheels) do
+    local kind = kinds[w.contactMaterialID1]
+    -- Between a tire and a road the tire may come first.
+    if kind and kind.name == 'RUBBER' then kind = kinds[w.contactMaterialID2] end
+    if kind then
+      on = on + 1
+      if not HARD[kind.name] then soft = soft + 1 end
+    end
+  end
+  return on > 0 and soft / on or was
+end
+
 local function others(L)
   -- `active` in here means a player sits in it. Cars that are switched off are not in it.
   local list, mine = {}, objectId
@@ -497,6 +603,10 @@ local function updateGFX(dt)
   c.wheel = electrics.values.wheelspeed or 0
   c.bump = next(mapmgr.objectCollisionIds or {}) ~= nil
   tick = tick + 1
+  if tick % 12 == 1 then
+    local ok, loose = pcall(looseness, c.loose or 0)
+    c.loose = ok and loose or 0
+  end
   if tick % 4 == 0 and me.s then
     M.traffic(me, others(me.line), me.s, c.vx * c.fx + c.vy * c.fy)
   end
@@ -513,6 +623,11 @@ local function updateGFX(dt)
   press('brake', brake)
   press('parkingbrake', hold)
 end
+
+-- The world side puts the car back on the track: whatever happened, happened about here.
+function M.careful() if me then M.slower(me, 0.08) end end
+-- Somebody drove the lap again: what was learned about the last one is no use.
+function M.forget() if me then me.spots, me.knows = {}, nil end end
 
 M.follow, M.reline, M.stop, M.updateGFX = follow, reline, stop, updateGFX
 M.onExtensionUnloaded = stop

@@ -62,13 +62,42 @@ end
 
 local function closed() return not host.track().pointToPoint end
 
+-- METERS TO A WALL from a point on the road, sideways, `most` at the furthest. At bumper
+-- height, and along the ground: a banked corner is no wall, so a hit is looked at again
+-- in short steps that climb with it.
+local BUMPER = 0.7
+local function clear(x, y, z, dx, dy, most)
+  if type(castRayStatic) ~= 'function' then return most end
+  local function reach(from, base, len)
+    local ex, ey = x + dx * (from + len), y + dy * (from + len)
+    local to = host.ground(ex, ey, base + 1.5) or base
+    local up = to - base
+    local far = math.sqrt(len * len + up * up)
+    local ok, hit = pcall(castRayStatic, vec3(x + dx * from, y + dy * from, base + BUMPER), vec3(dx * len / far, dy * len / far, up / far), far)
+    return ok and type(hit) == 'number' and hit < far and hit * len / far or nil, to
+  end
+  if not reach(0, z, most) then return most end
+  local at, base = 0, z
+  while at < most do
+    local len = math.min(2, most - at)
+    local hit, to = reach(at, base, len)
+    if hit then return at + hit end
+    at, base = at + len, to
+  end
+  return most
+end
+
 local function mainLine()
   if lines.main == nil then
     local track = host.track()
-    lines.main = #track.route > 0 and Line.course({
-      gates = gates(track.route), outline = host.outline(), closed = closed(),
-      road = tonumber(state.bots and state.bots.road) or nil, start = track.startPositions[1], ground = host.ground,
-    }) or false
+    lines.main = false
+    if #track.route > 0 then
+      local flat, pace = Line.course({
+        gates = gates(track.route), outline = host.outline(), pace = host.pace(), closed = closed(),
+        road = tonumber(state.bots and state.bots.road) or nil, start = track.startPositions[1], ground = host.ground, clear = clear,
+      })
+      lines.main, lines.pace = flat or false, pace
+    end
     if not lines.main then warn('no line could be worked out for this track') end
   end
   return lines.main
@@ -101,11 +130,11 @@ end
 local function other(name, t)
   if lines[name] == nil then
     local main = mainLine()
-    t.closed, t.ground = closed(), host.ground
-    local flat, part
-    if main then flat, part = Line.detour(main, t) end
+    t.closed, t.ground, t.pace = closed(), host.ground, lines.pace
+    local flat, part, pace
+    if main then flat, part, pace = Line.detour(main, t) end
     local out = flat and leavesOut(flat)
-    lines[name] = flat and not out and { flat = flat, part = part } or false
+    lines[name] = flat and not out and { flat = flat, part = part, pace = pace } or false
     if not flat then warn('no way could be worked out for ' .. name)
     elseif out then warn('not used: ' .. name .. ' goes around checkpoint ' .. out .. '. Make that gate wide enough for both.') end
   end
@@ -133,11 +162,16 @@ local function use(b, name, l)
   b.told = nil
   local text = '{' .. table.concat(flat, ',') .. '}'
   local loop = closed() and 'true' or 'false'
+  local pace
+  if l then pace = l.pace else pace = lines.pace end
+  if b.driving and b.lap0 ~= host.pace() then order(b, 'forget()') end
+  b.lap0 = host.pace()
+  pace = pace and '{' .. table.concat(pace, ',') .. '}' or 'nil'
   if b.driving then
-    order(b, 'reline(' .. text .. ',' .. loop .. ')')
+    order(b, 'reline(' .. text .. ',' .. loop .. ',' .. pace .. ')')
   else
     b.driving = true
-    order(b, string.format('follow(%s,{closed=%s,go=false,skill=%.3f,nerve=%.3f,seed=%d})', text, loop, b.skill, b.nerve, b.pid))
+    order(b, string.format('follow(%s,{closed=%s,go=false,skill=%.3f,nerve=%.3f,seed=%d,pace=%s})', text, loop, b.skill, b.nerve, b.pid, pace))
   end
 end
 
@@ -294,6 +328,8 @@ local function recover(b, why, gate)
     b.gone = true
     return send(b, 'RM_Retire')
   end
+  -- Where it went wrong is driven slower from now on, by this driver.
+  order(b, 'careful()')
   use(b, 'main')
   local p = gate or v:getPosition()
   local n = math.floor(#main / 5)

@@ -7224,6 +7224,7 @@ function race.layoutEntry(data, name, map, checkpoints, existing)
   -- The same for a field started in the pit stalls (race.pitFirstGate).
   local pitFirst = math.floor(tonumber(data.pitFirstCheckpoint) or 1)
   if pitFirst <= 1 or pitFirst > #checkpoints or data.pointToPoint == true then pitFirst = nil end
+  local outline = race.sanitizeOutline(data.outline)
   return {
     name        = name,
     map         = map,
@@ -7260,7 +7261,9 @@ function race.layoutEntry(data, name, map, checkpoints, existing)
     -- The recorded track map (RM_SaveOutline): the lap, and the extra routes
     -- (pit lane, joker, branches). A save that brings none keeps the stored
     -- ones; a branch route whose checkpoint is gone is dropped.
-    outline      = race.sanitizeOutline(data.outline) or (existing ~= nil and existing.outline) or nil,
+    outline      = outline or (existing ~= nil and existing.outline) or nil,
+    -- The speeds belong to that lap: with another one they go.
+    pace         = race.sanitizePace(outline and data.pace or not outline and existing and existing.pace),
     paths        = race.sanitizePaths(data.paths, #checkpoints)
       or (existing ~= nil and race.sanitizePaths(existing.paths, #checkpoints)) or nil,
   }
@@ -7278,6 +7281,20 @@ function race.sanitizeOutline(v, least)
   for i = 1, n do
     local x = tonumber(v[i])
     if not x or x ~= x or math.abs(x) > 100000 then return nil end
+    out[i] = math.floor(x * 10 + 0.5) / 10
+  end
+  return out
+end
+
+-- How fast that lap was driven, m/s at even steps along it, for the AI drivers. nil
+-- unless every value checks out: the lap is a map without it.
+race.PACE_MAX = 600
+function race.sanitizePace(v)
+  if type(v) ~= 'table' or #v < 8 or #v > race.PACE_MAX then return nil end
+  local out = {}
+  for i = 1, #v do
+    local x = tonumber(v[i])
+    if not x or not (x >= 0 and x <= 200) then return nil end
     out[i] = math.floor(x * 10 + 0.5) / 10
   end
   return out
@@ -7336,7 +7353,7 @@ function race.outlineWire(targetPid)
   race.outlineDirty = false
   local l = race.layout
   if type(l) ~= 'table' or (type(l.outline) ~= 'table' and type(l.paths) ~= 'table') then return nil end
-  return { name = l.name, points = l.outline, paths = l.paths }
+  return { name = l.name, points = l.outline, pace = l.pace, paths = l.paths }
 end
 
 -- A recorded route for a saved layout on this map: the lap (no kind) or an
@@ -7367,8 +7384,8 @@ function RM_onSaveOutline(pid, rawData)
         '[PhoenixRM] Map not saved: there is no layout "%s" on this map. Save the layout first.', data.name))
       return
     end
-    l.outline = outline
-    what, count = 'the lap', #outline / 2
+    l.outline, l.pace = outline, race.sanitizePace(data.pace)
+    what, count = 'the lap' .. (l.pace and ' and its speed' or ''), #outline / 2
   else
     if not l then
       MP.SendChatMessage(pid, string.format(
@@ -7405,7 +7422,7 @@ function RM_onSaveOutline(pid, rawData)
   local live = race.layout
   if type(live) == 'table' and live.map == map and type(live.name) == 'string'
       and live.name:lower() == l.name:lower() then
-    live.outline, live.paths = l.outline, l.paths
+    live.outline, live.pace, live.paths = l.outline, l.pace, l.paths
     race.outlineDirty = true
     broadcastState()
   end

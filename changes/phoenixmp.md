@@ -8,5 +8,12 @@
   board, the grid and the cup at once. BeamMP servers work as before.
 - **Crash damage, per event, on a PhoenixMP server.** Smooth racing, matching wrecks, or
   automatic: matching in a derby and smooth in a race. Kept in rulesets.
+- **AI drivers go as fast as you do.** *Record Map* keeps how fast the lap was driven,
+  and they brake, lift and accelerate where you did. Skill is how much of your speed they
+  manage. They slow down for good where they slid off or were put back.
+- **AI drivers on dirt.** They spin their wheels as loose ground wants it, and a car
+  sideways on it is no longer taken for one out of grip.
+- **AI drivers are in the cup once**, however often they leave and come back. The entries
+  that doubled before are put together, points and all.
 - **Discord and League Manager posts from a PhoenixMP server.** The server sends them
   itself, to the sites its owner lists as `web` in `server.toml`.

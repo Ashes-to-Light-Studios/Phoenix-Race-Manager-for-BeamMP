@@ -7,10 +7,16 @@
 --
 -- The answer is flat: x, y, z, room left, room right for each point, every STEP
 -- meters, as raceManager/racer.lua (vehicle side) wants it.
+--
+-- A RECORDED LAP is driven as it was, evened out by no more than HAND: what is beside it
+-- nobody has seen, and the way the person went round a hole or over a jump is part of it.
+-- Its PACE, when it was recorded with one, is the speed (m/s) for each of those points, 0
+-- where nobody drove.
 
 local D = {}
 local min, max, sqrt, floor, abs = math.min, math.max, math.sqrt, math.floor, math.abs
 local STEP = 3
+local HAND = 1.2       -- meters
 
 local function clamp(v, lo, hi) return v < lo and lo or v > hi and hi or v end
 
@@ -72,14 +78,17 @@ local function resample(p, closed, step)
     local f = s[j + 1] > s[j] and (want - s[j]) / (s[j + 1] - s[j]) or 0
     local q = {}
     for _, k in ipairs({ 'x', 'y', 'z', 'left', 'right' }) do q[k] = a[k] + (b[k] - a[k]) * f end
+    if a.v and b.v then q.v = a.v + (b.v - a.v) * f else q.v = f < 0.5 and a.v or f >= 0.5 and b.v or nil end
     out[#out + 1] = q
   end
   return out, len
 end
 
 -- Move every point sideways, within its room, until the whole bends as little as it
--- can. Coarse points first: a fine line alone would take thousands of rounds.
-local function straighten(p, closed, margin)
+-- can. Coarse points first: a fine line alone would take thousands of rounds. `most`:
+-- never further than that from where it was.
+local function straighten(p, closed, margin, most)
+  most = most or math.huge
   local n = #p
   local o = {}
   for i = 1, n do o[i] = 0 end
@@ -110,7 +119,7 @@ local function straighten(p, closed, margin)
             local tx = (4 * (px(a) + px(b)) - px(a2) - px(b2)) / 6
             local ty = (4 * (py(a) + py(b)) - py(a2) - py(b2)) / 6
             local go = (tx - p[i].x) * nx[i] + (ty - p[i].y) * ny[i]
-            local lo, hi = -max(p[i].left - margin, 0), max(p[i].right - margin, 0)
+            local lo, hi = -min(max(p[i].left - margin, 0), most), min(max(p[i].right - margin, 0), most)
             o[i] = clamp(o[i] + (go - o[i]) * 0.9, lo, hi)
           end
         end
@@ -130,7 +139,7 @@ local function straighten(p, closed, margin)
   end
   local out = {}
   for i = 1, n do
-    out[i] = { x = px(i), y = py(i), z = p[i].z, left = p[i].left + o[i], right = p[i].right - o[i] }
+    out[i] = { x = px(i), y = py(i), z = p[i].z, left = p[i].left + o[i], right = p[i].right - o[i], v = p[i].v }
   end
   return out
 end
@@ -145,23 +154,35 @@ local function flatten(p)
   return flat
 end
 
+local function paceOf(p)
+  local pace, any = {}, false
+  for i, q in ipairs(p) do
+    pace[i] = q.v and floor(q.v * 10 + 0.5) / 10 or 0
+    any = any or pace[i] > 0
+  end
+  return any and pace or nil
+end
+
 -- `sparse`: gates, joined by a curve. Otherwise points close together, from a drive.
-function D.build(points, closed, sparse)
+-- `most`: meters a point may be moved.
+function D.build(points, closed, sparse, most)
   if #points < 2 then return nil end
   local p = sparse and spline(points, closed) or points
   p = resample(p, closed, STEP)
-  p = straighten(p, closed, 2)
-  return flatten((resample(p, closed, STEP)))
+  p = straighten(p, closed, 2, most)
+  p = resample(p, closed, STEP)
+  return flatten(p), paceOf(p)
 end
 
 -- ---------------------------------------------------------------------------
 -- A track
 -- ---------------------------------------------------------------------------
-local function each(flat)
+local function each(flat, pace)
   local p = {}
   for i = 1, floor(#flat / 5) do
     local o = (i - 1) * 5
     p[i] = { x = flat[o + 1], y = flat[o + 2], z = flat[o + 3], left = flat[o + 4], right = flat[o + 5] }
+    if pace and (pace[i] or 0) > 0 then p[i].v = pace[i] end
   end
   return p
 end
@@ -195,9 +216,28 @@ function D.near(flat, x, y, from)
   return at, sqrt(best)
 end
 
+-- No more room than there is up to a wall. One that starts between two points counts for both.
+function D.walls(p, closed, clear)
+  local n, left, right = #p, {}, {}
+  local function get(i) return p[closed and (i - 1) % n + 1 or clamp(i, 1, n)] end
+  for i, q in ipairs(p) do
+    local a, b = get(i - 1), get(i + 1)
+    local dx, dy = b.x - a.x, b.y - a.y
+    local d = max(sqrt(dx * dx + dy * dy), 1e-6)
+    left[i] = clear(q.x, q.y, q.z, -dy / d, dx / d, q.left)
+    right[i] = clear(q.x, q.y, q.z, dy / d, -dx / d, q.right)
+  end
+  for i, q in ipairs(p) do
+    for j = i - 1, i + 1 do
+      local o = closed and (j - 1) % n + 1 or clamp(j, 1, n)
+      q.left, q.right = max(min(q.left, left[o]), 0.5), max(min(q.right, right[o]), 0.5)
+    end
+  end
+end
+
 -- t: gates (the line last; x, y, z, hx, hy, width), outline (a recorded lap, flat x, y),
--- closed, road (meters wide, at most), start (a grid slot, for a sprint),
--- ground(x, y, z) -> z.
+-- pace (how fast it was driven, at even steps from its first point to its last), closed, road (meters wide, at most), start (a grid slot, for a sprint),
+-- ground(x, y, z) -> z, clear(x, y, z, dx, dy, most) -> meters to a wall that way.
 function D.course(t)
   local gates, half = t.gates, (t.road or 11) * 0.5
   local function room(g) return min((tonumber(g.width) or t.road or 11) * 0.5, half) end
@@ -209,6 +249,17 @@ function D.course(t)
     end
     local a, b = p[1], p[#p]
     if t.closed and #p > 3 and (a.x - b.x) ^ 2 + (a.y - b.y) ^ 2 < 25 then p[#p] = nil end
+    if t.pace and #t.pace >= 2 then
+      p = resample(p, t.closed, STEP)
+      local steps = #t.pace - 1
+      for i, q in ipairs(p) do
+        local s = (i - 1) / (t.closed and #p or #p - 1) * steps
+        local k = min(floor(s), steps - 1)
+        q.v = t.pace[k + 1] + (t.pace[k + 2] - t.pace[k + 1]) * (s - k)
+        -- They stood there: nobody after them has to.
+        q.v = max(q.v, 4)
+      end
+    end
   else
     for i, g in ipairs(gates) do
       p[i] = { x = g.x, y = g.y, z = g.z or 0, hx = g.hx, hy = g.hy, left = room(g), right = room(g) }
@@ -254,16 +305,18 @@ function D.course(t)
   if t.ground then
     for _, q in ipairs(p) do q.z = t.ground(q.x, q.y, q.z) or q.z end
   end
-  return D.build(p, t.closed)
+  if t.clear then D.walls(p, t.closed, t.clear) end
+  return D.build(p, t.closed, false, not sparse and HAND or nil)
 end
 
 -- A line with a way off it and back in: t.path (flat x, y: driven once) or t.gates
 -- (in order), and t.stop, a stall to call at on the way { x, y, hx, hy }.
 -- Answers the new line and its own part of it: from which point to the last, and
--- the stretch of the old one it leaves out.
+-- the stretch of the old one it leaves out. `t.pace`: the old line's. The new one's comes
+-- last: none on its own part, and the way out and in is part of that.
 local LEAD = 20
 function D.detour(flat, t)
-  local main = each(flat)
+  local main = each(flat, t.pace)
   local n = #main
   local own = {}
   if t.path and #t.path >= 4 then
@@ -347,12 +400,12 @@ function D.detour(flat, t)
     for q = 1, i - LEAD - 1 do out[#out + 1] = main[q] end
   end
   local from = #out + 1
-  for _, q in ipairs(seg) do out[#out + 1] = q end
+  for _, q in ipairs(seg) do q.v = nil out[#out + 1] = q end
   local to = #out
   if not t.closed then
     for q = j + LEAD + 1, n do out[#out + 1] = main[q] end
   end
-  return flatten(out), { from = from, to = to, leaves = i - LEAD, joins = j + LEAD, n = n }
+  return flatten(out), { from = from, to = to, leaves = i - LEAD, joins = j + LEAD, n = n }, paceOf(out)
 end
 
 -- The gates as points. A gate's width is how far apart its poles are; a road is seldom
