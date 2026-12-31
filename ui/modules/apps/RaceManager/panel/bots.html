@@ -36,10 +36,12 @@
       </div>
       <div class="rm-cup-row">
         <label title="The PC that runs an AI driver computes its driving and sends it to everyone. If that player leaves, those AI drivers leave too.">Run by</label>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-flag-on': !aiUi.edit.share}" ng-click="aiUi.edit.share = false"
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-flag-on': !aiUi.edit.share}" ng-click="aiUi.edit.share = false; aiUi.edit.auto = false"
                 title="Yours, as you are the one who pressed Apply">My PC</button>
-        <button class="rm-btn rm-btn-mini" ng-class="{'rm-flag-on': aiUi.edit.share}" ng-click="aiUi.edit.share = true"
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-flag-on': aiUi.edit.share && !aiUi.edit.auto}" ng-click="aiUi.edit.share = true; aiUi.edit.auto = false"
                 title="Shared out evenly over every player's PC">Everyone's PCs</button>
+        <button class="rm-btn rm-btn-mini" ng-class="{'rm-flag-on': aiUi.edit.auto}" ng-click="aiUi.edit.share = true; aiUi.edit.auto = true"
+                title="Use simulation speed and frame times to balance the field between sessions">Automatic</button>
       </div>
       <div class="rm-cup-row">
         <label title="One on each line. Left empty they have names of their own: AI Alder, AI Bexley…">Names</label>
@@ -50,6 +52,9 @@
         <button class="rm-btn" ng-if="aiChanged()" ng-click="aiUndo()">Undo</button>
         <button class="rm-btn rm-btn-end" ng-if="ai.count > 0" ng-click="aiNone()">Send them home</button>
         <span class="rm-cup-hint" ng-if="aiWaiting()">They come and go once this session is over.</span>
+      </div>
+      <div class="rm-cup-hint" ng-repeat="h in ai.hosts track by $index">
+        {{ h.name }} · {{ h.bots }} AI · {{ h.active }} active · {{ h.pace / 10 }}% sim · {{ h.fps }} FPS · p99 {{ h.p99 }} ms · {{ h.ping }} ms ping
       </div>
       <div class="rm-loop-row" ng-repeat="b in ai.drivers track by b.pid">
         <span class="rm-loop-rowname">{{ b.name }}</span>

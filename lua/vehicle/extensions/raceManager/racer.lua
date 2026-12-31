@@ -114,12 +114,12 @@ end
 
 -- Where a point is on the line: the segment, how far along it, meters to the right.
 -- `from` is where it was last time; without it the whole line is searched.
-function M.locate(L, x, y, from)
+function M.locate(L, x, y, from, candidates)
   local best, bi, bt, bo = math.huge, 1, 0, 0
-  local a, b = 1, L.n
+  local a, b = 1, candidates and #candidates or L.n
   if from then a, b = from - 6, from + 14 end
   for q = a, b do
-    local i = M.wrap(L, q)
+    local i = candidates and candidates[q] or M.wrap(L, q)
     local dx, dy = x - L.x[i], y - L.y[i]
     local t = clamp(dx * L.tx[i] + dy * L.ty[i], 0, L.len[i])
     local ex, ey = dx - t * L.tx[i], dy - t * L.ty[i]
@@ -177,7 +177,7 @@ function M.newDriver(o)
 end
 
 function M.setLine(d, L)
-  d.line, d.i = L, nil
+  d.line, d.i, d.pass = L, nil, nil
   -- The pace says what the ground holds, before the first corner.
   if L.need and not d.knows then d.grip, d.knows = clamp(L.need, 0.5, 1.9), true end
   M.plan(d)
@@ -202,6 +202,7 @@ function M.plan(d)
   for i = 1, L.n do L.ease[i] = 1 end
   for _, p in ipairs(d.spots) do
     local q, _, _, far = M.locate(L, p.x, p.y)
+    p.s = far < 15 and L.s[q] or nil
     if far < 15 then
       for side = -1, 1, 2 do
         local i, s, reach = q, 0, side < 0 and BEFORE or AFTER
@@ -227,8 +228,38 @@ function M.slower(d, by)
   for _, p in ipairs(d.spots) do
     if (p.x - x) ^ 2 + (p.y - y) ^ 2 < 30 * 30 then near = p end
   end
-  if near then near.f = max(near.f * (1 - by), 0.55)
+  d.pass = nil
+  if near then near.f, near.clean = max(near.f * (1 - by), 0.55), 0
   elseif #d.spots < 40 then d.spots[#d.spots + 1] = { x = x, y = y, f = 1 - by } end
+  M.plan(d)
+end
+
+-- A clean pass must enter before the trouble spot and leave beyond it.
+-- Count a traversal once, irrespective of frame rate. Never exceed the
+-- speed the driver would have chosen without that penalty.
+function M.observe(d, clean)
+  local p = d.pass
+  if not clean then d.pass = nil return end
+  if not p then
+    for _, spot in ipairs(d.spots) do
+      if spot.s then
+        local ahead = M.gap(d.line, d.s, spot.s)
+        if ahead >= 10 and ahead <= 20 then d.pass, d.remaining = spot, ahead break end
+      end
+    end
+    return
+  end
+  local left = M.gap(d.line, d.s, p.s)
+  if left > d.remaining + 0.1 or d.remaining - left > 9 then d.pass = nil return end
+  d.remaining = left
+  if left > -10 then return end
+  d.pass = nil
+  p.clean = (p.clean or 0) + 1
+  if p.clean < 2 then return end
+  p.clean, p.f = 0, min(1, p.f + 0.02)
+  if p.f >= 1 then
+    for i, spot in ipairs(d.spots) do if spot == p then table.remove(d.spots, i) break end end
+  end
   M.plan(d)
 end
 
@@ -327,7 +358,7 @@ function M.drive(d, c, dt)
     if left < -4 then left = nil end
   end
   if not d.go or (left and (left < 0.25 or (left < 1 and abs(v) < 0.4))) then
-    d.still, d.tc = 0, 1
+    d.still, d.tc, d.pass = 0, 1, nil
     return 0, 0, 1
   end
 
@@ -450,7 +481,11 @@ function M.drive(d, c, dt)
   end
   d.lat = (d.lat or 0) + (min(abs(c.yaw * v) / G, d.grip * 1.1) - (d.lat or 0)) * min(dt / 0.25, 1)
   d.pulled = max((d.pulled or 0) - dt * 0.012, d.lat)
-  if over and d.slid > 0.6 and L.ref and d.clock > (d.eased or 0) then
+  local free = not (d.detour or d.calm or d.limit or d.halt or d.aside or d.cap or d.beside or d.bumped or d.back)
+  if #d.spots > 0 then
+    M.observe(d, free and v > 7 and not over and d.slid == 0 and abs(err) < 1.1 and v >= 0.85 * L.v[i])
+  end
+  if free and over and d.slid > 0.6 and d.clock > (d.eased or 0) then
     d.eased = d.clock + 4
     M.slower(d, 0.03)
   end
@@ -511,11 +546,11 @@ local function follow(flat, o)
 end
 
 -- Another line for the same driver, who keeps what they learned about the car.
-local function reline(flat, closed, pace)
+local function reline(flat, closed, pace, detour)
   if not me then return end
   local L = M.newLine(flat, closed ~= false, pace)
   if L.n < 8 then return end
-  me.halt, me.side = nil, nil
+  me.halt, me.side, me.detour = nil, nil, detour
   M.setLine(me, L)
   -- A reset may have put the gearbox back.
   local main = controller.mainController
@@ -569,6 +604,38 @@ local function looseness(was)
   return on > 0 and soft / on or was
 end
 
+-- Index the segments within 25 m of each cell. Keep line order so crossings
+-- and ties give the same answer as a full scan. Each new route has its own index.
+local CELL, RANGE = 32, 25
+local function indexTraffic(L)
+  local grid = {}
+  for i = 1, L.n do
+    local j = M.wrap(L, i + 1)
+    local x, y, u, v = L.x[i], L.y[i], L.x[j], L.y[j]
+    -- An unusually long segment is cheaper to handle by the original search.
+    if abs(x - u) > CELL or abs(y - v) > CELL then return false end
+    for a = floor((min(x, u) - RANGE) / CELL), floor((max(x, u) + RANGE) / CELL) do
+      local row = grid[a] or {}
+      grid[a] = row
+      for b = floor((min(y, v) - RANGE) / CELL), floor((max(y, v) + RANGE) / CELL) do
+        local cell = row[b] or {}
+        row[b] = cell
+        cell[#cell + 1] = i
+      end
+    end
+  end
+  return grid
+end
+
+function M.locateTraffic(L, x, y)
+  if L.grid == nil then L.grid = indexTraffic(L) end
+  if not L.grid then return M.locate(L, x, y) end
+  local row = L.grid[floor(x / CELL)]
+  local cell = row and row[floor(y / CELL)]
+  if not cell then return nil, nil, nil, math.huge end
+  return M.locate(L, x, y, nil, cell)
+end
+
 local function others(L)
   -- `active` in here means a player sits in it. Cars that are switched off are not in it.
   local list, mine = {}, objectId
@@ -577,8 +644,8 @@ local function others(L)
     if id ~= mine then
       local p = obj:getObjectCenterPosition(id)
       if p and abs(p.x - at.x) < 150 and abs(p.y - at.y) < 150 and abs(p.z - at.z) < 6 then
-        local i, t, off, far = M.locate(L, p.x, p.y)
-        if far < 25 then
+        local i, t, off, far = M.locateTraffic(L, p.x, p.y)
+        if far < RANGE then
           list[#list + 1] = { s = L.s[i] + t, off = off, v = o.vel.x * L.tx[i] + o.vel.y * L.ty[i],
             length = obj:getObjectInitialLength(id), width = obj:getObjectInitialWidth(id) }
         end
@@ -625,9 +692,40 @@ local function updateGFX(dt)
 end
 
 -- The world side puts the car back on the track: whatever happened, happened about here.
-function M.careful() if me then M.slower(me, 0.08) end end
+function M.careful()
+  if me and not (me.bumped or me.detour or me.calm or me.beside or me.cap) then M.slower(me, 0.08) end
+end
+
+function M.remember(a)
+  if not me or not me.line then return end
+  me.spots, me.pass = {}, nil
+  if a then
+    -- A previous session is a starting estimate. Today's tires may differ.
+    me.grip = clamp(a[1], me.grip * 0.85, me.grip * 1.15)
+    me.gain = clamp(a[2], 0.02, 0.5)
+    for i = 3, #a, 4 do
+      me.spots[#me.spots + 1] = { x = a[i], y = a[i+1], f = a[i+2], clean = a[i+3] }
+    end
+  end
+  M.plan(me)
+end
+
+function M.report(token)
+  if not me or not obj.queueGameEngineLua or me.bumped then return end
+  local values = { me.grip, me.gain }
+  for _, p in ipairs(me.spots) do
+    values[#values + 1], values[#values + 2] = p.x, p.y
+    values[#values + 1], values[#values + 2] = p.f, p.clean or 0
+  end
+  for i, x in ipairs(values) do
+    if type(x) ~= 'number' or x ~= x or abs(x) > 100000 then return end
+    values[i] = string.format('%.8g', x)
+  end
+  obj:queueGameEngineLua(string.format('if raceManager then raceManager.botLearned(%d,%d,{%s}) end',
+    objectId, token, table.concat(values, ',')))
+end
 -- Somebody drove the lap again: what was learned about the last one is no use.
-function M.forget() if me then me.spots, me.knows = {}, nil end end
+function M.forget() if me then me.spots, me.knows, me.pass = {}, nil, nil end end
 
 M.follow, M.reline, M.stop, M.updateGFX = follow, reline, stop, updateGFX
 M.onExtensionUnloaded = stop

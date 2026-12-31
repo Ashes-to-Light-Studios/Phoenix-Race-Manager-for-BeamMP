@@ -3831,8 +3831,25 @@ board and the lobby mark it **AI**.
 | **Aggression** | How close they follow, and how small a gap they go for |
 | **Road width** | The most road they use, in meters. Lower it where they run wide or touch a wall |
 | **Cars** | *Use my car* copies the car you sit in, parts and tuning, for all of them. The first *Apply* does the same if no car was chosen yet. *Garage List* gives them its cars in turn |
-| **Run by** | *My PC* or *Everyone's PCs*. The PC that runs an AI driver computes it for everybody. If its player leaves, the AI driver leaves too |
+| **Run by** | *My PC*, *Everyone's PCs* (even shares), or *Automatic* (performance-weighted shares). Apply redistributes existing AI drivers between sessions. Each PC computes its assigned drivers for everybody. If its player leaves, the AI driver leaves too |
 | **Names** | One per line. Empty: AI Alder, AI Bexley and so on |
+
+**Automatic** asks each PhoenixMP client for a small sample every two seconds.
+The admin panel and `prm ai` show frame rate, simulation speed, slow frames (p99),
+ping and active vehicle counts. Simulation below real time carries the most weight.
+A PC waiting on its graphics card gets no frame-rate penalty. Reports expire after
+ten seconds. A client with no usable reports starts at the normal equal weight.
+Drivers only change PCs between sessions. After a transfer the load settles for
+20 seconds. Small differences of one seat are ignored. Choose another mode to stop reporting.
+
+**Learning.** A driver slows down where it has struggled and earns back two
+percentage points after two clean passes at pace. Traffic, bumps, cautions and
+detours cannot earn a speed increase. The original speed plan is the ceiling.
+After laps the PC saves up to 96 local profiles in
+`/settings/phoenixRM-driving-v1.json` under the BeamNG user folder. Each belongs
+to a driver name, map, course, recorded pace and car setup. It remembers corner
+penalties, clean passes, grip and steering response. The same driver on another
+PC uses that PC's own experience. To start over, remove this file with the game closed.
 
 They need a layout with checkpoints and grid slots. **Record a lap as well**: without
 one they guess the road between the checkpoints, and how fast it can be driven.

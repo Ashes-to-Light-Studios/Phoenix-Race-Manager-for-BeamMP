@@ -382,6 +382,13 @@ function CMD.ai(rest)
   end
   say(string.format('%d AI driver(s) wanted, %d here, skill %d to %d percent.', s.count, #s.drivers, s.low, s.high))
   if s.problem then row(s.problem) end
+  if s.auto then
+    row('Automatic AI distribution')
+    for _, h in ipairs(s.hosts) do
+      row(string.format('%s: %d AI, %d active, %d FPS, %.1f%% sim, p99 %d ms, ping %d ms',
+        h.name, h.bots, h.active, h.fps, h.pace / 10, h.p99, h.ping))
+    end
+  end
   for _, d in ipairs(s.drivers) do row(column(d.name, 24) .. d.skill .. '%, run by ' .. tostring(d.by)) end
 end
 
