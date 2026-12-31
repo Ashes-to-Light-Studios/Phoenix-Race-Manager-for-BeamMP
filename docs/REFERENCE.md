@@ -3830,7 +3830,7 @@ board and the lobby mark it **AI**.
 | **Aggression** | How close they follow, and how small a gap they go for |
 | **Road width** | The most road they use, in meters. Lower it where they run wide or touch a wall |
 | **Cars** | *Use my car* copies the car you sit in, parts and tuning, for all of them. The first *Apply* does the same if no car was chosen yet. *Garage List* gives them its cars in turn |
-| **Run by** | *My PC* or *Everyone's PCs*. The PC that runs an AI driver computes it for everybody. If its player leaves, the AI driver leaves too |
+| **Run by** | *My PC* or *Everyone's PCs*. Apply redistributes existing AI drivers between sessions. Each PC computes its assigned drivers for everybody. If its player leaves, the AI driver leaves too |
 | **Names** | One per line. Empty: AI Alder, AI Bexley and so on |
 
 They need a layout with checkpoints and grid slots. **Record a lap as well**: without

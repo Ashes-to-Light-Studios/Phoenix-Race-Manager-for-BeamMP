@@ -42,6 +42,8 @@ local crew = {}        -- [pid] = { name, skill, nerve, car, by }
 local asked = {}       -- [name] = the same, not here yet, and `at`
 local owner = nil      -- the player who set them up: theirs is the PC that runs them
 local warmed = false
+local moving = {}      -- keep names by grid slot while the old PC releases them
+local checkCars = false
 
 local function now() return os.time() end
 local function size(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
@@ -136,16 +138,20 @@ local function carFor(i)
   return set.spec
 end
 
--- The i-th of n, spread over the skills asked for, in no order anybody can see.
+-- Walk every rank exactly once, including fields of 7 and 14.
 local function skillFor(i, n)
-  local f = n > 1 and ((i * 7) % n) / (n - 1) or 0.5
-  return (set.low + (set.high - set.low) * math.min(f, 1)) / 100
+  local step = n % 7 == 0 and 5 or 7
+  local f = n > 1 and ((i * step) % n) / (n - 1) or 0.5
+  return (set.low + (set.high - set.low) * f) / 100
 end
 
-local function freeName()
+local function freeName(slot)
   local used = {}
   for _, name in pairs(host.onlinePlayers()) do used[tostring(name):lower()] = true end
   for name in pairs(asked) do used[name:lower()] = true end
+  local name = moving[slot]
+  if name and not used[name:lower()] then return name end
+  for _, n in pairs(moving) do used[n:lower()] = true end
   for _, n in ipairs(set.names or {}) do
     if not used[n:lower()] then return n end
   end
@@ -155,22 +161,49 @@ local function freeName()
 end
 
 -- Whose PC. One PC for them all unless told to share: they leave with it.
-local function runner()
-  local list = people()
+local function singleHost(list)
   if #list == 0 then return nil end
-  local load = {}
-  for _, b in pairs(crew) do load[b.by] = (load[b.by] or 0) + 1 end
-  for _, b in pairs(asked) do load[b.by] = (load[b.by] or 0) + 1 end
+  for _, pid in ipairs(list) do if pid == owner then return pid end end
+  for _, pid in ipairs(list) do if host.isAuthed(pid) then return pid end end
+  return list[1]
+end
+
+-- Keep existing drivers on their PCs up to each PC's share. Only the
+-- surplus must leave and rejoin when somebody connects between races.
+local function assignments(list, want, slots)
+  local plan, room = {}, {}
+  if #list == 0 or want == 0 then return plan end
   if not set.share then
-    for _, pid in ipairs(list) do if pid == owner then return pid end end
-    for _, pid in ipairs(list) do if host.isAuthed(pid) then return pid end end
-    return list[1]
+    local pc = singleHost(list)
+    for i = 1, want do plan[i] = pc end
+    return plan
   end
-  local best
-  for _, pid in ipairs(list) do
-    if not best or (load[pid] or 0) < (load[best] or 0) then best = pid end
+  for j, pid in ipairs(list) do
+    room[pid] = math.floor(want / #list) + (j <= want % #list and 1 or 0)
   end
-  return best
+  for i = 1, want do
+    local pc = slots[i] and slots[i].by
+    if (room[pc] or 0) > 0 then
+      plan[i], room[pc] = pc, room[pc] - 1
+    end
+  end
+  local j = 1
+  for i = 1, want do
+    if not plan[i] then
+      while room[list[j]] == 0 do j = j % #list + 1 end
+      local pc = list[j]
+      plan[i], room[pc] = pc, room[pc] - 1
+      j = j % #list + 1
+    end
+  end
+  return plan
+end
+
+local function slots()
+  local used = {}
+  for _, b in pairs(asked) do used[b.slot] = b end
+  for _, b in pairs(crew) do used[b.slot] = b end
+  return used
 end
 
 local function brief(pid)
@@ -178,9 +211,9 @@ local function brief(pid)
   MP.TriggerClientEvent(pid, 'RM_BotSet', Util.JsonEncode({ name = b.name, skill = b.skill, nerve = b.nerve, car = b.car }))
 end
 
-local function wanted()
+local function wanted(list)
   if set.count <= 0 then return 0 end
-  if set.fill then return math.max(0, math.min(set.count - #people(), M.MAX)) end
+  if set.fill then return math.max(0, math.min(set.count - #list, M.MAX)) end
   return set.count
 end
 
@@ -192,29 +225,53 @@ function M.sync()
       M.problem = 'The server has no room for more AI drivers, or it refused them.'
     end
   end
-  local want, have = wanted(), size(crew) + size(asked)
-  -- Something went wrong: those here stay, and nobody new until Apply is pressed.
-  if M.problem then want = math.min(want, have) end
-  if have > want then
-    -- The last to come goes first.
-    local list = {}
-    for pid in pairs(crew) do list[#list + 1] = pid end
-    table.sort(list, function (a, b) return a > b end)
-    for i = 1, math.min(have - want, #list) do
-      pcall(MP.DropPlayer, list[i], 'Not needed any more')
+  -- Both drops and joins complete by callback. Never reuse a live name.
+  local list = people()
+  local want, occupied, drop = wanted(list), slots(), {}
+  local plan = assignments(list, want, occupied)
+  for pid, b in pairs(crew) do
+    local i = b.slot
+    local by = plan[i]
+    local replace = not M.problem and by and by ~= b.by
+    if checkCars and i <= want then
+      local car = carFor(i)
+      replace = replace or (car and host.jsonStringify(car) ~= host.jsonStringify(b.car))
+    end
+    if i > want or replace then
+      if i <= want then moving[i] = b.name end
+      if not b.leaving then
+        b.leaving = true
+        drop[#drop + 1] = pid
+      end
+    elseif not b.leaving then
+      local skill = skillFor(i, want)
+      if b.skill ~= skill or b.nerve ~= set.nerve / 100 then
+        b.skill, b.nerve = skill, set.nerve / 100
+        brief(pid)
+      end
     end
   end
-  for i = have + 1, want do
-    local by, name = runner(), freeName()
-    if not by or not name then break end
-    local car = carFor(i)
-    if not car then
-      M.problem = set.cars == 'garage' and 'The Garage List has no car with its parts saved.'
-        or 'Get in the car they should drive, then press Apply.'
-      break
+  checkCars = next(asked) ~= nil and checkCars
+  for i in pairs(moving) do if i > want then moving[i] = nil end end
+  for _, pid in ipairs(drop) do
+    local ok = pcall(MP.DropPlayer, pid, 'Changing the AI field')
+    if not ok and crew[pid] then crew[pid].leaving = nil end
+  end
+  for i = 1, want do
+    if M.problem then break end
+    if not occupied[i] then
+      local by, name = plan[i], freeName(i)
+      if not by or not name then break end
+      local car = carFor(i)
+      if not car then
+        M.problem = set.cars == 'garage' and 'The Garage List has no car with its parts saved.'
+          or 'Get in the car they should drive, then press Apply.'
+        break
+      end
+      moving[i] = nil
+      asked[name] = { name = name, slot = i, skill = skillFor(i, want), nerve = set.nerve / 100, car = car, by = by, at = now() }
+      MP.AddBot(name, by)
     end
-    asked[name] = { name = name, skill = skillFor(i, want), nerve = set.nerve / 100, car = car, by = by, at = now() }
-    MP.AddBot(name, by)
   end
   M.tellAdmins()
 end
@@ -222,8 +279,14 @@ end
 -- One is here: RM_onPlayerJoin, with its record made.
 function M.joined(rec)
   if not M.is(rec.id) then return end
-  local b = asked[rec.name] or { name = rec.name, skill = skillFor(size(crew) + 1, math.max(set.count, 1)),
-    nerve = set.nerve / 100, car = carFor(size(crew) + 1) }
+  local b = asked[rec.name]
+  if not b then
+    -- Late callback or a plugin reload. Existing slots need not be consecutive.
+    local used, i = slots(), 1
+    while used[i] do i = i + 1 end
+    b = { name = rec.name, slot = i, skill = skillFor(i, math.max(set.count, 1)),
+      nerve = set.nerve / 100, car = carFor(i) }
+  end
   asked[rec.name] = nil
   b.by = runnerOf(rec.id)
   crew[rec.id] = b
@@ -272,20 +335,7 @@ function M.apply(pid, data)
   take(data)
   owner, M.problem = pid, nil
   save()
-  -- Those here already drive as they are told now, from the next session if one runs.
-  local i = 0
-  for id, b in pairs(crew) do
-    i = i + 1
-    b.skill, b.nerve = skillFor(i, math.max(set.count, 1)), set.nerve / 100
-    -- Another car means another entry: they go, and new ones come.
-    if data.spec ~= nil or data.cars ~= nil then
-      local car = carFor(i)
-      if car and host.idle() and host.jsonStringify(car) ~= host.jsonStringify(b.car) then
-        pcall(MP.DropPlayer, id, 'Changing cars')
-      end
-    end
-    brief(id)
-  end
+  checkCars = checkCars or data.spec ~= nil or data.cars ~= nil
   M.sync()
   host.broadcast()
   return true

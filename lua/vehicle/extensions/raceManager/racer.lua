@@ -114,12 +114,12 @@ end
 
 -- Where a point is on the line: the segment, how far along it, meters to the right.
 -- `from` is where it was last time; without it the whole line is searched.
-function M.locate(L, x, y, from)
+function M.locate(L, x, y, from, candidates)
   local best, bi, bt, bo = math.huge, 1, 0, 0
-  local a, b = 1, L.n
+  local a, b = 1, candidates and #candidates or L.n
   if from then a, b = from - 6, from + 14 end
   for q = a, b do
-    local i = M.wrap(L, q)
+    local i = candidates and candidates[q] or M.wrap(L, q)
     local dx, dy = x - L.x[i], y - L.y[i]
     local t = clamp(dx * L.tx[i] + dy * L.ty[i], 0, L.len[i])
     local ex, ey = dx - t * L.tx[i], dy - t * L.ty[i]
@@ -569,6 +569,38 @@ local function looseness(was)
   return on > 0 and soft / on or was
 end
 
+-- Index the segments within 25 m of each cell. Keep line order so crossings
+-- and ties give the same answer as a full scan. Each new route has its own index.
+local CELL, RANGE = 32, 25
+local function indexTraffic(L)
+  local grid = {}
+  for i = 1, L.n do
+    local j = M.wrap(L, i + 1)
+    local x, y, u, v = L.x[i], L.y[i], L.x[j], L.y[j]
+    -- An unusually long segment is cheaper to handle by the original search.
+    if abs(x - u) > CELL or abs(y - v) > CELL then return false end
+    for a = floor((min(x, u) - RANGE) / CELL), floor((max(x, u) + RANGE) / CELL) do
+      local row = grid[a] or {}
+      grid[a] = row
+      for b = floor((min(y, v) - RANGE) / CELL), floor((max(y, v) + RANGE) / CELL) do
+        local cell = row[b] or {}
+        row[b] = cell
+        cell[#cell + 1] = i
+      end
+    end
+  end
+  return grid
+end
+
+function M.locateTraffic(L, x, y)
+  if L.grid == nil then L.grid = indexTraffic(L) end
+  if not L.grid then return M.locate(L, x, y) end
+  local row = L.grid[floor(x / CELL)]
+  local cell = row and row[floor(y / CELL)]
+  if not cell then return nil, nil, nil, math.huge end
+  return M.locate(L, x, y, nil, cell)
+end
+
 local function others(L)
   -- `active` in here means a player sits in it. Cars that are switched off are not in it.
   local list, mine = {}, objectId
@@ -577,8 +609,8 @@ local function others(L)
     if id ~= mine then
       local p = obj:getObjectCenterPosition(id)
       if p and abs(p.x - at.x) < 150 and abs(p.y - at.y) < 150 and abs(p.z - at.z) < 6 then
-        local i, t, off, far = M.locate(L, p.x, p.y)
-        if far < 25 then
+        local i, t, off, far = M.locateTraffic(L, p.x, p.y)
+        if far < RANGE then
           list[#list + 1] = { s = L.s[i] + t, off = off, v = o.vel.x * L.tx[i] + o.vel.y * L.ty[i],
             length = obj:getObjectInitialLength(id), width = obj:getObjectInitialWidth(id) }
         end
