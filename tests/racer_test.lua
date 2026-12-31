@@ -163,6 +163,59 @@ local middle = {}
 for _, p in ipairs(twisty()) do for _, k in ipairs({ 'x', 'y', 'z', 'left', 'right' }) do middle[#middle + 1] = p[k] end end
 check(bending(R.newLine(tw, true)) < 0.75 * bending(R.newLine(middle, true)), 'it bends a good deal less than the middle of the road')
 
+-- A RECORDED LAP is driven where it was, however wide the road is said to be, and a wall
+-- beside it ends the room. Flat ground here, a bank on the right that climbs 4 m in 10.
+do
+  local out, gates = {}, {}
+  for _, p in ipairs(twisty()) do out[#out + 1] = p.x out[#out + 1] = p.y end
+  for q = 1, 4 do
+    local a, b = twisty()[q * 45], twisty()[q * 45 % 180 + 1]
+    gates[q] = { x = a.x, y = a.y, z = 0, hx = b.x - a.x, hy = b.y - a.y, width = 30 }
+  end
+  -- A wall along x = 100, 2 m or more from the lap where that passes it.
+  local function ray(x, _, _, dx, _, _, most)
+    if dx * (100 - x) <= 0 then return nil end
+    local d = (100 - x) / dx
+    return d < most and d or nil
+  end
+  local flat = Line.course({ gates = gates, outline = out, closed = true, road = 20, clear = Line.clearance(ray, function () return 0 end) })
+  local L, D = R.newLine(flat, true), {}
+  for _, p in ipairs(twisty()) do for _, k in ipairs({ 'x', 'y', 'z', 'left', 'right' }) do D[#D + 1] = p[k] end end
+  local lap, moved, through, walled = R.newLine(D, true), 0, 0, 0
+  for i = 1, L.n do
+    local _, _, _, d = R.locate(lap, L.x[i], L.y[i])
+    moved = math.max(moved, d)
+    -- To the wall, along the line's own left and right.
+    for side = -1, 1, 2 do
+      local nx, room = side * L.ty[i], side > 0 and L.right[i] or L.left[i]
+      local d2 = math.abs(nx) > 0.05 and (100 - L.x[i]) / nx or -1
+      if d2 > 0 and d2 < 9 then walled = walled + 1 if room > d2 + 1 then through = through + 1 end end
+    end
+  end
+  check(moved < 1.5, string.format('a recorded lap stays where it was driven (%.1f m)', moved))
+  check(walled > 5 and through == 0, string.format('no room goes through a wall (%d of %d points)', through, walled))
+  local bank = Line.clearance(function (x, _, z, dx, _, dz, most)
+    -- Ground that climbs from x = 0 at two in five.
+    if dx <= 0 then return nil end
+    local d = (0.4 * math.max(x, 0) - z) / (dz - 0.4 * dx)
+    return x + dx * d > 0 and d > 0 and d < most and d or nil
+  end, function (x) return 0.4 * math.max(x, 0) end)
+  check(bank(-2, 0, 0, 1, 0, 10) == 10, 'a banked road is not taken for a wall: ' .. bank(-2, 0, 0, 1, 0, 10))
+  -- Sideways on dirt is how one drives there, on a road it is a slide.
+  local function slides(loose)
+    local d = R.newDriver({ skill = 1 })
+    R.setLine(d, R.newLine(flat, true))
+    d.go = true
+    local c = { x = L.x[1], y = L.y[1], fx = L.tx[1], fy = L.ty[1], wheel = 16, loose = loose }
+    -- 0.4 radians: the nose that far left of the way it goes.
+    local h = math.atan(L.ty[1], L.tx[1])
+    c.fx, c.fy, c.vx, c.vy, c.yaw = math.cos(h + 0.4), math.sin(h + 0.4), 15 * L.tx[1], 15 * L.ty[1], 0.35
+    for _ = 1, 20 do R.drive(d, c, 1 / 60) end
+    return d.slid
+  end
+  check(slides(0) > 0.2 and slides(1) == 0, string.format('0.4 rad sideways: a slide on a road (%.2f), not on dirt (%.2f)', slides(0), slides(1)))
+end
+
 -- ===========================================================================
 -- 2. Lapping, with a grip and a steering the driver was not told
 -- ===========================================================================

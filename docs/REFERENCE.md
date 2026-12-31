@@ -3835,13 +3835,14 @@ one they guess the road between the checkpoints, and how fast it can be driven.
    that is kept.
 3. Press **Stop Map**. The next grid drives it.
 
-They then follow your line at your speed: they brake, lift for a jump and get on the
-throttle where you did. Skill is how much of your speed they manage, all of it at
-100 percent, a fifth less at 0. In a car with less grip than yours they find that out
-and slow down. Where one of them is put back on the track, or slides off, it is slower
-at that place from then on. A pit lane or a joker is driven by their own reckoning.
-The AI tab says what the loaded track has. A lap recorded before this kept no speed:
-drive it once more.
+They then follow your line, to about a meter, at your speed: they brake, lift for a jump
+and get on the throttle where you did. Skill is how much of your speed they manage, all
+of it at 100 percent, a fifth less at 0. In a car with less grip than yours they find
+that out and slow down. Where one of them is put back on the track, or slides off, it is
+slower at that place from then on. A pit lane or a joker is driven by their own
+reckoning. *Road width* is how much of the road they use to pass, and to cut corners
+where no lap is recorded. It ends at a wall in any case. The AI tab says what the loaded
+track has. A lap recorded before this kept no speed: drive it once more.
 
 Every checkpoint has to be wide enough to take in the pit lane or the joker where those
 go past it.

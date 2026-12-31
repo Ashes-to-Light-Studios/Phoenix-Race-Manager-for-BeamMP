@@ -62,29 +62,10 @@ end
 
 local function closed() return not host.track().pointToPoint end
 
--- METERS TO A WALL from a point on the road, sideways, `most` at the furthest. At bumper
--- height, and along the ground: a banked corner is no wall, so a hit is looked at again
--- in short steps that climb with it.
-local BUMPER = 0.7
-local function clear(x, y, z, dx, dy, most)
-  if type(castRayStatic) ~= 'function' then return most end
-  local function reach(from, base, len)
-    local ex, ey = x + dx * (from + len), y + dy * (from + len)
-    local to = host.ground(ex, ey, base + 1.5) or base
-    local up = to - base
-    local far = math.sqrt(len * len + up * up)
-    local ok, hit = pcall(castRayStatic, vec3(x + dx * from, y + dy * from, base + BUMPER), vec3(dx * len / far, dy * len / far, up / far), far)
-    return ok and type(hit) == 'number' and hit < far and hit * len / far or nil, to
-  end
-  if not reach(0, z, most) then return most end
-  local at, base = 0, z
-  while at < most do
-    local len = math.min(2, most - at)
-    local hit, to = reach(at, base, len)
-    if hit then return at + hit end
-    at, base = at + len, to
-  end
-  return most
+local function ray(x, y, z, dx, dy, dz, most)
+  if type(castRayStatic) ~= 'function' then return nil end
+  local ok, hit = pcall(castRayStatic, vec3(x, y, z), vec3(dx, dy, dz), most)
+  return ok and type(hit) == 'number' and hit < most and hit or nil
 end
 
 local function mainLine()
@@ -94,7 +75,8 @@ local function mainLine()
     if #track.route > 0 then
       local flat, pace = Line.course({
         gates = gates(track.route), outline = host.outline(), pace = host.pace(), closed = closed(),
-        road = tonumber(state.bots and state.bots.road) or nil, start = track.startPositions[1], ground = host.ground, clear = clear,
+        road = tonumber(state.bots and state.bots.road) or nil, start = track.startPositions[1], ground = host.ground,
+        clear = Line.clearance(ray, host.ground),
       })
       lines.main, lines.pace = flat or false, pace
     end

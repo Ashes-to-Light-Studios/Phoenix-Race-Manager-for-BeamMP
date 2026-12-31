@@ -338,7 +338,7 @@ frame while it is off. Five rules hold it together:
   where it lets two programs share a port.
 
 **A recorded track map never re-applies a track.** The map is stored on the
-layout (`outline`, the lap as flat x, y pairs, and `paths`, the pit lane, joker
+layout (`outline`, the lap as flat x, y pairs, `pace`, the speed it was driven at in even steps, and `paths`, the pit lane, joker
 and branches) and rides `RM_ApplyLayout` and the layout list. Recording one for the loaded track sends it once on `RM_Update`
 (`trackOutline`, the teams' dirty-flag pattern), and the client's apply guard
 treats a layout that differs only by its outline as the same track, or a map

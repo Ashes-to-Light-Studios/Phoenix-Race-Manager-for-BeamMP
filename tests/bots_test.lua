@@ -289,6 +289,19 @@ for _, pid in ipairs(four) do
 end
 check(row(0).bot == nil, 'and that the admin is not')
 check(state.bots and state.bots.n == 4, 'every client is told how many')
+-- WHAT THE LAP ON RECORD CAN DO FOR THEM: nothing, a line, or a line and its speeds.
+check(state.bots.lap == 'none', 'and that no lap is recorded: ' .. tostring(state.bots.lap))
+do
+  local lap, speeds = {}, {}
+  for i = 1, #outline do lap[i] = outline[i] end
+  for i = 1, 60 do speeds[i] = 20 end
+  RM_onSaveOutline(0, encode({ name = 'oval', outline = lap }))
+  run(0.5)
+  check(state.bots.lap == 'line', 'one kept without its speed: ' .. tostring(state.bots.lap))
+  RM_onSaveOutline(0, encode({ name = 'oval', outline = lap, pace = speeds }))
+  run(0.5)
+  check(state.bots.lap == 'pace', 'and one with it: ' .. tostring(state.bots.lap))
+end
 
 -- ---------------------------------------------------------------------------
 -- 2. A race: a pit stop each, a joker each, a caution on the way

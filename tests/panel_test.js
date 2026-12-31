@@ -458,6 +458,8 @@ function luaStrings(code) {
   same(sentBy(p, () => p.call('menuTab', 'bots')).includes('raceManager.botsRequest()'), true, 'the tab asks for the rest as it opens');
   p.emit('RaceManagerBots', AI);
   same(p.scope.aiUi.edit.count, 4, 'and fills its boxes');
+  const page = require('fs').readFileSync('ui/modules/apps/RaceManager/panel/bots.html', 'utf8');
+  same(['pace', 'line', 'none'].map((k) => page.split(`ng-if="bots.lap === '${k}'"`).length - 1), [1, 1, 1], 'one hint for each kind of lap on record');
   check(!p.scope.aiChanged(), 'nothing to apply yet');
   p.scope.aiUi.edit.count = 6;
   p.emit('RaceManagerBots', Object.assign({}, AI, { coming: 1 }));

@@ -216,6 +216,31 @@ function D.near(flat, x, y, from)
   return at, sqrt(best)
 end
 
+-- METERS TO A WALL from a point on the road, sideways, `most` at the furthest. At bumper
+-- height, and along the ground: a banked corner is no wall, so a hit is looked at again
+-- in short steps that climb with it. ray(x, y, z, dx, dy, dz, most) -> meters or nil.
+local BUMPER = 0.7
+function D.clearance(ray, ground)
+  return function (x, y, z, dx, dy, most)
+    local function reach(from, base, len)
+      local to = ground(x + dx * (from + len), y + dy * (from + len), base + 1.5) or base
+      local up = to - base
+      local far = sqrt(len * len + up * up)
+      local hit = ray(x + dx * from, y + dy * from, base + BUMPER, dx * len / far, dy * len / far, up / far, far)
+      return hit and hit * len / far, to
+    end
+    if not reach(0, z, most) then return most end
+    local at, base = 0, z
+    while at < most do
+      local len = min(2, most - at)
+      local hit, to = reach(at, base, len)
+      if hit then return at + hit end
+      at, base = at + len, to
+    end
+    return most
+  end
+end
+
 -- No more room than there is up to a wall. One that starts between two points counts for both.
 function D.walls(p, closed, clear)
   local n, left, right = #p, {}, {}
