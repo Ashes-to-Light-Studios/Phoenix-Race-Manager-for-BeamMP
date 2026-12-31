@@ -4,7 +4,8 @@
 -- or a key (settings/inputmaps/keyboard_phoenixRM.json). The page is
 -- ui/ui-vue/mods/PhoenixRM: its index.js registers it with the game's UI router
 -- (BeamNG 0.39), and this opens it and builds all it shows (the wording of the rules
--- and results is lobbyinfo.lua, an admin's Race setup lobbysetup.lua).
+-- and results is lobbyinfo.lua, an admin's Race setup lobbysetup.lua, and the game's
+-- vehicle selector lobbycars.lua).
 --
 -- A PAGE THAT DOES NOT COME COSTS NOTHING. It arrives in a mod mounted during the
 -- join, so it may be late, refused or not known to an older game. Each of those
@@ -15,6 +16,7 @@
 
 local info = require('raceManager/lobbyinfo')
 local setup = require('raceManager/lobbysetup')
+local cars = require('raceManager/lobbycars')
 
 local D = {}
 
@@ -38,12 +40,14 @@ local st = {}
 local function fresh()
   st = {
     offered = false,   -- this join has had its chance
-    stage   = nil,     -- 'wait', 'opening', 'open', or nil
+    stage   = nil,     -- 'wait', 'opening', 'open', 'away' (choosing a car), or nil
     hold    = 0,       -- seconds before 'wait' starts looking
     back    = false,   -- this 'wait' is for the return after an event
     left    = 0,       -- of the stage
     poll    = 0,
     steady  = 0,
+    seen    = false,   -- 'away': the vehicle selector did come up
+    shut    = false,   -- and is closed again
     welcome = false,   -- the splash is still owed for this join
     data    = nil,     -- the last RM_Update
     garage  = nil,     -- the last RM_Garage
@@ -247,14 +251,14 @@ function D.lobbyDoc(data)
       }
     end
   end
-  local cars = carsOf(st.garage)
-  local text, join = youOf(data, mine, #cars > 0)
+  local takes = carsOf(st.garage)
+  local text, join = youOf(data, mine, #takes > 0)
   return {
     phase = host.derbyOn() and 'Demo derby' or PHASES[data.phase] or 'Waiting',
     track = type(data.layoutName) == 'string' and data.layoutName or '',
     count = #list, players = list,
     -- Only these are let on the server, or they are only offered.
-    cars = cars, locked = type(st.garage) == 'table' and st.garage.garageEnforce == true or nil,
+    cars = takes, choose = cars.offer(st.garage), locked = type(st.garage) == 'table' and st.garage.garageEnforce == true or nil,
     you = text, join = join ~= nil or nil, canTake = not host.inSession() or nil,
     rules = info.raceRules(data), derby = info.derbyRules(type(st.arena) == 'table' and st.arena or {}),
     result = st.result, news = st.news or nil, start = startOf(data),
@@ -351,8 +355,30 @@ local function watch(dt)
   if host.derbyOn() ~= st.derby or host.isAdmin() ~= st.admin then push() end
 end
 
+-- Away choosing a car: back once the game's selector is closed, whichever way. Called to a
+-- grid meanwhile, to the track, as the lobby itself would be.
+local function watchAway(dt)
+  st.poll, st.left = st.poll - dt, st.left - dt
+  if st.poll > 0 then return end
+  st.poll = POLL
+  if host.inSession() then
+    st.stage = nil
+    cars.close()
+    D.lobbyClose()
+    return welcome()
+  end
+  local at = where()
+  if at == cars.ROUTE then st.seen = true
+  -- The hook that says so did not come, or the selector never did.
+  elseif at == HOME and (st.seen or st.left <= 0) then st.shut = true end
+  if not st.shut then return end
+  cars.close()
+  open()
+end
+
 function D.lobbyUpdate(dt)
   if st.stage == 'open' then return watch(dt) end
+  if st.stage == 'away' then return watchAway(dt) end
   if st.stage ~= 'wait' and st.stage ~= 'opening' then return end
   if st.stage == 'wait' and st.hold > 0 then
     st.hold = st.hold - dt
@@ -387,6 +413,8 @@ function D.lobbyReady()
 end
 
 function D.lobbyGone()
+  -- For the vehicle selector: it comes back, and the splash waits for that.
+  if st.stage == 'away' then return setup.close() end
   if st.stage == 'open' then st.stage, st.news = nil, false end
   setup.close()
   welcome()
@@ -406,6 +434,25 @@ function D.lobbyTake(index)
   if not host.inSession() then host.takeCar(index) end
 end
 
+-- The game's vehicle selector. The page goes, and comes back with the car or without.
+function D.lobbyChoose()
+  if st.stage ~= 'open' or host.inSession() then return end
+  st.stage, st.left, st.poll, st.seen, st.shut = 'away', MOUNT, POLL, false, false
+  local ok, why = cars.choose(st.garage, function ()
+    cars.close()
+    if st.stage == 'away' then open() end
+  end)
+  if ok then return end
+  st.stage = 'open'
+  guihooks.trigger('RaceManagerLobbyNote', { msg = why })
+end
+
+-- The game's hook, for any use of the selector. Looked at a moment later: it comes while
+-- the router is still on its way out.
+function D.lobbyChosen()
+  if st.stage == 'away' then st.shut = true end
+end
+
 -- Race setup (lobbysetup.lua): the page's own calls, and the server's lists for it.
 function D.lobbySetup(on) if on then setup.open() else setup.close() end end
 D.lobbyRule, D.lobbySaved = setup.rule, setup.saved
@@ -420,6 +467,7 @@ end
 -- Leaving a server: the next join gets its own.
 function D.lobbyReset()
   fresh()
+  cars.close()
   setup.reset()
 end
 
@@ -445,6 +493,7 @@ end
 function D.init(h)
   host = h
   setup.init(h)
+  cars.init(h)
 end
 
 return D

@@ -1,7 +1,7 @@
 <!-- Phoenix Race Manager: THE LOBBY. Draws what lobby.lua sends and decides nothing. -->
 <template>
   <div class="prm-lobby" v-bng-on-ui-nav:tab_l,tab_r="setup ? onSections : null">
-    <section class="prm-lobby-box" :class="{ wide: setup || (cars.length && groups.length), tall: setup }">
+    <section class="prm-lobby-box" :class="{ wide: setup || (garage && groups.length), tall: setup }">
       <header class="prm-lobby-head">
         <div>
           <div class="prm-lobby-brand">Phoenix Race Manager</div>
@@ -66,13 +66,22 @@
           </div>
         </div>
 
-        <div v-if="cars.length" class="prm-lobby-col">
-          <h2>Garage ({{ cars.length }})</h2>
-          <p class="prm-lobby-hint">
-            {{ doc.locked ? "Only these cars are allowed." : "Approved cars, ready to drive." }}
+        <div v-if="garage" class="prm-lobby-col">
+          <h2>Garage</h2>
+          <template v-if="doc.choose">
+            <p class="prm-lobby-hint">
+              {{ doc.choose === "list" ? "Only approved cars are allowed, and only those show." : "Any car in the game." }}
+              It replaces the car you have.
+            </p>
+            <BngButton class="prm-lobby-choose" :disabled="!doc.canTake || !!taking" @click="call('lobbyChoose')">
+              Choose a car
+            </BngButton>
+          </template>
+          <p v-if="cars.length" class="prm-lobby-hint" :class="{ next: doc.choose }">
+            {{ doc.locked && !doc.choose ? "Only these cars are allowed." : "Approved cars, ready to drive." }}
             Take replaces the car you have.
           </p>
-          <ul class="prm-lobby-list">
+          <ul v-if="cars.length" class="prm-lobby-list">
             <li v-for="c in cars" :key="c.index">
               <span class="prm-lobby-name" :title="c.label">{{ c.label }}</span>
               <span v-if="c.class" class="prm-lobby-class">{{ c.class }}</span>
@@ -122,6 +131,7 @@ const list = v => (Array.isArray(v) ? v : [])
 const doc = ref({})
 const players = computed(() => list(doc.value.players))
 const cars = computed(() => list(doc.value.cars))
+const garage = computed(() => cars.value.length > 0 || !!doc.value.choose)
 const groups = computed(() =>
   [
     { title: "Race settings", rows: list(doc.value.rules) },
@@ -299,6 +309,13 @@ onUnmounted(() => {
 }
 .prm-lobby-hint.after {
   margin: 0.5rem 0 0;
+}
+.prm-lobby-hint.next {
+  margin-top: 1.25rem;
+}
+.prm-lobby-choose {
+  flex: 0 0 auto;
+  align-self: flex-start;
 }
 .prm-lobby-tabs {
   display: flex;
