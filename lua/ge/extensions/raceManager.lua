@@ -6372,7 +6372,7 @@ do
     server = function (name, data) if inMultiplayer() then TriggerServerEvent(name, data) end end,
     say = function (text) guihooks.trigger('RaceManagerEditorMsg', { msg = text }) end,
   })
-  for _, name in ipairs({ 'botsState', 'botsUpdate', 'botsList', 'botsRequest', 'botsApply', 'onBots' }) do
+  for _, name in ipairs({ 'botsState', 'botsUpdate', 'botsList', 'botsRequest', 'botsApply', 'onBots', 'botLearned' }) do
     M[name] = bots[name]
   end
 end

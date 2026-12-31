@@ -144,6 +144,11 @@ who the loop put out, so that stopping puts back those and nobody else.
 League Manager files, the derby and drag fields. The PC that runs one
 (`MP.GetBotDriver`) sends the reports a person's game sends, under the AI driver's
 id. On BeamMP neither function exists, `M.can` is false and nothing runs.
+In Automatic mode the human client sends `RM_BotLoad` from PhoenixMPBots.performance.
+Server bots.lua bounds and smooths samples and adjusts quotas only when idle.
+Vehicle racer.lua reports numeric observations at lap crossings. Client experience.lua
+validates and saves them locally, keyed by driver, vehicle setup and course.
+Tests: capacity_test.lua and experience_test.lua.
 
 **`laps.lua` writes down every lap and rules on none.** `RM_onLap` decides first
 and hands over what it decided; each call into the module is a `pcall`, so a fault

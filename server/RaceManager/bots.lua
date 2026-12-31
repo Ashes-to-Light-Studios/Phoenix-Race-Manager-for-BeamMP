@@ -35,6 +35,7 @@ local set = {
   spec = nil,      -- that car: { model, setup }
   label = nil,     -- what it is called
   road = 11,       -- meters: the widest road they may use
+  auto = false,    -- weight shares by measured simulation speed
   share = false,   -- run them on everybody's PC, not one
   names = nil,     -- the league's own names, or nil
 }
@@ -104,6 +105,8 @@ local function take(raw)
   if raw.cars == 'mine' or raw.cars == 'garage' then set.cars = raw.cars end
   set.road = whole(raw.road, 5, 40, set.road)
   if raw.share ~= nil then set.share = raw.share == true end
+  if raw.auto ~= nil then set.auto = raw.auto == true end
+  if not set.share then set.auto = false end
   if raw.names ~= nil then set.names = cleanNames(raw.names) end
   if raw.spec ~= nil then
     local spec = cleanSpec(raw.spec)
@@ -168,19 +171,90 @@ local function singleHost(list)
   return list[1]
 end
 
+-- Only the connection sending a sample can change its own weight. Never
+-- infer administrative rights or any race result from performance reports.
+local samples, lastMove, transfer = {}, -math.huge, nil
+local function current(pid)
+  local s = samples[pid]
+  if s and now() - s.at <= 10 then return s end
+end
+
+function M.performance(pid, raw)
+  if not set.auto or type(raw) ~= 'string' or #raw > 384 or M.is(pid) then return end
+  local prev = current(pid)
+  if prev and prev.at == now() then return end
+  local ok, d = pcall(Util.JsonDecode, raw)
+  if not ok or type(d) ~= 'table' or not host.onlinePlayers()[pid] then return end
+  local s = { at = now(), n = math.min(3, (prev and prev.n or 0) + 1) }
+  for k, cap in pairs({ fps = 1000, pace = 1500, gpu = 100, p99 = 5000, active = 256, bots = M.MAX, ping = 60000 }) do
+    local x = d[k]
+    if k == 'ping' and x == nil then x = 0 end
+    if type(x) ~= 'number' or x ~= x or x < 0 or x > cap then return end
+    s[k] = math.floor(x)
+  end
+  if s.pace < 50 or s.fps == 0 or s.bots > s.active then return end
+  -- Spawning several cars stalls frames. Discard the first interval at
+  -- each bot count, including the one in which the last car spawned.
+  if not prev or prev.bots ~= s.bots then
+    s.n, s.weight = 0, 1
+    samples[pid] = s
+    return
+  end
+  -- A GPU-limited frame says little about spare physics capacity.
+  local weight = math.min(1, (s.pace / 970) ^ 2)
+  if s.gpu < 30 then weight = weight * math.min(1, s.fps / 50, 45 / math.max(1, s.p99)) end
+  if s.ping > 180 then weight = weight * 0.8 end
+  s.weight = math.max(0.1, weight)
+  if prev.n > 0 then s.weight = 0.7 * prev.weight + 0.3 * s.weight end
+  samples[pid] = s
+end
+
+local function quotas(list, want, slots)
+  local room, weights, existing = {}, {}, {}
+  for i = 1, want do
+    local b = slots[i]
+    if b then existing[b.by] = (existing[b.by] or 0) + 1 end
+  end
+  for _, id in ipairs(list) do
+    room[id] = 0
+    local s = set.auto and current(id)
+    weights[id] = s and s.n >= 3 and s.bots == (existing[id] or 0) and s.weight or 1
+  end
+  -- Award each next seat to the least loaded PC relative to its weight.
+  for i = 1, want do
+    local best, cost = nil, math.huge
+    for _, id in ipairs(list) do
+      local nextCost = (room[id] + 0.5) / weights[id]
+      if nextCost < cost then best, cost = id, nextCost end
+    end
+    room[best] = room[best] + 1
+  end
+  if set.auto then
+    local changes, here = 0, 0
+    for _, id in ipairs(list) do
+      local count = existing[id] or 0
+      here = here + count
+      changes = changes + math.max(room[id] - count, 0)
+    end
+    -- Ignore a one-seat fluctuation. Allow the new load to settle.
+    if here == want and (changes <= 1 or now() - lastMove < 20) then
+      for _, id in ipairs(list) do room[id] = existing[id] or 0 end
+    end
+  end
+  return room
+end
+
 -- Keep existing drivers on their PCs up to each PC's share. Only the
 -- surplus must leave and rejoin when somebody connects between races.
 local function assignments(list, want, slots)
-  local plan, room = {}, {}
+  local plan = {}
   if #list == 0 or want == 0 then return plan end
   if not set.share then
     local pc = singleHost(list)
     for i = 1, want do plan[i] = pc end
     return plan
   end
-  for j, pid in ipairs(list) do
-    room[pid] = math.floor(want / #list) + (j <= want % #list and 1 or 0)
-  end
+  local room = quotas(list, want, slots)
   for i = 1, want do
     local pc = slots[i] and slots[i].by
     if (room[pc] or 0) > 0 then
@@ -218,7 +292,11 @@ local function wanted(list)
 end
 
 function M.sync()
-  if not M.can or not host.idle() then return end
+  if not M.can then return end
+  if not host.idle() then
+    if set.auto then M.tellAdmins() end
+    return
+  end
   for name, b in pairs(asked) do
     if now() - b.at > M.JOIN_WITHIN then
       asked[name] = nil
@@ -228,7 +306,16 @@ function M.sync()
   -- Both drops and joins complete by callback. Never reuse a live name.
   local list = people()
   local want, occupied, drop = wanted(list), slots(), {}
-  local plan = assignments(list, want, occupied)
+  -- A move takes two callbacks. Recomputing weights after dropping a car
+  -- can immediately send it back to the PC that just gave it up.
+  local roster = table.concat(list, ',')
+  local plan
+  if transfer and transfer.roster == roster and transfer.want == want and next(moving) then
+    plan = transfer.plan
+  else
+    transfer = nil
+    plan = assignments(list, want, occupied)
+  end
   for pid, b in pairs(crew) do
     local i = b.slot
     local by = plan[i]
@@ -253,6 +340,10 @@ function M.sync()
   end
   checkCars = next(asked) ~= nil and checkCars
   for i in pairs(moving) do if i > want then moving[i] = nil end end
+  if #drop > 0 then
+    lastMove = now()
+    if set.auto then transfer = { roster = roster, want = want, plan = plan } end
+  end
   for _, pid in ipairs(drop) do
     local ok = pcall(MP.DropPlayer, pid, 'Changing the AI field')
     if not ok and crew[pid] then crew[pid].leaving = nil end
@@ -297,6 +388,7 @@ function M.joined(rec)
 end
 
 function M.left(pid)
+  samples[pid] = nil
   if not crew[pid] then return end
   crew[pid] = nil
   M.tellAdmins()
@@ -308,7 +400,7 @@ function M.wire()
   -- What they have to go by: a lap with its speed, a lap, or the checkpoints alone.
   local l = host.race.layout
   local lap = l and (l.pace and 'pace' or l.outline and 'line' or 'none') or nil
-  return { n = size(crew), road = set.road, lap = lap }
+  return { n = size(crew), road = set.road, lap = lap, auto = set.auto }
 end
 
 function M.snapshot()
@@ -317,7 +409,17 @@ function M.snapshot()
     list[#list + 1] = { pid = pid, name = b.name, skill = math.floor(b.skill * 100 + 0.5), by = MP.GetPlayerName(b.by) }
   end
   table.sort(list, function (a, b) return a.pid < b.pid end)
-  return { can = M.can, count = set.count, fill = set.fill, low = set.low, high = set.high, nerve = set.nerve,
+  local hosts = {}
+  if set.auto then
+    for _, id in ipairs(people()) do
+      local t = current(id)
+      if t then
+        hosts[#hosts + 1] = { name = MP.GetPlayerName(id), fps = t.fps, pace = t.pace,
+          p99 = t.p99, active = t.active, bots = t.bots, ping = t.ping, gpu = t.gpu }
+      end
+    end
+  end
+  return { can = M.can, auto = set.auto, hosts = hosts, count = set.count, fill = set.fill, low = set.low, high = set.high, nerve = set.nerve,
     cars = set.cars, car = set.spec and (set.label or set.spec.model) or nil, road = set.road, share = set.share,
     names = set.names, max = M.MAX, drivers = list, coming = size(asked), problem = M.problem }
 end
@@ -332,7 +434,10 @@ end
 -- Apply, from the panel or the console.
 function M.apply(pid, data)
   if not M.can then return false, 'AI drivers need a PhoenixMP server.' end
+  local auto = set.auto
+  transfer = nil
   take(data)
+  if auto ~= set.auto then samples, lastMove = {}, -math.huge end
   owner, M.problem = pid, nil
   save()
   checkCars = checkCars or data.spec ~= nil or data.cars ~= nil
@@ -383,6 +488,7 @@ function M.init(h)
   host, race = h, h.race
   function RM_onBotsSet(pid, raw) M.set(pid, raw) end
   function RM_onBotsRequest(pid) M.request(pid) end
+  function RM_onBotLoad(pid, raw) M.performance(pid, raw) end
   function RM_onBotFailed(pid, raw) M.failed(pid, raw) end
   function RM_BotsTick() M.sync() end
 end

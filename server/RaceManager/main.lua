@@ -9246,6 +9246,7 @@ function onInit()
   -- AI drivers (bots.lua). RM_BotsTick is its timer.
   MP.RegisterEvent('RM_BotsSet',          'RM_onBotsSet')
   MP.RegisterEvent('RM_BotsRequest',      'RM_onBotsRequest')
+  MP.RegisterEvent('RM_BotLoad',          'RM_onBotLoad')
   MP.RegisterEvent('RM_BotFailed',        'RM_onBotFailed')
   MP.RegisterEvent('RM_BotsTick',         'RM_BotsTick')
   -- Saved overlay looks (looks.lua).

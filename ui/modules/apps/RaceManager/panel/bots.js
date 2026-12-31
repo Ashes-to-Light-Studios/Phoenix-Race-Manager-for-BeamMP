@@ -13,7 +13,7 @@
 
       function aiCopy(a) {
         return { count: a.count, fill: !!a.fill, low: a.low, high: a.high, nerve: a.nerve,
-                 cars: a.cars === 'garage' ? 'garage' : 'mine', road: a.road, share: !!a.share,
+                 cars: a.cars === 'garage' ? 'garage' : 'mine', road: a.road, share: !!a.share, auto: !!a.auto,
                  names: toArray(a.names).join('\n') };
       }
       $scope.aiChanged = function () {
@@ -23,6 +23,7 @@
         $scope.$evalAsync(function () {
           if (!data || !data.can) { $scope.ai = null; return; }
           data.drivers = toArray(data.drivers);
+          data.hosts = toArray(data.hosts);
           var keep = $scope.aiChanged();
           $scope.ai = data;
           if (keep) { return; }
@@ -43,7 +44,7 @@
         var d = { count: aiNumber(e.count, 0, a.max, a.count), fill: e.fill,
                   low: aiNumber(e.low, 0, 100, a.low), high: aiNumber(e.high, 0, 100, a.high),
                   nerve: aiNumber(e.nerve, 0, 100, a.nerve), road: aiNumber(e.road, 5, 40, a.road),
-                  share: e.share, names: names };
+                  share: e.share, auto: e.auto, names: names };
         // No car chosen yet: Apply takes this admin's too, or nobody would come.
         if (e.cars === 'mine' && !a.car && d.count > 0) { mine = true; }
         if (mine) { d.cars = 'mine'; }

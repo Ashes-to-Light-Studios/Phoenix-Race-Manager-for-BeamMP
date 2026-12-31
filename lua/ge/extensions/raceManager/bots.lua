@@ -10,6 +10,8 @@
 -- the same reports, so the server cannot tell the two apart and need not.
 
 local Line = require('raceManager/racingline')
+local memory = require('raceManager/experience')
+local serial = 0
 
 local D = {}
 local host
@@ -142,18 +144,43 @@ local function use(b, name, l)
   if not flat then return end
   b.line, b.part, b.flat, b.at = name, l and l.part or nil, flat, nil
   b.told = nil
-  local text = '{' .. table.concat(flat, ',') .. '}'
+  local text = not l and lines.text or '{' .. table.concat(flat, ',') .. '}'
   local loop = closed() and 'true' or 'false'
   local pace
   if l then pace = l.pace else pace = lines.pace end
   if b.driving and b.lap0 ~= host.pace() then order(b, 'forget()') end
   b.lap0 = host.pace()
-  pace = pace and '{' .. table.concat(pace, ',') .. '}' or 'nil'
+  pace = not l and lines.speeds or (pace and '{' .. table.concat(pace, ',') .. '}' or 'nil')
+  local restore
+  if not l then
+    if not lines.key then
+      lines.text, lines.speeds = text, pace
+      local map = getCurrentLevelIdentifier and getCurrentLevelIdentifier() or ''
+      lines.key = memory.course(map, host.track().name or '', closed(), text, pace)
+    end
+    local key = memory.key(lines.key, b.name, b.car)
+    if key ~= b.key or not b.driving then
+      serial = serial + 1
+      b.key, b.token = key, serial
+      restore = memory.read(key)
+      if not restore and b.driving then restore = 'nil' end
+    end
+  end
   if b.driving then
-    order(b, 'reline(' .. text .. ',' .. loop .. ',' .. pace .. ')')
+    order(b, 'reline(' .. text .. ',' .. loop .. ',' .. pace .. ',' .. tostring(l ~= nil) .. ')')
   else
     b.driving = true
     order(b, string.format('follow(%s,{closed=%s,go=false,skill=%.3f,nerve=%.3f,seed=%d,pace=%s})', text, loop, b.skill, b.nerve, b.pid, pace))
+  end
+  if restore then order(b, 'remember(' .. restore .. ')') end
+end
+
+function D.botLearned(vid, token, values)
+  for _, b in pairs(bots) do
+    if b.vid == vid and b.token == token then
+      if not memory.save(b.key, values) then warn('could not save driving experience') end
+      return
+    end
   end
 end
 
@@ -294,6 +321,9 @@ end
 local function lapDone(b)
   local t = clock - b.lapStart
   if b.timing and t < LAP_AGAIN then return end
+  if b.token and b.driving and not (state.caution or state.pacing or b.inLane) then
+    order(b, string.format('report(%d)', b.token))
+  end
   send(b, 'RM_Lap', { lapTime = t })
   b.lap, b.lapStart, b.timing = b.lap + 1, clock, true
 end
@@ -664,13 +694,18 @@ function D.botsApply(t, withMine)
   host.server('RM_BotsSet', host.encode(t))
 end
 
-local nextSpawn = 0
+local nextSpawn, reportAt = 0, 0
 function D.botsUpdate(dt)
   clock = clock + dt
   local now = rawget(_G, 'PhoenixMPBots')
   if now ~= link then
     link, bots, phase = now, {}, 'waiting'
     if link then link.on(event) end
+  end
+  if link and link.performance and state.bots and state.bots.auto and clock >= reportAt then
+    reportAt = clock + 2
+    local sample = link.performance()
+    if sample then host.server('RM_BotLoad', host.encode(sample)) end
   end
   if not link or next(bots) == nil then return end
   for pid, b in pairs(bots) do
