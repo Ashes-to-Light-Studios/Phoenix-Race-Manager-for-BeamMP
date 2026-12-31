@@ -103,9 +103,10 @@
       $scope.raceUnderWay = function () {
         return $scope.phase === 'countdown' || $scope.phase === 'racing';
       };
-      // Minimal mode: no admin and a live session; only the leaderboard is left.
+      // Minimal mode: only the leaderboard is left. A driver's for the whole of a
+      // live session, an admin's while they race in it (raceview.js).
       $scope.minimalMode = function () {
-        return !$scope.isAdmin && $scope.sessionLive();
+        return $scope.isAdmin ? $scope.raceView() : $scope.sessionLive();
       };
       // A RACE OR QUALIFYING SESSION THE FIELD IS IN, from the grid to the flag.
       // Unlike sessionLive() this counts the grid: a called field is in the
@@ -123,10 +124,11 @@
         return $scope.derbyActive() && !$scope.raceSessionLive();
       };
       // Which board fills the leaderboard area: a DRIVER's follows the session (a
-      // formed derby), an ADMIN's the mode they are in. `drivers` still holds the
-      // last race during a derby.
+      // formed derby), an ADMIN's the mode they are in, except in the race view.
+      // `drivers` still holds the last race during a derby.
+      $scope.boardByMode = function () { return $scope.isAdmin && !$scope.raceView(); };
       $scope.derbyBoardOnly = function () {
-        return $scope.isAdmin ? $scope.isMode('derby') : $scope.derbyOnBoard();
+        return $scope.boardByMode() ? $scope.isMode('derby') : $scope.derbyOnBoard();
       };
 
       // Qualifying view for the whole quali session, and in waiting while its

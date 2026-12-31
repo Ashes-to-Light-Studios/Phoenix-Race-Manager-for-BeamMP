@@ -1,7 +1,7 @@
 <!-- Phoenix Race Manager: THE LOBBY. Draws what lobby.lua sends and decides nothing. -->
 <template>
   <div class="prm-lobby">
-    <section class="prm-lobby-box" :class="{ wide: cars.length && groups.length }">
+    <section class="prm-lobby-box" :class="{ wide: setup || (cars.length && groups.length), tall: setup }">
       <header class="prm-lobby-head">
         <div>
           <div class="prm-lobby-brand">Phoenix Race Manager</div>
@@ -13,7 +13,13 @@
         </div>
       </header>
 
-      <div class="prm-lobby-cols">
+      <div v-if="doc.setup" class="prm-lobby-tabs">
+        <BngButton :accent="setup ? 'secondary' : 'main'" @click="tab = 'home'">Lobby</BngButton>
+        <BngButton :accent="setup ? 'main' : 'secondary'" @click="tab = 'setup'">Race setup</BngButton>
+      </div>
+
+      <Setup v-if="setup" ref="setupPage" />
+      <div v-else class="prm-lobby-cols">
         <div class="prm-lobby-col">
           <div v-if="doc.result" class="prm-lobby-tabs">
             <BngButton :accent="results ? 'main' : 'secondary'" @click="results = true">{{ doc.result.title }}</BngButton>
@@ -102,6 +108,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from "vue"
 import { useBridge } from "@/bridge"
 import { BngButton } from "@/common/components/base"
+import Setup from "./Setup.vue"
 
 const { api, events } = useBridge()
 
@@ -120,6 +127,11 @@ const groups = computed(() =>
     { title: "Derby settings", rows: list(doc.value.derby) },
   ].filter(g => g.rows.length),
 )
+
+// An admin's Race setup. Logged out, the page goes back by itself.
+const tab = ref("home")
+const setup = computed(() => !!doc.value.setup && tab.value === "setup")
+const setupPage = ref(null)
 
 // The results or the players. New results turn to themselves, once.
 const results = ref(false)
@@ -163,6 +175,8 @@ let askTimer = null
 
 function start(b) {
   clearTimeout(askTimer)
+  // A number typed a moment ago is for this race.
+  if (setupPage.value) setupPage.value.flush()
   if (b.ask && asking.value !== b.id) {
     asking.value = b.id
     askTimer = setTimeout(() => (asking.value = ""), 5000)
@@ -178,7 +192,7 @@ function onLobby(data) {
   doc.value = data || {}
 }
 
-// Why a car did not come.
+// Why a car did not come, or a rule did not change.
 function onMsg(data) {
   if (data && data.msg) say(String(data.msg), false)
 }
@@ -186,6 +200,7 @@ function onMsg(data) {
 onMounted(() => {
   events.on("RaceManagerLobby", onLobby)
   events.on("RaceManagerEditorMsg", onMsg)
+  events.on("RaceManagerLobbyNote", onMsg)
   call("lobbyReady")
 })
 
@@ -194,6 +209,7 @@ onUnmounted(() => {
   clearTimeout(askTimer)
   events.off("RaceManagerLobby", onLobby)
   events.off("RaceManagerEditorMsg", onMsg)
+  events.off("RaceManagerLobbyNote", onMsg)
   call("lobbyGone")
 })
 </script>
@@ -226,6 +242,11 @@ onUnmounted(() => {
 }
 .prm-lobby-box.wide {
   width: 72rem;
+}
+/* One height for every page of Race setup, or the box jumps with each. */
+.prm-lobby-box.tall {
+  height: 90vh;
+  max-height: 90vh;
 }
 .prm-lobby-head {
   display: flex;

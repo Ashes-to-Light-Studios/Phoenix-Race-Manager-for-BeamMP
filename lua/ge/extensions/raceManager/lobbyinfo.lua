@@ -184,8 +184,12 @@ function I.raceResult(data)
           down > 0 and '+' .. count(down, 'lap') or lap(d.finishTime))
       elseif OUT[d.status] then
         -- "DNF - Disconnected": the first half is the value beside it.
-        rows[#rows + 1] = row(d, isMe(data, d), nil, OUT[d.status],
-          type(d.outReason) == 'string' and (d.outReason:gsub('^.- %- ', '')) or nil)
+        local note = type(d.outReason) == 'string' and (d.outReason:gsub('^.- %- ', '')) or nil
+        -- The place held when it stopped, as the results file has it.
+        if d.status == 'dnf' and num(d.heldPos) > 0 then
+          note = (note and note .. ' ' or '') .. string.format('(was P%d)', num(d.heldPos))
+        end
+        rows[#rows + 1] = row(d, isMe(data, d), nil, OUT[d.status], note)
       end
       if data.bestLapPid ~= nil and tonumber(d.id) == tonumber(data.bestLapPid)
           and tonumber(data.bestLapTime) then

@@ -6106,6 +6106,7 @@ derby.init({
   -- The broadcast feed (feed.lua): each state and countdown. Through M, the same way.
   feedDerby = function (d) if M.feedDerby then M.feedDerby(d) end end,
   onDerby = function (d) M.lobbyDerby(d) end,
+  onArenas = function (d) M.lobbyArenas(d) end,
   feedDerbyCountdown = function (n) if M.feedDerbyCountdown then M.feedDerbyCountdown(n) end end,
   -- ownVehicle() for anything that moves, freezes, measures or places;
   -- playerVehicle() only for questions about the camera.
@@ -6454,11 +6455,19 @@ do
     isAdmin = function () return session.isAdmin == true end,
     -- The panel's own commands, by name (lobby.lua's list, never the page's).
     command = function (name) M[name]() end,
+    say = function (text) hudMessage('lobby', text, 5) end,
+    send = function (event, t)
+      if inMultiplayer() then TriggerServerEvent(event, type(t) == 'table' and jsonEncode(t) or t) end
+    end,
+    loadTrack = function (name) M.loadLayout(name) end,
+    loadArena = function (name) M.derbyLoadLayout(name) end,
   })
   for _, name in ipairs({
     'lobbyOffer', 'lobbyUpdate', 'lobbyState', 'lobbyReset',
-    'lobbyReady', 'lobbyGone', 'lobbyClose', 'lobbyShow', 'lobbyStatus',
+    'lobbyReady', 'lobbyGone', 'lobbyClose', 'lobbyShow', 'lobbyToggle', 'lobbyStatus',
     'lobbyGarage', 'lobbyDerby', 'lobbyJoin', 'lobbyTake', 'lobbyStart',
+    'lobbySetup', 'lobbyRule', 'lobbySaved', 'lobbyTrack', 'lobbyArena',
+    'lobbySheet', 'lobbyLayouts', 'lobbyArenas',
   }) do
     M[name] = lobby[name]
   end
@@ -8041,6 +8050,7 @@ local function onLayoutList(rawData)
   guihooks.trigger('RaceManagerLayouts', data)
   -- Race control's track picker (feed.lua).
   if M.feedLayouts then M.feedLayouts(data) end
+  M.lobbyLayouts(data)
 end
 
 -- Cup standings and rules: a pure relay, the server decides everything.
@@ -8492,6 +8502,7 @@ local DISPATCH = {
   RM_Update          = onServerUpdate,
   RM_Countdown       = onServerCountdown,
   RM_Layouts         = onLayoutList,
+  RM_RuleSheet       = M.lobbySheet,
   RM_ApplyLayout     = onApplyLayout,
   RM_SaveHeld        = onSaveHeld,
   -- Full copies of saved layouts, for an export to a file.

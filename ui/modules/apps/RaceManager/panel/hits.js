@@ -50,6 +50,7 @@
           list.forEach(function (r) { r.why = toArray(r.why); });
           $scope.incidents = { on: data.on === true, count: data.count || 0, incidents: data.incidents || 0, list: list };
           incidentRows();
+          raceNewsSeen();
         });
       });
       $scope.incidentsShown = function () {

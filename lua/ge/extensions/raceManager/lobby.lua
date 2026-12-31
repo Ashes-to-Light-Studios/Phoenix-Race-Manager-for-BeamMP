@@ -1,9 +1,10 @@
 -- PhoenixRM: THE LOBBY, client side. A full-screen page over the map with everyone on
 -- the server, the rules, the last results, the garage's cars, Join, and an admin's
--- start buttons. It opens once per join, and again when an event is over. The page is
+-- start buttons. It opens once per join, again when an event is over, and by a button
+-- or a key (settings/inputmaps/keyboard_phoenixRM.json). The page is
 -- ui/ui-vue/mods/PhoenixRM: its index.js registers it with the game's UI router
 -- (BeamNG 0.39), and this opens it and builds all it shows (the wording of the rules
--- and results is lobbyinfo.lua).
+-- and results is lobbyinfo.lua, an admin's Race setup lobbysetup.lua).
 --
 -- A PAGE THAT DOES NOT COME COSTS NOTHING. It arrives in a mod mounted during the
 -- join, so it may be late, refused or not known to an older game. Each of those
@@ -13,6 +14,7 @@
 -- them, so it closes itself the moment this driver is called to a grid.
 
 local info = require('raceManager/lobbyinfo')
+local setup = require('raceManager/lobbysetup')
 
 local D = {}
 
@@ -256,11 +258,15 @@ function D.lobbyDoc(data)
     you = text, join = join ~= nil or nil, canTake = not host.inSession() or nil,
     rules = info.raceRules(data), derby = info.derbyRules(type(st.arena) == 'table' and st.arena or {}),
     result = st.result, news = st.news or nil, start = startOf(data),
+    setup = host.isAdmin() or nil,
   }
 end
 
 local function push()
   st.derby, st.admin = host.derbyOn(), host.isAdmin()
+  local data, arena = type(st.data) == 'table' and st.data or {}, type(st.arena) == 'table' and st.arena or {}
+  setup.now(data.layoutName, arena.arena, st.derby or (data.phase ~= 'waiting' and data.phase ~= 'finished'),
+    UNDERWAY[data.phase] == true, type(data.loop) == 'table' and data.loop.name or nil)
   guihooks.trigger('RaceManagerLobby', D.lobbyDoc(st.data))
 end
 
@@ -382,6 +388,7 @@ end
 
 function D.lobbyGone()
   if st.stage == 'open' then st.stage, st.news = nil, false end
+  setup.close()
   welcome()
 end
 
@@ -399,8 +406,32 @@ function D.lobbyTake(index)
   if not host.inSession() then host.takeCar(index) end
 end
 
+-- Race setup (lobbysetup.lua): the page's own calls, and the server's lists for it.
+function D.lobbySetup(on) if on then setup.open() else setup.close() end end
+D.lobbyRule, D.lobbySaved = setup.rule, setup.saved
+D.lobbyTrack, D.lobbyArena = setup.track, setup.arena
+D.lobbyLayouts, D.lobbyArenas = setup.layouts, setup.derbies
+
+function D.lobbySheet(raw)
+  local ok, data = pcall(jsonDecode, raw)
+  if ok and type(data) == 'table' then setup.sheet(data) end
+end
+
 -- Leaving a server: the next join gets its own.
-function D.lobbyReset() fresh() end
+function D.lobbyReset()
+  fresh()
+  setup.reset()
+end
+
+-- The Lobby button and the key. Not over a session this driver is in, where it would
+-- cover the road, and not over a menu.
+function D.lobbyToggle()
+  if st.stage == 'open' or st.stage == 'opening' then return D.lobbyClose() end
+  if not router() or not registered() then return host.say('This game has no lobby page.') end
+  if where() ~= HOME then return end
+  if host.inSession() then return host.say('The lobby opens once you are out of this session.') end
+  open()
+end
 
 -- Console: raceManager.lobbyShow() opens it at any time, and
 -- dump(raceManager.lobbyStatus()) says why it did not open by itself.
@@ -411,6 +442,9 @@ function D.lobbyStatus()
     route = where(), why = st.why }
 end
 
-function D.init(h) host = h end
+function D.init(h)
+  host = h
+  setup.init(h)
+end
 
 return D

@@ -7,6 +7,8 @@
        panel being closed: the underline marks it. Stacking is by CSS `order` (see
        "Stacking" in the stylesheet), not by where things sit here. -->
   <div class="rm-menubar" ng-if="!minimalMode() && !broadcastMode()">
+    <button class="rm-btn rm-btn-mini" ng-click="openLobby()"
+            title="The lobby: who is here, the rules, the last results and the garage. F3 opens it too, unless you changed the key.">Lobby</button>
     <button class="rm-btn rm-btn-mini" ng-if="isAdmin"
             ng-class="{'rm-admin-tab-active': menuIsTab('race'), 'rm-menu-mode': isMode('race')}"
             ng-click="menuTab('race')"

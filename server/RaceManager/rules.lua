@@ -168,9 +168,8 @@ end
 -- ---------------------------------------------------------------------------
 -- What main.lua asks
 -- ---------------------------------------------------------------------------
--- From broadcastState: write the live rules if one has moved.
-function M.sync()
-  if not loaded then return end
+-- The live rules written, if one has moved.
+local function keep()
   for i = 1, #SPEC do
     local k = SPEC[i][1]
     if live(k) ~= written[k] then
@@ -180,6 +179,39 @@ function M.sync()
       return
     end
   end
+end
+
+-- THE LOBBY'S RACE SETUP PAGE. pid -> true while an admin has it open: they get every
+-- rule once, then each one that moves, whoever moved it. `sent` is what they all have.
+local watching, sent, sentSets = {}, {}, nil
+
+local function tell(pid, t) MP.TriggerClientEvent(pid, 'RM_RuleSheet', Util.JsonEncode(t)) end
+
+local function sheetSync()
+  if next(watching) == nil then return end
+  local moved
+  for i = 1, #SPEC do
+    local k = SPEC[i][1]
+    -- race[k], not live(): a grid set by hand is worth showing.
+    if race[k] ~= sent[k] then
+      moved = moved or {}
+      moved[k], sent[k] = race[k], race[k]
+    end
+  end
+  local names = wireCache ~= sentSets and wireCache or nil
+  if not moved and not names then return end
+  sentSets = wireCache
+  for pid in pairs(watching) do
+    -- Logged out or gone: no more of it.
+    if host.isAdmin(pid) then tell(pid, { v = moved, sets = names }) else watching[pid] = nil end
+  end
+end
+
+-- From broadcastState.
+function M.sync()
+  if not loaded then return end
+  keep()
+  sheetSync()
 end
 
 -- For RM_Update: admins' targeted sends, and the first broadcast after a
@@ -206,6 +238,8 @@ function M.cleanName(v)
 end
 
 local function notice(pid, msg)
+  -- On the setup page they pressed it on, which covers the panel's notices.
+  if watching[pid] then return tell(pid, { msg = msg }) end
   MP.TriggerClientEvent(pid, 'RM_Notice', Util.JsonEncode({ kind = 'session', msg = 'Rulesets', sub = msg }))
 end
 
@@ -305,6 +339,65 @@ end
 
 local OPS = {}
 
+-- Every rule as the setup page needs it, in the console's groups and words.
+local function catalog()
+  local ok, console = pcall(require, 'console')
+  local out = {}
+  for _, g in ipairs(ok and type(console) == 'table' and console.GROUPS or {}) do
+    for _, e in ipairs(console.SETTINGS[g[1]]) do
+      local s = find(e[2])
+      -- Crash damage is PhoenixMP's own (race.crashSync).
+      if s and (s[1] ~= 'crashDamage' or type(MP.SetCarDamage) == 'function') then
+        local d = { key = s[1], group = g[1], name = e[1], what = e[3], unit = e[4],
+          anytime = ANYTIME[s[1]] }
+        if type(s[2]) == 'table' then
+          d.of = {}
+          for k in pairs(s[2]) do d.of[#d.of + 1] = k end
+          table.sort(d.of)
+        elseif s[2] ~= 'bool' then
+          d.lo, d.hi, d.step = bound(s[3]), bound(s[4]), s[2] == 'half' and 0.5 or 1
+        end
+        out[#out + 1] = d
+      end
+    end
+  end
+  return out
+end
+
+function OPS.sheet(pid)
+  sheetSync()   -- anyone already watching, before `sent` is set for all
+  local v = {}
+  for _, s in ipairs(SPEC) do v[s[1]], sent[s[1]] = race[s[1]], race[s[1]] end
+  if not wireCache then rebuildWire() end
+  watching[pid], sentSets = true, wireCache
+  tell(pid, { defs = catalog(), v = v, sets = wireCache })
+end
+
+function OPS.close(pid) watching[pid] = nil end
+
+-- { set = { { key, value }, ... } }, in order, up to the first the server refuses. A
+-- pair because a race to the clock needs its time first.
+function OPS.set(pid, _, d)
+  local list = type(d.set) == 'table' and d.set or {}
+  for i = 1, math.min(#list, 4) do
+    local key, v = type(list[i]) == 'table' and list[i][1], type(list[i]) == 'table' and list[i][2]
+    if type(key) ~= 'string' or v == nil or type(v) == 'table' or not find(key) then return end
+    local was = race[key]
+    local ok, note = M.setOne(key, v)
+    if ok and race[key] ~= was then
+      print('[PhoenixRM] ' .. key .. ' set to ' .. tostring(race[key]) .. ' by ' .. who(pid))
+    end
+    if not ok or note ~= '' then
+      -- With the value it still has: the page is showing the one it asked for.
+      tell(pid, { msg = note, v = { [key] = race[key] } })
+    end
+    if not ok then return end
+  end
+end
+
+-- What touches no file, so a broken rules.json does not stop it.
+local FREE = { defaults = true, sheet = true, close = true, set = true }
+
 -- Either tier: overwriting a set is undone by saving it again.
 function OPS.save(pid, name)
   if not name then return notice(pid, 'A ruleset name is 1 to ' .. M.MAX_NAME .. ' characters.') end
@@ -356,9 +449,8 @@ function M.handle(pid, raw)
   if not ok or type(d) ~= 'table' then return end
   local op = OPS[d.op]
   if not op then return end
-  -- The defaults need no file; everything else would write over a broken one.
-  if M.broken and d.op ~= 'defaults' then return notice(pid, M.broken) end
-  op(pid, M.cleanName(d.name))
+  if M.broken and not FREE[d.op] then return notice(pid, M.broken) end
+  op(pid, M.cleanName(d.name), d)
 end
 
 -- ---------------------------------------------------------------------------
@@ -445,6 +537,7 @@ function M.init(h)
   SPEC = require('settings').RULES
   M.SPEC = SPEC
   loaded, dirty = false, false
+  watching, sent, sentSets = {}, {}, nil
   sets, written, active, atDefaults, wireCache = {}, {}, nil, false, nil
   function RM_onRules(pid, raw) M.handle(pid, raw) end
 end

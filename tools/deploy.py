@@ -48,6 +48,7 @@ CLIENT_TREES = [
     'ui/modules/apps/RaceManagerTires',
     'ui/ui-vue/mods/PhoenixRM',
     'locales/translations',
+    'settings/inputmaps',
 ]
 
 

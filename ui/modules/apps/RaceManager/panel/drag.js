@@ -145,7 +145,7 @@
       // built between passes must not cover the race table.
       $scope.dragBoardOnly = function () {
         if ($scope.derbyBoardOnly()) { return false; }
-        return $scope.isAdmin ? $scope.isMode('drag')
+        return $scope.boardByMode() ? $scope.isMode('drag')
           : ($scope.dragLive() && !$scope.raceSessionLive());
       };
       // MY OWN ROW, marked by the Lua module before the board got here -- the
