@@ -2123,6 +2123,7 @@ crossed, so it is not left stuck, and the skip costs a **warning**, then the
 | Rate | `tireWearRate` | `100` | 10-1000 %: how fast tires wear, 200 twice as fast |
 | Worn grip | `tireWearGrip` | `85` | 50-99 %: the grip a worn-out tire keeps |
 | Flat when worn out | `tireWearFlat` | `false` | `true`: a tire worn to 0% goes flat (see [Tire wear](#tire-wear)) |
+| Crash damage | `crashDamage` | `"auto"` | `"auto"`, `"smooth"` or `"matching"`: how alike a wreck looks on every PC, on a PhoenixMP server only (see [Crash damage](#crash-damage)) |
 | Tire warm-up | `tireWarmup` | `false` | `true`: tires start cold and grip less until warm (see [Tire warm-up](#tire-warm-up)) |
 | Rate | `tireWarmupRate` | `100` | 25-400 %: how much heat sliding makes, 200 twice as much |
 | Cold grip | `tireColdGrip` | `90` | 50-99 %: the grip of a stone-cold tire |
