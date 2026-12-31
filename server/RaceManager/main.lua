@@ -1154,7 +1154,6 @@ end
 -- In the field now, for the derby and drag: a connection with no record yet
 -- (their join handlers run before ours) is in if it has a car.
 race.inField = function (id)
-  if race.isBot(id) then return false end   -- they race, and that is all they do
   local rec = players[id]
   if rec then return isEntrant(rec) end
   return not race.optIn and race.hasCar(id)

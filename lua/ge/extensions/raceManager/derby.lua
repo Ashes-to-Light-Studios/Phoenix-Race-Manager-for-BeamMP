@@ -143,7 +143,10 @@ local function derbyPointInPolygon(px, py, poly)
   return inside
 end
 
--- Read through the host at the call: at load the host does not exist.
+-- The same arena and grace periods apply to every car this PC drives.
+D.inside = derbyPointInPolygon
+D.stopSpeed, D.startGrace, D.stopGrace = DERBY_STOP_SPEED, DERBY_START_GRACE, DERBY_STOP_GRACE
+
 local function derbyLocalServerId() return host.localServerId() end
 
 D.derbyUpdate = function (dt)
@@ -825,6 +828,10 @@ D.onDerbyUpdate = function (rawData)
   if not ok or type(data) ~= 'table' then return end
   if not host.fromCurrentServer(data) then return end
 
+  D.derbyState.alive = {}
+  for _, p in ipairs(data.players or {}) do
+    if p.status == 'alive' and tonumber(p.id) then D.derbyState.alive[tonumber(p.id)] = true end
+  end
   local newPhase = data.derbyPhase or 'idle'
   local wasRunning = D.derbyState.phase == 'running'
   -- Decided, running out the cool-down (see the stand-down below).

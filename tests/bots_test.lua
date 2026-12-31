@@ -158,6 +158,7 @@ end
 package.path = 'lua/ge/extensions/?.lua;' .. package.path
 local Bots = require('raceManager/bots')
 local state, heard = {}, nil
+local slips = {}
 local reports = {}      -- [event] = count
 local HANDLER = { RM_Lap = 'RM_onLap', RM_Progress = 'RM_onProgress', RM_PitStop = 'RM_onPitStop', RM_JokerLap = 'RM_onJokerLap',
   RM_VehicleReset = 'RM_onVehicleReset', RM_GhostStart = 'RM_onGhostStart', RM_GhostEnd = 'RM_onGhostEnd',
@@ -170,6 +171,7 @@ PhoenixMPBots = {
   describe = function () return { model = 'covet' } end,
   send = function (pid, name, data)
     reports[name] = (reports[name] or 0) + 1
+    if name == 'RM_DragResult' then slips[pid] = json(data) end
     if not runBy[pid] then return end
     assert(_G[HANDLER[name]], 'a report nobody hears: ' .. name)(pid, data)
   end,
@@ -182,8 +184,12 @@ PhoenixMPBots = {
     return c.id
   end,
 }
+local derby, drag = require('raceManager/derby'), require('raceManager/drag')
+HANDLER.RM_DragStaged, HANDLER.RM_DragResult = 'RM_onDragStaged', 'RM_onDragResult'
+HANDLER.RM_DerbyDemolished, HANDLER.RM_DerbyDisqualified = 'RM_onDerbyDemolished', 'RM_onDerbyDisqualified'
 local ghosts = {}
 Bots.init({
+  derby = derby, drag = drag, vehicleFor = function (pid) return cars[pid] or me end,
   track = function () return track end, gateDims = function (g) return g.width or 14, 10, 2 end,
   metersTo = function (g, p) return math.abs((p.x - g.x) * g.hx + (p.y - g.y) * g.hy) end,
   nearestAt = function (i) return track.route[i] end,
@@ -212,6 +218,13 @@ local function deliver()
     if e.event == 'RM_Update' and (e.target == -1 or e.target == 0) then
       state = e.payload
       Bots.botsState(state)
+    elseif e.event == 'RM_DerbyUpdate' then
+      local a, t = derby.derbyState, e.payload
+      a.phase, a.starts, a.alive = t.derbyPhase, t.startPositions, {}
+      a.demoLimit, a.oobLimit, a.boundary = t.demoLimit, t.oobLimit, t.boundary
+      for _, r in ipairs(t.players) do a.alive[r.id] = r.status == 'alive' or nil end
+    elseif e.event == 'RM_DragUpdate' then
+      drag.dragState.phase = e.payload.dragPhase
     elseif runBy[e.target] == 0 and heard then
       heard(e.target, e.event, e.payload)
     end
@@ -449,7 +462,69 @@ check(S.last('RM_Bots', 0).problem ~= nil and #crew() == 3, 'a car that cannot b
 spawnRefused = nil
 
 -- ---------------------------------------------------------------------------
--- 5. A server that is not PhoenixMP
+-- 5. The admin watches two cars from this PC, with the ready check on.
+-- ---------------------------------------------------------------------------
+RM_onBotsSet(0, '{"count":2,"fill":false}')
+run(5)
+RM_onSetSpectating(0, '{"spectating":true}')
+RM_onSetReadyCheck(0, '{"on":true}')
+local a, b = cars[crew()[1]], cars[crew()[2]]
+RM_onDerbyAddStart(0, encode(gate(-20, 0, 1, 0)))
+RM_onDerbyAddStart(0, encode(gate(20, 0, -1, 0)))
+RM_onDerbySetConfig(0, '{"mode":"dm","lives":2,"demoLimit":3}')
+RM_onDerbyFormUp(0)
+run(3)
+check(a.x == -20 and b.x == 20, 'both derby drivers take their slots and wait')
+RM_onDerbyStart(0)
+for i = 1, 3 do RM_DerbyCountdownTick() end
+run(2)
+check(a.x > -19 and b.x < 19, 'they head for one another after GO')
+local resets = a.resets
+a.jammed = true
+run(25, function () return a.resets > resets end)
+check(a.resets > resets and a.x == -20, 'stopped driver spends a life and returns')
+run(25, function () return (reports.RM_DerbyDemolished or 0) >= 2 end)
+check(reports.RM_DerbyDemolished == 2, 'stopped again, eliminated')
+a.jammed = nil
+RM_onDerbyEnd(0)
+run(2)
+for _, corner in ipairs({ {-35,-35}, {35,-35}, {35,35}, {-35,35} }) do
+  RM_onDerbyAddMarker(0, encode(gate(corner[1], corner[2], 1, 0)))
+end
+RM_onDerbyFormUp(0)
+run(3)
+RM_onDerbyStart(0)
+for i = 1, 3 do RM_DerbyCountdownTick() end
+a.x, a.jammed = -80, true
+run(7)
+check(reports.RM_DerbyDisqualified == 1, 'leaving the arena is reported once')
+check(a.input.parkingbrake == 0 and a.input.throttle == 0, 'eliminated wreck rolls freely')
+a.jammed = nil
+RM_onDerbyEnd(0)
+run(2)
+for _, mode in ipairs({ 'hold', 'rollup' }) do
+  RM_onDragClear(0)
+  RM_onDragSetConfig(0, encode({ lanes = 2, stageMode = mode, tree = 'pro' }))
+  RM_onDragBuild(0)
+  RM_onDragStage(0)
+  run(9)
+  check(drag.dragState.phase == 'staging', mode .. ' pass staged')
+  if mode == 'rollup' then check((reports.RM_DragStaged or 0) >= 4, 'both drivers cross both beams') end
+  reports.RM_DragResult, slips = 0, {}
+  RM_onDragRun(0)
+  run(0.25)
+  check(a.input.throttle == 0 and b.input.throttle == 0, 'no early launch')
+  run(15)
+  for _, pid in ipairs(crew()) do
+    local slip = slips[pid] or {}
+    check(slip.rt and slip.rt > 0 and slip.et and slip.et > 0 and slip.speed > 0 and not slip.foul,
+      mode .. ' measured reaction, elapsed time and speed for ' .. pid)
+  end
+  check(reports.RM_DragResult == 2 and drag.dragState.phase == 'result', mode .. ' both cars cross and settle the pass')
+end
+
+-- ---------------------------------------------------------------------------
+-- 6. A server that is not PhoenixMP
 -- ---------------------------------------------------------------------------
 PhoenixMPBots = nil
 Bots.botsUpdate(0.02)

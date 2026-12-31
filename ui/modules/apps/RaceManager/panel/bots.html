@@ -4,9 +4,10 @@
     <div class="rm-cup-hint" ng-if="bots && !ai">Asking the server…</div>
     <div ng-if="bots && ai && aiUi.edit">
       <div class="rm-setting-warn" ng-if="ai.problem">{{ ai.problem }}</div>
+      <div class="rm-cup-hint">Add AI before Derby Form Up or building the drag ladder. They ready themselves. Only circuit racing uses the recorded lap.</div>
       <div class="rm-cup-hint" ng-if="bots.lap === 'pace'">They drive this track's recorded lap, at the speed it was driven. Skill is how much of that speed they manage.</div>
       <div class="rm-setting-warn" ng-if="bots.lap === 'line'">This track's recorded lap was kept without its speed. For quicker AI drivers press Record Map on the Track tab and drive the lap again.</div>
-      <div class="rm-setting-warn" ng-if="bots.lap === 'none'">No lap is recorded for this track, so they guess the road from the checkpoints. Press Record Map on the Track tab and drive a fast lap: they follow it at your speed.</div>
+      <div class="rm-setting-warn" ng-if="bots.lap === 'none'">Circuit racing: no lap is recorded for this track, so they guess the road from the checkpoints. Press Record Map on the Track tab and drive a fast lap: they follow it at your speed.</div>
       <div class="rm-cup-row">
         <span class="rm-loop-field"><label title="They take part in qualifying, races, results and the cup like anybody.">AI drivers</label>
           <input type="number" class="rm-cup-num" min="0" max="{{ ai.max }}" step="1" ng-model="aiUi.edit.count"></span>

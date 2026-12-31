@@ -1167,7 +1167,7 @@ function RM_onDerbyFormUp(pid)
   -- THE READY CHECK: with it on, form-up CALLS the field. Every participant
   -- keeps a slot, and their car goes onto it only when they press Ready.
   local called = race.readyCheck == true
-  for _, rec in pairs(derbyPlayers) do rec.ready = not called end
+  for _, rec in pairs(derbyPlayers) do rec.ready = not called or race.isBot(rec.id) end
   broadcastDerbyState()
   -- Slots go out AFTER the state broadcast, in pid order. A driver with no slot
   -- is still held for GO.
@@ -1181,7 +1181,7 @@ function RM_onDerbyFormUp(pid)
     -- anyone leaves.
     local rec = derbyPlayers[id]
     if rec then rec.slot = placed end
-    if not called then
+    if rec.ready then
       MP.TriggerClientEvent(id, 'RM_DerbyGridAssign', Util.JsonEncode({
         slot = placed,
         hold = true,

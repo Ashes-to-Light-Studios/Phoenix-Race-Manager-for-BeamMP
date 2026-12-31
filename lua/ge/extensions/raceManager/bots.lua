@@ -241,13 +241,16 @@ end
 
 -- Onto a spot, standing. `reset`: put back during a session, which costs what a
 -- person's reset costs.
-local function put(b, s, reset)
+local function put(b, s, reset, keepDamage)
   local v = veh(b)
   if not v then return end
   ghost(b, true)
   b.solidAt = clock + (reset and GHOST_FOR or 2)
   local rot = host.headingRot(s.hx or 0, s.hy or 1)
-  v:setPositionRotation(s.x, s.y, host.carZ(s, v), rot.x, rot.y, rot.z, rot.w)
+  local z = host.carZ(s, v)
+  if not (keepDamage and host.moveKeep(v, s.x, s.y, z, rot)) then
+    v:setPositionRotation(s.x, s.y, z, rot.x, rot.y, rot.z, rot.w)
+  end
   b.prev, b.anchor, b.flat3, b.at = nil, nil, nil, nil
   b.told = nil
   if reset then
@@ -548,6 +551,194 @@ local function trouble(b, v, pos, o, dt)
   end
 end
 
+-- A derby and a drag pass use their own grids, clocks and reports. Keep
+-- each assignment on its driver, including when one PC runs both lanes.
+local function pedals(b, steer, gas, brake, park)
+  local cmd = string.format('direct(%.3f,%.3f,%.3f,%d)',
+    math.max(-1, math.min(1, steer)), gas, brake, park)
+  if cmd ~= b.lastInput or clock >= b.refresh then
+    order(b, cmd)
+    b.lastInput, b.refresh = cmd, clock + 0.25
+  end
+end
+
+local function stand(b) pedals(b, 0, 0, 0, 1) end
+
+local function assign(b, kind, t)
+  b.slot, b.place, b.line, b.driving, b.lastInput = nil, nil, nil, nil, nil
+  b.out, b.gone, b.outAt = nil, nil, nil
+  b.event = not t.release and { kind = kind, data = t, age = 0, still = 0, outside = 0 } or nil
+  if veh(b) then
+    if t.release then order(b, 'stop()') else stand(b) end
+  end
+end
+
+local function derbyDrive(b, e, v, p, dt)
+  local rules = host.derby
+  local a = rules.derbyState
+  if a.phase == 'running' and not a.alive[b.pid] then
+    -- An eliminated car is a free-rolling wreck.
+    b.event = nil
+    return order(b, 'stop()')
+  end
+  if a.phase ~= 'running' or a.over or e.pending then return stand(b) end
+  local vel = v:getVelocity()
+  local speed = math.sqrt(vel.x^2 + vel.y^2 + vel.z^2)
+  e.age = e.age + dt
+  e.still = speed <= rules.stopSpeed and e.still + dt or 0
+  local poly = a.boundary
+  local inside = #poly < 3 or rules.inside(p.x, p.y, poly)
+  e.outside = inside and 0 or e.outside + dt
+  if not inside and e.outside >= a.oobLimit then
+    e.pending = true
+    send(b, 'RM_DerbyDisqualified', { ago = e.outside })
+    return stand(b)
+  end
+  if math.min(e.age - rules.startGrace, e.still) >= rules.stopGrace + a.demoLimit then
+    e.pending = true
+    send(b, 'RM_DerbyDemolished', { ago = e.still })
+    return stand(b)
+  end
+  if e.nextAim and clock < e.nextAim then return end
+  e.nextAim = clock + 0.12
+  -- Aim at a live entrant, never a spectator. An inside position gives
+  -- us a way back even in arenas whose geometric centre is outside.
+  local x, y, best
+  if inside then
+    e.safe = { x = p.x, y = p.y }
+    for id in pairs(a.alive) do
+      if id ~= b.pid then
+        local other = bots[id] and veh(bots[id]) or host.vehicleFor(id)
+        if other then
+          local q = other:getPosition()
+          local d = (q.x-p.x)^2 + (q.y-p.y)^2
+          if (not best or d < best) and (#poly < 3 or rules.inside(q.x, q.y, poly)) then
+            local w = other:getVelocity()
+            local lead = math.min(0.7, math.sqrt(d) / 25) * b.skill
+            x, y, best = q.x + lead*w.x, q.y + lead*w.y, d
+          end
+        end
+      end
+    end
+  end
+  if not x and #poly >= 3 then
+    local home = e.home or e.safe
+    if home and rules.inside(home.x, home.y, poly) then x, y = home.x, home.y
+    else
+      x, y = 0, 0
+      for _, q in ipairs(poly) do x, y = x + q.x/#poly, y + q.y/#poly end
+    end
+  end
+  if not x then return stand(b) end
+  local f = v:getDirectionVector()
+  local dx, dy = x-p.x, y-p.y
+  local forward = dx*f.x + dy*f.y
+  local side = dx*f.y - dy*f.x
+  -- Back away from a jam, then take another run. Arcade uses brake for reverse.
+  if e.still > 1.5 and clock >= (e.retry or 0) then
+    e.escape, e.retry = clock + 1.4, clock + 3
+    e.back = forward >= 0
+  end
+  local escape = clock < (e.escape or 0)
+  local back = forward < -1
+  if escape then back = e.back end
+  local steer = side / math.max(2, math.abs(forward)*0.48)
+  if escape then steer = 0.55 end
+  local power = 0.62 + 0.38*b.nerve
+  pedals(b, steer, back and 0 or power, back and power or 0, 0)
+end
+
+local function dragDrive(b, e, v, p)
+  local t, s = e.data, e.home
+  local phaseNow = host.drag.dragState.phase
+  if t.lineup then return stand(b) end
+  if e.done then
+    local vel, f = v:getVelocity(), v:getDirectionVector()
+    if vel.x*f.x + vel.y*f.y > 2 then return pedals(b, 0, 0, 0.8, 0) end
+    return stand(b)
+  end
+  if phaseNow ~= 'tree' and phaseNow ~= 'running' and phaseNow ~= 'staging' then
+    b.event = nil
+    return stand(b)
+  end
+  local dx, dy = p.x-s.x, p.y-s.y
+  local d = dx*s.hx + dy*s.hy
+  local vel, f = v:getVelocity(), v:getDirectionVector()
+  local speed = vel.x*s.hx + vel.y*s.hy
+  local side = dx*s.hy - dy*s.hx
+  local steer = (s.hx*f.y - s.hy*f.x - side/math.max(5, speed*0.55))
+                * math.min(2, 35/math.max(1, speed))
+  if not e.green then
+    if not t.rollup then return stand(b) end
+    local pre = d >= t.prestageAt and d <= t.stagePast
+    local staged = d >= t.stageAt and d <= t.stagePast
+    if pre ~= e.pre or staged ~= e.staged then
+      e.pre, e.staged = pre, staged
+      send(b, 'RM_DragStaged', { prestaged = pre, staged = staged })
+    end
+    if staged then return stand(b) end
+    if d > t.stagePast then return pedals(b, 0, 0, 0.18, 0) end
+    local target = math.min(2, 0.6 + math.max(0, -d)*0.4)
+    if speed > target + 0.3 then return pedals(b, steer, 0, 0.22, 0) end
+    return pedals(b, steer, speed < target and 0.22 or 0, 0, 0)
+  end
+  e.anchor = e.anchor or p
+  if not e.launch and (p.x-e.anchor.x)^2 + (p.y-e.anchor.y)^2 >= host.drag.launchDist^2 then
+    e.launch = clock
+  end
+  local route = host.track().route
+  local gate = route[#route]
+  local finish = e.launch and e.prev and gate and host.crosses(gate, e.prev, p)
+  e.prev = p
+  if finish or clock >= e.timeout then
+    e.done = true
+    local result = {}
+    if e.launch then result.rt = e.launch - e.green end
+    if e.launch and e.launch < e.green then result.foul = true end
+    if finish then
+      result.et = clock - e.launch
+      result.speed = math.sqrt(vel.x^2 + vel.y^2 + vel.z^2) * 2.236936
+    end
+    send(b, 'RM_DragResult', result)
+    return stand(b)
+  end
+  if clock < e.go then return stand(b) end
+  pedals(b, steer, 1, 0, 0)
+end
+
+local function eventDrive(b, v, pos, dt)
+  local e = b.event
+  local arena = e.kind == 'derby'
+  if not e.placed then
+    local t = e.data
+    local slots = arena and host.derby.derbyState.starts or host.track().startPositions
+    local s = slots[tonumber(t.slot)]
+    if not s and not arena then
+      if e.timeout and clock >= e.timeout then
+        b.event = nil
+        send(b, 'RM_DragResult', {})
+      end
+      return stand(b)
+    end
+    if not arena and t.refuel == false and t.repair ~= false and not e.saved then
+      order(b, "dragFuel('save')")
+      e.saved = true
+      return stand(b)
+    end
+    e.placed, e.home = true, s
+    if s then
+      local back = t.rollup and t.back or 0
+      put(b, { x = s.x-back*s.hx, y = s.y-back*s.hy, z = s.z, hx = s.hx, hy = s.hy }, false, t.repair == false)
+      if e.saved then order(b, "dragFuel('restore')")
+      elseif t.repair == false and t.refuel ~= false then order(b, "dragFuel('fill')") end
+      b.lastInput = nil
+      return stand(b)
+    end
+  end
+  if arena then return derbyDrive(b, e, v, pos, dt) end
+  return dragDrive(b, e, v, pos)
+end
+
 local function drive(b, v, dt)
   local pos = v:getPosition()
   if b.place and clock >= b.place then
@@ -564,6 +755,7 @@ local function drive(b, v, dt)
     ghost(b, false)
     if b.ghostSent then b.ghostSent = nil send(b, 'RM_GhostEnd') end
   end
+  if b.event then return eventDrive(b, v, pos, dt) end
   if not running() or not b.slot then
     if b.driving then tell(b, STAY) end
     return
@@ -604,7 +796,21 @@ function on.RM_BotSet(b, t)
   if b.driving then order(b, string.format('tell({skill=%.3f,nerve=%.3f})', b.skill, b.nerve)) end
 end
 
+function on.RM_DerbyGridAssign(b, t) assign(b, 'derby', t) end
+function on.RM_DerbyLifeLost(b, t) assign(b, 'derby', t) end
+function on.RM_DragLane(b, t) assign(b, 'drag', t) end
+function on.RM_DragTree(b, t)
+  local e = b.event
+  if not e or e.kind ~= 'drag' or e.data.lane ~= t.lane or e.green then return end
+  e.green = clock + (t.preroll or 1.5) + (t.delay or 0) + host.drag.lightsFor(t.pattern)
+  e.go = e.green + 0.05 + (1-b.skill)*0.3 + dice(b)*0.07
+  e.timeout = e.green + (t.timeout or 60)
+  local v = veh(b)
+  if v and e.placed then e.anchor = v:getPosition() end
+end
+
 function on.RM_GridAssign(b, t)
+  b.event = nil
   local slot = tonumber(t.slot)
   b.slot, b.fromPits = slot and math.floor(slot) or nil, t.grid == 'pits'
   b.out, b.gone, b.outAt, b.stop = nil, nil, nil, nil

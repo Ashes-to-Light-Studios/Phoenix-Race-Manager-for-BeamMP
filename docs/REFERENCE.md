@@ -3851,7 +3851,18 @@ to a driver name, map, course, recorded pace and car setup. It remembers corner
 penalties, clean passes, grip and steering response. The same driver on another
 PC uses that PC's own experience. To start over, remove this file with the game closed.
 
-They need a layout with checkpoints and grid slots. **Record a lap as well**: without
+**Derby.** Add AI before **Form Up** and give each entrant a start inside the
+arena. AI drivers ready themselves, wait for GO and aim at other surviving cars.
+They use reverse when a target is behind them or they get stuck. The arena and
+stopped timers apply to them, and a driver with another life returns to its slot.
+
+**Drag racing.** Add AI before building the ladder. Point each lane straight
+through the finish gate (the last checkpoint). AI drivers stage automatically
+with either **Hold** or **Roll Up**. Each waits for its own green, including
+its dial-in delay. Skill affects reaction time. The car has to cross the gate
+for a time. Neither derby nor drag needs a recorded lap.
+
+**Circuit racing.** They need a layout with checkpoints and grid slots. **Record a lap as well**: without
 one they guess the road between the checkpoints, and how fast it can be driven.
 
 1. Sit in the car they will drive, load the layout, and press **Record Map** on the
@@ -3876,8 +3887,7 @@ go past it.
 They are added and sent home between sessions only. Each one costs its PC as much as
 another car on the track, so eight on one PC is a good first try.
 
-What they leave alone: lap records, League Manager files, map votes, the derby and
-drag racing. [Track limits](#track-limits) do not judge them. Their tires do not
+What they leave alone: lap records, League Manager files, and map votes. [Track limits](#track-limits) do not judge them. Their tires do not
 wear, and a stop changes nothing on the car.
 
 On the console: `prm ai 6` for six, `prm ai 6 60 90` with a skill range, `prm ai off`.
