@@ -247,7 +247,11 @@ check(row(4).spectating == true and said('You were not ready', 4), 'the driver w
 check(state.sessionKind == 'race' and state.totalLaps == 4, 'it is a race of the event\'s length')
 secs(3)
 hush()
-join(4)
+MP.GetBotDriver = function () end
+RM_onLobbyEntry(4, 'next')
+check(own[4].youSpectating, 'queue does not enter an active race')
+RM_onLobbyEntry(4, 'cancel')
+RM_onLobbyEntry(4, 'now')
 check(row(4).status == 'racing' and row(4).joinOut == true and said('You are in the race', 4),
   'joining early in a race puts the car in it')
 secs(58)
@@ -263,6 +267,21 @@ leave(4)
 hush()
 connect(5, 'Eve')
 check(row(5).spectating == true and state.phase == 'racing', 'whoever connects is out of it as well')
+RM_onLobbyEntry(5, 'now')
+check(own[5].youSpectating, 'server rejects stale join after halfway')
+RM_onLobbyEntry(5, 'next')
+local function queued(pid)
+  for _, d in ipairs(own[pid].drivers) do if d.id == pid then return d.queued end end
+end
+check(queued(5), 'late arrival queued')
+RM_onLobbyEntry(5, 'cancel')
+check(not queued(5), 'queue cancelled')
+connect(6, 'Fan', false)
+RM_onLobbyEntry(6, 'next')
+check(not queued(6), 'no entry without a car')
+cars[6] = true
+RM_onLobbyEntry(6, 'next')
+check(queued(6), 'new car can reserve a place')
 join(5)
 check(row(5).status == 'waiting' and row(5).spectating ~= true and said('You are in from the next session', 5),
   'joining past half way is for the next session')
@@ -271,6 +290,10 @@ for pid = 1, 2 do lap(pid) end
 secs(61)
 for pid = 1, 2 do lap(pid) end
 check(until_(at('break'), 90) and state.phase == 'finished', 'the race ends and its results stand')
+secs(1)
+check(not row(6).spectating and not row(6).queued and not row(6).lobbyEntry, 'queue admitted and lobby buttons cleared')
+leaveServer(6)
+MP.GetBotDriver = nil
 cup = S.data('cup.json')
 check(cup.round == 1 and #cup.entries >= 3, 'scored as round 1 of the cup')
 check(row(3).status == 'dnf', 'with the driver who left still in them')

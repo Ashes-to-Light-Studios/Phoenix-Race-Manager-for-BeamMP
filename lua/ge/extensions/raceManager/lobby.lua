@@ -253,12 +253,22 @@ function D.lobbyDoc(data)
   end
   local takes = carsOf(st.garage)
   local text, join = youOf(data, mine, #takes > 0)
+  local watching = host.watching and host.watching()
+  local entry = mine and mine.lobbyEntry and not watching and not host.inSession()
+  if entry then
+    text, join = mine.queued and 'In line for the next race.' or 'Spectating with your selected car.', nil
+  end
+  if watching and not host.inSession() then
+    text, join = 'Choose a vehicle to drive or spectate without a car.', nil
+  end
   return {
     phase = host.derbyOn() and 'Demo derby' or PHASES[data.phase] or 'Waiting',
     track = type(data.layoutName) == 'string' and data.layoutName or '',
     count = #list, players = list,
     -- Only these are let on the server, or they are only offered.
     cars = takes, choose = cars.offer(st.garage), locked = type(st.garage) == 'table' and st.garage.garageEnforce == true or nil,
+    enterNext = entry and not mine.queued or nil, enterNow = entry and mine.joinNow or nil,
+    queued = entry and mine.queued or nil, watching = watching or entry or nil,
     you = text, join = join ~= nil or nil, canTake = not host.inSession() or nil,
     rules = info.raceRules(data), derby = info.derbyRules(type(st.arena) == 'table' and st.arena or {}),
     result = st.result, news = st.news or nil, start = startOf(data),
@@ -398,7 +408,7 @@ function D.lobbyUpdate(dt)
   if host.inSession() then return giveUp('this driver is in a session') end
   local known, at = registered(), where()
   st.steady = known and at == HOME and st.steady + 1 or 0
-  if st.steady >= STEADY then return open() end
+  if st.steady >= STEADY or (st.steady > 0 and host.watching and host.watching()) then return open() end
   if st.left <= 0 then
     giveUp(known and 'the game was on "' .. tostring(at) .. '", not on the track'
       or 'the page is not registered with the game')
@@ -424,6 +434,19 @@ end
 function D.lobbyClose() go(HOME) end
 
 -- Asked again here, not taken from the page: it may be a push behind.
+function D.lobbySpectate()
+  if not host.inSession() and D.lobbyDoc(st.data).watching then
+    host.spectate()
+    D.lobbyClose()
+  end
+end
+
+function D.lobbyEntry(action)
+  local doc = D.lobbyDoc(st.data or {})
+  if (action == 'now' and doc.enterNow) or (action == 'next' and doc.enterNext)
+      or (action == 'cancel' and doc.queued) then host.entry(action) end
+end
+
 function D.lobbyJoin()
   local data = type(st.data) == 'table' and st.data or {}
   local _, join = youOf(data, rowOf(data), false)

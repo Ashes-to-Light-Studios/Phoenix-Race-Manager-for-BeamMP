@@ -106,8 +106,11 @@
 
       <footer>
         <span class="prm-lobby-you" role="status">{{ note || doc.you }}</span>
+        <BngButton v-if="doc.enterNext" @click="call('lobbyEntry', JSON.stringify('next'))">Join next race</BngButton>
+        <BngButton v-if="doc.enterNow" @click="call('lobbyEntry', JSON.stringify('now'))">Join in progress</BngButton>
+        <BngButton v-if="doc.queued" @click="call('lobbyEntry', JSON.stringify('cancel'))">Cancel entry</BngButton>
         <BngButton v-if="doc.join" @click="call('lobbyJoin')">Join</BngButton>
-        <BngButton :accent="doc.join ? 'secondary' : 'main'" @click="call('lobbyClose')">Go to track</BngButton>
+        <BngButton :accent="doc.join ? 'secondary' : 'main'" @click="call(doc.watching ? 'lobbySpectate' : 'lobbyClose')">{{ doc.watching ? "Spectate" : "Go to track" }}</BngButton>
       </footer>
     </section>
   </div>

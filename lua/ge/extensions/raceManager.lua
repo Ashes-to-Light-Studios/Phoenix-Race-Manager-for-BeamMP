@@ -6453,6 +6453,11 @@ do
       bindCameraToOwnVehicle()
       M.takeGarageCar(index, true)
     end,
+    entry = function (action) TriggerServerEvent('RM_LobbyEntry', action) end,
+    spectate = function () commands.setFreeCamera() end,
+    watching = function ()
+      return rawget(_G, 'PhoenixMPBots') ~= nil and not ownVehicle()
+    end,
     swapCar = function (model, opts)
       bindCameraToOwnVehicle()
       core_vehicles.replaceVehicle(model, opts)
@@ -6474,7 +6479,7 @@ do
   for _, name in ipairs({
     'lobbyOffer', 'lobbyUpdate', 'lobbyState', 'lobbyReset',
     'lobbyReady', 'lobbyGone', 'lobbyClose', 'lobbyShow', 'lobbyToggle', 'lobbyStatus',
-    'lobbyGarage', 'lobbyDerby', 'lobbyJoin', 'lobbyTake', 'lobbyChoose', 'lobbyStart',
+    'lobbyGarage', 'lobbyDerby', 'lobbyJoin', 'lobbySpectate', 'lobbyEntry', 'lobbyTake', 'lobbyChoose', 'lobbyStart',
     'lobbySetup', 'lobbyRule', 'lobbySaved', 'lobbyTrack', 'lobbyArena',
     'lobbySheet', 'lobbyLayouts', 'lobbyArenas',
   }) do

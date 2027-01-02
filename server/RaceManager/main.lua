@@ -1498,6 +1498,13 @@ local function driverForWire(rec)
   -- Never on a board until they are in, and Join while a grid is called.
   local unlisted = race.unlisted(rec)
   wire.unlisted = unlisted or nil
+  if rec.spectating and not rec.bot and type(MP.GetBotDriver) == 'function' then
+    wire.lobbyEntry = true
+    wire.joinNow = race.canJoinNow(rec) or nil
+    wire.queued = rec.queued
+  else
+    wire.lobbyEntry, wire.joinNow, wire.queued = nil, nil, nil
+  end
   wire.joinable = (unlisted and rec.leftOff and not rec.noCar
     and race.phase == 'grid') or nil
   return wire
@@ -3034,6 +3041,52 @@ function RM_onRetire(pid)
   broadcastState()
 end
 
+race.openToJoin = function (rec)
+  if race.phase == 'countdown' then return nil end
+  if not sessionRunning() or race.pointToPoint or race.endsAt then return false end
+  if race.finalLap or race.flagOut or race.raceExpired then return false end
+  if isQualiSession() or rec.status == 'dnf' then return true end
+  if race.raceTimeLimit > 0 and raceElapsed() > race.raceTimeLimit / 2 then return false end
+  local target, far = sessionLapTarget(), 0
+  for _, rec in pairs(players) do
+    if onTrack(rec) then far = math.max(far, progress.lapsDone(rec)) end
+  end
+  return target == nil or far < target / 2
+end
+
+function race.canJoinNow(rec)
+  return race.optIn and race.loop and rec.spectating and not rec.noCar
+    and (rec.status == 'waiting' or rec.outReason == 'DNF - Disconnected')
+    and race.openToJoin(rec)
+end
+
+local function lobbyBusy()
+  return sessionUnderWay() or race.derbyUnderWay() or race.dragUnderWay()
+end
+
+-- Only the sender's own seat. Recheck the live cutoff on every click.
+function RM_onLobbyEntry(pid, action)
+  local rec = players[pidKey(pid)]
+  if type(MP.GetBotDriver) ~= 'function' or not rec or rec.bot or rec.away or not rec.spectating then return end
+  if action == 'cancel' then
+    rec.queued = nil
+    return broadcastState(pid)
+  end
+  if not race.hasCar(rec.id) then return broadcastState(pid) end
+  if action == 'now' then
+    if not race.canJoinNow(rec) then return broadcastState(pid) end
+  elseif action == 'next' then
+    if lobbyBusy() then
+      rec.queued, race.hasQueue = true, true
+      return broadcastState(pid)
+    end
+  else return end
+  RM_onSetSpectating(pid, '{"spectating":false}')
+  if race.phase == 'grid' and not race.readyCheck and not race.optIn and isEntrant(rec) then
+    if race.joinLate(rec, true) then broadcastState() end
+  end
+end
+
 function RM_onSetSpectating(pid, rawData)
   local rec = ensurePlayer(pid)
   if not rec then return end
@@ -3077,6 +3130,7 @@ function RM_onSetSpectating(pid, rawData)
   if want and loop and onTrack(rec) then RM_onRetire(pid) end
   -- What a driver has done in this session stays theirs when they leave.
   local placed = loop and (rec.status == 'finished' or rec.status == 'dnf' or rec.status == 'dsq')
+  rec.queued = nil
   rec.spectating = want
   rec.satOut = want and loop or nil
   -- Into the registry, or the next online purge silently undoes it.
@@ -8688,18 +8742,7 @@ race.dragSetCupHooks(cup.onDragComplete, cup.resultsLines)
     -- May somebody still get into the race or qualifying under way? nil in the
     -- countdown: not yet. Half way is the end of it: later is a last place and
     -- no race. Not for a driver back after a lost connection, who has laps in it.
-    openToJoin = function (rec)
-      if race.phase == 'countdown' then return nil end
-      if not sessionRunning() or race.pointToPoint or race.endsAt then return false end
-      if race.finalLap or race.flagOut or race.raceExpired then return false end
-      if isQualiSession() or rec.status == 'dnf' then return true end
-      if race.raceTimeLimit > 0 and raceElapsed() > race.raceTimeLimit / 2 then return false end
-      local target, far = sessionLapTarget(), 0
-      for _, rec in pairs(players) do
-        if onTrack(rec) then far = math.max(far, progress.lapsDone(rec)) end
-      end
-      return target == nil or far < target / 2
-    end,
+    openToJoin = race.openToJoin,
     putIn = function (rec) return race.putIn(rec, nil, true) end,
     -- Moves whenever anybody on track passes a checkpoint or the line.
     progress = function ()
@@ -8721,6 +8764,15 @@ end)()
 -- The race clock and the throttled broadcast: the one place the running order
 -- is re-sorted, re-numbered and pushed. Clients never trigger it.
 function RM_Tick()
+  if race.hasQueue and not lobbyBusy() then
+    race.hasQueue = nil
+    for _, rec in pairs(players) do
+      if rec.queued then
+        rec.queued = nil
+        RM_onLobbyEntry(rec.id, 'next')
+      end
+    end
+  end
   if not sessionRunning() then return end
   -- One step for every clock here: race.time stamps every finish, and qualifying
   -- has one of its own.
@@ -8861,6 +8913,11 @@ function RM_onPlayerJoin(pid)
   local old = race.leftBy(rec)
   if old then rec, returning = race.moveRecord(old, rec), true end
   rec.away = nil
+  -- A fresh PhoenixMP lobby visit is carless. Picking a car is not entry.
+  if type(MP.GetBotDriver) == 'function' and not returning and not rec.bot and race.carOut(rec) then
+    rec.spectating, rec.bystander = true, true
+    rememberIdentity(rec)
+  end
   -- Arriving with no car while a field is formed: left off it and on no board.
   -- Join is the way in once they spawn one (or an admin's Place or Add).
   if race.phase ~= 'waiting' and race.carOut(rec) and not rec.spectating then
@@ -8933,6 +8990,7 @@ end
 function RM_onPlayerDisconnect(pid)
   pid = pidKey(pid)
   if not pid then return end
+  if players[pid] then players[pid].queued = nil end
   if race.botLeft then race.botLeft(pid) end
   -- Session ids are reused: the next holder must not inherit admin rights.
   local wasAdmin = authenticatedPlayers[pid] ~= nil
@@ -9132,6 +9190,7 @@ function onInit()
   MP.RegisterEvent('RM_LoadLayout',       'RM_onLoadLayout')
   MP.RegisterEvent('RM_DeleteLayout',     'RM_onDeleteLayout')
   MP.RegisterEvent('RM_SetFlag',          'RM_onSetFlag')
+  MP.RegisterEvent('RM_LobbyEntry',       'RM_onLobbyEntry')
   MP.RegisterEvent('RM_SetSpectating',    'RM_onSetSpectating')
   MP.RegisterEvent('RM_Retire',           'RM_onRetire')
   MP.RegisterEvent('RM_ClearTrackState',  'RM_onClearTrackState')
